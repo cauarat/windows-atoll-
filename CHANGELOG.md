@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.32 — November 28, 2026
+
+Notchy's Christmas music starts at half volume, and on the Mac it no longer wakes up whatever you were listening to before.
+
+- **The Christmas music plays at half volume.** It played at YouTube's full level, so the hello came as a blast at whatever your volume was set to. It now plays at 50 %, on the Mac, Windows and Linux, and on the download page.
+- **On Linux, GIFs from Mattermost load** on servers without an image proxy, as they have on the Mac and Windows since 0.1.31.
+- **On the Mac, the song you paused stays paused.** While the Christmas music was still loading — up to half a minute at launch — the play key, a tap on your AirPods or your headphones switching to the Mac went to the app that played last and started it: a paused Spotify or YouTube tab, out of nowhere, which the player then showed instead of the music. Notchy now takes the play controls the moment its music is asked for and gives them back when it stops, so they act on the Christmas music and nothing else. A pause pressed while it is still loading means no music, and Control Center shows the track.
+
 ## 0.1.31 — November 26, 2026
 
 GIFs from Mattermost now show on the card. In 0.1.30 they said the photo could not be loaded.
