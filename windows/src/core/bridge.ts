@@ -172,8 +172,13 @@ export const Bridge = {
    */
   autostartError: () => call<string | null>("autostart_error"),
 
-  /** Shrink the window down to the invisible wake strip (hidden) or back to full. */
-  setCollapsed: (collapsed: boolean) => call<void>("set_collapsed", { collapsed }),
+  /**
+   * Shrink the window down to the invisible wake strip (hidden) or back to
+   * full. `tabSlots` is how many slots the docked tab is drawn with, which
+   * Rust sizes the dock windows from (tab.rs).
+   */
+  setCollapsed: (collapsed: boolean, tabSlots?: number) =>
+    call<void>("set_collapsed", { collapsed, tabSlots: tabSlots ?? null }),
   /**
    * Tells Rust which language the tray should draw itself in.
    *

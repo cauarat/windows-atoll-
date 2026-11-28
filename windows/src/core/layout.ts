@@ -395,12 +395,14 @@ export function islandSize(
   bodyOverflow = 0,
   large: { w: number; h: number } = DEFAULT_LARGE_SIZE,
   form: Form = "bar",
+  tabSlots = DEFAULT_TAB_SLOTS,
 ): { w: number; h: number } {
-  // Docked against a side, the resting island stands up as a tab, and hides as
-  // a strip along the edge — the Mac's own rule, the notch's idea of folding
-  // into the bezel turned on its side.
+  // Docked against a side, the resting island stands up as a tab as tall as
+  // what it holds, and hides as a strip along the edge — the Mac's own rule,
+  // the notch's idea of folding into the bezel turned on its side.
   if (form === "tab" && mode !== "expanded") {
-    return mode === "hidden" ? { w: DOCK_STRIP_W, h: TAB_H } : { w: TAB_W, h: TAB_H };
+    const h = tabHeight(tabSlots);
+    return mode === "hidden" ? { w: DOCK_STRIP_W, h } : { w: TAB_W, h };
   }
   switch (mode) {
     case "hidden":

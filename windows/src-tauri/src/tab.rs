@@ -6,6 +6,7 @@
 //! `src/core/tab.ts`. All three are held to `tests/fixtures/island-tab.tsv`.
 
 use crate::anchor::Size;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// How wide the tab is: a disc and its margins.
 pub const WIDTH: f64 = 56.0;
@@ -40,6 +41,22 @@ pub const fn size(slots: usize) -> Size {
 /// The tab with nothing pinned: what the window is sized for until the page
 /// says how many slots it draws.
 pub const DEFAULT_TAB: Size = size(DEFAULT_SLOTS);
+
+/// How many slots the page is drawing the live tab with — sent with every
+/// `set_collapsed` — which the dock windows and the resting copies are sized
+/// from. The page draws from the same count, so the two cannot disagree.
+static LIVE_SLOTS: AtomicUsize = AtomicUsize::new(DEFAULT_SLOTS);
+
+/// Takes the page's count; true when it changed, so the windows are placed again.
+pub fn set_live_slots(slots: usize) -> bool {
+    let n = slots.clamp(1, MAX_SLOTS);
+    LIVE_SLOTS.swap(n, Ordering::Relaxed) != n
+}
+
+/// The tab as the page is drawing it.
+pub fn live() -> Size {
+    size(LIVE_SLOTS.load(Ordering::Relaxed))
+}
 
 #[cfg(test)]
 mod tests {

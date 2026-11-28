@@ -8,7 +8,7 @@ import {
   type DropZone, type Form, type IslandAnchor, type Rect, type Size,
 } from "../core/anchor";
 import { position as displayPosition } from "../core/displays";
-import { asleepFor, dockRestSize, drawModeFor, foldFor, refoldNeeded, type Fold } from "../core/fold";
+import { asleepFor, drawModeFor, foldFor, refoldNeeded, type Fold } from "../core/fold";
 import { Gesture, HoverGate, handleZone, headerZone } from "../core/grab";
 import { FocusTimer, TIMER_COLOR } from "../core/timer";
 import { Hydration } from "../core/hydrationStore";
@@ -19,7 +19,7 @@ import {
 import {
   EXPANDED_CORNER, EXPANDED_W, MESSAGE_BODY_TWO_LINES, messageBodyWidth,
   VOICE_GAP, VOICE_PLAYER_HEIGHT, VOICE_SCROLLER_ROOM, PHOTO_CAPTION_GAP, photoColumnWidth, photoDisplaySize,
-  DOCK_STRIP_W, NOTCH_W, PANEL_H, PANEL_W, TAB_H, TAB_W,
+  DOCK_STRIP_W, NOTCH_W, PANEL_H, PANEL_W, TAB_W,
   ROUNDED_CORNER, VIEW_LAYOUTS, WAKE_STRIP_H, WAKE_STRIP_W,
   botGlowColor, botGlowOpacity, botPosition, chatPromptHeight,
   isScreen, islandSize, restingLayout,
@@ -30,8 +30,7 @@ import { PageHost } from "./pageHost";
 import { Sound } from "../core/sound";
 import { opensTarget, opensTargetAt, type PillClick } from "../core/pillOpen";
 import {
-  ALWAYS_LOADED_PILL, INTEGRATION_AGENTS, NOTIFICATIONS_PILL, State, sourceForPill,
-} from "../core/state";
+  ALWAYS_LOADED_PILL, INTEGRATION_AGENTS, NOTIFICATIONS_PILL, State, sourceForPill, type AgentTask } from "../core/state";
 import * as ReplyAttachments from "./replyAttachments";
 import { BotEngine, hexToRGB } from "../mochi/engine";
 import { Greeting, GREETING_COLLAPSE_MS } from "../mochi/greeting";
@@ -43,13 +42,17 @@ import { buildCompactSip } from "../views/hydration";
 import { h, svg, clear, measureBodyHeight } from "../views/dom";
 import { ICONS } from "../views/icons";
 import { PILL_LOGOS, siteGlyph } from "../views/logos";
+import {
+  handleArc, outlinePath, pickerOrigin, pickerSize, slotAt, slotCenter, slotKey, slotsFor,
+  tabHeight as tabHeightFor, type Slot,
+} from "../core/tab";
+import { RING_MARKS, buildDisc, buildSlots } from "./tabSlots";
 import { ATO_PILL, AtoDriver, atoFestiveFrom, atoStateFor, drawAtoInBotFrame, reactionFrom } from "../ato/view";
 import type { RestingState } from "../core/replica";
 import {
   DIAMETER as RING_D, blocked as ringBlocked, drawn as ringDrawn, edgeAction, placed as ringPlaced,
   placedCentres, placedChromeBounds, visible as ringVisible,
-  type EdgeButton, type PlacedEdgeButton,
-} from "../core/edgeRing";
+  type EdgeButton, type PlacedEdgeButton, EDGE_ACTIONS } from "../core/edgeRing";
 import { IslandStateMachine } from "./fsm";
 import { SnowLayer } from "./snowLayer";
 import { ChristmasMusic } from "./christmasMusic";
@@ -66,27 +69,6 @@ const ROW_MOCHI = 34;
  * Mac's `.easeIn(duration: 0.16)`, and `.view`'s transition in style.css.
  */
 const VIEW_FADE_OUT_MS = 160;
-
-/**
- * What each button on the border draws.
- *
- * Mattermost and Ato are missing here because they wear their own marks,
- * out of `PILL_LOGOS`. They shared a bubble while this was a port of the Mac's
- * symbols: approximating someone else's logo is worse than not drawing it. But
- * nothing here is approximate — the Mac draws both in code, and its ratios came
- * off the published artwork. Carrying the same numbers across reproduces the
- * mark rather than guessing at it, so the two now look like what they are.
- */
-const RING_MARKS: Record<string, string> = {
-  integration_claude: ICONS.code,
-  integration_music: ICONS.musicNote,
-  integration_notifications: ICONS.bell,
-  clipboard: ICONS.clipboard,
-  timer: ICONS.timer,
-  settings: ICONS.gear,
-  hydration: ICONS.drop,
-  agenda: ICONS.calendar,
-};
 
 /**
  * How long the pointer has to stay in a bottom wake strip before Mochi peeks.
@@ -111,8 +93,6 @@ const LANDING_SETTLE_MS = 500;
  */
 const NOT_CARRIED: ReadonlySet<IslandViewName> = new Set(["greeting", "upload", "uploading", "choose"]);
 
-/** The window a docked island rests in, its tab and handle — island.rs's `DOCK_REST_*`. */
-const DOCK_REST = dockRestSize({ w: TAB_W, h: TAB_H });
 /** Same margin as the Rust hit test (src-tauri/src/island.rs). */
 /** Slack around the island that still counts as reaching it. */
 const ENTER_MARGIN = 14;
@@ -208,6 +188,19 @@ export class Island {
   private contentEl!: HTMLElement;
   private viewsEl!: HTMLElement;
   private botCanvas!: HTMLCanvasElement;
+  /** The docked tab's column, beside the island like the ring (island/tabSlots.ts). */
+  private tabSlotsEl!: HTMLElement;
+  /** The card the "+" opens. */
+  private pickerEl!: HTMLElement;
+  /** What the column was last built from, so it is rebuilt only on a change. */
+  private tabKey = "";
+  /** The slot under the pointer on a resting tab, for its hover. */
+  private tabHover: number | null = null;
+  private pickerOpen = false;
+  /** The press that closed the picker landed on the "+" itself: its release must not reopen it. */
+  private pickerClosedByPress = false;
+  /** How many slots the tab was last drawn with, so a tab that grows moves its window once. */
+  private lastTabSlots = 0;
   /** Ato's orb, for while Ato is in focus — kept beside the engine, not instead of it. */
   private readonly ato = new AtoDriver(true);
   private botGlow!: HTMLElement;
@@ -586,7 +579,13 @@ export class Island {
     this.handleEl = h("div", { id: "dock-handle" });
     this.handleEl.append(arc);
 
-    this.root.append(this.wakeStrip, this.zonesEl, this.ringEl, this.handleEl, this.islandEl);
+    // The docked tab's column and the card its "+" opens: siblings of the
+    // island, like the ring, so the tab's outline clips nothing of them.
+    this.tabSlotsEl = h("div", { id: "tab-slots" });
+    this.pickerEl = h("div", { id: "tab-picker" });
+
+    this.root.append(this.wakeStrip, this.zonesEl, this.ringEl, this.handleEl, this.islandEl,
+                     this.tabSlotsEl, this.pickerEl);
     // Before the first paint: boot() has not answered yet, so this is the
     // default until applySettings() says otherwise a moment later.
     this.applyPosition(this.position);
@@ -1261,6 +1260,10 @@ export class Island {
    * actually is by the time anything is drawn.
    */
   private fold(): Fold {
+    // The "+" card hangs beside the tab, outside the two small windows a
+    // docked island rests in: while it is up the window is the panel, as the
+    // Mac's always is (docs/parity/README.md).
+    if (this.pickerOpen) return "panel";
     return foldFor(
       State.mode,
       State.settings.alwaysVisible,
@@ -1286,7 +1289,7 @@ export class Island {
     if (c) return { x: c.pointer.x + this.carryX.value - w / 2, y: c.pointer.y + this.carryY.value - h / 2 };
     const dock = this.anchorGeom.dock;
     if (dock && this.windowFold !== "panel") {
-      const windowW = this.windowFold === "strip" ? DOCK_STRIP_W : DOCK_REST.w;
+      const windowW = this.windowFold === "strip" ? DOCK_STRIP_W : TAB_W;
       return { x: dock.side === "left" ? 0 : windowW - w, y: 0 };
     }
     return islandOrigin(this.anchorGeom, this.windowFold === "bar", w, h);
@@ -1296,7 +1299,7 @@ export class Island {
     const { w, h } = islandSize(this.drawMode(), State.view, State.chatHistory.length,
                                 State.settings.homeContent,
                                 State.replyAttachments.length, State.replyNotice != null,
-                                State.homeShowsPlayer, this.bodyOverflow(), undefined, this.form());
+                                State.homeShowsPlayer, this.bodyOverflow(), undefined, this.form(), this.tabSlotCount());
     const r = State.mode === "expanded" ? EXPANDED_CORNER : ROUNDED_CORNER;
     return { w, h, r };
   }
@@ -1365,12 +1368,25 @@ export class Island {
     this.islandEl.style.borderRadius = this.carry && this.carry.phase !== "landing"
       ? `${r}px`
       : radiusCss(this.anchorGeom, r);
+    // Resting as a docked tab it is OpenBot's dock — `IslandShape` with its
+    // shoulders grown in: concave ears into the bezel, convex corners into the
+    // inner side — as a clip over the rectangle, which the strip, a carried
+    // bar and an open card keep.
+    const dock = this.anchorGeom.dock;
+    const shouldered = dock != null && this.tabResting();
+    this.islandEl.style.clipPath = shouldered
+      ? `path("${outlinePath(w, hh, dock.side === "right")}")`
+      : "";
     this.snow.resize(w, hh);
     // These follow the island as it resizes, so they belong here rather than in
-    // the state-driven DOM sync. Standing up as a tab, the bar's right-hand side
-    // goes under Mochi (`restingLayout`).
+    // the state-driven DOM sync. Standing up as a tab, the column of slots goes
+    // under Mochi (core/tab.ts) and the cue — the clock or the glass — takes
+    // its slot; lying down, the bar's right-hand side (`restingLayout`).
     const resting = restingLayout(w, hh);
-    const c = resting.contentCenter;
+    const cueAt = resting.isVertical ? this.tabSlots().findIndex((slot) => slot.kind === "cue") : -1;
+    const c = cueAt >= 0 ? slotCenter(cueAt) : resting.contentCenter;
+    this.tabSlotsEl.style.left = `${rect.x}px`;
+    this.tabSlotsEl.style.top = `${rect.y}px`;
     this.miniGrid.style.left = `${c.x - 14.5}px`;
     this.miniGrid.style.top = `${c.y - 14.5}px`;
     this.miniGrid.style.transform = resting.miniGridScale < 1 ? `scale(${resting.miniGridScale})` : "";
@@ -1397,6 +1413,7 @@ export class Island {
     // with the state that decides what is on it.
     this.syncRing();
     this.placeHandle(rect);
+    this.placePicker(rect);
 
     // In the hand the window is the carry's surface, which lets everything
     // through whatever it is told: nothing to hit-test until it has landed.
@@ -1495,6 +1512,12 @@ export class Island {
       (e) => {
         this.pressing = true;
         this.pointer = { x: e.screenX, y: e.screenY };
+        // A press anywhere but on the open picker closes it, as it would a
+        // menu. On the "+" itself the release must not open it straight back.
+        if (this.pickerOpen && !this.pickerEl.contains(e.target as Node)) {
+          this.setPickerOpen(false);
+          this.pickerClosedByPress = this.islandEl.contains(e.target as Node);
+        }
         const last = this.lastPillClick;
         if (last && opensTargetAt(this.pointer, last)) {
           // Cleared first, so the button's own handler cannot open the same
@@ -1604,8 +1627,9 @@ export class Island {
   }
 
   /**
-   * The handle under a docked tab, at rest: the arc, and the band under the
-   * tab that catches a press — `IslandDockHandle` and `IslandGrab.handleZone`.
+   * The handle under a docked tab, at rest: the arc, curling toward the bezel
+   * like the shoulder above it, and the band under the tab that catches a
+   * press — `IslandDockHandle` and `IslandGrab.handleZone`.
    * Not while it is carried, nor open, nor hidden into the strip.
    */
   private placeHandle(rect: { x: number; y: number; w: number; h: number }) {
@@ -1620,14 +1644,13 @@ export class Island {
     st.top = `${rect.y + zone.y}px`;
     st.width = `${zone.w}px`;
     st.height = `${zone.h}px`;
-    // From the bezel, just under the tab, round to its inner corner: centred on
-    // the tab's corner at the bezel, as wide as the tab less 8. In the band's
-    // own space, which starts 4 short of the tab's outer side.
-    const radius = Math.max(8, rect.w - 8);
-    const bezelX = (dock.side === "left" ? 0 : rect.w) - zone.x;
-    const endX = dock.side === "left" ? bezelX + radius : bezelX - radius;
-    const sweep = dock.side === "left" ? 0 : 1;
-    this.handlePath.setAttribute("d", `M ${bezelX} ${radius} A ${radius} ${radius} 0 0 ${sweep} ${endX} 0`);
+    // A quarter arc from the tab's midline just above its bottom tip, round to
+    // the bezel — curling the way the shoulder above it does (`handleArc` in
+    // core/tab.ts). In the band's own space, which starts at the bottom tip.
+    const a = handleArc(rect.h, dock.side === "right");
+    const sx = a.cx - zone.x, sy = a.cy - a.r - zone.y;
+    const ex = (dock.side === "right" ? a.cx + a.r : a.cx - a.r) - zone.x, ey = a.cy - zone.y;
+    this.handlePath.setAttribute("d", `M ${sx} ${sy} A ${a.r} ${a.r} 0 0 ${a.clockwise ? 0 : 1} ${ex} ${ey}`);
   }
 
   /** One disc: a pill's colour and its mark on the island's own black. */
@@ -1786,7 +1809,7 @@ export class Island {
     const { w, h } = islandSize(this.drawMode(), State.view, State.chatHistory.length,
                                 State.settings.homeContent,
                                 State.replyAttachments.length, State.replyNotice != null,
-                                State.homeShowsPlayer, this.bodyOverflow(), undefined, this.form());
+                                State.homeShowsPlayer, this.bodyOverflow(), undefined, this.form(), this.tabSlotCount());
     const { x, y } = this.origin(w, h);
     // The ring is part of the island as far as the mouse is concerned: a disc
     // outside this rect would be drawn over a window that lets clicks through,
@@ -1808,13 +1831,19 @@ export class Island {
     const t = this.targetSize();
     const o = this.origin(t.w, t.h);
     const z = handleZone({ w: t.w, h: t.h });
-    const x = Math.min(r.x, o.x + z.x);
-    const y = Math.min(r.y, o.y + z.y);
-    return {
-      x, y,
-      w: Math.max(r.x + r.w, o.x + z.x + z.w) - x,
-      h: Math.max(r.y + r.h, o.y + z.y + z.h) - y,
-    };
+    let x = Math.min(r.x, o.x + z.x);
+    let y = Math.min(r.y, o.y + z.y);
+    let x2 = Math.max(r.x + r.w, o.x + z.x + z.w);
+    let y2 = Math.max(r.y + r.h, o.y + z.y + z.h);
+    // The "+" card hangs beside the tab, outside the island, like the ring.
+    const pk = this.pickerRect(o);
+    if (pk) {
+      x = Math.min(x, pk.x);
+      y = Math.min(y, pk.y);
+      x2 = Math.max(x2, pk.x + pk.w);
+      y2 = Math.max(y2, pk.y + pk.h);
+    }
+    return { x, y, w: x2 - x, h: y2 - y };
   }
 
   /**
@@ -1837,7 +1866,9 @@ export class Island {
       return;
     }
     // Against a side it stands up, as the strip a docked island hides into.
-    const [w, h] = this.anchorGeom.dock ? [DOCK_STRIP_W, TAB_H] : [WAKE_STRIP_W, WAKE_STRIP_H];
+    const [w, h] = this.anchorGeom.dock
+      ? [DOCK_STRIP_W, tabHeightFor(this.tabSlotCount())]
+      : [WAKE_STRIP_W, WAKE_STRIP_H];
     st.inset = "";
     st.width = `${w}px`;
     st.height = `${h}px`;
@@ -1894,7 +1925,7 @@ export class Island {
       if (this.collapseTimer == null && !this.refolding
           && refoldNeeded(this.collapsed, this.windowFold === "bar", this.fold())) {
         this.refolding = true;
-        void Bridge.setCollapsed(true)
+        void Bridge.setCollapsed(true, this.tabSlotCount())
           .then(() => {
             // Opened while it was in flight, or picked up: the window is the
             // panel, or the carry's, again.
@@ -1935,7 +1966,7 @@ export class Island {
         // yet: hit-tested against the real one, the bar would be click-through
         // and a click on Mochi would land on whatever is behind it.
         this.collapsed = true;
-        void Bridge.setCollapsed(true).then(() => {
+        void Bridge.setCollapsed(true, this.tabSlotCount()).then(() => {
           // Overtaken: the pointer arrived while this was in flight and the
           // island is already on its way open, which has asked for the panel
           // back. Drawing the bar's offsets now would be the teleport again.
@@ -1961,8 +1992,221 @@ export class Island {
       this.windowFold = "panel";
       this.positionWakeStrip();
       this.applyGeometry();
-      void Bridge.setCollapsed(false);
+      void Bridge.setCollapsed(false, this.tabSlotCount());
     }
+  }
+
+  // ── The docked tab ──────────────────────────────────────────────────────────
+  //
+  // A docked tab is a dock, OpenBot's: resting the pointer on it opens
+  // nothing, and each slot answers a click — Mochi with the card, a pinned
+  // button with its view, the "+" with the picker (the Mac's `tabClick`). The
+  // column is one list, `tabSlots`, drawn by `syncTabSlots` and hit by
+  // `tabClick`, so the two cannot disagree.
+
+  /** `AppState.tabSlots`: Mochi, the cue, the other characters, what is pinned, the "+". */
+  private tabSlots(): Slot[] {
+    const s = State.settings;
+    const known = (s.tabPinned ?? []).filter((id) =>
+      INTEGRATION_AGENTS.some((p) => p.id === id)
+      || (edgeAction(id) != null && (id !== "agenda" || s.agendaEnabled)));
+    const wearer = s.tabCharacter === "automatic" ? State.focusTask?.id ?? null : s.tabCharacter;
+    const characters = s.tabShowsAllCharacters && !s.hideCharacters
+      ? State.tasks.map((x) => x.id).filter((id) => id !== wearer)
+      : [];
+    const cue = FocusTimer.isActive || (Hydration.enabled && Hydration.awaiting);
+    return slotsFor(known, characters, cue);
+  }
+
+  private tabSlotCount(): number {
+    return this.tabSlots().length;
+  }
+
+  /** Resting as a docked tab: drawn as the compact tab, and not in the hand. */
+  private tabResting(): boolean {
+    return this.anchorGeom.dock != null && this.drawMode() === "compact" && !this.carry;
+  }
+
+  /** A character chosen for the tab is another pill's, in Mochi's slot; Mochi steps aside. */
+  private tabWearsOther(): boolean {
+    return this.tabResting() && State.settings.tabCharacter !== "automatic";
+  }
+
+  /** The task a slot draws a character for: the loaded one, or the catalogue's stand-in. */
+  private tabTask(id: string): AgentTask | null {
+    return State.tasks.find((x) => x.id === id) ?? INTEGRATION_AGENTS.find((p) => p.id === id) ?? null;
+  }
+
+  private syncTabSlots(slots: readonly Slot[]) {
+    const wearer = State.settings.tabCharacter === "automatic" ? null : State.settings.tabCharacter;
+    const key = `${slots.map(slotKey).join("|")}@${wearer ?? ""}@${window.devicePixelRatio || 1}`;
+    if (key !== this.tabKey) {
+      this.tabKey = key;
+      this.tabSlotsEl.replaceChildren(...buildSlots(slots, wearer, (id) => this.tabTask(id), State.tasks));
+      pruneMiniBots();
+    }
+    this.paintTabHover();
+  }
+
+  private paintTabHover() {
+    const children = this.tabSlotsEl.children;
+    for (let i = 0; i < children.length; i++) children[i].classList.toggle("hover", i === this.tabHover);
+  }
+
+  /** The column as the copies on the other displays hear of it. */
+  private restingTabSlots(): RestingState["tabSlots"] {
+    const wearer = State.settings.tabCharacter === "automatic" ? null : State.settings.tabCharacter;
+    const spec = (id: string) => {
+      const task = this.tabTask(id);
+      return task
+        ? { id: task.id, color: task.color, state: task.state, emote: task.emote ?? null, miniEye: task.miniEye ?? null }
+        : null;
+    };
+    return this.tabSlots().map((slot) => ({
+      kind: slot.kind,
+      id: "id" in slot ? slot.id : null,
+      task: slot.kind === "character" ? spec(slot.id) : slot.kind === "mochi" && wearer ? spec(wearer) : null,
+    }));
+  }
+
+  /** A click on the resting tab, window coordinates: the slot under it answers. */
+  private tabClick(x: number, y: number) {
+    const r = this.islandRect();
+    const slots = this.tabSlots();
+    const i = slotAt({ x: x - r.x, y: y - r.y }, slots.length);
+    if (i == null) return;
+    const slot = slots[i];
+    switch (slot.kind) {
+      case "mochi":
+        this.openFromTab("overview");
+        return;
+      case "cue":
+        if (FocusTimer.isActive) {
+          this.openFromTab("timer");
+        } else {
+          this.openFromTab(null);
+          Hydration.clearPrompt();
+          this.setView("hydration");
+        }
+        return;
+      case "character":
+        this.openFromTab(null);
+        this.openPill(slot.id);
+        return;
+      case "pinned":
+        // The ones that only switch the view, and the pills, need the island
+        // up first; the rest open panels of their own (`pressRingButton`).
+        if (!edgeAction(slot.id) || slot.id === "timer" || slot.id === "hydration" || slot.id === "agenda") {
+          this.openFromTab(null);
+        }
+        this.pressRingButton(slot.id);
+        return;
+      case "add":
+        if (!this.pickerClosedByPress) this.setPickerOpen(!this.pickerOpen);
+        return;
+    }
+  }
+
+  /**
+   * Opens the island from its tab, as a click on the resting bar does — by
+   * hand, so leaving folds it back — then shows `view` if one is asked.
+   */
+  private openFromTab(view: IslandViewName | null) {
+    if (!State.settings.enabled || this.carry) return;
+    this.setPickerOpen(false);
+    if (this.fsm.state !== "home") this.fsm.click();
+    if (view) this.setView(view);
+  }
+
+  // The card the "+" opens — IslandTabPickerView: every disc the ring can
+  // hold, a row each, pinning it to the tab or taking it off.
+
+  /** The rows, in the order the ring's "Add a button" menu offers them. */
+  private pickerActions() {
+    return EDGE_ACTIONS.filter((a) => a.id !== "agenda" || State.settings.agendaEnabled);
+  }
+
+  private pickerPills() {
+    return INTEGRATION_AGENTS.filter((p) => p.id !== "integration_music" || State.media != null);
+  }
+
+  private pickerSizeNow() {
+    return pickerSize(this.pickerActions().length + this.pickerPills().length, 1);
+  }
+
+  private setPickerOpen(open: boolean) {
+    if (this.pickerOpen === open) return;
+    this.pickerOpen = open;
+    if (open) this.buildPicker();
+    this.pickerEl.classList.toggle("on", open);
+    // The card hangs beside the tab, outside the dock windows: it needs the panel.
+    this.updateWindowCollapsed();
+    this.applyGeometry();
+  }
+
+  private buildPicker() {
+    const pinned = new Set(State.settings.tabPinned ?? []);
+    const row = (action: string, name: string) => {
+      const tick = svg("M5 12.5 L10 17.5 L19 7", 14, { fill: "none", stroke: 1.8 });
+      tick.classList.add("tp-tick");
+      return h("button", {
+        class: pinned.has(action) ? "tp-row pinned" : "tp-row",
+        onclick: () => this.togglePinned(action),
+      },
+        buildDisc(action, State.tasks),
+        h("span", { class: "tp-name", text: name }),
+        tick);
+    };
+    const rows: HTMLElement[] = [h("div", { class: "tp-head", text: t("Pin to the tab") })];
+    for (const a of this.pickerActions()) rows.push(row(a.id, t(a.title)));
+    rows.push(h("div", { class: "tp-divider" }));
+    for (const p of this.pickerPills()) rows.push(row(p.id, t(p.name)));
+    this.pickerEl.replaceChildren(...rows);
+  }
+
+  /** Pinned at the end, in the order of pinning; unpinned wherever it was. */
+  private togglePinned(action: string) {
+    const list = State.settings.tabPinned ?? [];
+    State.settings.tabPinned = list.includes(action) ? list.filter((a) => a !== action) : [...list, action];
+    void Bridge.saveSettings(State.settings);
+    this.buildPicker();
+    State.notify();
+  }
+
+  /** Where the card goes, island-local: beside the tab, centred on the "+", inside the work area. */
+  private pickerPlace(o: { x: number; y: number }): { x: number; y: number; w: number; h: number } | null {
+    const dock = this.anchorGeom.dock;
+    if (!dock || !this.pickerOpen) return null;
+    const addAt = this.tabSlots().findIndex((slot) => slot.kind === "add");
+    if (addAt < 0) return null;
+    const size = this.pickerSizeNow();
+    const reach = intersect({ x: 0, y: 0, w: PANEL_W, h: PANEL_H }, this.workInWindow());
+    const within = { x: reach.x - o.x, y: reach.y - o.y, w: reach.w, h: reach.h };
+    const p = pickerOrigin(addAt, size, dock.side === "right", within);
+    return { x: p.x, y: p.y, w: size.w, h: size.h };
+  }
+
+  /** The open card in window coordinates, for the click-through rect. */
+  private pickerRect(o: { x: number; y: number }): { x: number; y: number; w: number; h: number } | null {
+    const p = this.pickerPlace(o);
+    return p ? { x: o.x + p.x, y: o.y + p.y, w: p.w, h: p.h } : null;
+  }
+
+  private placePicker(rect: { x: number; y: number; w: number; h: number }) {
+    const p = this.pickerPlace(rect);
+    if (!p) return;
+    const st = this.pickerEl.style;
+    st.left = `${rect.x + p.x}px`;
+    st.top = `${rect.y + p.y}px`;
+    st.width = `${p.w}px`;
+    st.height = `${p.h}px`;
+  }
+
+  private pointerInPicker(x: number, y: number): boolean {
+    if (!this.pickerOpen) return false;
+    const t = this.targetSize();
+    const r = this.pickerRect(this.origin(t.w, t.h));
+    return r != null && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
   }
 
   // ── Carrying the island ─────────────────────────────────────────────────────
@@ -2042,7 +2286,12 @@ export class Island {
       this.release(e.clientX, e.clientY);
       return;
     }
-    if (clicked && State.mode !== "expanded") this.fsm.click();
+    if (clicked && State.mode !== "expanded") {
+      // A dock: the slot under the press answers it.
+      if (this.tabResting()) this.tabClick(e.clientX, e.clientY);
+      else this.fsm.click();
+    }
+    this.pickerClosedByPress = false;
   }
 
   /**
@@ -2410,6 +2659,15 @@ export class Island {
     if (!this.hoverGate.hovering(true)) return;
     Sound.resume();
     if (State.mode === "expanded") return;
+    // A docked tab is a dock: resting the pointer on it opens nothing, and
+    // every slot answers a click instead (`tabClick`). The strip it hides into
+    // still wakes to the tab, which then stays up under the pointer; leaving
+    // re-arms the fold.
+    if (this.anchorGeom.dock) {
+      if (State.mode === "hidden") this.fsm.reveal();
+      this.fsm.cancelTimers();
+      return;
+    }
     // At the top the island is in a dead corner of the screen, so a touch of it
     // is a request. At the bottom it lies across the route to the clock and the
     // tray, so down there the pointer has to mean it.
@@ -2499,7 +2757,8 @@ export class Island {
         // A screen first: it holds the island open, so `collapse` would
         // refuse it, and Escape is one of the ways the user takes it away.
         // While the page itself has the keyboard, Rust sends "page-escape".
-        if (this.viewHoldsIslandOpen) this.closeScreen();
+        if (this.pickerOpen) this.setPickerOpen(false);
+        else if (this.viewHoldsIslandOpen) this.closeScreen();
         else if (State.mode === "expanded" && !State.isPinned) this.collapse();
       }
       State.lastActivity = performance.now();
@@ -2571,22 +2830,45 @@ export class Island {
     //
     // Just put down, it stays shut under the hand that put it there until
     // that hand has left it once (`HoverGate`).
-    const hovering = this.hoverGate.hovering(inIsland || (this.hoverGate.quiet && this.justLanded()));
+    // The "+" card is the tab's: on it is on the island.
+    const inPicker = this.pointerInPicker(x, y);
+    const hovering = this.hoverGate.hovering(inIsland || inPicker || (this.hoverGate.quiet && this.justLanded()));
     if (hovering && !this.wasHovering && !this.collapsed) {
       if (this.fsm.state === "coucou") this.greeting.hover();
       // The pointer is here: whatever countdown was running is off, and the
       // island stays open until it leaves.
       this.homeCollapseAt = null;
-      this.fsm.mouseEntered();
+      if (this.anchorGeom.dock && State.mode !== "expanded") {
+        // A docked tab is a dock: resting the pointer on it opens nothing
+        // (`tabClick` answers the slots). The strip wakes to the tab, which
+        // stays up under the pointer; leaving re-arms the fold.
+        if (State.mode === "hidden") this.fsm.reveal();
+        this.fsm.cancelTimers();
+      } else {
+        this.fsm.mouseEntered();
+      }
     }
     if (!hovering && this.wasHovering) {
       // Leaving no longer starts a countdown worth drawing — the island is on
       // its way out within the grace period.
       this.homeCollapseAt = null;
       this.fsm.mouseLeft();
+      // Left the tab and its card both: the card goes, as a menu would. Rust
+      // reports no press outside the window, so the leave is what closes it.
+      if (this.pickerOpen) this.setPickerOpen(false);
     }
     this.wasHovering = hovering;
     this.wasInIsland = inIsland;
+
+    // Which slot of a resting tab the pointer is on, for its hover.
+    const ir = this.islandRect();
+    const hoverSlot = this.tabResting() && inIsland
+      ? slotAt({ x: x - ir.x, y: y - ir.y }, this.tabSlotCount())
+      : null;
+    if (hoverSlot !== this.tabHover) {
+      this.tabHover = hoverSlot;
+      this.paintTabHover();
+    }
 
     // Bot hover → love
     const overBot = State.mode === "expanded" && State.stateOverride == null && this.isBotHit(x, y);
@@ -2827,8 +3109,9 @@ export class Island {
     // still put a speck where he was heading.
     const gone = this.botSize.value < 1;
     // The drop canvas draws its own Mochi; two of them would overlap.
+    // A character chosen for the tab draws in Mochi's slot; Mochi steps aside.
     const visible = p.opacity > 0 && !greetingActive && !this.uploadActive && !this.charactersOff
-      && !covered && !gone;
+      && !covered && !gone && !this.tabWearsOther();
     this.botCanvas.style.opacity = visible ? "1" : "0";
 
     // No glow on a screen: the island's Mochi has stepped out of both, his glow
@@ -3158,7 +3441,10 @@ export class Island {
     // faces give it up until the reminder is answered.
     const sipping = compact && !counting && Hydration.enabled && Hydration.awaiting;
     this.compactSip.sync(sipping);
-    const showGrid = compact && !counting && !sipping && !State.settings.hideCharacters;
+    // Docked, the bar stands up as a tab with a column of slots under Mochi,
+    // and nothing of the bar's right-hand side applies.
+    const tab = compact && this.anchorGeom.dock != null && !this.carry;
+    const showGrid = compact && !tab && !counting && !sipping && !State.settings.hideCharacters;
     this.compactTimer.style.opacity = compact && counting ? "1" : "0";
     if (compact && counting) {
       this.compactTimer.textContent = FocusTimer.clock;
@@ -3177,6 +3463,22 @@ export class Island {
         pruneMiniBots();
       }
     }
+
+    // The docked tab's column, and the window it needs: Rust sizes the dock
+    // windows from the slot count, and is told again when it changes —
+    // something pinned, a cue come or gone. Not while a card is open, which
+    // the fold brings back in step.
+    this.syncTabSlots(tab ? this.tabSlots() : []);
+    const slots = this.tabSlotCount();
+    if (slots !== this.lastTabSlots) {
+      this.lastTabSlots = slots;
+      if (this.anchorGeom.dock && !this.carry && !this.lifting) {
+        if (State.mode !== "expanded") void Bridge.setCollapsed(this.collapsed, slots);
+        this.animateGeometry(false);
+        this.positionWakeStrip();
+      }
+    }
+    if (this.pickerOpen && !tab) this.setPickerOpen(false);
 
     syncMiniBotStates(State.tasks);
     this.engine.setState(State.effectiveState);
@@ -3223,6 +3525,8 @@ export class Island {
         id: t.id, color: t.color, state: t.state, emote: t.emote ?? null, miniEye: t.miniEye ?? null,
       })),
       atoConnection: State.messageStatus.ato?.state ?? null,
+      tabSlots: this.anchorGeom.dock ? this.restingTabSlots() : [],
+      tabWearer: State.settings.tabCharacter === "automatic" ? null : State.settings.tabCharacter,
     };
     const sent = JSON.stringify(resting);
     if (sent === this.restingSent) return;

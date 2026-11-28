@@ -706,8 +706,8 @@ pub fn resting_bar(screen: &ScreenInfo, position: &str) -> RestingBar {
         // a window beside it: in the upper half, what opens hangs under it.
         Placement::Dock { side, fy } => {
             let (aw, ah) = (screen.work_width, screen.work_height);
-            let g = anchor::dock_geometry(side, fy, aw, ah, &anchor::METRICS);
-            let tab = anchor::METRICS.tab;
+            let tab = crate::tab::live();
+            let g = anchor::dock_geometry(side, fy, aw, ah, &anchor::METRICS.with_tab(tab));
             let centre = g.win_y + g.off_y;
             RestingBar::Free {
                 top: centre - tab.h / 2.0,
@@ -925,15 +925,16 @@ pub fn apply_geometry(app: &AppHandle, collapsed: bool) {
 /// window there takes the clicks meant for the clock. So it is cut short
 /// instead, which on a Mac never comes up — the Dock is not where its clock is.
 fn dock_window(side: Side, fy: f64, aw: f64, ah: f64, fold: Fold) -> (f64, f64, f64, f64) {
-    let g = anchor::dock_geometry(side, fy, aw, ah, &anchor::METRICS);
-    let tab = anchor::METRICS.tab;
+    // The tab the page is drawing: as tall as what it holds (tab.rs).
+    let tab = crate::tab::live();
+    let g = anchor::dock_geometry(side, fy, aw, ah, &anchor::METRICS.with_tab(tab));
     let tab_top = g.win_y + g.off_y - tab.h / 2.0;
     let against = |w: f64| if side == Side::Left { 0.0 } else { aw - w };
     match fold {
         Fold::Panel => (PANEL_W, PANEL_H, g.win_x, g.win_y),
         Fold::Strip => (DOCK_STRIP_W, tab.h, against(DOCK_STRIP_W), tab_top),
         Fold::Bar => {
-            let h = DOCK_REST_H.min(ah - tab_top).max(tab.h);
+            let h = (tab.h + HANDLE_BAND).min(ah - tab_top).max(tab.h);
             (DOCK_REST_W, h, against(DOCK_REST_W), tab_top)
         }
     }
