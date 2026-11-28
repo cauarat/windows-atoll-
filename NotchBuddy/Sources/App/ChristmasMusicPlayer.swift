@@ -1,5 +1,6 @@
 #if !APPSTORE
 import AppKit
+import MediaPlayer
 import WebKit
 
 // MARK: - Christmas music
@@ -26,6 +27,19 @@ import WebKit
 ///   plays, so the card cannot learn about it from the system the way it does
 ///   for Spotify. That is why the card asks this object directly.
 ///
+/// And one more, found later, in front of the user:
+///
+/// - **WebKit takes Now Playing late.** It claims the Mac's play/pause only
+///   once the video makes a sound, and at launch that was anywhere from one to
+///   thirty-four seconds after the page was asked for, measured on one Mac in
+///   one afternoon. Until then the play key, a tap on the headphones or the
+///   system's own toggle went to whatever played last — and *started* it:
+///   somebody's paused Spotify or YouTube tab, out of nowhere, just as Notchy
+///   said hello, and the card then stepped aside for it. So the player claims
+///   Now Playing itself the moment the music is asked for
+///   (``claimNowPlaying()``), and gives it back when the music steps aside or
+///   stops.
+///
 /// Nothing runs until the first `play()`, and a player that steps aside for
 /// another app is torn down, not paused: the island owes 0 % CPU when hidden,
 /// and a parked YouTube page is not that.
@@ -37,6 +51,10 @@ final class ChristmasMusicPlayer: NSObject, ObservableObject {
     /// the island's Christmas music was asked to be. Its `list=RD…` radio mix is
     /// generated per viewer and cannot be embedded, so the one video loops.
     static let videoID = "asv5QPt2UQM"
+
+    /// How loud the music plays, in YouTube's own player, out of 100: half, so
+    /// the hello is music and not a blast at whatever the Mac's volume is.
+    static let volume = 50
 
     /// Who is embedding, for YouTube's embedder check.
     private static let referer = "https://louis-cfm.github.io/coucou/"
@@ -75,6 +93,15 @@ final class ChristmasMusicPlayer: NSObject, ObservableObject {
     /// The launch greeting starts it once per run, however often the greeting
     /// is replayed from the debug menu.
     private var startedWithGreeting = false
+
+    /// Asked to play, and the page has not said it is playing yet. A pause in
+    /// this window — the play key, pressed at a sudden sound — has no video to
+    /// pause yet, so it takes the page down instead of being lost.
+    private var starting = false
+
+    /// What was registered with the Mac's remote commands while this is the
+    /// music, so exactly that is taken back.
+    private var commandTargets: [(command: MPRemoteCommand, target: Any)] = []
 
     private var window: NSWindow?
     private var webView: WKWebView?
@@ -116,6 +143,10 @@ final class ChristmasMusicPlayer: NSObject, ObservableObject {
         }
         activatedAt = Date()
         isActive = true
+        starting = !isPlaying
+        // Before the page, not once it plays: the play key belongs to this
+        // music from the moment it is asked for.
+        claimNowPlaying()
         if webView == nil {
             load()
         } else {
@@ -125,11 +156,19 @@ final class ChristmasMusicPlayer: NSObject, ObservableObject {
     }
 
     func pause() {
+        if starting {
+            // Nothing has played yet, so there is no video to pause. The page
+            // goes; the music stays on the card, paused where it was.
+            tearDown()
+            publishNowPlaying()
+            log("paused before it started")
+            return
+        }
         run("window.__notchyChristmas && window.__notchyChristmas.pause()")
     }
 
     func toggle() {
-        isPlaying ? pause() : play()
+        isPlaying || starting ? pause() : play()
     }
 
     func seek(to time: Double) {
@@ -137,15 +176,21 @@ final class ChristmasMusicPlayer: NSObject, ObservableObject {
         anchorTime = t
         anchorDate = Date()
         run("window.__notchyChristmas && window.__notchyChristmas.seek(\(t))")
+        publishNowPlaying()
     }
 
     /// Another app started playing: the Christmas music steps aside, and its
     /// page goes with it. The folder brings it back from where it was.
-    func yield() {
+    ///
+    /// `source` is the app it stepped aside for, by bundle id, for the log:
+    /// from the card, stepping aside looks exactly like a player that never
+    /// started.
+    func yield(to source: String) {
         guard isActive else { return }
         tearDown()
         isActive = false
-        log("yielded to another player at \(Int(resumeAt)) s")
+        releaseNowPlaying()
+        log("yielded to \(source) at \(Int(resumeAt)) s")
     }
 
     /// Off entirely: the setting, or Notchy's master switch.
@@ -153,10 +198,11 @@ final class ChristmasMusicPlayer: NSObject, ObservableObject {
         guard isActive || webView != nil else { return }
         tearDown()
         isActive = false
+        releaseNowPlaying()
     }
 
-    /// Notchy's own bundle — what MediaRemote would name if it ever did report
-    /// this player.
+    /// Notchy's own bundle — what MediaRemote names while this player holds
+    /// Now Playing (``claimNowPlaying()``).
     static func isOwn(_ bundleIdentifier: String) -> Bool {
         !bundleIdentifier.isEmpty && bundleIdentifier == Bundle.main.bundleIdentifier
     }
@@ -218,6 +264,7 @@ final class ChristmasMusicPlayer: NSObject, ObservableObject {
 
     private func tearDown() {
         resumeAt = elapsed
+        starting = false
         isPlaying = false
         anchorTime = resumeAt
         guard let view = webView else { return }
@@ -272,9 +319,89 @@ final class ChristmasMusicPlayer: NSObject, ObservableObject {
             anchorDate = Date()
         }
         if let d = report["d"] as? Double, d.isFinite, d > 0, d != duration { duration = d }
-        if let playing = report["playing"] as? Bool, playing != isPlaying { isPlaying = playing }
+        if let playing = report["playing"] as? Bool {
+            if playing { starting = false }
+            if playing != isPlaying { isPlaying = playing }
+        }
         if let t = report["title"] as? String, !t.isEmpty, t != title { title = t }
         if let a = report["author"] as? String, !a.isEmpty, a != author { author = a }
+        publishNowPlaying()
+    }
+
+    // MARK: - The Mac's Now Playing
+
+    /// Makes this music the Mac's Now Playing: the play key, the headphones and
+    /// Control Center act on it, and on nothing that played before it.
+    ///
+    /// Needs no sound from this process — the system takes the claim from the
+    /// info and the handlers alone, which is the point: it holds before the
+    /// page has played a note.
+    private func claimNowPlaying() {
+        if commandTargets.isEmpty {
+            let center = MPRemoteCommandCenter.shared()
+            let commands: [(MPRemoteCommand, (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus)] = [
+                (center.playCommand, Self.handler { $0.play() }),
+                (center.pauseCommand, Self.handler { $0.pause() }),
+                (center.togglePlayPauseCommand, Self.handler { $0.toggle() }),
+                (center.changePlaybackPositionCommand, Self.seekHandler),
+            ]
+            commandTargets = commands.map { command, handler in
+                command.isEnabled = true
+                return (command, command.addTarget(handler: handler))
+            }
+        }
+        publishNowPlaying()
+    }
+
+    /// The track as the card shows it — and playing from the moment it is asked
+    /// for, since a claim made "paused" would not take the play key from the
+    /// app that had it.
+    private func publishNowPlaying() {
+        guard isActive, !commandTargets.isEmpty else { return }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: title.isEmpty ? L("Notchy's Christmas music") : title,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+        ]
+        if !author.isEmpty { info[MPMediaItemPropertyArtist] = author }
+        if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = info
+        center.playbackState = isPlaying || starting ? .playing : .paused
+    }
+
+    /// Hands Now Playing back. Whatever played before becomes the system's
+    /// again — paused, as it was.
+    private func releaseNowPlaying() {
+        guard !commandTargets.isEmpty else { return }
+        for (command, target) in commandTargets { command.removeTarget(target) }
+        commandTargets.removeAll()
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = nil
+        center.playbackState = .stopped
+    }
+
+    /// A remote-command handler that does its work on the main actor.
+    ///
+    /// Built outside the class's isolation on purpose. MediaPlayer promises no
+    /// particular queue for handlers, and a closure written inside this
+    /// @MainActor type would carry a main-queue assertion to whichever one it
+    /// is called on — a SIGTRAP, not a build error. This one only hops.
+    nonisolated private static func handler(
+        _ action: @escaping @MainActor @Sendable (ChristmasMusicPlayer) -> Void
+    ) -> (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
+        { _ in
+            Task { @MainActor in action(ChristmasMusicPlayer.shared) }
+            return .success
+        }
+    }
+
+    /// The scrubber in Control Center.
+    nonisolated private static func seekHandler(_ event: MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
+        guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+        let position = event.positionTime
+        Task { @MainActor in ChristmasMusicPlayer.shared.seek(to: position) }
+        return .success
     }
 
     private func log(_ line: String) {
@@ -284,11 +411,25 @@ final class ChristmasMusicPlayer: NSObject, ObservableObject {
     /// Watches the page's `<video>` and reports on it: at once for play, pause
     /// and seek, and every five seconds otherwise — the card extrapolates in
     /// between. `ended` restarts it, in case the embed's own loop does not.
+    ///
+    /// It also sets the volume, on every start, before a sound is made. YouTube
+    /// puts its own player's level back on the `<video>` (100, with nothing
+    /// remembered), so the level goes to the player; the element is set as
+    /// well for the instant before the player takes it. `play` fires ahead of
+    /// the audio and does not bubble, hence listening for it on the way down.
     private static let bridge = #"""
     (() => {
       if (window.__notchyChristmas) return;
       const post = (m) => { try { window.webkit.messageHandlers.notchyChristmas.postMessage(m); } catch (_) {} };
       const player = () => document.querySelector('#movie_player');
+      const VOLUME = \#(volume);
+      const level = (v) => {
+        try { const p = player(); if (p && p.setVolume) p.setVolume(VOLUME); } catch (_) {}
+        if (v) v.volume = VOLUME / 100;
+      };
+      document.addEventListener('play', (e) => {
+        if (e.target instanceof HTMLMediaElement) level(e.target);
+      }, true);
       let video = null, last = 0;
       const report = (now) => {
         if (!video) return;
@@ -308,6 +449,7 @@ final class ChristmasMusicPlayer: NSObject, ObservableObject {
       };
       const attach = (v) => {
         video = v;
+        level(v);
         ['play', 'playing', 'pause', 'seeked', 'durationchange', 'loadedmetadata'].forEach((e) =>
           v.addEventListener(e, () => report(true)));
         v.addEventListener('timeupdate', () => report(false));
