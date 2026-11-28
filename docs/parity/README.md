@@ -58,6 +58,23 @@ with the box in the General pane, the Mac's strings and the same switches (docs/
 Windows and Linux are not a gap in the island's parity but a missing feature, said so in docs/ANDROID.md and
 the README.
 
+## Where the island sits (2026-11-28)
+
+The island can be carried anywhere on any display, docked to a side as a tab, and each display keeps a spot of its own; the displays mode says where it may be (follow the pointer, every display, main display, custom). The rules are one table for three ports — `IslandAnchor.swift` / `core/anchor.ts` / `anchor.rs` and `IslandDisplays.swift` / `core/displays.ts` / `displays.rs`, each checked against the fixtures the Swift suites write (`tests/fixtures/island-anchor.tsv`, `island-displays.tsv`) — so what differs below is where a platform cannot do what the Mac does, not arithmetic.
+
+- **Owner's:** a display with no spot of its own takes bottom right on a PC, top centre (the notch) on a Mac — the placement decision above.
+- **Platform-forced, every PC:**
+  - The menu bar. On a Mac only the notch, top centre, sits over the menu bar; top left and top right sit just under it, so the Apple menu and the status items stay uncovered (`IslandAnchor.Rules.mac`). A PC's whole top row sits against the top of the screen, and its bottom row 2 px above the taskbar (`Rules.pc`).
+  - Lifting. The island is out of sight for one round trip as it lifts: its window grows into a surface over the whole display, and for a frame it would otherwise be drawn in the display's top-left corner. The Mac's panel never changes size to be carried.
+  - A display change mid-carry. Windows ends the carry and puts the island back if a display is added, removed, moved or rescaled while it is in the hand: the surface is one display's window, sized at the lift. A taskbar sliding out only redraws the zones. The Mac carries on, reading the displays every frame.
+  - A docked tab's handle is cut short at the bottom of the work area rather than hung over the taskbar, whose clicks (the clock, Start) the window there would take.
+  - The zones are CSS approximations of `IslandDropZonesView`: its shadow, radius 6, is a 12 px drop-shadow; the 1.5 and 2.5 px strokes are inset box-shadows, because Chromium rounds borders to whole pixels; the corners are circular, not SwiftUI's continuous curve.
+- **Platform-forced, Linux:**
+  - There is no cursor outside the island's own surface (Wayland), so "Follow the pointer" cannot follow it: the island stays on the output it is on, the main one at launch.
+  - A carry stays on the output it began on, for the same reason. Settings' map of the displays moves it to another.
+  - A display is keyed by GDK's name for its output, twins numbered left to right as the Mac numbers displays that share a ColorSync UUID: tao gives nothing steadier. Windows keys one by its monitor's device path, which outlives a reboot.
+  - GNOME has no layer-shell, so there the island is an ordinary window and the window manager decides where it goes: a spot, a dock and a carry all depend on it honouring the position asked for.
+
 ## Phases
 
 Each phase is one branch, one PR into `notchy`, merged when CI is green.

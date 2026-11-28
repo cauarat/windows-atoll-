@@ -20,10 +20,10 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [ ] **IC-G13** · medium · visual · S — The WhatsApp disc draws an ellipsis — _Phase 4_
 - [ ] **IC-G15** · medium · behaviour · M — Escape only closes the island when its window has keyboard focus — _Phase 7_
 - [ ] **IC-G17** · medium · behaviour · S — The close shortcut and header X collapse instead of dismissing — _Phase 3_
-- [ ] **IC-G18** · medium · behaviour · M — Multi-display: Windows stays on the primary display by default and has no per-display choice — _Phase 4_
+- [x] **IC-G18** · medium · behaviour · M — Multi-display: Windows stays on the primary display by default and has no per-display choice — _Phase 4 — done: the Mac's four modes (follow the pointer, every display, main display, custom), a spot of its own per display, and no following the pointer while a card is open or the island is in the hand_
 - [ ] **IC-G19** · medium · behaviour · S — Hovering open after an approval folded away shows Home, not the waiting approval — _Phase 5_
 - [ ] **IC-G20** · medium · behaviour · S — FSM click is ignored from 'hidden', and there is no reopen branch for home-but-not-expanded — _Phase 4_
-- [ ] **IC-G22** · medium · behaviour · S — Pick-up and drop feedback differs: no happy emote, no 'approve' on drop, plus a Windows-only glow ring — _Phase 7_
+- [x] **IC-G22** · medium · behaviour · S — Pick-up and drop feedback differs: no happy emote, no 'approve' on drop, plus a Windows-only glow ring — _Phase 7 — done: the two-second hold and its glow are gone with the Mac's press-and-move carry; lifting peeks and puts on Mochi's happy face, the drop plays approve_
 - [x] **IC-G25** · medium · missing on windows · M — A second click on the Now Playing pill opens nothing — _Phase 7_
 - [ ] **IC-G26** · medium · platform forced · M — Claude Code pill target opens VS Code instead of bringing up the running terminal — _Phase 5_
 - [ ] **IC-G27** · medium · copy · S — Pill catalog lacks subtitles and icons, and the idle card copy differs — _Phase 5_
@@ -52,7 +52,7 @@ AppDelegate.setupIsland creates one IslandWindowController on the display under 
 
 IslandWindowController owns a borderless, non-activating NSPanel (IslandPanel). It is 1200x820, sits at level mainMenu+3, joins all Spaces including full-screen ones, and starts click-through. Its contentView holds an NSHostingView(IslandRootView) with a FileDropNSView on top of it. The controller also runs:
 - A 60 Hz pollFrame for hover and stay rects (6/20 pt), click-through, following the cursor across displays and hovering over Mochi.
-- NSEvent monitors: a global and a local Escape, ⌘V paste, mouse down/drag/up for click-to-open, hold-to-move (2 s), slap and drag-to-window attach, and a global "show island" hotkey.
+- NSEvent monitors: a global and a local Escape, ⌘V paste, mouse down/drag/up for click-to-open, the carry (press and move 4 pt, `IslandGrab`), slap and drag-to-window attach, and a global "show island" hotkey.
 - NotificationCenter wiring: hookExpand→notify, hookReveal, a silent musicReveal, inbox (sound "question"), agenda, hydration, timer, islandDismiss/closeHotKeyPressed→dismiss, and islandPositionChanged.
 - IslandStateMachine (hidden/petit/home/coucou), which drives setMode/expand.
 - IslandAnchor (six presets plus free drop, default top-centre), with IslandScreenGeometry measured per display: the notch when there is one, otherwise 80x24 and 240x24 compact.
@@ -92,9 +92,10 @@ TS main.ts boots the Island and wires the cursor, tray, close-shortcut, screen-c
 island/island.ts merges IslandWindowController and IslandRootView into one class. DOM tree:
 - #root
   - #wake-strip
+  - #drop-zones, with #drop-landing (drawn only while the island is carried: the Mac's IslandDropZones panel)
   - #edge-ring (sibling of the island)
+  - #dock-handle (the arc under a docked tab: IslandDockHandle)
   - #island
-    - #grab-glow (Windows-only)
     - #island-clip: snow, greeting canvas, upload layer, #content (#header, #views), snowfall
     - #bot-glow
     - #bot-canvas
@@ -430,7 +431,7 @@ Found with IC-G39.
 - View heights and Mochi placement for overview, empty, approval, question, error, finished, confused, upload, choose, mail, prompt, searching, result, note, message, timer, media and greeting; chat height min(300, 240+40n); message card growth and the 650 cap (parity-tested); botPosition formula (header 42, card 84, half the growth); compact Mochi (40,16,20) at 32 px height.
 - Bot glow colours, opacities, 2.2x size, 6 px blur and 0.4 s transition; Mochi position spring 0.5/0.72.
 - Mochi hover: blink, scale 1.08, 'hover', hearts and 'love' after 1.9 s, 6 s cooldown, re-armed after 40 px of movement. Slap: 'slap' plus 'annoyed' after 60 ms; dizzy after 3 slaps within 1.7 s; recovers after 3.3 s to the previous view with the happy emote.
-- Placement logic: six presets with identical labels, 'free:fx,fy' drops, magnet 48, freeGeometry, islandX/islandY (Swift↔TS parity-tested by scripts/test-island-anchor.sh; Rust has its own copy of the table); hold-to-move 2 s with 6 px slop; resting-only pick-up.
+- Placement logic: six presets with identical labels, 'free:fx,fy' drops, 'left:fy'/'right:fy' docks, magnet 48, freeGeometry, the drop zones, islandX/islandY (Swift, TS and Rust all checked against the table the Swift suite writes, tests/fixtures/island-anchor.tsv); a spot per display and the four display modes (tests/fixtures/island-displays.tsv); the carry: header middle, resting island or tab handle, 4 px to lift, no reopening under the hand until it has left (scripts/test-island-grab.sh).
 - Edge ring geometry: diameter 34, gap 10, spacing 8, centre formula (columns centred on the island's mid-height, the row on its mid-width), shown only when open, part of the click-through and stay rect when open. Disc #0E0F11 with a 1 px border at 22% of the tint (75% on hover), 1.08 hover scale, 0 2 5 black 45% shadow. Mattermost and Ato marks drawn from the same ratios at 16 px. Clipboard #8AB4F8, Focus timer #F5A524, Settings #8E939C, Site #38BDF8; clipboard disc toggles the clipboard window.
 - Pill catalog ids, names, colours and order (Claude Code #F5F6F8, Now Playing #FA2D48, Mattermost #1B6FF3, Ato #1B2FEB, WhatsApp #25D366, Notifications #FFFFFF); Claude Code always loaded; default active set {notifications, mattermost, ato, music}; ring defaults exclude Claude Code.
 - Pill-open rules: a second click on the same pill while the island is up also opens the service; 6 px pointer slop for a second click that misses a moved disc; forgotten when the island closes; app → website → nothing resolution. Message pill → its list; Notifications → all sources; others → Home with that pill in focus; 'blip' on a pill click.
