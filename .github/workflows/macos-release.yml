@@ -65,7 +65,10 @@ jobs:
           DMG=$(ls dist/*.dmg)
           MOUNT=$(hdiutil attach -nobrowse -readonly "$DMG" | tail -1 | awk '{print $NF}')
           codesign --verify --deep --strict "$MOUNT/Notchy.app"
-          lipo -archs "$MOUNT/Notchy.app/Contents/MacOS/Notchy"
+          # Both, or nothing is published: 0.1.32 went out arm64-only.
+          ARCHS=$(lipo -archs "$MOUNT/Notchy.app/Contents/MacOS/Notchy")
+          echo "architectures: $ARCHS"
+          [[ " $ARCHS " == *" arm64 "* && " $ARCHS " == *" x86_64 "* ]]
           test -L "$MOUNT/Applications"
           hdiutil detach "$MOUNT" -quiet
 

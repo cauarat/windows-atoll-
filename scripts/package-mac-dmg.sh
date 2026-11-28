@@ -36,6 +36,13 @@ die() { printf '\n  error: %s\n\n' "$*" >&2; exit 1; }
 # here is precisely to produce a build for a machine that has no Developer ID.
 NOSIGN=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO)
 
+# Both architectures, said outright. Left to the defaults, the Release build
+# came out arm64-only on CI on 2026-11-28 — xcodegen 2.46 → 2.48 and a new
+# runner image arrived the same week — and mac-v0.1.32 shipped an app no Intel
+# Mac could open, while the same defaults said universal on every Mac it was
+# tried on by hand.
+UNIVERSAL=(ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO)
+
 say "Building $SCHEME (Release)…"
 # The output goes to a file because a clean build prints thousands of lines
 # nobody reads. It used to go to /dev/null, which threw away the only thing
@@ -44,7 +51,7 @@ say "Building $SCHEME (Release)…"
 # "run it by hand" is no use on a runner that is already gone.
 BUILD_LOG=$(mktemp "${TMPDIR:-/tmp}/notchy-build.XXXXXX")
 if ! ( cd NotchBuddy && xcodegen >/dev/null \
-       && xcodebuild -scheme "$SCHEME" -configuration Release "${NOSIGN[@]}" build ) \
+       && xcodebuild -scheme "$SCHEME" -configuration Release "${NOSIGN[@]}" "${UNIVERSAL[@]}" build ) \
      >"$BUILD_LOG" 2>&1
 then
   printf '\n  --- what the compiler said ---\n' >&2
@@ -54,12 +61,19 @@ fi
 rm -f "$BUILD_LOG"
 
 BUILT=$(
-  xcodebuild -scheme "$SCHEME" -configuration Release "${NOSIGN[@]}" -showBuildSettings \
+  xcodebuild -scheme "$SCHEME" -configuration Release "${NOSIGN[@]}" "${UNIVERSAL[@]}" -showBuildSettings \
     -project NotchBuddy/NotchBuddy.xcodeproj 2>/dev/null \
   | awk -F' = ' '/ BUILT_PRODUCTS_DIR = /{print $2; exit}'
 )
 APP="$BUILT/$APP_NAME.app"
 [ -d "$APP" ] || die "no $APP_NAME.app in $BUILT"
+
+# Refused here, before there is an image to publish: a one-architecture app
+# looks exactly like a good one until someone on the other kind of Mac opens it.
+GOT=$(lipo -archs "$APP/Contents/MacOS/$APP_NAME" 2>/dev/null || echo "none")
+for arch in arm64 x86_64; do
+  [[ " $GOT " == *" $arch "* ]] || die "the app was built for $GOT only — no $arch, so some Macs could not open it"
+done
 
 # ── 2. Stage and sign ─────────────────────────────────────────────────────────
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/notchy-dmg.XXXXXX")
