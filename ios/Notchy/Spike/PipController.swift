@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import CoreMedia
+import Observation
 import SwiftUI
 import UIKit
 
@@ -31,7 +32,7 @@ final class PipController: NSObject, ObservableObject {
     }
 
     @Published var mode: Mode { didSet { guard mode != oldValue else { return }; save(); log("mode", mode.rawValue); rebuild() } }
-    @Published var fps: Double { didSet { guard fps != oldValue else { return }; save(); log("fps", "\(Int(fps))"); if mode == .sampleBuffer { startFrames() } } }
+    @Published var fps: Double { didSet { guard fps != oldValue else { return }; save(); log("fps", "\(Int(fps))"); updateLoop() } }
     @Published var autoStart: Bool {
         didSet { save(); pip?.canStartPictureInPictureAutomaticallyFromInline = autoStart; log("autoStart", "\(autoStart)") }
     }
@@ -39,6 +40,12 @@ final class PipController: NSObject, ObservableObject {
     @Published var silentAudio: Bool { didSet { guard silentAudio != oldValue else { return }; save(); updateSilentAudio() } }
     /// 0 = off; otherwise minutes per step of the 30 → 5 → 1 fps ladder that starts with the window.
     @Published var ladderMinutes: Int { didSet { save() } }
+    /// Video call mode: the app's own clock redraws Mochi at `fps`. iOS 27 stops the presentation loop
+    /// of views hosted in the video-call window (they advance only on a forced UI pass: Azure ACS
+    /// SwiftPM-AzureCommunicationCalling issue 17), so a TimelineView there may freeze; off compares.
+    @Published var appClock: Bool { didSet { guard appClock != oldValue else { return }; save(); log("appClock", "\(appClock)"); updateLoop() } }
+    /// Video call mode: a layout pass on the hosted view every frame, the workaround that issue reports.
+    @Published var forceLayout: Bool { didSet { guard forceLayout != oldValue else { return }; save(); log("forceLayout", "\(forceLayout)") } }
 
     @Published private(set) var possible = false
     @Published private(set) var active = false
@@ -53,7 +60,11 @@ final class PipController: NSObject, ObservableObject {
     private weak var source: PipSourceUIView?
     private var callVC: AVPictureInPictureVideoCallViewController?
     private var frameTimer: DispatchSourceTimer?
-    private let engine = BotEngine()
+    /// Mochi for the window, stepped by the frame loop (sample buffers, and the video call's app clock).
+    let engine = BotEngine()
+    let clock = PipClock()
+    private var windowUp = false
+    private var lastFlushLog = Date.distantPast
     private var engineState: BotState?
     private var pool: CVPixelBufferPool?
     private var poolSize = (0, 0)
@@ -75,6 +86,8 @@ final class PipController: NSObject, ObservableObject {
         mixWithOthers = d.object(forKey: "spike.mix") as? Bool ?? true
         silentAudio = d.object(forKey: "spike.silent") as? Bool ?? false
         ladderMinutes = d.object(forKey: "spike.ladder") as? Int ?? 0
+        appClock = d.object(forKey: "spike.appClock") as? Bool ?? true
+        forceLayout = d.object(forKey: "spike.forceLayout") as? Bool ?? false
         super.init()
         displayLayer.videoGravity = .resizeAspect
         displayLayer.backgroundColor = UIColor.black.cgColor
@@ -82,7 +95,7 @@ final class PipController: NSObject, ObservableObject {
 
     var summary: String {
         "\(mode.rawValue) \(Int(fps))fps \(active ? "ACTIVE" : "off")\(suspended ? " SUSPENDED" : "")\(possible ? "" : " not-possible")"
-            + "\(silentAudio ? " +silent" : "")"
+            + "\(silentAudio ? " +silent" : "")\(mode == .videoCall ? (appClock ? " appClock" : " timeline") : "")\(forceLayout ? " +layout" : "")"
     }
 
     func takeFrameCount() -> Int {
@@ -113,10 +126,9 @@ final class PipController: NSObject, ObservableObject {
         let content: AVPictureInPictureController.ContentSource
         switch mode {
         case .videoCall:
-            stopFrames()
             let vc = AVPictureInPictureVideoCallViewController()
             vc.preferredContentSize = Self.design
-            let host = UIHostingController(rootView: PipRoot())
+            let host = UIHostingController(rootView: PipRoot(live: true))
             host.view.backgroundColor = .black
             host.view.frame = vc.view.bounds
             host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -129,7 +141,6 @@ final class PipController: NSObject, ObservableObject {
             displayLayer.frame = source.bounds
             source.layer.addSublayer(displayLayer)
             content = AVPictureInPictureController.ContentSource(sampleBufferDisplayLayer: displayLayer, playbackDelegate: playback)
-            startFrames()
         }
         // Where PiP is not supported (the simulator says so) the initializer returns nil although Swift
         // imports it as non-optional; touching that object traps. Check the raw pointer first.
@@ -147,6 +158,7 @@ final class PipController: NSObject, ObservableObject {
         controller.requiresLinearPlayback = true
         pip = controller
         kvo = Self.observe(controller)
+        updateLoop()
         log("build", "\(mode.rawValue) · autoStart \(autoStart) · source \(Int(source.bounds.width))×\(Int(source.bounds.height)) · supported \(supported)")
     }
 
@@ -227,26 +239,46 @@ final class PipController: NSObject, ObservableObject {
         }
     }
 
-    // MARK: Sample buffers
+    // MARK: The frame loop
 
-    private func startFrames() {
+    /// One loop for both modes, at `fps`: it steps Mochi, then enqueues a frame (sample buffers, always,
+    /// so the inline layer has a picture) or ticks the clock the window's SwiftUI view redraws from
+    /// (video call with the app clock, only while the window is up).
+    private func updateLoop() {
         frameTimer?.cancel()
         frameTimer = nil
-        guard mode == .sampleBuffer else { return }
+        let wanted: Bool
+        switch mode {
+        case .sampleBuffer: wanted = pip != nil
+        case .videoCall: wanted = appClock && windowUp
+        }
+        guard wanted else { return }
         let interval = 1.0 / max(1, fps)
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now(), repeating: interval, leeway: .milliseconds(max(1, Int(interval * 100))))
-        timer.setEventHandler { MainActor.assumeIsolated { PipController.shared.renderFrame() } }
+        timer.setEventHandler { MainActor.assumeIsolated { PipController.shared.frame() } }
         timer.resume()
         frameTimer = timer
     }
 
-    private func stopFrames() {
-        frameTimer?.cancel()
-        frameTimer = nil
+    private func frame() {
+        stepEngine()
+        switch mode {
+        case .sampleBuffer:
+            enqueueFrame()
+        case .videoCall:
+            clock.tick &+= 1
+            if forceLayout, let view = callVC?.view {
+                view.setNeedsLayout()
+                view.layoutIfNeeded()
+            }
+        }
+        let second = Int(Date().timeIntervalSince1970)
+        if second != clock.second { clock.second = second }
+        frameCount += 1
     }
 
-    private func renderFrame() {
+    private func stepEngine() {
         let model = PipModel.current()
         if model.state != engineState {
             engine.setState(model.state, force: engineState == nil)
@@ -257,6 +289,12 @@ final class PipController: NSObject, ObservableObject {
         engine.particleOverhang = PipMochiGeometry.overhang
         // The island's pace: it steps 0.05 a frame whatever the frame rate (BotCanvasView).
         engine.update(dt: 0.05)
+    }
+
+    // MARK: Sample buffers
+
+    private func enqueueFrame() {
+        let model = PipModel.current()
         let engine = self.engine
         let view = PipCard(model: model, fps: fps) { PipEngineMochi(engine: engine) }
             .frame(width: Self.design.width, height: Self.design.height)
@@ -266,8 +304,13 @@ final class PipController: NSObject, ObservableObject {
         renderer.isOpaque = true
         guard let image = renderer.cgImage, let buffer = sampleBuffer(from: image) else { return }
         let output = displayLayer.sampleBufferRenderer
-        if output.status == .failed {
-            log("layer", "renderer failed: \(output.error.map { "\(($0 as NSError).domain) \(($0 as NSError).code)" } ?? "?"), flushing")
+        // Locked for ~30 s, the layer stops decoding until flushed (Apple forums 745840).
+        if output.status == .failed || output.requiresFlushToResumeDecoding {
+            if Date().timeIntervalSince(lastFlushLog) > 10 {
+                lastFlushLog = Date()
+                log("layer", "flush · status \(output.status.rawValue) · requiresFlush \(output.requiresFlushToResumeDecoding) · "
+                    + "error \(output.error.map { "\(($0 as NSError).domain) \(($0 as NSError).code)" } ?? "-")")
+            }
             output.flush()
         }
         output.enqueue(buffer)
@@ -344,7 +387,7 @@ final class PipController: NSObject, ObservableObject {
         log("kvo", "\(key) = \(value) · app \(SpikeMonitor.appState())")
     }
 
-    nonisolated fileprivate static func event(_ text: String) {
+    nonisolated fileprivate static func event(_ text: String, windowUp: Bool? = nil) {
         SpikeLog.shared.log("pip", text)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
@@ -352,6 +395,10 @@ final class PipController: NSObject, ObservableObject {
                 me.lastEvent = text
                 if text == "didStart" { me.startLadder() }
                 if text == "didStop" { me.ladderTask?.cancel() }
+                if let windowUp {
+                    me.windowUp = windowUp
+                    me.updateLoop()
+                }
             }
         }
     }
@@ -364,21 +411,27 @@ final class PipController: NSObject, ObservableObject {
         d.set(mixWithOthers, forKey: "spike.mix")
         d.set(silentAudio, forKey: "spike.silent")
         d.set(ladderMinutes, forKey: "spike.ladder")
+        d.set(appClock, forKey: "spike.appClock")
+        d.set(forceLayout, forKey: "spike.forceLayout")
     }
 
     private func log(_ category: String, _ message: String) { SpikeLog.shared.log("pip." + category, message) }
 }
 
 extension PipController: AVPictureInPictureControllerDelegate {
-    nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) { Self.event("willStart") }
+    nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        Self.event("willStart", windowUp: true)
+    }
     nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) { Self.event("didStart") }
     nonisolated func pictureInPictureController(_ controller: AVPictureInPictureController,
                                                 failedToStartPictureInPictureWithError error: any Error) {
         let e = error as NSError
-        Self.event("failedToStart \(e.domain) \(e.code) \(e.localizedDescription)")
+        Self.event("failedToStart \(e.domain) \(e.code) \(e.localizedDescription)", windowUp: false)
     }
     nonisolated func pictureInPictureControllerWillStopPictureInPicture(_ controller: AVPictureInPictureController) { Self.event("willStop") }
-    nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) { Self.event("didStop") }
+    nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+        Self.event("didStop", windowUp: false)
+    }
     nonisolated func pictureInPictureController(_ controller: AVPictureInPictureController,
                                                 restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
         Self.event("restoreUI")
@@ -435,4 +488,13 @@ struct PipSourceRepresentable: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: PipSourceUIView, context: Context) {}
+}
+
+/// What the window's SwiftUI view redraws from when the app clock drives it: `tick` every frame (Mochi),
+/// `second` once a second (the card, for the pong age). Observation keeps the two apart, so the card is
+/// not re-laid out thirty times a second.
+@MainActor @Observable
+final class PipClock {
+    var tick = 0
+    var second = 0
 }

@@ -103,6 +103,8 @@ struct SpikePanel: View {
                         Text(verbatim: "20 min cada").tag(20)
                         Text(verbatim: "30 min cada").tag(30)
                     }
+                    Toggle("Chamada: Mochi no relógio do app (contorno do iOS 27)", isOn: $pip.appClock)
+                    Toggle("Chamada: forçar layout a cada quadro", isOn: $pip.forceLayout)
                     Toggle("Abrir sozinho ao sair do app", isOn: $pip.autoStart)
                     Toggle("Misturar com outro áudio (a música continua)", isOn: $pip.mixWithOthers)
                     Toggle("Áudio silencioso em loop (variante)", isOn: $pip.silentAudio)

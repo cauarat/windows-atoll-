@@ -182,6 +182,8 @@ struct PipEngineMochi: View {
 
 /// The live window content (video call mode), and the inline preview the window grows from.
 struct PipIslandView: View {
+    /// The PiP window's own copy, as opposed to the inline preview.
+    var live = false
     @EnvironmentObject private var store: PhoneStore
     @EnvironmentObject private var pip: PipController
     @EnvironmentObject private var monitor: SpikeMonitor
@@ -189,26 +191,59 @@ struct PipIslandView: View {
     var body: some View {
         GeometryReader { geo in
             let scale = min(geo.size.width / PipController.design.width, geo.size.height / PipController.design.height)
-            // Once a second at most, so the pong age moves without redrawing the card every frame.
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
+            if live && pip.appClock {
+                // Redrawn by the app's clock: the card once a second, Mochi every frame.
+                let _ = pip.clock.second
                 let model = PipModel.make(store: store, monitor: monitor)
-                PipCard(model: model, fps: pip.fps) {
-                    PhoneBotView(state: model.state, color: model.color, character: model.character,
-                                 particleOverhang: PipMochiGeometry.overhang, interactive: false, fps: pip.fps)
+                fitted(scale: scale, in: geo.size) {
+                    PipCard(model: model, fps: pip.fps) { PipClockMochi(engine: pip.engine, clock: pip.clock) }
                 }
-                .frame(width: PipController.design.width, height: PipController.design.height)
-                .scaleEffect(scale)
-                .frame(width: geo.size.width, height: geo.size.height)
+            } else {
+                // SwiftUI's own schedules: once a second for the card, Mochi's TimelineView at `fps`.
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    let model = PipModel.make(store: store, monitor: monitor)
+                    fitted(scale: scale, in: geo.size) {
+                        PipCard(model: model, fps: pip.fps) {
+                            PhoneBotView(state: model.state, color: model.color, character: model.character,
+                                         particleOverhang: PipMochiGeometry.overhang, interactive: false, fps: pip.fps)
+                        }
+                    }
+                }
             }
         }
         .background(Color.black)
+    }
+
+    private func fitted<Content: View>(scale: CGFloat, in size: CGSize, @ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .frame(width: PipController.design.width, height: PipController.design.height)
+            .scaleEffect(scale)
+            .frame(width: size.width, height: size.height)
+    }
+}
+
+/// Mochi as the frame loop left him; redrawn whenever the clock ticks.
+struct PipClockMochi: View {
+    let engine: BotEngine
+    let clock: PipClock
+
+    var body: some View {
+        let tick = clock.tick
+        Canvas { context, size in
+            _ = tick
+            engine.drawHandsBehind(context: context, size: size)
+            engine.draw(context: context, size: size)
+            engine.drawHandsAndExtras(context: context, size: size)
+        }
     }
 }
 
 /// The hosting controller's root: environment objects are not inherited across UIKit.
 struct PipRoot: View {
+    var live = false
+
     var body: some View {
-        PipIslandView()
+        PipIslandView(live: live)
             .environmentObject(PhoneStore.shared)
             .environmentObject(PipController.shared)
             .environmentObject(SpikeMonitor.shared)
