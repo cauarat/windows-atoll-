@@ -33,6 +33,13 @@ export const CHRISTMAS_VIDEO_ID = "asv5QPt2UQM";
 
 const EMBED_ORIGIN = "https://www.youtube-nocookie.com";
 
+/**
+ * How loud the music plays, in YouTube's own player, out of 100 — half, so the
+ * hello is music and not a blast at whatever the system volume is. The Mac's
+ * `ChristmasMusicPlayer.volume`. The download page's hero unmutes to it too.
+ */
+export const CHRISTMAS_VOLUME = 50;
+
 const thumbnail = (name: string) => `https://i.ytimg.com/vi/${CHRISTMAS_VIDEO_ID}/${name}.jpg`;
 
 /**
@@ -158,12 +165,16 @@ function load() {
 }
 
 /** Ask the embed to report. Repeated until it answers: it ignores a request
- *  that lands before its player is ready. */
+ *  that lands before its player is ready. The volume goes with every ask, so
+ *  the first one the player takes is about as early as it can be — it starts
+ *  at its own 100 otherwise, and the iframe is not ours to reach into the way
+ *  the Mac's page is. */
 function subscribe() {
   if (listenTimer != null) window.clearInterval(listenTimer);
   let tries = 0;
   const ask = () => {
     frame?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), EMBED_ORIGIN);
+    command("setVolume", [CHRISTMAS_VOLUME]);
     if (++tries > 20 && listenTimer != null) {
       window.clearInterval(listenTimer);
       listenTimer = null;
@@ -209,10 +220,12 @@ window.addEventListener("message", (event) => {
   } catch {
     return;
   }
-  // It answered; no need to keep asking.
+  // It answered; no need to keep asking. The level is said once more, now
+  // that something is listening.
   if (listenTimer != null) {
     window.clearInterval(listenTimer);
     listenTimer = null;
+    command("setVolume", [CHRISTMAS_VOLUME]);
   }
 
   let moved = false;
@@ -268,8 +281,12 @@ function applyState(state: number): boolean {
   anchorTime = elapsedNow();
   anchorAt = performance.now();
   playing = now;
-  if (playing) cancelRelease();
-  else scheduleRelease();
+  if (playing) {
+    cancelRelease();
+    // Every start, as on the Mac: nothing between pauses changes it, but a
+    // level the embed dropped is put back before anyone notices.
+    command("setVolume", [CHRISTMAS_VOLUME]);
+  } else scheduleRelease();
   return true;
 }
 

@@ -21,7 +21,7 @@ import { SCENE, S, MAC_CHARACTERS, MAC_DEFAULT_CHARACTER, SAVED_KEY, INBOX, ARRI
 import { State, type Settings } from "../src/core/state";
 import { Hydration } from "../src/core/hydrationStore";
 import { Sound } from "../src/core/sound";
-import { ChristmasMusic } from "../src/island/christmasMusic";
+import { ChristmasMusic, CHRISTMAS_VOLUME } from "../src/island/christmasMusic";
 import * as InboxPhoto from "../src/island/inboxPhoto";
 import type { MessageEvent } from "../src/core/bridge";
 
@@ -189,7 +189,8 @@ function unmute() {
   if (!ytFrame()) return;
   musicMuted = false;
   yt("unMute");
-  yt("setVolume", [100]);
+  // Half, as Notchy plays it — not the page's whole volume at the first click.
+  yt("setVolume", [CHRISTMAS_VOLUME]);
   yt("playVideo");
   tellPage("audible");
 }
