@@ -47,9 +47,6 @@ jobs:
       - name: Island state machine tests
         run: bash scripts/test-island-fsm.sh
 
-      - name: Island display tests
-        run: bash scripts/test-island-displays.sh
-
       - name: Island edge layout tests
         run: bash scripts/test-island-edges.sh
 
@@ -147,10 +144,23 @@ jobs:
       - name: Island resting-bar tests
         run: bash scripts/test-island-resting-bar.sh
 
-      # Where the island is put, the six spots and a dropped one, value for
-      # value against the TypeScript twin that draws it.
+      # Where the island is put — the six spots, a dock, a dropped one and the
+      # zones a carry lights up — value for value against the TypeScript twin
+      # that draws it. The table is tests/fixtures/island-anchor.tsv, which
+      # Rust's tests read as well.
       - name: Island anchor tests
         run: bash scripts/test-island-anchor.sh
+
+      # Which display the island is on in each mode, and what a drop on another
+      # display does to the choice. Here rather than with the other Swift
+      # suites because it checks the TypeScript twin too, and that needs Node.
+      - name: Island display tests
+        run: bash scripts/test-island-displays.sh
+
+      # Picking the island up: where a press can start a carry, when it becomes
+      # one, and the island staying shut under the hand that just put it down.
+      - name: Island grab tests
+        run: bash scripts/test-island-grab.sh
 
       # Windows and Linux: the shortcut the settings window records, in the
       # form the global-shortcut plugin parses.
