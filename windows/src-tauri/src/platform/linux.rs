@@ -29,6 +29,7 @@ use super::{home_dir, LocalTime};
 use crate::anchor::Side;
 use crate::island::{Align, Edge};
 use crate::page_model::{self, Signal};
+use crate::replicas::Spot;
 
 /// File name of the Claude Code relay.
 pub const HOOK_EXE: &str = "coucou-hook";
@@ -442,7 +443,11 @@ pub fn set_layer_free(win: &Window, x: f64, y: f64) {
         return;
     }
     let Ok(gw) = win.gtk_window() else { return };
-    let ptr = gtk_window_ptr(&gw);
+    anchor_free(gtk_window_ptr(&gw), x, y);
+}
+
+/// `set_layer_free`'s anchors, for any layer surface.
+fn anchor_free(ptr: *mut gtk::ffi::GtkWindow, x: f64, y: f64) {
     unsafe {
         layer::gtk_layer_set_anchor(ptr, layer::EDGE_TOP, 1);
         layer::gtk_layer_set_anchor(ptr, layer::EDGE_LEFT, 1);
@@ -463,7 +468,11 @@ pub fn set_layer_side(win: &Window, side: Side, y: f64) {
         return;
     }
     let Ok(gw) = win.gtk_window() else { return };
-    let ptr = gtk_window_ptr(&gw);
+    anchor_side(gtk_window_ptr(&gw), side, y);
+}
+
+/// `set_layer_side`'s anchors, for any layer surface.
+fn anchor_side(ptr: *mut gtk::ffi::GtkWindow, side: Side, y: f64) {
     let left = (side == Side::Left) as c_int;
     unsafe {
         layer::gtk_layer_set_anchor(ptr, layer::EDGE_TOP, 1);
@@ -510,17 +519,95 @@ pub fn set_layer_monitor(win: &Window, logical: (i32, i32, i32, i32)) {
         return;
     }
     let Ok(gw) = win.gtk_window() else { return };
-    let Some(display) = gtk::gdk::Display::default() else { return };
-    let found = (0..display.n_monitors()).filter_map(|i| display.monitor(i)).find(|m| {
-        let g = m.geometry();
-        (g.x(), g.y(), g.width(), g.height()) == logical
-    });
-    let Some(monitor) = found else { return };
+    let Some(monitor) = monitor_at(logical) else { return };
     *LAYER_OUTPUT.lock().unwrap() = Some(logical);
     if gw.is_mapped() {
         REPAINT_ON_MAP.store(true, Ordering::Relaxed);
     }
     unsafe { layer::gtk_layer_set_monitor(gtk_window_ptr(&gw), monitor.to_glib_none().0) };
+}
+
+/// GDK's monitor with this logical geometry — the output tao's display is.
+fn monitor_at(logical: (i32, i32, i32, i32)) -> Option<gtk::gdk::Monitor> {
+    let display = gtk::gdk::Display::default()?;
+    (0..display.n_monitors()).filter_map(|i| display.monitor(i)).find(|m| {
+        let g = m.geometry();
+        (g.x(), g.y(), g.width(), g.height()) == logical
+    })
+}
+
+// ── Resting copies ────────────────────────────────────────────────────────────
+//
+// The island on the displays it is not on (replicas.rs): each a layer surface
+// of its own, on its own display's output for as long as it exists — a copy is
+// for one display, and is destroyed rather than moved — and anchored the way
+// the island anchors itself at the same spot. Main thread only, like every GTK
+// call; replicas.rs runs them there.
+
+/// The copies that became layer surfaces, by label. The rest are ordinary
+/// windows, placed by their coordinates.
+static REPLICA_LAYERS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Makes a copy, just built and not yet shown, a layer surface on `output` —
+/// the island's `make_non_activating`, with the output set once and before
+/// the first map, since moving a mapped surface is a remap WebKitGTK will not
+/// paint. Without layer-shell it stays an ordinary always-on-top window that
+/// refuses focus, as the island does then, and the window manager places it.
+pub fn make_replica_surface(win: &Window, output: (i32, i32, i32, i32)) {
+    let Ok(gw) = win.gtk_window() else { return };
+    let wanted = std::env::var("COUCOU_LAYER_SHELL").map(|v| v != "0").unwrap_or(true);
+    let supported = unsafe { layer::gtk_layer_is_supported() } != 0;
+    if !wanted || !supported || gw.is_realized() {
+        gw.set_accept_focus(false);
+        return;
+    }
+    // No client-side titlebar: see `make_non_activating`.
+    gw.set_titlebar(None::<&gtk::Widget>);
+    let ptr = gtk_window_ptr(&gw);
+    unsafe {
+        layer::gtk_layer_init_for_window(ptr);
+        layer::gtk_layer_set_namespace(ptr, c"coucou-replica".as_ptr());
+        layer::gtk_layer_set_layer(ptr, layer::LAYER_OVERLAY);
+        layer::gtk_layer_set_keyboard_mode(ptr, layer::KEYBOARD_NONE);
+    }
+    if let Some(monitor) = monitor_at(output) {
+        unsafe { layer::gtk_layer_set_monitor(ptr, monitor.to_glib_none().0) };
+    }
+    // WebKitGTK paints nothing in a freshly mapped layer surface until it has
+    // been unmapped and mapped once (`make_non_activating`). A copy never
+    // changes output, so its first map is the only one that needs it.
+    let first = Rc::new(Cell::new(true));
+    gw.connect_map_event(move |w, _| {
+        if first.replace(false) {
+            let w = w.clone();
+            gtk::glib::idle_add_local_once(move || {
+                w.hide();
+                w.show_all();
+            });
+        }
+        gtk::glib::Propagation::Proceed
+    });
+    REPLICA_LAYERS.lock().unwrap().push(win.label().to_string());
+}
+
+/// Anchors a copy at its spot, as `island::apply_geometry` anchors the island
+/// there. A copy that is not a layer surface was placed by its coordinates.
+pub fn place_replica(win: &Window, spot: Spot) {
+    if !REPLICA_LAYERS.lock().unwrap().iter().any(|l| l == win.label()) {
+        return;
+    }
+    let Ok(gw) = win.gtk_window() else { return };
+    let ptr = gtk_window_ptr(&gw);
+    match spot {
+        Spot::Preset(edge, align) => anchor(ptr, edge, align),
+        Spot::Free { x, y } => anchor_free(ptr, x, y),
+        Spot::Side { side, y } => anchor_side(ptr, side, y),
+    }
+}
+
+/// A copy destroyed: nothing is kept about it.
+pub fn forget_replica(label: &str) {
+    REPLICA_LAYERS.lock().unwrap().retain(|l| l != label);
 }
 
 /// Temporarily allow keyboard focus so a text field inside the island can be

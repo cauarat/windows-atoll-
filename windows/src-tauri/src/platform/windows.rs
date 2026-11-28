@@ -66,6 +66,7 @@ use super::LocalTime;
 use crate::anchor::Side;
 use crate::island::{Align, Edge, WINDOW_LABEL};
 use crate::page_model::{self, Signal};
+use crate::replicas::Spot;
 
 /// File name of the Claude Code relay.
 pub const HOOK_EXE: &str = "coucou-hook.exe";
@@ -572,6 +573,19 @@ pub fn set_layer_fill(_win: &Window) {}
 /// Windows has no output to bind a window to: it is wherever its coordinates
 /// put it.
 pub fn set_layer_monitor(_win: &Window, _logical: (i32, i32, i32, i32)) {}
+
+/// A resting copy of the island (replicas.rs), just built and still hidden:
+/// out of Alt-Tab and at the top of the topmost band, as the island is kept.
+/// It is placed by its coordinates, so the output is not needed here.
+pub fn make_replica_surface(win: &Window, _output: (i32, i32, i32, i32)) {
+    reassert_above(win);
+}
+
+/// A copy is placed by coordinates (replicas.rs), as the island is.
+pub fn place_replica(_win: &Window, _spot: Spot) {}
+
+/// Nothing is kept about a copy here.
+pub fn forget_replica(_label: &str) {}
 
 /// Whether the island is the window the keyboard goes to right now.
 pub fn is_foreground(win: &Window) -> bool {

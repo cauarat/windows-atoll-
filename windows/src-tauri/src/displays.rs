@@ -4,9 +4,9 @@
 // src/core/displays.ts is.
 //
 // island.rs asks these where the live island goes (`plan`), and where it sits
-// once it is there (`position`); a drop asks `after_drop`. What is ported but
-// not yet asked — the labels, the resting copies `plan` names — waits for the
-// Settings map and the replicas, which is why the module allows dead code.
+// once it is there (`position`); a drop asks `after_drop`, replicas.rs which
+// displays rest a copy (`plan`'s `resting`), and monitors.rs what Settings
+// calls each display (`labels`).
 //
 // A display arrives already keyed. The Mac tells two identical monitors apart
 // by the ColorSync UUID and its place among its twins; a PC has neither, and
@@ -14,8 +14,6 @@
 // Frames are in the Mac's y-up space, the one the table was written in;
 // `pointer_is_on` is the one rule where that shows, and `y_up` turns a PC's
 // y-down monitor into it.
-
-#![cfg_attr(not(test), allow(dead_code))]
 
 use std::collections::{BTreeSet, HashMap};
 

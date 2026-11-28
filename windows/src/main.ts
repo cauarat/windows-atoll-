@@ -73,6 +73,10 @@ async function main() {
   await onEvent<Dropped>("island-dropped", (dropped) => island.land(dropped));
   await onEvent<null>("carry-abandoned", () => island.abandonCarry());
 
+  // The island resting on another display was clicked (src/replica/): come
+  // over and open there.
+  await onEvent<string>("summon", (key) => island.summon(key));
+
   // The settings window writes preferences; apply them here without a restart.
   await onEvent<Settings>("settings-changed", (s) => {
     const was = State.settings.enabled;

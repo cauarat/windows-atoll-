@@ -25,6 +25,7 @@ mod log;
 mod page_model;
 mod pipe;
 mod platform;
+mod replicas;
 mod secrets;
 mod settings;
 mod shortcut;
@@ -39,7 +40,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, Webview, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::{ManagerExt, MacosLauncher};
 
 use claude::{Chat, ChatContext, ChatReply};
@@ -132,6 +133,9 @@ fn apply_enabled(app: &AppHandle, shared: &Shared, enabled: bool) {
     // which never goes through it, lets go of them too.
     let current = shared.settings.lock().unwrap().clone();
     shortcut::apply(app, &current);
+    // The resting copies come and go with the island: none while it is off or
+    // parked under the welcome (replicas.rs).
+    replicas::request(app);
 }
 
 /// Flips the switch from anywhere: persists it, applies it, and tells both
@@ -446,17 +450,15 @@ fn boot(app: AppHandle, shared: State<Shared>) -> BootInfo {
 
 #[tauri::command]
 fn save_settings(app: AppHandle, shared: State<Shared>, mut settings: Settings) {
-    // Read before the settings are locked, never inside: nothing holds both.
-    let live_key = shared.gate.live.lock().unwrap().clone();
     let (placement_changed, autostart_changed, enabled_changed, standby_changed, resting_changed, shortcut_changed) = {
         let mut current = shared.settings.lock().unwrap();
         // Rust's own field: which migrations this file has been through. A page
         // sends the whole object back, and one that booted from an older copy —
         // or one that predates the field — must not undo a migration.
         settings.settings_version = current.settings_version;
-        // The controls that still write `screen` and the single `position`,
-        // read for what they meant; and `screen` the mode's mirror.
-        settings::reconcile(&current, &mut settings, live_key.as_deref());
+        // Nothing writes `screen` any more; it is kept the mode's mirror, for
+        // an older build reading this file.
+        settings.mirror_screen();
         let placement_changed = current.position != settings.position
             || current.display_mode != settings.display_mode
             || current.display_selection != settings.display_selection
@@ -505,6 +507,9 @@ fn save_settings(app: AppHandle, shared: State<Shared>, mut settings: Settings) 
         let collapsed = shared.gate.collapsed.load(Ordering::Relaxed);
         island::apply_geometry(&app, collapsed);
         web::reanchor(&app);
+        // The mode, the displays ticked for it, or a display's spot: the
+        // resting copies are laid out again (replicas.rs).
+        replicas::request(&app);
     }
     if resting_changed {
         shared.gate.always_visible.store(settings.always_visible, Ordering::Relaxed);
@@ -709,6 +714,51 @@ fn end_island_drag(app: AppHandle, x: Option<f64>, y: Option<f64>) -> Option<isl
 #[tauri::command]
 fn settle_island_drag(app: AppHandle, collapsed: bool) {
     island::settle_carry(&app, collapsed);
+}
+
+// ── Resting copies (replicas.rs, src/replica/) ──────────────────────────────
+
+/// A resting copy's page, once it has loaded: where its display keeps the
+/// island, the island as the copy draws it, and the settings. None for a page
+/// that is not a copy, or one no longer wanted.
+#[tauri::command]
+fn replica_boot(shared: State<Shared>, webview: Webview) -> Option<replicas::Boot> {
+    let settings = shared.settings.lock().unwrap().clone();
+    replicas::boot(webview.label(), settings)
+}
+
+/// Whether a resting copy has anything on screen: its window is shown once it
+/// has been placed, and hidden while the island it copies has folded into its
+/// edge and left nothing to see.
+#[tauri::command]
+fn replica_shown(app: AppHandle, webview: Webview, shown: bool) {
+    replicas::shown(&app, webview.label(), shown);
+}
+
+/// A resting copy was clicked: the island page is asked to come over.
+#[tauri::command]
+fn claim_display(app: AppHandle, webview: Webview) {
+    replicas::claim(&app, webview.label());
+}
+
+/// The island, as its resting copies draw it — from the island's page, which
+/// sends it when it changes.
+#[tauri::command]
+fn resting_state(app: AppHandle, webview: Webview, resting: serde_json::Value) {
+    if webview.label() != island::WINDOW_LABEL {
+        return;
+    }
+    replicas::set_resting(&app, resting);
+}
+
+/// The island page, asked to come over to a resting copy's display, has put
+/// away what it could: the island goes there, and the page hears where it is.
+#[tauri::command]
+fn move_island_to(app: AppHandle, webview: Webview, key: String) -> Option<ScreenInfo> {
+    if webview.label() != island::WINDOW_LABEL {
+        return None;
+    }
+    island::move_to(&app, &key)
 }
 
 /// A carry the page cannot finish: the island goes back where it was.
@@ -1528,6 +1578,11 @@ pub fn run() {
             end_island_drag,
             settle_island_drag,
             abandon_island_drag,
+            replica_boot,
+            replica_shown,
+            claim_display,
+            resting_state,
+            move_island_to,
             open_url,
             open_message_service,
             open_application,
@@ -1652,6 +1707,9 @@ pub fn run() {
                 show_onboarding_window(&handle);
             }
             island::spawn_cursor_poll(handle.clone(), gate.clone());
+            // The copies resting on the other displays, in the modes that have
+            // them: built off the main thread, once the event loop runs.
+            replicas::request(&handle);
             clipboard::spawn(handle.clone());
             // Debug builds only: NOTCHY_SMOKE_VIEW opens a page for a screenshot.
             web::smoke(&handle);

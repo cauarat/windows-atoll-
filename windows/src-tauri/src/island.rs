@@ -489,13 +489,43 @@ fn follow(app: &AppHandle, list: Vec<Attached>) -> Option<Live> {
 
 fn plan_live(app: &AppHandle, follow: bool, list: Vec<Attached>) -> Option<Live> {
     let shared = app.try_state::<crate::Shared>()?;
+    let locked =
+        !follow || !shared.gate.collapsed.load(Ordering::Relaxed) || shared.gate.carrying();
+    let (plan, remembered) = plan_for(&shared, &list, locked)?;
+    let display = list.into_iter().nth(plan.live?)?;
+    if remembered.as_deref() != Some(display.key.as_str()) {
+        *shared.gate.live.lock().unwrap() = Some(display.key.clone());
+        // Another display has the live island: the copies resting on the
+        // others change with it (replicas.rs).
+        crate::replicas::request(app);
+    }
+    let position = shared.settings.lock().unwrap().position_on(&display.key);
+    Some(Live { display, position })
+}
+
+/// Which display has the live island and which rest a copy, as things stand —
+/// moving nothing: the display it was last placed on while that one is
+/// attached and allowed, otherwise where `displays::plan` would send it. What
+/// the resting copies are laid out by (replicas.rs).
+pub fn plan_now(app: &AppHandle, list: &[Attached]) -> Option<displays::Plan> {
+    let shared = app.try_state::<crate::Shared>()?;
+    plan_for(&shared, list, true).map(|(plan, _)| plan)
+}
+
+/// `displays::plan` over `list`, with the display the island was last placed
+/// on — which is handed back as well, for whoever is about to move it.
+fn plan_for(
+    shared: &crate::Shared,
+    list: &[Attached],
+    locked: bool,
+) -> Option<(displays::Plan, Option<String>)> {
     if list.is_empty() {
         return None;
     }
     // Read once, and let go of before anything else is locked.
-    let (mode, selection, positions, fallback) = {
+    let (mode, selection) = {
         let s = shared.settings.lock().unwrap();
-        (s.display_mode(), s.display_set(), s.display_positions.clone(), s.position.clone())
+        (s.display_mode(), s.display_set())
     };
     let keys: Vec<String> = list.iter().map(|d| d.key.clone()).collect();
     // The rules were written in the Mac's y-up space; a PC's monitors are
@@ -507,15 +537,39 @@ fn plan_live(app: &AppHandle, follow: bool, list: Vec<Attached>) -> Option<Live>
     let cursor = cursor_physical().map(|(x, y)| displays::y_up_point(Point { x, y }));
     let remembered = shared.gate.live.lock().unwrap().clone();
     let live_on = remembered.as_ref().and_then(|k| keys.iter().position(|key| key == k));
-    let locked =
-        !follow || !shared.gate.collapsed.load(Ordering::Relaxed) || shared.gate.carrying();
-    let i = displays::plan(&shown, &keys, mode, &selection, cursor, live_on, locked).live?;
-    let display = list.into_iter().nth(i)?;
-    if remembered.as_deref() != Some(display.key.as_str()) {
-        *shared.gate.live.lock().unwrap() = Some(display.key.clone());
+    let plan = displays::plan(&shown, &keys, mode, &selection, cursor, live_on, locked);
+    Some((plan, remembered))
+}
+
+/// A resting copy on `key`'s display was clicked, and the island page, having
+/// put away what it could, asks to come over (replicas.rs, `claim`): the live
+/// island goes to that display, at the spot it keeps, and the page is told
+/// where it is now, so it can open there — the Mac's `summonIsland(to:)`.
+///
+/// Only to a display the island may be on, and not out of the hand.
+pub fn move_to(app: &AppHandle, key: &str) -> Option<ScreenInfo> {
+    let shared = app.try_state::<crate::Shared>()?;
+    if !crate::island_live(app) || shared.gate.carrying() {
+        return None;
     }
-    let position = displays::position(&display.key, &positions, &fallback);
-    Some(Live { display, position })
+    let list = monitors::attached(app);
+    let at = list.iter().position(|d| d.key == key)?;
+    let allowed = {
+        let s = shared.settings.lock().unwrap();
+        let keys: Vec<String> = list.iter().map(|d| d.key.clone()).collect();
+        displays::allowed(&keys, s.display_mode(), &s.display_set()).contains(&at)
+    };
+    if !allowed {
+        return None;
+    }
+    *shared.gate.live.lock().unwrap() = Some(key.to_string());
+    crate::log::line(format!("the island goes to {key}, where its resting copy was clicked"));
+    let collapsed = shared.gate.collapsed.load(Ordering::Relaxed);
+    apply_geometry(app, collapsed);
+    refresh_click_through(app, &shared.gate);
+    crate::web::reanchor(app);
+    crate::replicas::request(app);
+    Some(info_of(&list[at]))
 }
 
 /// What the page is told about a display: its key, and where it is, in its own
@@ -886,7 +940,7 @@ fn dock_window(side: Side, fy: f64, aw: f64, ah: f64, fold: Fold) -> (f64, f64, 
 
 /// A display's frame in its own logical pixels, rounded — what GDK measures an
 /// output in, and so what tells Wayland which output a surface belongs on.
-fn logical_frame(d: &Attached) -> (i32, i32, i32, i32) {
+pub(crate) fn logical_frame(d: &Attached) -> (i32, i32, i32, i32) {
     let (f, s) = (d.frame(), d.scale());
     (
         (f.x / s).round() as i32,
@@ -1108,6 +1162,9 @@ pub fn end_carry(app: &AppHandle, point: Option<(f64, f64)>) -> Option<Dropped> 
     *shared.gate.live.lock().unwrap() = Some(target.key.clone());
     crate::log::line(format!("dropped on {} at {position}", target.key));
     let _ = app.emit("settings-changed", updated);
+    // A spot of its own on that display, maybe another display, maybe another
+    // choice of displays: the resting copies follow.
+    crate::replicas::request(app);
 
     // Let go on the display the surface covers, the page glides the island into
     // its spot there; over another, the window has to move first, so it lands.
@@ -1294,8 +1351,12 @@ pub fn spawn_cursor_poll(app: AppHandle, gate: Arc<PollGate>) {
             // the island goes — but not while a card is open or it is in the
             // hand (`follow`).
             if watching {
-                // Every page hears of a change to the displays themselves.
+                // Every page hears of a change to the displays themselves, and
+                // the resting copies are laid out on them again.
                 let (displays, displays_changed) = monitors::refresh(&app);
+                if displays_changed {
+                    crate::replicas::request(&app);
+                }
                 if gate.carrying() {
                     if displays_changed {
                         let handle = app.clone();
@@ -1329,15 +1390,26 @@ pub fn spawn_cursor_poll(app: AppHandle, gate: Arc<PollGate>) {
             // to be put back by hand. Both are no-ops on the platforms whose
             // compositors promise it instead.
             if watching {
+                // The resting copies are always-on-top windows too, with the
+                // same two ways of being lost (replicas.rs).
+                let copies = crate::replicas::windows(&app);
                 let foreground = platform::foreground_window();
                 if foreground != last_foreground {
                     last_foreground = foreground;
+                    // The copies first, so the island is the one left on top:
+                    // a carry's surface covers their displays.
+                    for copy in &copies {
+                        platform::reassert_above(copy);
+                    }
                     platform::reassert_above(&win);
                     // Where the keyboard goes back to when the island lets go,
                     // if it has it or may take it now (web.rs).
                     crate::web::foreground_moved(&app, foreground);
                 }
                 platform::follow_virtual_desktop(&win);
+                for copy in &copies {
+                    platform::follow_virtual_desktop(copy);
+                }
             }
 
             // Everything below reads the cursor, and the resting tick is exactly

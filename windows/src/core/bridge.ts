@@ -7,6 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { Settings } from "./state";
 import type { AgendaSnapshot } from "./agendaRules";
+import type { ReplicaLayout, RestingState } from "./replica";
 
 export const IS_TAURI =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -82,6 +83,16 @@ export interface AttachedDisplay {
   logical: DisplayRect;
   /** Its work area, logical. */
   work: DisplayRect;
+  /** Whether the live island is on it now. */
+  live: boolean;
+}
+
+/** What a resting copy's page boots from — `replicas::Boot`. */
+export interface ReplicaBoot {
+  layout: ReplicaLayout;
+  /** The island as the island's page last described it; null before it has. */
+  resting: RestingState | null;
+  settings: Settings;
 }
 
 /** The island has lifted: the display its surface covers, and the pointer on it. */
@@ -234,6 +245,25 @@ export const Bridge = {
 
   /** The displays attached right now, the main one first. */
   displays: () => call<AttachedDisplay[]>("displays"),
+
+  // ── Resting copies ────────────────────────────────────────────────────────
+  //
+  // The island at rest on the displays it is not on, in "Every display" and
+  // "Custom" — src-tauri/src/replicas.rs, and src/replica/ for the page.
+  /** A copy's page: where it is, how the island looks, the settings. Null once it is not wanted. */
+  replicaBoot: () => call<ReplicaBoot>("replica_boot"),
+  /** Whether a copy has anything on screen: Rust shows its window, or hides it. */
+  replicaShown: (shown: boolean) => call<void>("replica_shown", { shown }),
+  /** A copy was clicked: Rust asks the island to come over ("summon"). */
+  claimDisplay: () => call<void>("claim_display"),
+  /** The island's page: how the copies should draw it, whenever that changes. */
+  restingState: (resting: RestingState) => call<void>("resting_state", { resting }),
+  /**
+   * The island's page, asked to come over to a copy's display, has put away
+   * what it could: the island goes there, and this says where it is now. Null
+   * when it cannot — switched off, in the hand, a display it may not be on.
+   */
+  moveIslandTo: (key: string) => call<ScreenInfo>("move_island_to", { key }),
 
   openUrl: (url: string) => call<void>("open_url", { url }),
   /** Today's meetings from the commercial panel; the island hands in the day. */
@@ -690,6 +720,12 @@ export type BridgeEvent =
   | { name: "island-dropped"; payload: Dropped }
   /** A carry that could not finish: switched off, or the displays changed. */
   | { name: "carry-abandoned"; payload: null }
+  /** A resting copy on this display was clicked: come over and open there. */
+  | { name: "summon"; payload: string }
+  /** To a copy alone: where it is now. */
+  | { name: "replica-layout"; payload: ReplicaLayout }
+  /** To every copy: how the island looks now. */
+  | { name: "replica-state"; payload: RestingState }
   | { name: "page-state"; payload: PageState }
   /** Escape, pressed while a page has the keyboard: the island's own Escape. */
   | { name: "page-escape"; payload: { label: PageLabel } }
@@ -712,4 +748,17 @@ export async function onDragDrop(handler: (e: DragDropPayload) => void) {
 export async function onEvent<T>(name: string, handler: (payload: T) => void) {
   if (!IS_TAURI) return () => {};
   return listen<T>(name, (e) => handler(e.payload));
+}
+
+/**
+ * An event Rust sends this page alone, with `emit_to` and its label.
+ *
+ * `onEvent` hears every event of its name, whoever it was sent to: Tauri hands
+ * a listener with no target of its own everything, targeted or not. Each
+ * resting copy is told where it is with the same event, so each listens on its
+ * own label.
+ */
+export async function onOwnEvent<T>(name: string, handler: (payload: T) => void) {
+  if (!IS_TAURI) return () => {};
+  return getCurrentWebview().listen<T>(name, (e) => handler(e.payload));
 }

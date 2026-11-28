@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Notchy — the island resting on the other displays</title>
+    <style>
+      /* The gallery scrolls; a single case is a copy's own window. */
+      html.gallery, html.gallery body {
+        overflow: auto !important; height: auto !important;
+        width: auto !important; position: static !important;
+      }
+      html.gallery body { margin: 0; background: #1b1b1f; font: 12px system-ui; color: #ddd; }
+      .cases { display: flex; flex-wrap: wrap; gap: 28px; padding: 16px 24px 40px; align-items: flex-start; }
+      .case .label { color: #888; margin: 0 0 6px; max-width: 520px; }
+      .case .label b { color: #38bdf8; font-weight: 500; }
+      /* What is behind the window: a light desktop, so the black island shows,
+         and the window's own edge dashed. Scaled, so Mochi can be read. */
+      .case .holder { position: relative; overflow: hidden; outline: 1px dashed #666; background: #d9dde3; }
+      .case iframe { border: 0; display: block; transform-origin: 0 0; background: transparent; }
+      html:not(.gallery) body { background: transparent; }
+      #measure { position: fixed; left: 0; bottom: 0; margin: 0; font: 10px ui-monospace, monospace;
+                 color: #333; white-space: pre; pointer-events: none; opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <pre id="measure"></pre>
+    <script type="module" src="./replica-preview.ts"></script>
+  </body>
+</html>

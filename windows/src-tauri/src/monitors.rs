@@ -13,7 +13,7 @@
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Monitor};
+use tauri::{AppHandle, Emitter, Manager, Monitor};
 
 use crate::anchor::{Point, Rect, Size};
 use crate::displays::{self, DisplayInfo};
@@ -189,7 +189,7 @@ fn key(monitors: &[Monitor]) -> (Vec<String>, Vec<String>) {
 
 // ── What the pages are told ───────────────────────────────────────────────────
 
-#[derive(Serialize, Clone, Copy)]
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct RectPayload {
     pub x: f64,
@@ -219,9 +219,12 @@ pub struct DisplayPayload {
     pub logical: RectPayload,
     /// Its work area, in its logical pixels.
     pub work: RectPayload,
+    /// Whether the live island is on it now — where Settings starts "Custom"
+    /// from, as the Mac's starts it from `currentScreenKey`.
+    pub live: bool,
 }
 
-fn payload(list: &[Attached]) -> Vec<DisplayPayload> {
+fn payload(list: &[Attached], live: Option<&str>) -> Vec<DisplayPayload> {
     list.iter()
         .map(|d| {
             let (f, a, s) = (d.frame(), d.work(), d.scale());
@@ -234,15 +237,21 @@ fn payload(list: &[Attached]) -> Vec<DisplayPayload> {
                 physical: f.into(),
                 logical: logical(f).into(),
                 work: logical(a).into(),
+                live: live == Some(d.key.as_str()),
             }
         })
         .collect()
 }
 
+/// The display the live island was last placed on, by key.
+fn live_key(app: &AppHandle) -> Option<String> {
+    app.try_state::<crate::Shared>()?.gate.live.lock().unwrap().clone()
+}
+
 /// The displays attached right now — for the Settings map.
 #[tauri::command]
 pub fn displays(app: AppHandle) -> Vec<DisplayPayload> {
-    payload(&attached(&app))
+    payload(&attached(&app), live_key(&app).as_deref())
 }
 
 /// Looks at the monitors again, and tells every page if the set has changed
@@ -261,7 +270,7 @@ pub fn refresh(app: &AppHandle) -> (Vec<Attached>, bool) {
         changed
     };
     if changed {
-        let _ = app.emit("displays-changed", payload(&list));
+        let _ = app.emit("displays-changed", payload(&list, live_key(app).as_deref()));
     }
     (list, changed)
 }

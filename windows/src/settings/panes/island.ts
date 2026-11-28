@@ -1,8 +1,9 @@
 // Dynamic Island — the Mac's IslandSettingsView: four tabs over the one object
 // (Layout, Content, Activity, Behavior), the remembered tab, the ring editor
 // (IslandRingEditor), Christmas in season, the player's skip distances and
-// where the island sits. One Windows-only group, kept by the owner, sits under
-// Content: the site the globe opens.
+// where Notchy sits — its four modes and the map of the displays
+// (displayMap.ts, IslandDisplayMapView). One Windows-only group, kept by the
+// owner, sits under Content: the site the globe opens.
 //
 // "Big screen" (Layout) is not here yet: Windows has no setting for the large
 // island's size, and that group comes with it (docs/parity W-27, Phase 3).
@@ -12,7 +13,8 @@ import { t } from "../../core/i18n";
 import {
   INTEGRATION_AGENTS, SETTINGS_RANGES, edgeButtonsFor, type AgentTask,
 } from "../../core/state";
-import { POSITIONS, isFree } from "../../core/anchor";
+import { Bridge } from "../../core/bridge";
+import { matches, type Mode } from "../../core/displays";
 import { EDGE_ACTIONS, edgeAction, type EdgeButton, type EdgeSide } from "../../core/edgeRing";
 import { isFestiveSeason } from "../../mochi/festive";
 import { h, clear, svg } from "../../views/dom";
@@ -21,11 +23,12 @@ import { PILL_LOGOS, mattermostMark } from "../../views/logos";
 import { boxedSymbol } from "../icons";
 import {
   checkbox, closeMenus, colorDot, groupBox, hint, hugBoxes, iconButton, inlineRow, label, menuButton,
-  popup, segmented, spacer, stack, stepper, textField,
-  type MenuEntry, type PopupOption,
+  popup, pushButton, segmented, spacer, stack, stepper, textField,
+  type MenuEntry,
 } from "../controls";
-import { boot, save, setStatus, settings, subscribe } from "../store";
+import { boot, displays, emit, save, setStatus, settings, subscribe } from "../store";
 import { rerenderPane } from "../shell";
+import { displayMap, displayMode } from "./displayMap";
 
 // ── The tabs ──────────────────────────────────────────────────────────────────
 
@@ -461,40 +464,97 @@ function activityTab(): HTMLElement[] {
 
 // ── Behavior ──────────────────────────────────────────────────────────────────
 
+/** The four modes, in the Mac's order, and what the segmented control calls them. */
+const MODES: readonly { value: Mode; label: string }[] = [
+  { value: "cursor", label: "Follow the pointer" },
+  { value: "all", label: "Every display" },
+  { value: "main", label: "Main display" },
+  { value: "custom", label: "Custom" },
+];
+
+/** One line on what each mode does — `IslandSettingsView.hint(for:)`. */
+const MODE_HINT: Readonly<Record<Mode, string>> = {
+  cursor: "Notchy is on the display your pointer is on, at the spot that display keeps.",
+  all: "Notchy rests on every display, and opens on the one your pointer is on.",
+  main: "Notchy stays on the main display, whichever one your pointer is on.",
+  custom: "Notchy rests on each display ticked on the map. Click a display to tick it.",
+};
+
 /**
- * The six spots, and — for an island that was dragged somewhere — "Where you
- * dropped it", which is not one of the six: a popup with no matching entry
- * shows blank. Picking one of the six is how you put it back on an edge.
- * POSITIONS keeps its English (tests/island-anchor-parity.ts compares it with
- * IslandAnchor.swift); it is translated here, where it is drawn.
+ * Custom, chosen with nothing ticked, starts from the display the island is
+ * on: Custom with nothing ticked would be the main display alone, which is not
+ * what anyone choosing "Custom" just asked for.
  */
-function positionOptions(): PopupOption<string>[] {
-  const options: PopupOption<string>[] = POSITIONS.map(([value, text]) => ({ value, label: t(text) }));
-  if (isFree(settings.position)) options.push({ value: settings.position, label: t("Where you dropped it") });
-  return options;
+async function chooseMode(mode: Mode) {
+  if (mode === "custom" && (settings.displaySelection ?? []).length === 0) {
+    // Asked now: the island may have gone to another display since the
+    // displays were last read.
+    const list = (await Bridge.displays()) ?? displays.list;
+    const key = list.find((d) => d.live)?.key ?? list[0]?.key;
+    if (key) settings.displaySelection = [key];
+  }
+  settings.displayMode = mode;
+  emit("settings");
+  void save();
+}
+
+/**
+ * Ticked displays that are not plugged in right now. Their keys are kept, so
+ * unplugging a monitor and plugging it back in does not lose the choice.
+ */
+function remembered(): number {
+  const keys = displays.list.map((d) => d.key);
+  return (settings.displaySelection ?? []).filter((entry) => !keys.some((key) => matches(entry, key))).length;
+}
+
+/** The Mac's "Where Notchy sits" group. */
+function whereItSits(): HTMLElement {
+  const mode = segmented<Mode>(
+    MODES.map((m) => ({ value: m.value, label: t(m.label) })),
+    displayMode(),
+    (next) => void chooseMode(next),
+    { fullWidth: true, ariaLabel: t("Where Notchy sits") },
+  );
+  const modeHint = hint("");
+  const note = hint("");
+  const reset = pushButton(t("Reset positions"), () => {
+    // Every display back on the default — `AppState.resetPositions`. The
+    // default itself is not touched.
+    settings.displayPositions = {};
+    emit("settings");
+    void save();
+  });
+  const sync = () => {
+    const now = displayMode();
+    mode.set(now);
+    modeHint.textContent = t(MODE_HINT[now]);
+    const away = now === "custom" ? remembered() : 0;
+    note.textContent = away === 1
+      ? t("1 selected display is not connected right now — the choice is kept for when it is back.")
+      : t("%lld selected displays are not connected right now — the choice is kept for when it is back.", away);
+    note.style.display = away > 0 ? "" : "none";
+    reset.setDisabled(Object.keys(settings.displayPositions ?? {}).length === 0);
+  };
+  subscribe("settings", sync);
+  subscribe("displays", sync);
+  sync();
+  return groupBox({ title: t("Where Notchy sits"), gap: 10 },
+    mode,
+    modeHint,
+    displayMap(),
+    note,
+    hint(t("Drag the open island by the middle of its top edge — the notch, on a MacBook — and put it "
+      + "anywhere. Let go on a lit spot to snap there, against a side to dock it there as a tab, or "
+      + "anywhere else to leave it there. Each display keeps its own spot.")),
+    inlineRow(spacer(), reset),
+  );
 }
 
 function behaviorTab(): HTMLElement[] {
-  const position = popup<string>(positionOptions(), settings.position, (value) => {
-    settings.position = value;
-    position.setOptions(positionOptions());
-    position.set(value);
-    void save();
-  }, { label: t("Island sits at") });
-  subscribe("settings", () => {
-    position.setOptions(positionOptions());
-    position.set(settings.position);
-  });
   return [
-    groupBox({ title: t("Where it sits"), gap: 8 },
-      position,
-      hint(t("Hold the resting island for two seconds and it comes unstuck: it follows the "
-        + "pointer, across displays, until you let go. Drop it near an edge and it settles "
-        + "into that corner.")),
-    ),
+    whereItSits(),
     groupBox({ title: t("Opening"), gap: 8 },
-      hint(t("Which display the island lives on, how tall it rests and the shortcut that calls "
-        + "it still live under General for now.")),
+      hint(t("How tall it rests and the shortcut that calls it still live under General for now.")),
     ),
   ];
 }

@@ -49,8 +49,14 @@ export function demoSettings(): Partial<Settings> {
     absenceInterval: 300,
     alwaysVisible: true,
     activeIntegrations: ["integration_mattermost", "integration_ato", "integration_music", "integration_whatsapp"],
-    screen: "primary",
+    // One display, the MacBook's (shim/core.ts), and the island where the
+    // Mac's sits on it: following the pointer, the Mac's default, with no
+    // display given a spot of its own. `screen` is the mode's mirror.
+    screen: "cursor",
     position: "top-centre",
+    displayMode: "cursor",
+    displaySelection: [],
+    displayPositions: {},
     homeContent: "claudeCode",
     language: LANG,
     pillCharacters: { ...MAC_CHARACTERS },

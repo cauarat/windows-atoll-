@@ -27,7 +27,5 @@ export function clockText(ms: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-/** Follows the system setting; asked each time, since it can change under us. */
-export function reducedMotion(): boolean {
-  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
+/** Follows the system setting — core/motion.ts, where it imports nothing. */
+export { reducedMotion } from "./motion";

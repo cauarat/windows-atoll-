@@ -44,6 +44,7 @@ import { h, svg, clear, measureBodyHeight } from "../views/dom";
 import { ICONS } from "../views/icons";
 import { PILL_LOGOS, siteGlyph } from "../views/logos";
 import { ATO_PILL, AtoDriver, atoFestiveFrom, atoStateFor, drawAtoInBotFrame, reactionFrom } from "../ato/view";
+import type { RestingState } from "../core/replica";
 import {
   DIAMETER as RING_D, blocked as ringBlocked, drawn as ringDrawn, edgeAction, placed as ringPlaced,
   placedCentres, placedChromeBounds, visible as ringVisible,
@@ -2946,7 +2947,7 @@ export class Island {
     engine.lookY = this.lookY();
     // A glass on the two hydration cards and nowhere else: every other view
     // draws him exactly as before. Pushed every frame, like the rest.
-    const glass = State.mode === "expanded" && WATER_VIEWS.has(State.view) && Hydration.enabled;
+    const glass = this.glass;
     engine.waterLevel = glass ? Hydration.level : null;
     engine.waterColor = Hydration.paused ? WATER_PAUSED : WATER_COLOR;
     if (engine.morph > 0.3) {
@@ -2958,15 +2959,7 @@ export class Island {
         engine.slotHVel = 0;
       }
     }
-    // Dancing to music, on the same conditions as BotCanvasView: something
-    // playing, the Now Playing pill on, a calm state, and the island either
-    // folded or showing the player.
-    const calm: BotStateName[] = ["idle", "working", "thinking", "searching", "finished"];
-    engine.setDancing(State.media.isPlaying
-      && State.settings.activeIntegrations.includes("integration_music")
-      && calm.includes(State.effectiveState)
-      && (State.mode === "compact"
-        || (State.mode === "expanded" && State.view === "overview" && State.focusId === "integration_music")));
+    engine.setDancing(this.dancing);
     engine.update(dt);
     // Ato wears its own mascot. Not mid-gulp: the mailbox a file drops into
     // is Mochi's, whoever is in focus.
@@ -2996,6 +2989,25 @@ export class Island {
     ctx.clearRect(0, 0, w, h);
     engine.applyDance(ctx, w, h);
     engine.draw(ctx, w, h);
+  }
+
+  /** Mochi is made of glass: the island is showing the water. */
+  private get glass(): boolean {
+    return State.mode === "expanded" && WATER_VIEWS.has(State.view) && Hydration.enabled;
+  }
+
+  /**
+   * Dancing to music, on the same conditions as BotCanvasView: something
+   * playing, the Now Playing pill on, a calm state, and the island either
+   * folded or showing the player. The resting copies dance by it too.
+   */
+  private get dancing(): boolean {
+    const calm: BotStateName[] = ["idle", "working", "thinking", "searching", "finished"];
+    return State.media.isPlaying
+      && State.settings.activeIntegrations.includes("integration_music")
+      && calm.includes(State.effectiveState)
+      && (State.mode === "compact"
+        || (State.mode === "expanded" && State.view === "overview" && State.focusId === "integration_music"));
   }
 
   /**
@@ -3155,6 +3167,74 @@ export class Island {
     // Mac's `BotCanvasView` does from the moment the island builds its views —
     // a "finished" while folded is no spark kept for later.
     this.liveRow()?.setState(State.effectiveState);
+    this.publishResting();
+  }
+
+  /**
+   * The island as its resting copies on the other displays draw it — what the
+   * Mac's copies read off the shared `AppState` — sent whenever any of it
+   * changes, and only in the two modes that have copies (src/replica/).
+   */
+  private publishResting() {
+    const displays = State.settings.displayMode;
+    if (displays !== "all" && displays !== "custom") {
+      this.restingSent = "";
+      return;
+    }
+    const owner = State.characterOwnerId;
+    const ato = State.tasks.find((t) => t.id === ATO_PILL)?.state ?? "idle";
+    const resting: RestingState = {
+      mode: State.mode,
+      botState: State.effectiveState,
+      owner,
+      ownerColor: State.characterOwnerColor,
+      dancing: this.dancing,
+      ato: owner === ATO_PILL ? atoStateFor(State.stateOverride ?? ato, State.messageStatus.ato?.state) : null,
+      water: this.glass ? { level: Hydration.level, paused: Hydration.paused } : null,
+      // The moment it ends rather than what is left, so nothing changes from
+      // one second to the next while it runs.
+      timer: FocusTimer.isActive
+        ? {
+          kind: FocusTimer.kind,
+          paused: FocusTimer.isPaused,
+          endsAt: FocusTimer.endsAtEpoch,
+          remaining: FocusTimer.isPaused ? FocusTimer.remaining : 0,
+        }
+        : null,
+      sip: Hydration.enabled && Hydration.awaiting ? Hydration.level : null,
+      others: State.otherTasks.slice(0, 4).map((t) => ({
+        id: t.id, color: t.color, state: t.state, emote: t.emote ?? null, miniEye: t.miniEye ?? null,
+      })),
+      atoConnection: State.messageStatus.ato?.state ?? null,
+    };
+    const sent = JSON.stringify(resting);
+    if (sent === this.restingSent) return;
+    this.restingSent = sent;
+    void Bridge.restingState(resting);
+  }
+
+  /** What the copies were last sent, so they hear of a change only. */
+  private restingSent = "";
+
+  /**
+   * A resting copy on another display was clicked: the island comes over and
+   * opens there — the Mac's `summonIsland(to:)`. A screen is put away and a
+   * card folds, as there; a card being written in stays where it is, and so
+   * does the island. Nothing comes out of the hand.
+   */
+  summon(key: string) {
+    if (!State.settings.enabled || this.carry || this.lifting) return;
+    if (this.viewHoldsIslandOpen) this.closeScreen();
+    if (State.mode === "expanded" && !this.holdsOpen()) this.collapse();
+    if (State.mode === "expanded") return;
+    void Bridge.moveIslandTo(key).then((screen) => {
+      if (!screen || this.carry || this.lifting) return;
+      this.setScreen(screen);
+      // From folded away too, as the Mac's click opens it: a copy dropped out
+      // in the open, or a docked one's strip, can be clicked then.
+      if (this.fsm.state === "hidden") this.reveal({ silent: true });
+      this.fsm.click();
+    });
   }
 
   /**

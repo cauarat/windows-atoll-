@@ -72,10 +72,11 @@ pub struct Settings {
     /// "primary" = the main display, "cursor" = whichever display the mouse is
     /// on — which display the island lived on before there were modes.
     ///
-    /// Nothing here reads it any more: `display_mode` decides. It is still
-    /// written, as the mode's mirror (`mirror_screen`), so an older build
-    /// reading this file follows the pointer when the mode does and stays on
-    /// the main display otherwise. Defaulted, because a settings.json without
+    /// Nothing here reads it any more, and nothing in Settings writes it:
+    /// `display_mode` decides. It is still written, as the mode's mirror
+    /// (`mirror_screen`, on every save), so an older build reading this file
+    /// follows the pointer when the mode does and stays on the main display
+    /// otherwise. Defaulted, because a settings.json without
     /// it used to fail to parse, and `load()` reset everything in it.
     #[serde(default = "default_screen")]
     pub screen: String,
@@ -318,33 +319,6 @@ fn screen_for(mode: Mode) -> &'static str {
     } else {
         "primary"
     }
-}
-
-/// A save from a control that only knows the older fields, made to say what it
-/// meant in the newer ones.
-///
-/// Settings › General still offers `screen` and Settings › Dynamic Island the
-/// single `position` — until both have the Mac's map — and the page sends the
-/// whole object back, so a change there arrives as a change to a field nothing
-/// reads any more. `screen` flipped with the mode left alone is the radio:
-/// "cursor" follows the pointer, "primary" is the main display. `position`
-/// changed with the spots left alone is the popup, which means the island,
-/// here: the display it is on (`live`) takes the new spot as its own, as well
-/// as every display that has none. `screen` is written as the mode's mirror
-/// either way.
-pub fn reconcile(current: &Settings, incoming: &mut Settings, live: Option<&str>) {
-    if incoming.display_mode == current.display_mode && incoming.screen != current.screen {
-        let mode = if incoming.screen == "cursor" { Mode::Cursor } else { Mode::Main };
-        incoming.display_mode = mode.name().to_string();
-    }
-    if incoming.position != current.position
-        && incoming.display_positions == current.display_positions
-    {
-        if let Some(key) = live {
-            incoming.display_positions.insert(key.to_string(), incoming.position.clone());
-        }
-    }
-    incoming.mirror_screen();
 }
 
 /// The Mac's ⌃⌥X, in the keys a PC has.
@@ -955,42 +929,6 @@ mod tests {
         s.display_positions.insert("w:aa".into(), "left:0.4".into());
         assert_eq!(s.position_on("w:aa"), "left:0.4");
         assert_eq!(s.position_on("w:bb"), "bottom-right", "one with none takes the default");
-    }
-
-    /// The two controls that still write the older fields: General's radio,
-    /// and Dynamic Island's popup.
-    #[test]
-    fn an_older_control_still_says_what_it_meant() {
-        let current = Settings::default();
-
-        // The radio, to "Main display".
-        let mut incoming = current.clone();
-        incoming.screen = "primary".into();
-        reconcile(&current, &mut incoming, Some("w:aa"));
-        assert_eq!((incoming.display_mode.as_str(), incoming.screen.as_str()), ("main", "primary"));
-
-        // A save that changed the mode itself is the mode's, and screen follows it.
-        let mut incoming = current.clone();
-        incoming.display_mode = "all".into();
-        incoming.screen = "cursor".into();
-        reconcile(&current, &mut incoming, Some("w:aa"));
-        assert_eq!((incoming.display_mode.as_str(), incoming.screen.as_str()), ("all", "primary"));
-
-        // The popup: the display the island is on moves, and so does the default.
-        let mut current = Settings::default();
-        current.display_positions.insert("w:aa".into(), "free:0.5,0.5".into());
-        let mut incoming = current.clone();
-        incoming.position = "top-left".into();
-        reconcile(&current, &mut incoming, Some("w:aa"));
-        assert_eq!(incoming.position_on("w:aa"), "top-left");
-        assert_eq!(incoming.position_on("w:bb"), "top-left");
-
-        // Anything else leaves the spots alone.
-        let mut incoming = current.clone();
-        incoming.sound_volume = 0.01;
-        reconcile(&current, &mut incoming, Some("w:aa"));
-        assert_eq!(incoming.display_positions, current.display_positions);
-        assert_eq!(incoming.display_mode, current.display_mode);
     }
 
     #[test]
