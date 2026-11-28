@@ -1047,6 +1047,75 @@
     "es": "Conectado como %@",
     "pt-BR": "Conectado como %@"
   },
+  "// Island — where it sits": "",
+  "Where Notchy sits": {
+    "es": "Dónde está Notchy",
+    "pt-BR": "Onde o Notchy fica"
+  },
+  "Follow the pointer": {
+    "es": "Seguir el puntero",
+    "pt-BR": "Seguir o cursor"
+  },
+  "Every display": {
+    "es": "Todas las pantallas",
+    "pt-BR": "Todas as telas"
+  },
+  "Custom": {
+    "es": "Personalizado",
+    "pt-BR": "Personalizado"
+  },
+  "Notchy is on the display your pointer is on, at the spot that display keeps.": {
+    "es": "Notchy está en la pantalla donde está tu puntero, en el lugar que esa pantalla guarda.",
+    "pt-BR": "O Notchy fica na tela onde está o seu cursor, no lugar que essa tela guarda."
+  },
+  "Notchy rests on every display, and opens on the one your pointer is on.": {
+    "es": "Notchy descansa en todas las pantallas y se abre en la que tiene tu puntero.",
+    "pt-BR": "O Notchy descansa em todas as telas e abre naquela onde está o seu cursor."
+  },
+  "Notchy stays on the main display, whichever one your pointer is on.": {
+    "es": "Notchy se queda en la pantalla principal, esté donde esté tu puntero.",
+    "pt-BR": "O Notchy fica na tela principal, esteja o seu cursor onde estiver."
+  },
+  "Notchy rests on each display ticked on the map. Click a display to tick it.": {
+    "es": "Notchy descansa en cada pantalla marcada en el mapa. Haz clic en una pantalla para marcarla.",
+    "pt-BR": "O Notchy descansa em cada tela marcada no mapa. Clique numa tela para marcá-la."
+  },
+  "Drag the open island by the middle of its top edge — the notch, on a MacBook — and put it anywhere. Let go on a lit spot to snap there, against a side to dock it there as a tab, or anywhere else to leave it there. Each display keeps its own spot.": {
+    "es": "Arrastra la isla abierta por el centro de su borde superior —el notch, en un MacBook— y ponla donde quieras. Suéltala en un lugar iluminado para que encaje ahí, contra un lado para acoplarla como pestaña, o en cualquier otro sitio para dejarla ahí. Cada pantalla guarda su propio lugar.",
+    "pt-BR": "Arraste a ilha aberta pelo meio da borda de cima — o notch, num MacBook — e coloque onde quiser. Solte numa área acesa para encaixar ali, junto a uma lateral para prendê-la como aba, ou em qualquer outro ponto para deixá-la ali. Cada tela guarda o seu próprio lugar."
+  },
+  "Reset positions": {
+    "es": "Restablecer posiciones",
+    "pt-BR": "Redefinir posições"
+  },
+  "Drag to move it, or onto another display.": {
+    "es": "Arrástrala para moverla, o a otra pantalla.",
+    "pt-BR": "Arraste para mover, ou para outra tela."
+  },
+  "Left edge": {
+    "es": "Borde izquierdo",
+    "pt-BR": "Borda esquerda"
+  },
+  "Right edge": {
+    "es": "Borde derecho",
+    "pt-BR": "Borda direita"
+  },
+  "Use the default": {
+    "es": "Usar la predeterminada",
+    "pt-BR": "Usar a padrão"
+  },
+  "Show on this display": {
+    "es": "Mostrar en esta pantalla",
+    "pt-BR": "Mostrar nesta tela"
+  },
+  "Hide on this display": {
+    "es": "Ocultar en esta pantalla",
+    "pt-BR": "Esconder nesta tela"
+  },
+  "How tall it rests and the shortcut that calls it still live under General for now.": {
+    "es": "Su altura en reposo y el atajo que la llama siguen, por ahora, en General.",
+    "pt-BR": "A altura em repouso e o atalho que a chama continuam, por enquanto, em Geral."
+  },
   "// Settings — displays": "",
   "Always on": {
     "es": "Siempre encendida",

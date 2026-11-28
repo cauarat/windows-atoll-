@@ -1,0 +1,963 @@
+display	builtin#1	0.0	0.0	1512.0	982.0
+display	samsung#1	1512.0	0.0	1920.0	1080.0
+display	samsung#2	3432.0	0.0	1920.0	1080.0
+plan	cursor	-	laptop	-	0	0	-
+plan	cursor	-	laptop	-	1	0	-
+plan	cursor	-	laptop	0	0	0	-
+plan	cursor	-	laptop	0	1	0	-
+plan	cursor	-	laptop	2	0	0	-
+plan	cursor	-	laptop	2	1	2	-
+plan	cursor	-	twinA	-	0	1	-
+plan	cursor	-	twinA	-	1	1	-
+plan	cursor	-	twinA	0	0	1	-
+plan	cursor	-	twinA	0	1	0	-
+plan	cursor	-	twinA	2	0	1	-
+plan	cursor	-	twinA	2	1	2	-
+plan	cursor	-	twinB	-	0	2	-
+plan	cursor	-	twinB	-	1	2	-
+plan	cursor	-	twinB	0	0	2	-
+plan	cursor	-	twinB	0	1	0	-
+plan	cursor	-	twinB	2	0	2	-
+plan	cursor	-	twinB	2	1	2	-
+plan	cursor	-	nowhere	-	0	0	-
+plan	cursor	-	nowhere	-	1	0	-
+plan	cursor	-	nowhere	0	0	0	-
+plan	cursor	-	nowhere	0	1	0	-
+plan	cursor	-	nowhere	2	0	2	-
+plan	cursor	-	nowhere	2	1	2	-
+plan	cursor	-	none	-	0	0	-
+plan	cursor	-	none	-	1	0	-
+plan	cursor	-	none	0	0	0	-
+plan	cursor	-	none	0	1	0	-
+plan	cursor	-	none	2	0	2	-
+plan	cursor	-	none	2	1	2	-
+plan	cursor	-	top-of-laptop	-	0	0	-
+plan	cursor	-	top-of-laptop	-	1	0	-
+plan	cursor	-	top-of-laptop	0	0	0	-
+plan	cursor	-	top-of-laptop	0	1	0	-
+plan	cursor	-	top-of-laptop	2	0	0	-
+plan	cursor	-	top-of-laptop	2	1	2	-
+plan	cursor	builtin#1	laptop	-	0	0	-
+plan	cursor	builtin#1	laptop	-	1	0	-
+plan	cursor	builtin#1	laptop	0	0	0	-
+plan	cursor	builtin#1	laptop	0	1	0	-
+plan	cursor	builtin#1	laptop	2	0	0	-
+plan	cursor	builtin#1	laptop	2	1	2	-
+plan	cursor	builtin#1	twinA	-	0	1	-
+plan	cursor	builtin#1	twinA	-	1	1	-
+plan	cursor	builtin#1	twinA	0	0	1	-
+plan	cursor	builtin#1	twinA	0	1	0	-
+plan	cursor	builtin#1	twinA	2	0	1	-
+plan	cursor	builtin#1	twinA	2	1	2	-
+plan	cursor	builtin#1	twinB	-	0	2	-
+plan	cursor	builtin#1	twinB	-	1	2	-
+plan	cursor	builtin#1	twinB	0	0	2	-
+plan	cursor	builtin#1	twinB	0	1	0	-
+plan	cursor	builtin#1	twinB	2	0	2	-
+plan	cursor	builtin#1	twinB	2	1	2	-
+plan	cursor	builtin#1	nowhere	-	0	0	-
+plan	cursor	builtin#1	nowhere	-	1	0	-
+plan	cursor	builtin#1	nowhere	0	0	0	-
+plan	cursor	builtin#1	nowhere	0	1	0	-
+plan	cursor	builtin#1	nowhere	2	0	2	-
+plan	cursor	builtin#1	nowhere	2	1	2	-
+plan	cursor	builtin#1	none	-	0	0	-
+plan	cursor	builtin#1	none	-	1	0	-
+plan	cursor	builtin#1	none	0	0	0	-
+plan	cursor	builtin#1	none	0	1	0	-
+plan	cursor	builtin#1	none	2	0	2	-
+plan	cursor	builtin#1	none	2	1	2	-
+plan	cursor	builtin#1	top-of-laptop	-	0	0	-
+plan	cursor	builtin#1	top-of-laptop	-	1	0	-
+plan	cursor	builtin#1	top-of-laptop	0	0	0	-
+plan	cursor	builtin#1	top-of-laptop	0	1	0	-
+plan	cursor	builtin#1	top-of-laptop	2	0	0	-
+plan	cursor	builtin#1	top-of-laptop	2	1	2	-
+plan	cursor	samsung#2	laptop	-	0	0	-
+plan	cursor	samsung#2	laptop	-	1	0	-
+plan	cursor	samsung#2	laptop	0	0	0	-
+plan	cursor	samsung#2	laptop	0	1	0	-
+plan	cursor	samsung#2	laptop	2	0	0	-
+plan	cursor	samsung#2	laptop	2	1	2	-
+plan	cursor	samsung#2	twinA	-	0	1	-
+plan	cursor	samsung#2	twinA	-	1	1	-
+plan	cursor	samsung#2	twinA	0	0	1	-
+plan	cursor	samsung#2	twinA	0	1	0	-
+plan	cursor	samsung#2	twinA	2	0	1	-
+plan	cursor	samsung#2	twinA	2	1	2	-
+plan	cursor	samsung#2	twinB	-	0	2	-
+plan	cursor	samsung#2	twinB	-	1	2	-
+plan	cursor	samsung#2	twinB	0	0	2	-
+plan	cursor	samsung#2	twinB	0	1	0	-
+plan	cursor	samsung#2	twinB	2	0	2	-
+plan	cursor	samsung#2	twinB	2	1	2	-
+plan	cursor	samsung#2	nowhere	-	0	0	-
+plan	cursor	samsung#2	nowhere	-	1	0	-
+plan	cursor	samsung#2	nowhere	0	0	0	-
+plan	cursor	samsung#2	nowhere	0	1	0	-
+plan	cursor	samsung#2	nowhere	2	0	2	-
+plan	cursor	samsung#2	nowhere	2	1	2	-
+plan	cursor	samsung#2	none	-	0	0	-
+plan	cursor	samsung#2	none	-	1	0	-
+plan	cursor	samsung#2	none	0	0	0	-
+plan	cursor	samsung#2	none	0	1	0	-
+plan	cursor	samsung#2	none	2	0	2	-
+plan	cursor	samsung#2	none	2	1	2	-
+plan	cursor	samsung#2	top-of-laptop	-	0	0	-
+plan	cursor	samsung#2	top-of-laptop	-	1	0	-
+plan	cursor	samsung#2	top-of-laptop	0	0	0	-
+plan	cursor	samsung#2	top-of-laptop	0	1	0	-
+plan	cursor	samsung#2	top-of-laptop	2	0	0	-
+plan	cursor	samsung#2	top-of-laptop	2	1	2	-
+plan	cursor	samsung	laptop	-	0	0	-
+plan	cursor	samsung	laptop	-	1	0	-
+plan	cursor	samsung	laptop	0	0	0	-
+plan	cursor	samsung	laptop	0	1	0	-
+plan	cursor	samsung	laptop	2	0	0	-
+plan	cursor	samsung	laptop	2	1	2	-
+plan	cursor	samsung	twinA	-	0	1	-
+plan	cursor	samsung	twinA	-	1	1	-
+plan	cursor	samsung	twinA	0	0	1	-
+plan	cursor	samsung	twinA	0	1	0	-
+plan	cursor	samsung	twinA	2	0	1	-
+plan	cursor	samsung	twinA	2	1	2	-
+plan	cursor	samsung	twinB	-	0	2	-
+plan	cursor	samsung	twinB	-	1	2	-
+plan	cursor	samsung	twinB	0	0	2	-
+plan	cursor	samsung	twinB	0	1	0	-
+plan	cursor	samsung	twinB	2	0	2	-
+plan	cursor	samsung	twinB	2	1	2	-
+plan	cursor	samsung	nowhere	-	0	0	-
+plan	cursor	samsung	nowhere	-	1	0	-
+plan	cursor	samsung	nowhere	0	0	0	-
+plan	cursor	samsung	nowhere	0	1	0	-
+plan	cursor	samsung	nowhere	2	0	2	-
+plan	cursor	samsung	nowhere	2	1	2	-
+plan	cursor	samsung	none	-	0	0	-
+plan	cursor	samsung	none	-	1	0	-
+plan	cursor	samsung	none	0	0	0	-
+plan	cursor	samsung	none	0	1	0	-
+plan	cursor	samsung	none	2	0	2	-
+plan	cursor	samsung	none	2	1	2	-
+plan	cursor	samsung	top-of-laptop	-	0	0	-
+plan	cursor	samsung	top-of-laptop	-	1	0	-
+plan	cursor	samsung	top-of-laptop	0	0	0	-
+plan	cursor	samsung	top-of-laptop	0	1	0	-
+plan	cursor	samsung	top-of-laptop	2	0	0	-
+plan	cursor	samsung	top-of-laptop	2	1	2	-
+plan	cursor	builtin#1,samsung#2	laptop	-	0	0	-
+plan	cursor	builtin#1,samsung#2	laptop	-	1	0	-
+plan	cursor	builtin#1,samsung#2	laptop	0	0	0	-
+plan	cursor	builtin#1,samsung#2	laptop	0	1	0	-
+plan	cursor	builtin#1,samsung#2	laptop	2	0	0	-
+plan	cursor	builtin#1,samsung#2	laptop	2	1	2	-
+plan	cursor	builtin#1,samsung#2	twinA	-	0	1	-
+plan	cursor	builtin#1,samsung#2	twinA	-	1	1	-
+plan	cursor	builtin#1,samsung#2	twinA	0	0	1	-
+plan	cursor	builtin#1,samsung#2	twinA	0	1	0	-
+plan	cursor	builtin#1,samsung#2	twinA	2	0	1	-
+plan	cursor	builtin#1,samsung#2	twinA	2	1	2	-
+plan	cursor	builtin#1,samsung#2	twinB	-	0	2	-
+plan	cursor	builtin#1,samsung#2	twinB	-	1	2	-
+plan	cursor	builtin#1,samsung#2	twinB	0	0	2	-
+plan	cursor	builtin#1,samsung#2	twinB	0	1	0	-
+plan	cursor	builtin#1,samsung#2	twinB	2	0	2	-
+plan	cursor	builtin#1,samsung#2	twinB	2	1	2	-
+plan	cursor	builtin#1,samsung#2	nowhere	-	0	0	-
+plan	cursor	builtin#1,samsung#2	nowhere	-	1	0	-
+plan	cursor	builtin#1,samsung#2	nowhere	0	0	0	-
+plan	cursor	builtin#1,samsung#2	nowhere	0	1	0	-
+plan	cursor	builtin#1,samsung#2	nowhere	2	0	2	-
+plan	cursor	builtin#1,samsung#2	nowhere	2	1	2	-
+plan	cursor	builtin#1,samsung#2	none	-	0	0	-
+plan	cursor	builtin#1,samsung#2	none	-	1	0	-
+plan	cursor	builtin#1,samsung#2	none	0	0	0	-
+plan	cursor	builtin#1,samsung#2	none	0	1	0	-
+plan	cursor	builtin#1,samsung#2	none	2	0	2	-
+plan	cursor	builtin#1,samsung#2	none	2	1	2	-
+plan	cursor	builtin#1,samsung#2	top-of-laptop	-	0	0	-
+plan	cursor	builtin#1,samsung#2	top-of-laptop	-	1	0	-
+plan	cursor	builtin#1,samsung#2	top-of-laptop	0	0	0	-
+plan	cursor	builtin#1,samsung#2	top-of-laptop	0	1	0	-
+plan	cursor	builtin#1,samsung#2	top-of-laptop	2	0	0	-
+plan	cursor	builtin#1,samsung#2	top-of-laptop	2	1	2	-
+plan	cursor	gone#1	laptop	-	0	0	-
+plan	cursor	gone#1	laptop	-	1	0	-
+plan	cursor	gone#1	laptop	0	0	0	-
+plan	cursor	gone#1	laptop	0	1	0	-
+plan	cursor	gone#1	laptop	2	0	0	-
+plan	cursor	gone#1	laptop	2	1	2	-
+plan	cursor	gone#1	twinA	-	0	1	-
+plan	cursor	gone#1	twinA	-	1	1	-
+plan	cursor	gone#1	twinA	0	0	1	-
+plan	cursor	gone#1	twinA	0	1	0	-
+plan	cursor	gone#1	twinA	2	0	1	-
+plan	cursor	gone#1	twinA	2	1	2	-
+plan	cursor	gone#1	twinB	-	0	2	-
+plan	cursor	gone#1	twinB	-	1	2	-
+plan	cursor	gone#1	twinB	0	0	2	-
+plan	cursor	gone#1	twinB	0	1	0	-
+plan	cursor	gone#1	twinB	2	0	2	-
+plan	cursor	gone#1	twinB	2	1	2	-
+plan	cursor	gone#1	nowhere	-	0	0	-
+plan	cursor	gone#1	nowhere	-	1	0	-
+plan	cursor	gone#1	nowhere	0	0	0	-
+plan	cursor	gone#1	nowhere	0	1	0	-
+plan	cursor	gone#1	nowhere	2	0	2	-
+plan	cursor	gone#1	nowhere	2	1	2	-
+plan	cursor	gone#1	none	-	0	0	-
+plan	cursor	gone#1	none	-	1	0	-
+plan	cursor	gone#1	none	0	0	0	-
+plan	cursor	gone#1	none	0	1	0	-
+plan	cursor	gone#1	none	2	0	2	-
+plan	cursor	gone#1	none	2	1	2	-
+plan	cursor	gone#1	top-of-laptop	-	0	0	-
+plan	cursor	gone#1	top-of-laptop	-	1	0	-
+plan	cursor	gone#1	top-of-laptop	0	0	0	-
+plan	cursor	gone#1	top-of-laptop	0	1	0	-
+plan	cursor	gone#1	top-of-laptop	2	0	0	-
+plan	cursor	gone#1	top-of-laptop	2	1	2	-
+plan	all	-	laptop	-	0	0	1,2
+plan	all	-	laptop	-	1	0	1,2
+plan	all	-	laptop	0	0	0	1,2
+plan	all	-	laptop	0	1	0	1,2
+plan	all	-	laptop	2	0	0	1,2
+plan	all	-	laptop	2	1	2	0,1
+plan	all	-	twinA	-	0	1	0,2
+plan	all	-	twinA	-	1	1	0,2
+plan	all	-	twinA	0	0	1	0,2
+plan	all	-	twinA	0	1	0	1,2
+plan	all	-	twinA	2	0	1	0,2
+plan	all	-	twinA	2	1	2	0,1
+plan	all	-	twinB	-	0	2	0,1
+plan	all	-	twinB	-	1	2	0,1
+plan	all	-	twinB	0	0	2	0,1
+plan	all	-	twinB	0	1	0	1,2
+plan	all	-	twinB	2	0	2	0,1
+plan	all	-	twinB	2	1	2	0,1
+plan	all	-	nowhere	-	0	0	1,2
+plan	all	-	nowhere	-	1	0	1,2
+plan	all	-	nowhere	0	0	0	1,2
+plan	all	-	nowhere	0	1	0	1,2
+plan	all	-	nowhere	2	0	2	0,1
+plan	all	-	nowhere	2	1	2	0,1
+plan	all	-	none	-	0	0	1,2
+plan	all	-	none	-	1	0	1,2
+plan	all	-	none	0	0	0	1,2
+plan	all	-	none	0	1	0	1,2
+plan	all	-	none	2	0	2	0,1
+plan	all	-	none	2	1	2	0,1
+plan	all	-	top-of-laptop	-	0	0	1,2
+plan	all	-	top-of-laptop	-	1	0	1,2
+plan	all	-	top-of-laptop	0	0	0	1,2
+plan	all	-	top-of-laptop	0	1	0	1,2
+plan	all	-	top-of-laptop	2	0	0	1,2
+plan	all	-	top-of-laptop	2	1	2	0,1
+plan	all	builtin#1	laptop	-	0	0	1,2
+plan	all	builtin#1	laptop	-	1	0	1,2
+plan	all	builtin#1	laptop	0	0	0	1,2
+plan	all	builtin#1	laptop	0	1	0	1,2
+plan	all	builtin#1	laptop	2	0	0	1,2
+plan	all	builtin#1	laptop	2	1	2	0,1
+plan	all	builtin#1	twinA	-	0	1	0,2
+plan	all	builtin#1	twinA	-	1	1	0,2
+plan	all	builtin#1	twinA	0	0	1	0,2
+plan	all	builtin#1	twinA	0	1	0	1,2
+plan	all	builtin#1	twinA	2	0	1	0,2
+plan	all	builtin#1	twinA	2	1	2	0,1
+plan	all	builtin#1	twinB	-	0	2	0,1
+plan	all	builtin#1	twinB	-	1	2	0,1
+plan	all	builtin#1	twinB	0	0	2	0,1
+plan	all	builtin#1	twinB	0	1	0	1,2
+plan	all	builtin#1	twinB	2	0	2	0,1
+plan	all	builtin#1	twinB	2	1	2	0,1
+plan	all	builtin#1	nowhere	-	0	0	1,2
+plan	all	builtin#1	nowhere	-	1	0	1,2
+plan	all	builtin#1	nowhere	0	0	0	1,2
+plan	all	builtin#1	nowhere	0	1	0	1,2
+plan	all	builtin#1	nowhere	2	0	2	0,1
+plan	all	builtin#1	nowhere	2	1	2	0,1
+plan	all	builtin#1	none	-	0	0	1,2
+plan	all	builtin#1	none	-	1	0	1,2
+plan	all	builtin#1	none	0	0	0	1,2
+plan	all	builtin#1	none	0	1	0	1,2
+plan	all	builtin#1	none	2	0	2	0,1
+plan	all	builtin#1	none	2	1	2	0,1
+plan	all	builtin#1	top-of-laptop	-	0	0	1,2
+plan	all	builtin#1	top-of-laptop	-	1	0	1,2
+plan	all	builtin#1	top-of-laptop	0	0	0	1,2
+plan	all	builtin#1	top-of-laptop	0	1	0	1,2
+plan	all	builtin#1	top-of-laptop	2	0	0	1,2
+plan	all	builtin#1	top-of-laptop	2	1	2	0,1
+plan	all	samsung#2	laptop	-	0	0	1,2
+plan	all	samsung#2	laptop	-	1	0	1,2
+plan	all	samsung#2	laptop	0	0	0	1,2
+plan	all	samsung#2	laptop	0	1	0	1,2
+plan	all	samsung#2	laptop	2	0	0	1,2
+plan	all	samsung#2	laptop	2	1	2	0,1
+plan	all	samsung#2	twinA	-	0	1	0,2
+plan	all	samsung#2	twinA	-	1	1	0,2
+plan	all	samsung#2	twinA	0	0	1	0,2
+plan	all	samsung#2	twinA	0	1	0	1,2
+plan	all	samsung#2	twinA	2	0	1	0,2
+plan	all	samsung#2	twinA	2	1	2	0,1
+plan	all	samsung#2	twinB	-	0	2	0,1
+plan	all	samsung#2	twinB	-	1	2	0,1
+plan	all	samsung#2	twinB	0	0	2	0,1
+plan	all	samsung#2	twinB	0	1	0	1,2
+plan	all	samsung#2	twinB	2	0	2	0,1
+plan	all	samsung#2	twinB	2	1	2	0,1
+plan	all	samsung#2	nowhere	-	0	0	1,2
+plan	all	samsung#2	nowhere	-	1	0	1,2
+plan	all	samsung#2	nowhere	0	0	0	1,2
+plan	all	samsung#2	nowhere	0	1	0	1,2
+plan	all	samsung#2	nowhere	2	0	2	0,1
+plan	all	samsung#2	nowhere	2	1	2	0,1
+plan	all	samsung#2	none	-	0	0	1,2
+plan	all	samsung#2	none	-	1	0	1,2
+plan	all	samsung#2	none	0	0	0	1,2
+plan	all	samsung#2	none	0	1	0	1,2
+plan	all	samsung#2	none	2	0	2	0,1
+plan	all	samsung#2	none	2	1	2	0,1
+plan	all	samsung#2	top-of-laptop	-	0	0	1,2
+plan	all	samsung#2	top-of-laptop	-	1	0	1,2
+plan	all	samsung#2	top-of-laptop	0	0	0	1,2
+plan	all	samsung#2	top-of-laptop	0	1	0	1,2
+plan	all	samsung#2	top-of-laptop	2	0	0	1,2
+plan	all	samsung#2	top-of-laptop	2	1	2	0,1
+plan	all	samsung	laptop	-	0	0	1,2
+plan	all	samsung	laptop	-	1	0	1,2
+plan	all	samsung	laptop	0	0	0	1,2
+plan	all	samsung	laptop	0	1	0	1,2
+plan	all	samsung	laptop	2	0	0	1,2
+plan	all	samsung	laptop	2	1	2	0,1
+plan	all	samsung	twinA	-	0	1	0,2
+plan	all	samsung	twinA	-	1	1	0,2
+plan	all	samsung	twinA	0	0	1	0,2
+plan	all	samsung	twinA	0	1	0	1,2
+plan	all	samsung	twinA	2	0	1	0,2
+plan	all	samsung	twinA	2	1	2	0,1
+plan	all	samsung	twinB	-	0	2	0,1
+plan	all	samsung	twinB	-	1	2	0,1
+plan	all	samsung	twinB	0	0	2	0,1
+plan	all	samsung	twinB	0	1	0	1,2
+plan	all	samsung	twinB	2	0	2	0,1
+plan	all	samsung	twinB	2	1	2	0,1
+plan	all	samsung	nowhere	-	0	0	1,2
+plan	all	samsung	nowhere	-	1	0	1,2
+plan	all	samsung	nowhere	0	0	0	1,2
+plan	all	samsung	nowhere	0	1	0	1,2
+plan	all	samsung	nowhere	2	0	2	0,1
+plan	all	samsung	nowhere	2	1	2	0,1
+plan	all	samsung	none	-	0	0	1,2
+plan	all	samsung	none	-	1	0	1,2
+plan	all	samsung	none	0	0	0	1,2
+plan	all	samsung	none	0	1	0	1,2
+plan	all	samsung	none	2	0	2	0,1
+plan	all	samsung	none	2	1	2	0,1
+plan	all	samsung	top-of-laptop	-	0	0	1,2
+plan	all	samsung	top-of-laptop	-	1	0	1,2
+plan	all	samsung	top-of-laptop	0	0	0	1,2
+plan	all	samsung	top-of-laptop	0	1	0	1,2
+plan	all	samsung	top-of-laptop	2	0	0	1,2
+plan	all	samsung	top-of-laptop	2	1	2	0,1
+plan	all	builtin#1,samsung#2	laptop	-	0	0	1,2
+plan	all	builtin#1,samsung#2	laptop	-	1	0	1,2
+plan	all	builtin#1,samsung#2	laptop	0	0	0	1,2
+plan	all	builtin#1,samsung#2	laptop	0	1	0	1,2
+plan	all	builtin#1,samsung#2	laptop	2	0	0	1,2
+plan	all	builtin#1,samsung#2	laptop	2	1	2	0,1
+plan	all	builtin#1,samsung#2	twinA	-	0	1	0,2
+plan	all	builtin#1,samsung#2	twinA	-	1	1	0,2
+plan	all	builtin#1,samsung#2	twinA	0	0	1	0,2
+plan	all	builtin#1,samsung#2	twinA	0	1	0	1,2
+plan	all	builtin#1,samsung#2	twinA	2	0	1	0,2
+plan	all	builtin#1,samsung#2	twinA	2	1	2	0,1
+plan	all	builtin#1,samsung#2	twinB	-	0	2	0,1
+plan	all	builtin#1,samsung#2	twinB	-	1	2	0,1
+plan	all	builtin#1,samsung#2	twinB	0	0	2	0,1
+plan	all	builtin#1,samsung#2	twinB	0	1	0	1,2
+plan	all	builtin#1,samsung#2	twinB	2	0	2	0,1
+plan	all	builtin#1,samsung#2	twinB	2	1	2	0,1
+plan	all	builtin#1,samsung#2	nowhere	-	0	0	1,2
+plan	all	builtin#1,samsung#2	nowhere	-	1	0	1,2
+plan	all	builtin#1,samsung#2	nowhere	0	0	0	1,2
+plan	all	builtin#1,samsung#2	nowhere	0	1	0	1,2
+plan	all	builtin#1,samsung#2	nowhere	2	0	2	0,1
+plan	all	builtin#1,samsung#2	nowhere	2	1	2	0,1
+plan	all	builtin#1,samsung#2	none	-	0	0	1,2
+plan	all	builtin#1,samsung#2	none	-	1	0	1,2
+plan	all	builtin#1,samsung#2	none	0	0	0	1,2
+plan	all	builtin#1,samsung#2	none	0	1	0	1,2
+plan	all	builtin#1,samsung#2	none	2	0	2	0,1
+plan	all	builtin#1,samsung#2	none	2	1	2	0,1
+plan	all	builtin#1,samsung#2	top-of-laptop	-	0	0	1,2
+plan	all	builtin#1,samsung#2	top-of-laptop	-	1	0	1,2
+plan	all	builtin#1,samsung#2	top-of-laptop	0	0	0	1,2
+plan	all	builtin#1,samsung#2	top-of-laptop	0	1	0	1,2
+plan	all	builtin#1,samsung#2	top-of-laptop	2	0	0	1,2
+plan	all	builtin#1,samsung#2	top-of-laptop	2	1	2	0,1
+plan	all	gone#1	laptop	-	0	0	1,2
+plan	all	gone#1	laptop	-	1	0	1,2
+plan	all	gone#1	laptop	0	0	0	1,2
+plan	all	gone#1	laptop	0	1	0	1,2
+plan	all	gone#1	laptop	2	0	0	1,2
+plan	all	gone#1	laptop	2	1	2	0,1
+plan	all	gone#1	twinA	-	0	1	0,2
+plan	all	gone#1	twinA	-	1	1	0,2
+plan	all	gone#1	twinA	0	0	1	0,2
+plan	all	gone#1	twinA	0	1	0	1,2
+plan	all	gone#1	twinA	2	0	1	0,2
+plan	all	gone#1	twinA	2	1	2	0,1
+plan	all	gone#1	twinB	-	0	2	0,1
+plan	all	gone#1	twinB	-	1	2	0,1
+plan	all	gone#1	twinB	0	0	2	0,1
+plan	all	gone#1	twinB	0	1	0	1,2
+plan	all	gone#1	twinB	2	0	2	0,1
+plan	all	gone#1	twinB	2	1	2	0,1
+plan	all	gone#1	nowhere	-	0	0	1,2
+plan	all	gone#1	nowhere	-	1	0	1,2
+plan	all	gone#1	nowhere	0	0	0	1,2
+plan	all	gone#1	nowhere	0	1	0	1,2
+plan	all	gone#1	nowhere	2	0	2	0,1
+plan	all	gone#1	nowhere	2	1	2	0,1
+plan	all	gone#1	none	-	0	0	1,2
+plan	all	gone#1	none	-	1	0	1,2
+plan	all	gone#1	none	0	0	0	1,2
+plan	all	gone#1	none	0	1	0	1,2
+plan	all	gone#1	none	2	0	2	0,1
+plan	all	gone#1	none	2	1	2	0,1
+plan	all	gone#1	top-of-laptop	-	0	0	1,2
+plan	all	gone#1	top-of-laptop	-	1	0	1,2
+plan	all	gone#1	top-of-laptop	0	0	0	1,2
+plan	all	gone#1	top-of-laptop	0	1	0	1,2
+plan	all	gone#1	top-of-laptop	2	0	0	1,2
+plan	all	gone#1	top-of-laptop	2	1	2	0,1
+plan	main	-	laptop	-	0	0	-
+plan	main	-	laptop	-	1	0	-
+plan	main	-	laptop	0	0	0	-
+plan	main	-	laptop	0	1	0	-
+plan	main	-	laptop	2	0	0	-
+plan	main	-	laptop	2	1	0	-
+plan	main	-	twinA	-	0	0	-
+plan	main	-	twinA	-	1	0	-
+plan	main	-	twinA	0	0	0	-
+plan	main	-	twinA	0	1	0	-
+plan	main	-	twinA	2	0	0	-
+plan	main	-	twinA	2	1	0	-
+plan	main	-	twinB	-	0	0	-
+plan	main	-	twinB	-	1	0	-
+plan	main	-	twinB	0	0	0	-
+plan	main	-	twinB	0	1	0	-
+plan	main	-	twinB	2	0	0	-
+plan	main	-	twinB	2	1	0	-
+plan	main	-	nowhere	-	0	0	-
+plan	main	-	nowhere	-	1	0	-
+plan	main	-	nowhere	0	0	0	-
+plan	main	-	nowhere	0	1	0	-
+plan	main	-	nowhere	2	0	0	-
+plan	main	-	nowhere	2	1	0	-
+plan	main	-	none	-	0	0	-
+plan	main	-	none	-	1	0	-
+plan	main	-	none	0	0	0	-
+plan	main	-	none	0	1	0	-
+plan	main	-	none	2	0	0	-
+plan	main	-	none	2	1	0	-
+plan	main	-	top-of-laptop	-	0	0	-
+plan	main	-	top-of-laptop	-	1	0	-
+plan	main	-	top-of-laptop	0	0	0	-
+plan	main	-	top-of-laptop	0	1	0	-
+plan	main	-	top-of-laptop	2	0	0	-
+plan	main	-	top-of-laptop	2	1	0	-
+plan	main	builtin#1	laptop	-	0	0	-
+plan	main	builtin#1	laptop	-	1	0	-
+plan	main	builtin#1	laptop	0	0	0	-
+plan	main	builtin#1	laptop	0	1	0	-
+plan	main	builtin#1	laptop	2	0	0	-
+plan	main	builtin#1	laptop	2	1	0	-
+plan	main	builtin#1	twinA	-	0	0	-
+plan	main	builtin#1	twinA	-	1	0	-
+plan	main	builtin#1	twinA	0	0	0	-
+plan	main	builtin#1	twinA	0	1	0	-
+plan	main	builtin#1	twinA	2	0	0	-
+plan	main	builtin#1	twinA	2	1	0	-
+plan	main	builtin#1	twinB	-	0	0	-
+plan	main	builtin#1	twinB	-	1	0	-
+plan	main	builtin#1	twinB	0	0	0	-
+plan	main	builtin#1	twinB	0	1	0	-
+plan	main	builtin#1	twinB	2	0	0	-
+plan	main	builtin#1	twinB	2	1	0	-
+plan	main	builtin#1	nowhere	-	0	0	-
+plan	main	builtin#1	nowhere	-	1	0	-
+plan	main	builtin#1	nowhere	0	0	0	-
+plan	main	builtin#1	nowhere	0	1	0	-
+plan	main	builtin#1	nowhere	2	0	0	-
+plan	main	builtin#1	nowhere	2	1	0	-
+plan	main	builtin#1	none	-	0	0	-
+plan	main	builtin#1	none	-	1	0	-
+plan	main	builtin#1	none	0	0	0	-
+plan	main	builtin#1	none	0	1	0	-
+plan	main	builtin#1	none	2	0	0	-
+plan	main	builtin#1	none	2	1	0	-
+plan	main	builtin#1	top-of-laptop	-	0	0	-
+plan	main	builtin#1	top-of-laptop	-	1	0	-
+plan	main	builtin#1	top-of-laptop	0	0	0	-
+plan	main	builtin#1	top-of-laptop	0	1	0	-
+plan	main	builtin#1	top-of-laptop	2	0	0	-
+plan	main	builtin#1	top-of-laptop	2	1	0	-
+plan	main	samsung#2	laptop	-	0	0	-
+plan	main	samsung#2	laptop	-	1	0	-
+plan	main	samsung#2	laptop	0	0	0	-
+plan	main	samsung#2	laptop	0	1	0	-
+plan	main	samsung#2	laptop	2	0	0	-
+plan	main	samsung#2	laptop	2	1	0	-
+plan	main	samsung#2	twinA	-	0	0	-
+plan	main	samsung#2	twinA	-	1	0	-
+plan	main	samsung#2	twinA	0	0	0	-
+plan	main	samsung#2	twinA	0	1	0	-
+plan	main	samsung#2	twinA	2	0	0	-
+plan	main	samsung#2	twinA	2	1	0	-
+plan	main	samsung#2	twinB	-	0	0	-
+plan	main	samsung#2	twinB	-	1	0	-
+plan	main	samsung#2	twinB	0	0	0	-
+plan	main	samsung#2	twinB	0	1	0	-
+plan	main	samsung#2	twinB	2	0	0	-
+plan	main	samsung#2	twinB	2	1	0	-
+plan	main	samsung#2	nowhere	-	0	0	-
+plan	main	samsung#2	nowhere	-	1	0	-
+plan	main	samsung#2	nowhere	0	0	0	-
+plan	main	samsung#2	nowhere	0	1	0	-
+plan	main	samsung#2	nowhere	2	0	0	-
+plan	main	samsung#2	nowhere	2	1	0	-
+plan	main	samsung#2	none	-	0	0	-
+plan	main	samsung#2	none	-	1	0	-
+plan	main	samsung#2	none	0	0	0	-
+plan	main	samsung#2	none	0	1	0	-
+plan	main	samsung#2	none	2	0	0	-
+plan	main	samsung#2	none	2	1	0	-
+plan	main	samsung#2	top-of-laptop	-	0	0	-
+plan	main	samsung#2	top-of-laptop	-	1	0	-
+plan	main	samsung#2	top-of-laptop	0	0	0	-
+plan	main	samsung#2	top-of-laptop	0	1	0	-
+plan	main	samsung#2	top-of-laptop	2	0	0	-
+plan	main	samsung#2	top-of-laptop	2	1	0	-
+plan	main	samsung	laptop	-	0	0	-
+plan	main	samsung	laptop	-	1	0	-
+plan	main	samsung	laptop	0	0	0	-
+plan	main	samsung	laptop	0	1	0	-
+plan	main	samsung	laptop	2	0	0	-
+plan	main	samsung	laptop	2	1	0	-
+plan	main	samsung	twinA	-	0	0	-
+plan	main	samsung	twinA	-	1	0	-
+plan	main	samsung	twinA	0	0	0	-
+plan	main	samsung	twinA	0	1	0	-
+plan	main	samsung	twinA	2	0	0	-
+plan	main	samsung	twinA	2	1	0	-
+plan	main	samsung	twinB	-	0	0	-
+plan	main	samsung	twinB	-	1	0	-
+plan	main	samsung	twinB	0	0	0	-
+plan	main	samsung	twinB	0	1	0	-
+plan	main	samsung	twinB	2	0	0	-
+plan	main	samsung	twinB	2	1	0	-
+plan	main	samsung	nowhere	-	0	0	-
+plan	main	samsung	nowhere	-	1	0	-
+plan	main	samsung	nowhere	0	0	0	-
+plan	main	samsung	nowhere	0	1	0	-
+plan	main	samsung	nowhere	2	0	0	-
+plan	main	samsung	nowhere	2	1	0	-
+plan	main	samsung	none	-	0	0	-
+plan	main	samsung	none	-	1	0	-
+plan	main	samsung	none	0	0	0	-
+plan	main	samsung	none	0	1	0	-
+plan	main	samsung	none	2	0	0	-
+plan	main	samsung	none	2	1	0	-
+plan	main	samsung	top-of-laptop	-	0	0	-
+plan	main	samsung	top-of-laptop	-	1	0	-
+plan	main	samsung	top-of-laptop	0	0	0	-
+plan	main	samsung	top-of-laptop	0	1	0	-
+plan	main	samsung	top-of-laptop	2	0	0	-
+plan	main	samsung	top-of-laptop	2	1	0	-
+plan	main	builtin#1,samsung#2	laptop	-	0	0	-
+plan	main	builtin#1,samsung#2	laptop	-	1	0	-
+plan	main	builtin#1,samsung#2	laptop	0	0	0	-
+plan	main	builtin#1,samsung#2	laptop	0	1	0	-
+plan	main	builtin#1,samsung#2	laptop	2	0	0	-
+plan	main	builtin#1,samsung#2	laptop	2	1	0	-
+plan	main	builtin#1,samsung#2	twinA	-	0	0	-
+plan	main	builtin#1,samsung#2	twinA	-	1	0	-
+plan	main	builtin#1,samsung#2	twinA	0	0	0	-
+plan	main	builtin#1,samsung#2	twinA	0	1	0	-
+plan	main	builtin#1,samsung#2	twinA	2	0	0	-
+plan	main	builtin#1,samsung#2	twinA	2	1	0	-
+plan	main	builtin#1,samsung#2	twinB	-	0	0	-
+plan	main	builtin#1,samsung#2	twinB	-	1	0	-
+plan	main	builtin#1,samsung#2	twinB	0	0	0	-
+plan	main	builtin#1,samsung#2	twinB	0	1	0	-
+plan	main	builtin#1,samsung#2	twinB	2	0	0	-
+plan	main	builtin#1,samsung#2	twinB	2	1	0	-
+plan	main	builtin#1,samsung#2	nowhere	-	0	0	-
+plan	main	builtin#1,samsung#2	nowhere	-	1	0	-
+plan	main	builtin#1,samsung#2	nowhere	0	0	0	-
+plan	main	builtin#1,samsung#2	nowhere	0	1	0	-
+plan	main	builtin#1,samsung#2	nowhere	2	0	0	-
+plan	main	builtin#1,samsung#2	nowhere	2	1	0	-
+plan	main	builtin#1,samsung#2	none	-	0	0	-
+plan	main	builtin#1,samsung#2	none	-	1	0	-
+plan	main	builtin#1,samsung#2	none	0	0	0	-
+plan	main	builtin#1,samsung#2	none	0	1	0	-
+plan	main	builtin#1,samsung#2	none	2	0	0	-
+plan	main	builtin#1,samsung#2	none	2	1	0	-
+plan	main	builtin#1,samsung#2	top-of-laptop	-	0	0	-
+plan	main	builtin#1,samsung#2	top-of-laptop	-	1	0	-
+plan	main	builtin#1,samsung#2	top-of-laptop	0	0	0	-
+plan	main	builtin#1,samsung#2	top-of-laptop	0	1	0	-
+plan	main	builtin#1,samsung#2	top-of-laptop	2	0	0	-
+plan	main	builtin#1,samsung#2	top-of-laptop	2	1	0	-
+plan	main	gone#1	laptop	-	0	0	-
+plan	main	gone#1	laptop	-	1	0	-
+plan	main	gone#1	laptop	0	0	0	-
+plan	main	gone#1	laptop	0	1	0	-
+plan	main	gone#1	laptop	2	0	0	-
+plan	main	gone#1	laptop	2	1	0	-
+plan	main	gone#1	twinA	-	0	0	-
+plan	main	gone#1	twinA	-	1	0	-
+plan	main	gone#1	twinA	0	0	0	-
+plan	main	gone#1	twinA	0	1	0	-
+plan	main	gone#1	twinA	2	0	0	-
+plan	main	gone#1	twinA	2	1	0	-
+plan	main	gone#1	twinB	-	0	0	-
+plan	main	gone#1	twinB	-	1	0	-
+plan	main	gone#1	twinB	0	0	0	-
+plan	main	gone#1	twinB	0	1	0	-
+plan	main	gone#1	twinB	2	0	0	-
+plan	main	gone#1	twinB	2	1	0	-
+plan	main	gone#1	nowhere	-	0	0	-
+plan	main	gone#1	nowhere	-	1	0	-
+plan	main	gone#1	nowhere	0	0	0	-
+plan	main	gone#1	nowhere	0	1	0	-
+plan	main	gone#1	nowhere	2	0	0	-
+plan	main	gone#1	nowhere	2	1	0	-
+plan	main	gone#1	none	-	0	0	-
+plan	main	gone#1	none	-	1	0	-
+plan	main	gone#1	none	0	0	0	-
+plan	main	gone#1	none	0	1	0	-
+plan	main	gone#1	none	2	0	0	-
+plan	main	gone#1	none	2	1	0	-
+plan	main	gone#1	top-of-laptop	-	0	0	-
+plan	main	gone#1	top-of-laptop	-	1	0	-
+plan	main	gone#1	top-of-laptop	0	0	0	-
+plan	main	gone#1	top-of-laptop	0	1	0	-
+plan	main	gone#1	top-of-laptop	2	0	0	-
+plan	main	gone#1	top-of-laptop	2	1	0	-
+plan	custom	-	laptop	-	0	0	-
+plan	custom	-	laptop	-	1	0	-
+plan	custom	-	laptop	0	0	0	-
+plan	custom	-	laptop	0	1	0	-
+plan	custom	-	laptop	2	0	0	-
+plan	custom	-	laptop	2	1	0	-
+plan	custom	-	twinA	-	0	0	-
+plan	custom	-	twinA	-	1	0	-
+plan	custom	-	twinA	0	0	0	-
+plan	custom	-	twinA	0	1	0	-
+plan	custom	-	twinA	2	0	0	-
+plan	custom	-	twinA	2	1	0	-
+plan	custom	-	twinB	-	0	0	-
+plan	custom	-	twinB	-	1	0	-
+plan	custom	-	twinB	0	0	0	-
+plan	custom	-	twinB	0	1	0	-
+plan	custom	-	twinB	2	0	0	-
+plan	custom	-	twinB	2	1	0	-
+plan	custom	-	nowhere	-	0	0	-
+plan	custom	-	nowhere	-	1	0	-
+plan	custom	-	nowhere	0	0	0	-
+plan	custom	-	nowhere	0	1	0	-
+plan	custom	-	nowhere	2	0	0	-
+plan	custom	-	nowhere	2	1	0	-
+plan	custom	-	none	-	0	0	-
+plan	custom	-	none	-	1	0	-
+plan	custom	-	none	0	0	0	-
+plan	custom	-	none	0	1	0	-
+plan	custom	-	none	2	0	0	-
+plan	custom	-	none	2	1	0	-
+plan	custom	-	top-of-laptop	-	0	0	-
+plan	custom	-	top-of-laptop	-	1	0	-
+plan	custom	-	top-of-laptop	0	0	0	-
+plan	custom	-	top-of-laptop	0	1	0	-
+plan	custom	-	top-of-laptop	2	0	0	-
+plan	custom	-	top-of-laptop	2	1	0	-
+plan	custom	builtin#1	laptop	-	0	0	-
+plan	custom	builtin#1	laptop	-	1	0	-
+plan	custom	builtin#1	laptop	0	0	0	-
+plan	custom	builtin#1	laptop	0	1	0	-
+plan	custom	builtin#1	laptop	2	0	0	-
+plan	custom	builtin#1	laptop	2	1	0	-
+plan	custom	builtin#1	twinA	-	0	0	-
+plan	custom	builtin#1	twinA	-	1	0	-
+plan	custom	builtin#1	twinA	0	0	0	-
+plan	custom	builtin#1	twinA	0	1	0	-
+plan	custom	builtin#1	twinA	2	0	0	-
+plan	custom	builtin#1	twinA	2	1	0	-
+plan	custom	builtin#1	twinB	-	0	0	-
+plan	custom	builtin#1	twinB	-	1	0	-
+plan	custom	builtin#1	twinB	0	0	0	-
+plan	custom	builtin#1	twinB	0	1	0	-
+plan	custom	builtin#1	twinB	2	0	0	-
+plan	custom	builtin#1	twinB	2	1	0	-
+plan	custom	builtin#1	nowhere	-	0	0	-
+plan	custom	builtin#1	nowhere	-	1	0	-
+plan	custom	builtin#1	nowhere	0	0	0	-
+plan	custom	builtin#1	nowhere	0	1	0	-
+plan	custom	builtin#1	nowhere	2	0	0	-
+plan	custom	builtin#1	nowhere	2	1	0	-
+plan	custom	builtin#1	none	-	0	0	-
+plan	custom	builtin#1	none	-	1	0	-
+plan	custom	builtin#1	none	0	0	0	-
+plan	custom	builtin#1	none	0	1	0	-
+plan	custom	builtin#1	none	2	0	0	-
+plan	custom	builtin#1	none	2	1	0	-
+plan	custom	builtin#1	top-of-laptop	-	0	0	-
+plan	custom	builtin#1	top-of-laptop	-	1	0	-
+plan	custom	builtin#1	top-of-laptop	0	0	0	-
+plan	custom	builtin#1	top-of-laptop	0	1	0	-
+plan	custom	builtin#1	top-of-laptop	2	0	0	-
+plan	custom	builtin#1	top-of-laptop	2	1	0	-
+plan	custom	samsung#2	laptop	-	0	2	-
+plan	custom	samsung#2	laptop	-	1	2	-
+plan	custom	samsung#2	laptop	0	0	2	-
+plan	custom	samsung#2	laptop	0	1	2	-
+plan	custom	samsung#2	laptop	2	0	2	-
+plan	custom	samsung#2	laptop	2	1	2	-
+plan	custom	samsung#2	twinA	-	0	2	-
+plan	custom	samsung#2	twinA	-	1	2	-
+plan	custom	samsung#2	twinA	0	0	2	-
+plan	custom	samsung#2	twinA	0	1	2	-
+plan	custom	samsung#2	twinA	2	0	2	-
+plan	custom	samsung#2	twinA	2	1	2	-
+plan	custom	samsung#2	twinB	-	0	2	-
+plan	custom	samsung#2	twinB	-	1	2	-
+plan	custom	samsung#2	twinB	0	0	2	-
+plan	custom	samsung#2	twinB	0	1	2	-
+plan	custom	samsung#2	twinB	2	0	2	-
+plan	custom	samsung#2	twinB	2	1	2	-
+plan	custom	samsung#2	nowhere	-	0	2	-
+plan	custom	samsung#2	nowhere	-	1	2	-
+plan	custom	samsung#2	nowhere	0	0	2	-
+plan	custom	samsung#2	nowhere	0	1	2	-
+plan	custom	samsung#2	nowhere	2	0	2	-
+plan	custom	samsung#2	nowhere	2	1	2	-
+plan	custom	samsung#2	none	-	0	2	-
+plan	custom	samsung#2	none	-	1	2	-
+plan	custom	samsung#2	none	0	0	2	-
+plan	custom	samsung#2	none	0	1	2	-
+plan	custom	samsung#2	none	2	0	2	-
+plan	custom	samsung#2	none	2	1	2	-
+plan	custom	samsung#2	top-of-laptop	-	0	2	-
+plan	custom	samsung#2	top-of-laptop	-	1	2	-
+plan	custom	samsung#2	top-of-laptop	0	0	2	-
+plan	custom	samsung#2	top-of-laptop	0	1	2	-
+plan	custom	samsung#2	top-of-laptop	2	0	2	-
+plan	custom	samsung#2	top-of-laptop	2	1	2	-
+plan	custom	samsung	laptop	-	0	1	2
+plan	custom	samsung	laptop	-	1	1	2
+plan	custom	samsung	laptop	0	0	1	2
+plan	custom	samsung	laptop	0	1	1	2
+plan	custom	samsung	laptop	2	0	2	1
+plan	custom	samsung	laptop	2	1	2	1
+plan	custom	samsung	twinA	-	0	1	2
+plan	custom	samsung	twinA	-	1	1	2
+plan	custom	samsung	twinA	0	0	1	2
+plan	custom	samsung	twinA	0	1	1	2
+plan	custom	samsung	twinA	2	0	1	2
+plan	custom	samsung	twinA	2	1	2	1
+plan	custom	samsung	twinB	-	0	2	1
+plan	custom	samsung	twinB	-	1	2	1
+plan	custom	samsung	twinB	0	0	2	1
+plan	custom	samsung	twinB	0	1	2	1
+plan	custom	samsung	twinB	2	0	2	1
+plan	custom	samsung	twinB	2	1	2	1
+plan	custom	samsung	nowhere	-	0	1	2
+plan	custom	samsung	nowhere	-	1	1	2
+plan	custom	samsung	nowhere	0	0	1	2
+plan	custom	samsung	nowhere	0	1	1	2
+plan	custom	samsung	nowhere	2	0	2	1
+plan	custom	samsung	nowhere	2	1	2	1
+plan	custom	samsung	none	-	0	1	2
+plan	custom	samsung	none	-	1	1	2
+plan	custom	samsung	none	0	0	1	2
+plan	custom	samsung	none	0	1	1	2
+plan	custom	samsung	none	2	0	2	1
+plan	custom	samsung	none	2	1	2	1
+plan	custom	samsung	top-of-laptop	-	0	1	2
+plan	custom	samsung	top-of-laptop	-	1	1	2
+plan	custom	samsung	top-of-laptop	0	0	1	2
+plan	custom	samsung	top-of-laptop	0	1	1	2
+plan	custom	samsung	top-of-laptop	2	0	2	1
+plan	custom	samsung	top-of-laptop	2	1	2	1
+plan	custom	builtin#1,samsung#2	laptop	-	0	0	2
+plan	custom	builtin#1,samsung#2	laptop	-	1	0	2
+plan	custom	builtin#1,samsung#2	laptop	0	0	0	2
+plan	custom	builtin#1,samsung#2	laptop	0	1	0	2
+plan	custom	builtin#1,samsung#2	laptop	2	0	0	2
+plan	custom	builtin#1,samsung#2	laptop	2	1	2	0
+plan	custom	builtin#1,samsung#2	twinA	-	0	0	2
+plan	custom	builtin#1,samsung#2	twinA	-	1	0	2
+plan	custom	builtin#1,samsung#2	twinA	0	0	0	2
+plan	custom	builtin#1,samsung#2	twinA	0	1	0	2
+plan	custom	builtin#1,samsung#2	twinA	2	0	2	0
+plan	custom	builtin#1,samsung#2	twinA	2	1	2	0
+plan	custom	builtin#1,samsung#2	twinB	-	0	2	0
+plan	custom	builtin#1,samsung#2	twinB	-	1	2	0
+plan	custom	builtin#1,samsung#2	twinB	0	0	2	0
+plan	custom	builtin#1,samsung#2	twinB	0	1	0	2
+plan	custom	builtin#1,samsung#2	twinB	2	0	2	0
+plan	custom	builtin#1,samsung#2	twinB	2	1	2	0
+plan	custom	builtin#1,samsung#2	nowhere	-	0	0	2
+plan	custom	builtin#1,samsung#2	nowhere	-	1	0	2
+plan	custom	builtin#1,samsung#2	nowhere	0	0	0	2
+plan	custom	builtin#1,samsung#2	nowhere	0	1	0	2
+plan	custom	builtin#1,samsung#2	nowhere	2	0	2	0
+plan	custom	builtin#1,samsung#2	nowhere	2	1	2	0
+plan	custom	builtin#1,samsung#2	none	-	0	0	2
+plan	custom	builtin#1,samsung#2	none	-	1	0	2
+plan	custom	builtin#1,samsung#2	none	0	0	0	2
+plan	custom	builtin#1,samsung#2	none	0	1	0	2
+plan	custom	builtin#1,samsung#2	none	2	0	2	0
+plan	custom	builtin#1,samsung#2	none	2	1	2	0
+plan	custom	builtin#1,samsung#2	top-of-laptop	-	0	0	2
+plan	custom	builtin#1,samsung#2	top-of-laptop	-	1	0	2
+plan	custom	builtin#1,samsung#2	top-of-laptop	0	0	0	2
+plan	custom	builtin#1,samsung#2	top-of-laptop	0	1	0	2
+plan	custom	builtin#1,samsung#2	top-of-laptop	2	0	0	2
+plan	custom	builtin#1,samsung#2	top-of-laptop	2	1	2	0
+plan	custom	gone#1	laptop	-	0	0	-
+plan	custom	gone#1	laptop	-	1	0	-
+plan	custom	gone#1	laptop	0	0	0	-
+plan	custom	gone#1	laptop	0	1	0	-
+plan	custom	gone#1	laptop	2	0	0	-
+plan	custom	gone#1	laptop	2	1	0	-
+plan	custom	gone#1	twinA	-	0	0	-
+plan	custom	gone#1	twinA	-	1	0	-
+plan	custom	gone#1	twinA	0	0	0	-
+plan	custom	gone#1	twinA	0	1	0	-
+plan	custom	gone#1	twinA	2	0	0	-
+plan	custom	gone#1	twinA	2	1	0	-
+plan	custom	gone#1	twinB	-	0	0	-
+plan	custom	gone#1	twinB	-	1	0	-
+plan	custom	gone#1	twinB	0	0	0	-
+plan	custom	gone#1	twinB	0	1	0	-
+plan	custom	gone#1	twinB	2	0	0	-
+plan	custom	gone#1	twinB	2	1	0	-
+plan	custom	gone#1	nowhere	-	0	0	-
+plan	custom	gone#1	nowhere	-	1	0	-
+plan	custom	gone#1	nowhere	0	0	0	-
+plan	custom	gone#1	nowhere	0	1	0	-
+plan	custom	gone#1	nowhere	2	0	0	-
+plan	custom	gone#1	nowhere	2	1	0	-
+plan	custom	gone#1	none	-	0	0	-
+plan	custom	gone#1	none	-	1	0	-
+plan	custom	gone#1	none	0	0	0	-
+plan	custom	gone#1	none	0	1	0	-
+plan	custom	gone#1	none	2	0	0	-
+plan	custom	gone#1	none	2	1	0	-
+plan	custom	gone#1	top-of-laptop	-	0	0	-
+plan	custom	gone#1	top-of-laptop	-	1	0	-
+plan	custom	gone#1	top-of-laptop	0	0	0	-
+plan	custom	gone#1	top-of-laptop	0	1	0	-
+plan	custom	gone#1	top-of-laptop	2	0	0	-
+plan	custom	gone#1	top-of-laptop	2	1	0	-
+drop	cursor	-	builtin#1	samsung#1	cursor	-
+drop	cursor	-	builtin#1	builtin#1	cursor	-
+drop	cursor	-	samsung#1	samsung#2	cursor	-
+drop	cursor	-	-	samsung#2	cursor	-
+drop	cursor	builtin#1	builtin#1	samsung#1	cursor	builtin#1
+drop	cursor	builtin#1	builtin#1	builtin#1	cursor	builtin#1
+drop	cursor	builtin#1	samsung#1	samsung#2	cursor	builtin#1
+drop	cursor	builtin#1	-	samsung#2	cursor	builtin#1
+drop	cursor	samsung#2	builtin#1	samsung#1	cursor	samsung#2
+drop	cursor	samsung#2	builtin#1	builtin#1	cursor	samsung#2
+drop	cursor	samsung#2	samsung#1	samsung#2	cursor	samsung#2
+drop	cursor	samsung#2	-	samsung#2	cursor	samsung#2
+drop	cursor	samsung	builtin#1	samsung#1	cursor	samsung
+drop	cursor	samsung	builtin#1	builtin#1	cursor	samsung
+drop	cursor	samsung	samsung#1	samsung#2	cursor	samsung
+drop	cursor	samsung	-	samsung#2	cursor	samsung
+drop	cursor	builtin#1,samsung#2	builtin#1	samsung#1	cursor	builtin#1,samsung#2
+drop	cursor	builtin#1,samsung#2	builtin#1	builtin#1	cursor	builtin#1,samsung#2
+drop	cursor	builtin#1,samsung#2	samsung#1	samsung#2	cursor	builtin#1,samsung#2
+drop	cursor	builtin#1,samsung#2	-	samsung#2	cursor	builtin#1,samsung#2
+drop	cursor	gone#1	builtin#1	samsung#1	cursor	gone#1
+drop	cursor	gone#1	builtin#1	builtin#1	cursor	gone#1
+drop	cursor	gone#1	samsung#1	samsung#2	cursor	gone#1
+drop	cursor	gone#1	-	samsung#2	cursor	gone#1
+drop	all	-	builtin#1	samsung#1	all	-
+drop	all	-	builtin#1	builtin#1	all	-
+drop	all	-	samsung#1	samsung#2	all	-
+drop	all	-	-	samsung#2	all	-
+drop	all	builtin#1	builtin#1	samsung#1	all	builtin#1
+drop	all	builtin#1	builtin#1	builtin#1	all	builtin#1
+drop	all	builtin#1	samsung#1	samsung#2	all	builtin#1
+drop	all	builtin#1	-	samsung#2	all	builtin#1
+drop	all	samsung#2	builtin#1	samsung#1	all	samsung#2
+drop	all	samsung#2	builtin#1	builtin#1	all	samsung#2
+drop	all	samsung#2	samsung#1	samsung#2	all	samsung#2
+drop	all	samsung#2	-	samsung#2	all	samsung#2
+drop	all	samsung	builtin#1	samsung#1	all	samsung
+drop	all	samsung	builtin#1	builtin#1	all	samsung
+drop	all	samsung	samsung#1	samsung#2	all	samsung
+drop	all	samsung	-	samsung#2	all	samsung
+drop	all	builtin#1,samsung#2	builtin#1	samsung#1	all	builtin#1,samsung#2
+drop	all	builtin#1,samsung#2	builtin#1	builtin#1	all	builtin#1,samsung#2
+drop	all	builtin#1,samsung#2	samsung#1	samsung#2	all	builtin#1,samsung#2
+drop	all	builtin#1,samsung#2	-	samsung#2	all	builtin#1,samsung#2
+drop	all	gone#1	builtin#1	samsung#1	all	gone#1
+drop	all	gone#1	builtin#1	builtin#1	all	gone#1
+drop	all	gone#1	samsung#1	samsung#2	all	gone#1
+drop	all	gone#1	-	samsung#2	all	gone#1
+drop	main	-	builtin#1	samsung#1	custom	samsung#1
+drop	main	-	builtin#1	builtin#1	main	-
+drop	main	-	samsung#1	samsung#2	custom	samsung#2
+drop	main	-	-	samsung#2	custom	samsung#2
+drop	main	builtin#1	builtin#1	samsung#1	custom	samsung#1
+drop	main	builtin#1	builtin#1	builtin#1	main	builtin#1
+drop	main	builtin#1	samsung#1	samsung#2	custom	samsung#2
+drop	main	builtin#1	-	samsung#2	custom	samsung#2
+drop	main	samsung#2	builtin#1	samsung#1	custom	samsung#1
+drop	main	samsung#2	builtin#1	builtin#1	main	samsung#2
+drop	main	samsung#2	samsung#1	samsung#2	custom	samsung#2
+drop	main	samsung#2	-	samsung#2	custom	samsung#2
+drop	main	samsung	builtin#1	samsung#1	custom	samsung#1
+drop	main	samsung	builtin#1	builtin#1	main	samsung
+drop	main	samsung	samsung#1	samsung#2	custom	samsung#2
+drop	main	samsung	-	samsung#2	custom	samsung#2
+drop	main	builtin#1,samsung#2	builtin#1	samsung#1	custom	samsung#1
+drop	main	builtin#1,samsung#2	builtin#1	builtin#1	main	builtin#1,samsung#2
+drop	main	builtin#1,samsung#2	samsung#1	samsung#2	custom	samsung#2
+drop	main	builtin#1,samsung#2	-	samsung#2	custom	samsung#2
+drop	main	gone#1	builtin#1	samsung#1	custom	samsung#1
+drop	main	gone#1	builtin#1	builtin#1	main	gone#1
+drop	main	gone#1	samsung#1	samsung#2	custom	samsung#2
+drop	main	gone#1	-	samsung#2	custom	samsung#2
+drop	custom	-	builtin#1	samsung#1	custom	samsung#1
+drop	custom	-	builtin#1	builtin#1	custom	builtin#1
+drop	custom	-	samsung#1	samsung#2	custom	samsung#2
+drop	custom	-	-	samsung#2	custom	samsung#2
+drop	custom	builtin#1	builtin#1	samsung#1	custom	samsung#1
+drop	custom	builtin#1	builtin#1	builtin#1	custom	builtin#1
+drop	custom	builtin#1	samsung#1	samsung#2	custom	samsung#2
+drop	custom	builtin#1	-	samsung#2	custom	samsung#2
+drop	custom	samsung#2	builtin#1	samsung#1	custom	samsung#1
+drop	custom	samsung#2	builtin#1	builtin#1	custom	builtin#1
+drop	custom	samsung#2	samsung#1	samsung#2	custom	samsung#2
+drop	custom	samsung#2	-	samsung#2	custom	samsung#2
+drop	custom	samsung	builtin#1	samsung#1	custom	samsung#1,samsung#2
+drop	custom	samsung	builtin#1	builtin#1	custom	builtin#1,samsung#1,samsung#2
+drop	custom	samsung	samsung#1	samsung#2	custom	samsung#1,samsung#2
+drop	custom	samsung	-	samsung#2	custom	samsung#1,samsung#2
+drop	custom	builtin#1,samsung#2	builtin#1	samsung#1	custom	samsung#1,samsung#2
+drop	custom	builtin#1,samsung#2	builtin#1	builtin#1	custom	builtin#1,samsung#2
+drop	custom	builtin#1,samsung#2	samsung#1	samsung#2	custom	builtin#1,samsung#2
+drop	custom	builtin#1,samsung#2	-	samsung#2	custom	builtin#1,samsung#2
+drop	custom	gone#1	builtin#1	samsung#1	custom	gone#1,samsung#1
+drop	custom	gone#1	builtin#1	builtin#1	custom	builtin#1,gone#1
+drop	custom	gone#1	samsung#1	samsung#2	custom	gone#1,samsung#2
+drop	custom	gone#1	-	samsung#2	custom	gone#1,samsung#2
