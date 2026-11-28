@@ -122,7 +122,7 @@ if ! sign_staged; then
   # Xcode's own copy, as every build was installed before this signed
   # anything: a signing problem must not cost a build that worked. It loses
   # the permissions, and says so.
-  echo "warning: $DEST is installed unsigned this time — macOS will not apply the permissions Notchy was given until a signed build replaces it"
+  echo "warning: $DEST is installed with only Xcode's ad-hoc signature this time — macOS will not apply the permissions Notchy was given until a build signed with the Notchy certificate replaces it"
   stage || exit 0
 fi
 
