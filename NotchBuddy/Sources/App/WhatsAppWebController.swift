@@ -370,6 +370,11 @@ final class WhatsAppWebController: NSObject, ObservableObject {
             // The reply's own promise answers `sendMessage`; these are for the
             // Windows host, which has no promise to wait on.
             break
+        case .settled(let chat):
+            // Read or answered on the phone: done with here too, the way the
+            // Ato console and the Mattermost app clear their cards.
+            let cleared = MessageInbox.shared.markRead(conversation: chat, from: .whatsapp)
+            if cleared > 0 { log("\(chat): read elsewhere, \(cleared) cleared") }
         }
     }
 
