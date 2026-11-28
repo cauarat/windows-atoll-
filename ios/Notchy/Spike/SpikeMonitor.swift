@@ -65,6 +65,11 @@ final class SpikeMonitor: ObservableObject {
 
     func pinged() { pings += 1 }
 
+    /// From the link's own queue: counted on the main actor.
+    nonisolated static func notePing() {
+        DispatchQueue.main.async { MainActor.assumeIsolated { SpikeMonitor.shared.pinged() } }
+    }
+
     func pong() {
         pongs += 1
         lastPong = Date()

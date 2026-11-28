@@ -266,7 +266,7 @@ final class LinkClient: @unchecked Sendable {
         timer.setEventHandler { [weak self] in
             self?.sendNow(["type": "ping"])
             SpikeLog.shared.log("link", "ping")
-            Task { @MainActor in SpikeMonitor.shared.pinged() }
+            SpikeMonitor.notePing()
         }
         timer.resume()
         pingTimer = timer
