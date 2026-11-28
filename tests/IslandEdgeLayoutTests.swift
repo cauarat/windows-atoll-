@@ -168,6 +168,53 @@ enum IslandEdgeLayoutTests {
               "only what is missing is added, and a disc the user placed stays put")
         check(IslandEdgeLayout.addingMoved(to: moved) == moved, "adding twice changes nothing")
 
+        // MARK: – Out of the way of the bezel
+
+        let ring = [IslandEdgeButton("p1", .left), IslandEdgeButton("p2", .right),
+                    IslandEdgeButton("hydration", .bottom)]
+        // The notch: a 640 × 160 card centred at the top of the 1200 × 820
+        // panel, under a 37 pt menu bar. Nothing moves.
+        let notchCard = CGRect(x: 280, y: 0, width: 640, height: 160)
+        let notchArea = CGRect(x: 0, y: 37, width: 1200, height: 783)
+        let notchBlocked = IslandEdgeLayout.blocked(island: notchCard, area: notchArea)
+        check(notchBlocked == [.top], "under the notch only the top is blocked, where nothing goes")
+        let atNotch = IslandEdgeLayout.placed(ring, blocked: notchBlocked)
+        check(atNotch.map(\.placement) == [.left, .right, .bottom],
+              "…so every button is drawn where it was put")
+        check(IslandEdgeLayout.centers(atNotch, islandWidth: 640, islandHeight: 160)
+                == ring.map { b in
+                    IslandEdgeLayout.center(side: b.side, index: 0, count: 1, islandWidth: 640, islandHeight: 160)
+                },
+              "…at exactly the centres it always had")
+        check(IslandEdgeLayout.chromeFrame(islandFrame: notchCard, placed: atNotch)
+                == IslandEdgeLayout.chromeFrame(islandFrame: notchCard, buttons: ring),
+              "…and the same clickable chrome")
+
+        // Docked against the left: the left side faces the bezel.
+        let docked = CGRect(x: 0, y: 300, width: 640, height: 160)
+        let dockArea = CGRect(x: 0, y: 0, width: 1200, height: 820)
+        let dockPlaced = IslandEdgeLayout.placed(
+            ring, blocked: IslandEdgeLayout.blocked(island: docked, area: dockArea))
+        check(dockPlaced.map(\.placement) == [.bottom, .right, .bottom],
+              "docked left, the left button joins the row underneath")
+        let row = IslandEdgeLayout.centers(dockPlaced, islandWidth: 640, islandHeight: 160)
+        check(row[0].y == row[2].y && row[0].x != row[2].x, "…side by side with the one already there")
+
+        // Pressed against the bottom: the row underneath goes over the top.
+        let low = CGRect(x: 280, y: 660, width: 640, height: 160)
+        let lowPlaced = IslandEdgeLayout.placed(
+            ring, blocked: IslandEdgeLayout.blocked(island: low, area: dockArea))
+        check(lowPlaced.map(\.placement) == [.left, .right, .top],
+              "at the bottom of the screen the bottom row goes above")
+        check(IslandEdgeLayout.centers(lowPlaced, islandWidth: 640, islandHeight: 160)[2].y < 0,
+              "…over the island")
+
+        // Squeezed on every side: nothing vanishes.
+        let squeezed = IslandEdgeLayout.placed(
+            ring, blocked: [.left, .right, .bottom, .top])
+        check(squeezed.map(\.placement) == [.left, .right, .bottom],
+              "with nowhere to go a button stays on its own side")
+
         print("")
         if failures == 0 {
             print("All island edge layout tests passed.")

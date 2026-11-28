@@ -56,6 +56,22 @@ final class AppState: ObservableObject {
             if let data = try? JSONEncoder().encode(Array(displaySelection)) {
                 UserDefaults.standard.set(data, forKey: "displaySelection")
             }
+            guard displaySelection != oldValue else { return }
+            NotificationCenter.default.post(name: .islandDisplaysChanged, object: nil)
+        }
+    }
+
+    /// Where the island may be: following the pointer, on every display, on the
+    /// main one, or on the displays ticked on the map in Settings.
+    ///
+    /// Before there were modes there was only `displaySelection`, where empty
+    /// meant every display; `IslandDisplays.migratedMode` reads an old preference
+    /// that way. The selection is still written, so an older build keeps working.
+    @Published var islandDisplayMode: IslandDisplays.Mode = .cursor {
+        didSet {
+            guard islandDisplayMode != oldValue else { return }
+            UserDefaults.standard.set(islandDisplayMode.rawValue, forKey: "islandDisplayMode")
+            NotificationCenter.default.post(name: .islandDisplaysChanged, object: nil)
         }
     }
 
@@ -155,6 +171,11 @@ final class AppState: ObservableObject {
     var notchWidth:  CGFloat { screenGeometry.width }
     var notchHeight: CGFloat { screenGeometry.height }
     var hasNotch: Bool { screenGeometry.hasNotch }
+    /// Resting inside a physical notch: on a display that has one, at top
+    /// centre. Everywhere else the resting island has to be drawn to be seen —
+    /// at the bottom of that same display, a hidden island that drew nothing
+    /// would be an empty black pill.
+    var drawsInNotch: Bool { hasNotch && islandPlacement.isNotchHome }
 
     /// Island size for the site view — as much of the screen as it can have.
     /// Measured by IslandWindowController, which also grows the panel to match.
@@ -172,6 +193,11 @@ final class AppState: ObservableObject {
     /// is — and that stopped being "the middle of the screen" the moment the
     /// island could be dropped anywhere.
     var islandScreenMinX: CGFloat = 0
+
+    /// The island's top edge, y-down from the top of its screen — the same
+    /// space as `mousePosition`. Zero in the notch; anything else once the
+    /// island can sit at the bottom, against a side, or anywhere at all.
+    var islandScreenMinY: CGFloat = 0
 
     // Mouse tracking
     var mousePosition: CGPoint = .zero
@@ -348,6 +374,55 @@ final class AppState: ObservableObject {
             NotificationCenter.default.post(name: .islandPositionChanged, object: nil)
         }
     }
+
+    /// Each display's own position, by `IslandDisplays` key: the notch on the
+    /// laptop, the right edge on the monitor beside it. A display with none
+    /// uses `islandPosition`, which is the default every display starts from.
+    ///
+    /// Only persisted here. Whoever changes it says so with
+    /// `.islandPositionChanged` — Settings does, through `setPosition` — and a
+    /// drop does not, because the window controller is already placing the
+    /// island it just put down, on the display it put it down on.
+    @Published var islandPositions: [String: String] = [:] {
+        didSet { UserDefaults.standard.set(islandPositions, forKey: "islandPositions") }
+    }
+
+    /// `NOTCHY_PREVIEW_POSITION=right:0.4` puts the island there on every
+    /// display, for looking at a position without carrying it there — nothing
+    /// on a build machine can move the mouse. Never saved.
+    static let previewPosition: String? = ProcessInfo.processInfo.environment["NOTCHY_PREVIEW_POSITION"]
+
+    /// The position the island takes on the display with this key.
+    func position(for key: String?) -> String {
+        if let preview = Self.previewPosition { return preview }
+        guard let key else { return islandPosition }
+        return IslandDisplays.position(for: key, positions: islandPositions, fallback: islandPosition)
+    }
+
+    /// Gives one display a position of its own, or takes it away (`nil`), and
+    /// has the island placed again.
+    func setPosition(_ position: String?, for key: String) {
+        islandPositions[key] = position
+        NotificationCenter.default.post(name: .islandPositionChanged, object: nil)
+    }
+
+    /// Every display back on the default position.
+    func resetPositions() {
+        islandPositions = [:]
+        NotificationCenter.default.post(name: .islandPositionChanged, object: nil)
+    }
+
+    /// Where the island is drawn inside its panel, for the display it is on.
+    ///
+    /// One value read by the drawing and by the hit test, set by the window
+    /// controller. While they read two — the panel's anchor for clicks, and
+    /// nothing at all for the drawing — every position but the notch was drawn
+    /// in one place and clickable in another.
+    @Published var islandPlacement: IslandPlacement = .notch
+
+    /// The island is in the hand. Nothing changes its mode until it is put down:
+    /// a task finishing mid-carry would otherwise fold it out of the hand.
+    var islandCarried = false
 
     @Published var chatProvider: ChatProvider = .anthropic {
         didSet { UserDefaults.standard.set(chatProvider.rawValue, forKey: "chatProvider") }
@@ -915,6 +990,10 @@ final class AppState: ObservableObject {
         onboardingVersion = ud.integer(forKey: "onboardingVersion")
         if let d = ud.data(forKey: "displaySelection"),
            let a = try? JSONDecoder().decode([String].self, from: d) { displaySelection = Set(a) }
+        // After the selection: with no mode stored yet, the selection decides it.
+        islandDisplayMode = IslandDisplays.migratedMode(
+            stored: ud.string(forKey: "islandDisplayMode"), selection: displaySelection)
+        if let d = ud.dictionary(forKey: "islandPositions") as? [String: String] { islandPositions = d }
         if let d = ud.data(forKey: "activeIntegrations"),
            let a = try? JSONDecoder().decode([String].self, from: d) {
             // ClickMassa is gone and Ato took its conversations: whoever had
@@ -1079,6 +1158,8 @@ final class AppState: ObservableObject {
         // Off, nothing arriving may put the island back on screen: a task
         // landing here would otherwise set .compact behind the controller's back.
         guard isEnabled else { mode = .hidden; return }
+        // In the hand, it stays the resting island it was picked up as.
+        guard !islandCarried else { return }
         // If no tasks and not expanded/peek, go hidden
         if tasks.isEmpty && mode == .compact {
             mode = .hidden

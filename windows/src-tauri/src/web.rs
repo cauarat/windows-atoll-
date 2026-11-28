@@ -2213,6 +2213,11 @@ mod tests {
     /// the webviews it covers, never a window — a window's capability covers
     /// every webview inside it, and the island's window holds the pages — and
     /// never theirs, and it opens nothing to a remote URL.
+    ///
+    /// One pattern is allowed, because its webviews are numbered as they are
+    /// built: the island's resting copies (replicas.rs), `replica-*`. Only a
+    /// prefix and a star, the copies' own prefix, which no page's label starts
+    /// with — so it can never match one.
     #[test]
     fn no_capability_reaches_the_pages() {
         let capability: serde_json::Value =
@@ -2226,10 +2231,18 @@ mod tests {
             .map(|v| v.as_str().unwrap())
             .collect();
         assert!(webviews.contains(&island::WINDOW_LABEL));
+        let pages: Vec<&str> = LABELS.iter().copied().chain(["whatsapp"]).collect();
         for label in webviews {
-            assert!(!label.contains('*'), "a pattern could match a page: {label}");
-            assert!(!LABELS.contains(&label), "{label} is a page");
-            assert_ne!(label, "whatsapp");
+            if let Some(prefix) = label.strip_suffix('*') {
+                assert_eq!(prefix, crate::replicas::PREFIX, "a pattern could match a page: {label}");
+                for page in &pages {
+                    assert!(!page.starts_with(prefix), "{label} would match the page {page}");
+                }
+                continue;
+            }
+            assert!(!label.contains('*') && !label.contains('?') && !label.contains('['),
+                "a pattern could match a page: {label}");
+            assert!(!pages.contains(&label), "{label} is a page");
         }
     }
 

@@ -71,11 +71,28 @@ export function foldFor(
  * rests as the compact bar instead, where it was put — in a window `foldFor`
  * has already sized to exactly that bar.
  *
+ * A docked island has a side to retract into, which is not a top or a bottom:
+ * it folds sideways into the strip along it (`islandSize`, form "tab"), so it
+ * is hidden like one against an edge.
+ *
  * `alwaysVisible` needs nothing here: it keeps the machine at `compact`, so
  * what is drawn is the compact bar by the ordinary route.
  */
-export function drawModeFor(mode: IslandMode, hug: Edge | null): IslandMode {
-  return mode === "hidden" && hug == null ? "compact" : mode;
+export function drawModeFor(mode: IslandMode, hug: Edge | null, docked = false): IslandMode {
+  return mode === "hidden" && hug == null && !docked ? "compact" : mode;
+}
+
+/**
+ * How far a docked tab's handle reaches past its inner side, and under it —
+ * `HANDLE_REACH` in core/grab.ts and 8 for the arc's round cap. island.rs sizes
+ * the window a docked island rests in by the same two (`DOCK_REST_W`/`_H`).
+ */
+export const HANDLE_SLOP = 4;
+export const HANDLE_BAND = 20 + 8;
+
+/** The window a docked island rests in, for a tab this size: the tab and its handle. */
+export function dockRestSize(tab: { w: number; h: number }): { w: number; h: number } {
+  return { w: tab.w + HANDLE_SLOP, h: tab.h + HANDLE_BAND };
 }
 
 /**

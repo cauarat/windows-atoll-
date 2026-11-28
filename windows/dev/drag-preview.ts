@@ -13,14 +13,16 @@
 
 import "../src/style.css";
 import {
-  anchorFor, islandX, islandY, positionForDrop, radiusCss,
+  METRICS, RULES_PC, anchorFor, dropPosition, form, islandX, islandY, panelOrigin, radiusCss,
 } from "../src/core/anchor";
 import { COMPACT_W, EXPANDED_W, NOTCH_H, PANEL_H, PANEL_W } from "../src/core/layout";
 import { h } from "../src/views/dom";
 
 /** A 1080p screen with a 40 px taskbar along the bottom, drawn at a third. */
-const AREA_W = 1920;
-const AREA_H = 1040;
+const SCREEN = { w: 1920, h: 1080 };
+const WORK = { x: 0, y: 0, w: 1920, h: 1040 };
+const AREA_W = WORK.w;
+const AREA_H = WORK.h;
 const SCALE = 0.32;
 
 const DROPS: Array<[string, number, number]> = [
@@ -36,7 +38,9 @@ const DROPS: Array<[string, number, number]> = [
 const px = (n: number) => `${n * SCALE}px`;
 
 function stage(title: string, dx: number, dy: number): HTMLElement {
-  const stored = positionForDrop(dx, dy, AREA_W, AREA_H);
+  // Let go with the island centred on the pointer, so both are the drop point.
+  const at = { x: dx, y: dy };
+  const stored = dropPosition(at, at, SCREEN, WORK, METRICS, RULES_PC);
   const a = anchorFor(stored, AREA_W, AREA_H);
 
   const area = h("div", { class: "area" });
@@ -44,18 +48,23 @@ function stage(title: string, dx: number, dy: number): HTMLElement {
   area.style.height = px(AREA_H);
 
   // The window, where Rust puts it.
+  const origin = panelOrigin(stored, SCREEN, WORK, METRICS, RULES_PC);
   const win = h("div", { class: "win" });
-  win.style.left = px(a.free?.winX ?? windowLeftForPreset(stored));
-  win.style.top = px(a.free?.winY ?? (a.edge === "top" ? 0 : AREA_H - PANEL_H));
+  win.style.left = px(origin.x);
+  win.style.top = px(origin.y);
   win.style.width = px(PANEL_W);
   win.style.height = px(PANEL_H);
 
-  // The island at rest, where the page draws it inside that window.
+  // The island at rest, where the page draws it inside that window: the bar,
+  // or the tab a docked island stands up into.
+  const docked = form(a) === "tab";
+  const restW = docked ? METRICS.tabW : COMPACT_W;
+  const restH = docked ? METRICS.tabH : NOTCH_H;
   const rest = h("div", { class: "island" });
-  rest.style.left = px(islandX(a, COMPACT_W));
-  rest.style.top = px(islandY(a, NOTCH_H));
-  rest.style.width = px(COMPACT_W);
-  rest.style.height = px(NOTCH_H);
+  rest.style.left = px(islandX(a, restW));
+  rest.style.top = px(islandY(a, restH));
+  rest.style.width = px(restW);
+  rest.style.height = px(restH);
   rest.style.borderRadius = radiusCss(a, 14 * SCALE);
 
   // The open card, so which way it grows is visible.
@@ -80,15 +89,8 @@ function stage(title: string, dx: number, dy: number): HTMLElement {
     area,
     h("div", {
       class: "cap",
-      text: `${stored}   edge=${a.edge} align=${a.align} hug=${a.hug ?? "free"}`,
+      text: `${stored}   edge=${a.edge} align=${a.align} hug=${a.hug ?? "free"} form=${form(a)}`,
     }));
-}
-
-/** Where apply_geometry puts the window for one of the six names. */
-function windowLeftForPreset(p: string): number {
-  if (p.endsWith("-left")) return 0;
-  if (p.endsWith("-centre") || p.endsWith("-center")) return (AREA_W - PANEL_W) / 2;
-  return AREA_W - PANEL_W;
 }
 
 const stages = document.getElementById("stages")!;

@@ -14,6 +14,7 @@ swiftc NotchBuddy/Sources/App/SettingsDefaults.swift \
     NotchBuddy/Sources/App/MessageSource.swift \
     NotchBuddy/Sources/App/HomeContent.swift \
     NotchBuddy/Sources/App/IslandAnchor.swift \
+    NotchBuddy/Sources/App/IslandDisplays.swift \
     tests/SettingsDefaultsTests.swift -o "$BIN"
 "$BIN" "$FIXTURE"
 

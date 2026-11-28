@@ -198,37 +198,96 @@ struct IslandSettingsView: View {
     // MARK: – Behavior
 
     @ViewBuilder private var behaviorTab: some View {
-        GroupBox("Where it sits") {
-            VStack(alignment: .leading, spacing: 8) {
-                Picker("Island sits at", selection: $state.islandPosition) {
-                    ForEach(IslandAnchor.presets, id: \.0) { value, label in
-                        Text(label).tag(value)
-                    }
-                    // An island that was dragged somewhere is not one of the
-                    // six, and a picker with no matching tag shows blank.
-                    if IslandAnchor.isFree(state.islandPosition) {
-                        Text("Where you dropped it").tag(state.islandPosition)
-                    }
+        GroupBox("Where Notchy sits") {
+            VStack(alignment: .leading, spacing: 10) {
+                Picker("", selection: displayMode) {
+                    Text("Follow the pointer").tag(IslandDisplays.Mode.cursor)
+                    Text("Every display").tag(IslandDisplays.Mode.all)
+                    Text("Main display").tag(IslandDisplays.Mode.main)
+                    Text("Custom").tag(IslandDisplays.Mode.custom)
                 }
-                Text(loc: "Hold the resting island for two seconds and it comes unstuck: "
-                     + "it follows the pointer, across displays, until you let go. "
-                     + "Drop it near an edge and it settles into that corner.")
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                Text(loc: Self.hint(for: state.islandDisplayMode))
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                IslandDisplayMapView(state: state)
+
+                if state.islandDisplayMode == .custom && remembered > 0 {
+                    Text(remembered == 1
+                         ? "1 selected display is not connected right now — the choice is kept for when it is back."
+                         : "\(remembered) selected displays are not connected right now — the choice is kept for when it is back.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Text(loc: "Drag the open island by the middle of its top edge — the notch, on a MacBook — "
+                     + "and put it anywhere. Let go on a lit spot to snap there, against a side to dock "
+                     + "it there as a tab, or anywhere else to leave it there. Each display keeps its own spot.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack {
+                    Spacer()
+                    Button("Reset positions") { state.resetPositions() }
+                        .disabled(state.islandPositions.isEmpty)
+                }
             }
             .padding(6)
         }
 
         GroupBox("Opening") {
             VStack(alignment: .leading, spacing: 8) {
-                Text(loc: "Which display the island lives on, how tall it rests and the shortcut "
-                     + "that calls it still live under General for now.")
+                Text(loc: "How tall it rests and the shortcut that calls it still live under General for now.")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(6)
+        }
+    }
+
+    /// The mode, through a binding that starts Custom from the display the
+    /// island is on: Custom with nothing ticked would be the main display
+    /// alone, which is not what anyone choosing "Custom" just asked for.
+    private var displayMode: Binding<IslandDisplays.Mode> {
+        Binding(
+            get: { state.islandDisplayMode },
+            set: { mode in
+                if mode == .custom, state.displaySelection.isEmpty,
+                   let key = AppDelegate.shared?.islandController?.currentScreenKey
+                        ?? IslandDisplays.attached().first?.key {
+                    state.displaySelection = [key]
+                }
+                state.islandDisplayMode = mode
+            })
+    }
+
+    /// Ticked displays that are not plugged in right now. Their keys are kept,
+    /// so unplugging a monitor and plugging it back in does not lose the choice.
+    private var remembered: Int {
+        let keys = IslandDisplays.attached().map(\.key)
+        return state.displaySelection.filter { entry in
+            !keys.contains { IslandDisplays.matches(entry: entry, key: $0) }
+        }.count
+    }
+
+    /// One line on what each mode does.
+    static func hint(for mode: IslandDisplays.Mode) -> String {
+        switch mode {
+        case .cursor:
+            return "Notchy is on the display your pointer is on, at the spot that display keeps."
+        case .all:
+            return "Notchy rests on every display, and opens on the one your pointer is on."
+        case .main:
+            return "Notchy stays on the main display, whichever one your pointer is on."
+        case .custom:
+            return "Notchy rests on each display ticked on the map. Click a display to tick it."
         }
     }
 }

@@ -62,3 +62,122 @@
   font-variant-numeric: tabular-nums;
   color: var(--secondary);
 }
+
+/* ── Where Notchy sits: the map of the displays (displayMap.ts) ──────────────
+   IslandDisplayMapView. SwiftUI draws it in `Color.primary` at an opacity and
+   in the accent: --map-ink is the primary's own colour, black on a light
+   window and white on a dark one, for the opacities to go on. */
+
+.ip-map {
+  --map-ink: 0, 0, 0;
+  --map-hot: rgba(0, 122, 255, 0.2);
+  position: relative;
+  height: 170px;
+  min-width: 0;
+  /* The little island is dragged, never the page scrolled under it. */
+  touch-action: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.scheme-light) .ip-map {
+    --map-ink: 255, 255, 255;
+    --map-hot: rgba(10, 132, 255, 0.2);
+  }
+}
+
+:root.scheme-dark .ip-map {
+  --map-ink: 255, 255, 255;
+  --map-hot: rgba(10, 132, 255, 0.2);
+}
+
+/* One display: RoundedRectangle(6) filled at 4 %, 10 % where Notchy will be,
+   inside a 1 px stroke at 25 % — 2 px in the accent while the little island
+   is over it, or while it is ticked in Custom. Strokes as inset shadows,
+   which Chromium does not snap to whole pixels as it does borders. */
+.ip-tile {
+  position: absolute;
+  border-radius: 6px;
+  background: rgba(var(--map-ink), 0.04);
+  box-shadow: inset 0 0 0 1px rgba(var(--map-ink), 0.25);
+  outline: none;
+}
+
+.ip-tile.shown {
+  background: rgba(var(--map-ink), 0.1);
+}
+
+.ip-tile.lit {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.ip-tile:focus-visible {
+  outline: 3px solid var(--focus-ring);
+}
+
+/* Its name, in the middle of it: 10 px, secondary, one line, as wide as the
+   display less 8. displayMap.ts shrinks one that does not fit to 7 px before
+   it is cut short. */
+.ip-tile-label {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  font: 400 10px/12px var(--font);
+  color: var(--secondary);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* What a screen reader reads as the display's value, and nothing sees. */
+.ip-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The zones, while the little island is over the display: RoundedRectangle(3)
+   with a 1 px stroke at 30 % — the one under it in the accent, on the accent
+   at 20 %. */
+.ip-zone {
+  position: absolute;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(var(--map-ink), 0.3);
+  pointer-events: none;
+}
+
+.ip-zone.hot {
+  background: var(--map-hot);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* The island where the display keeps it, and six more pixels around it to
+   catch the press. Black, with a hairline of white at 35 %. */
+.ip-mini-hit {
+  position: absolute;
+  display: grid;
+  place-items: center;
+}
+
+.ip-mini {
+  background: #000;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.35);
+}
+
+/* The island in the hand: a 22 × 6 capsule in the accent's outline. */
+.ip-drag {
+  position: absolute;
+  width: 22px;
+  height: 6px;
+  margin: -3px 0 0 -11px;
+  border-radius: 3px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--accent);
+  pointer-events: none;
+}

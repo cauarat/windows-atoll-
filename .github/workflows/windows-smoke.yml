@@ -198,6 +198,31 @@ jobs:
               Trace.Mark("mouse up");
               mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
             }
+            // A press that stays down, moves sent as input rather than by
+            // SetCursorPos (the page has to see them as pointer moves), and the
+            // release: what carrying the island takes.
+            [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+            public static void Down(int x, int y) {
+              SetCursorPos(x, y);
+              Thread.Sleep(400);
+              Trace.Mark(string.Format("mouse down at {0},{1}", x, y));
+              mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+            }
+            public static void MoveTo(int x, int y) {
+              int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+              mouse_event(0x8001, (uint)(x * 65535 / (w - 1)), (uint)(y * 65535 / (h - 1)), 0, UIntPtr.Zero);
+            }
+            public static void Glide(int x0, int y0, int x1, int y1) {
+              for (int i = 1; i <= 20; i++) {
+                MoveTo(x0 + (x1 - x0) * i / 20, y0 + (y1 - y0) * i / 20);
+                Thread.Sleep(25);
+              }
+              Trace.Mark(string.Format("moved to {0},{1}", x1, y1));
+            }
+            public static void Up() {
+              Trace.Mark("mouse up");
+              mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+            }
           }
 
           // Every change of foreground window, keyboard focus and mouse
@@ -541,6 +566,94 @@ jobs:
           $log = Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log'
           Note "christmas lines: $((Select-String -Path $log -Pattern 'christmas:' -ErrorAction SilentlyContinue | ForEach-Object { $_.Line }) -join ' | ')"
           Quit
+
+          # Carrying the island, as a person does it: the pointer on the
+          # island opens it, and the middle of the open card's top edge — the
+          # gap between the tabs and the icons — is what is held. Moved 4 px,
+          # it lifts: its window becomes a surface over the display that lets
+          # every click through, and the zones it can land in light up. Let go
+          # against the left side, it docks there as a tab; opened there and
+          # carried again into the open, it stays where it was put. Each drop
+          # is a line in the log, and Notepad keeps the keyboard throughout:
+          # typed into afterwards without a click, the words must land there.
+          $settings.christmasMusic = $false
+          [System.IO.File]::WriteAllText((Join-Path $cfg 'settings.json'), ($settings | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
+          Start-Process notepad
+          Start-Sleep -Seconds 3
+          $pad = [Win]::FindByClass('Notepad')
+          if ($pad -ne [IntPtr]::Zero) { [Win]::MoveWindow($pad, 16, 16, 380, 320, $true) | Out-Null }
+          Launch ''
+          Start-Sleep -Seconds 20
+          IntoNotepad
+          [System.Windows.Forms.SendKeys]::SendWait('before the carry.')
+          Start-Sleep -Seconds 1
+
+          # The middle of the open card's header: halfway between the chat tab
+          # and the close button, at their height.
+          function HeaderMiddle {
+            $ask = FindButton 'Ask'
+            $close = FindButton 'Close'
+            if (-not $ask -or -not $close) { return $null }
+            return @([int](($ask[0] + $close[0]) / 2), [int]$ask[1])
+          }
+          function Carry([int]$x, [int]$y, [int]$tx, [int]$ty, [string]$mid, [string]$over) {
+            [Win]::Down($x, $y)
+            [Win]::Glide($x, $y, $x + 10, $y + 10)
+            Start-Sleep -Milliseconds 900
+            $s = IslandRect
+            if ($s) { Note "carry: lifted, window $($s.L),$($s.T) $($s.R - $s.L)x$($s.B - $s.T)" }
+            [Win]::Glide($x + 10, $y + 10, 560, 420)
+            Start-Sleep -Seconds 1
+            Shot $mid
+            [Win]::Glide(560, 420, $tx, $ty)
+            Start-Sleep -Seconds 1
+            Shot $over
+            [Win]::Up()
+            Start-Sleep -Seconds 3
+          }
+
+          $r = IslandRect
+          if ($r) {
+            Note "carry: island window at rest $($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T)"
+            [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2))
+            Start-Sleep -Seconds 2
+            $m = HeaderMiddle
+            if ($m) {
+              Note "carry: header middle at $($m[0]),$($m[1])"
+              Carry $m[0] $m[1] 6 360 '16-carry-in-the-open' '17-carry-over-the-left-side'
+              Shot '18-docked-left'
+              $r = IslandRect
+              if ($r) { Note "carry: docked window $($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T)" }
+              # Away from the tab first: just put down, it stays shut under the
+              # hand until that hand has left it once.
+              [Win]::SetCursorPos(700, 300) | Out-Null
+              Start-Sleep -Seconds 1
+              if ($r) {
+                [Win]::Click([int](($r.L + $r.R) / 2), [int]($r.T + 40))
+                Start-Sleep -Seconds 2
+                Shot '19-opened-from-the-tab'
+                $m = HeaderMiddle
+                if ($m) {
+                  Note "carry: header middle of the docked card at $($m[0]),$($m[1])"
+                  Carry $m[0] $m[1] 640 260 '20-carried-from-the-tab' '21-over-the-open'
+                  Shot '22-left-in-the-open'
+                  $r = IslandRect
+                  if ($r) { Note "carry: free window $($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T)" }
+                } else { Note 'carry: no header on the docked card' }
+              }
+            } else { Note 'carry: no header to hold' }
+          } else { Note 'carry: no island window at rest' }
+          [Win]::SetCursorPos(200, 500) | Out-Null
+          Start-Sleep -Seconds 1
+          [Trace]::Mark('typing after the carry, no click')
+          [System.Windows.Forms.SendKeys]::SendWait(' after the carry.')
+          Start-Sleep -Seconds 1
+          Shot '23-notepad-after-the-carry'
+          Note "carry lines: $((Select-String -Path $log -Pattern 'dropped on|carry abandoned|landing nobody' -ErrorAction SilentlyContinue | ForEach-Object { $_.Line }) -join ' | ')"
+          $saved = Get-Content (Join-Path $cfg 'settings.json') -Raw | ConvertFrom-Json
+          Note "displays mode: $($saved.displayMode), spots: $($saved.displayPositions | ConvertTo-Json -Compress)"
+          Quit
+          Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
           Copy-Item (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') $shots -ErrorAction SilentlyContinue
           Get-ChildItem $shots | Format-Table Name, Length

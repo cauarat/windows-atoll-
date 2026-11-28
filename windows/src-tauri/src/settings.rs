@@ -2,8 +2,10 @@
 // No secret ever lands here — API keys live in the OS keychain (see secrets.rs).
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
+
+use crate::displays::{self, Mode};
 
 /// One button on the island's border. `action` is a pill id or the id of a
 /// built-in — both opaque here, and resolved by the island.
@@ -67,16 +69,41 @@ pub struct Settings {
     #[serde(default = "default_always_visible")]
     pub always_visible: bool,
     pub active_integrations: Vec<String>,
-    /// "primary" = the main display, "cursor" = whichever display the mouse is on.
+    /// "primary" = the main display, "cursor" = whichever display the mouse is
+    /// on — which display the island lived on before there were modes.
+    ///
+    /// Nothing here reads it any more, and nothing in Settings writes it:
+    /// `display_mode` decides. It is still written, as the mode's mirror
+    /// (`mirror_screen`, on every save), so an older build reading this file
+    /// follows the pointer when the mode does and stays on the main display
+    /// otherwise. Defaulted, because a settings.json without
+    /// it used to fail to parse, and `load()` reset everything in it.
+    #[serde(default = "default_screen")]
     pub screen: String,
-    /// Where on that display the island sits: "top-left", "top-centre",
-    /// "top-right", "bottom-left", "bottom-centre" or "bottom-right".
+    /// Where the island sits on a display that has no spot of its own in
+    /// `display_positions`: one of the six names, a dropped `free:fx,fy`, or a
+    /// dock, `left:fy` or `right:fy` (anchor.rs).
     ///
     /// Defaulted explicitly, like `enabled` and `model`: a settings.json written
     /// before this field existed must still load, and it must land on the same
     /// bottom-right corner a fresh install gets.
     #[serde(default = "default_position")]
     pub position: String,
+    /// Where the island may be: "cursor" (on the display the pointer is on),
+    /// "all", "main" or "custom" — `IslandDisplays.Mode`, read through
+    /// `displays::migrated_mode`, so a value from a newer build falls back
+    /// rather than leaving the island nowhere. The Mac's default, follow the
+    /// pointer.
+    #[serde(default = "default_display_mode")]
+    pub display_mode: String,
+    /// The displays ticked for "custom", by key (monitors.rs). Kept while a
+    /// display is unplugged, so plugging it back in does not lose the choice.
+    #[serde(default)]
+    pub display_selection: Vec<String>,
+    /// Each display's own spot, by key — the island is carried to one and put
+    /// down there (island.rs). A display with none takes `position`.
+    #[serde(default)]
+    pub display_positions: HashMap<String, String>,
     /// What the Home tab shows: "notifications", "automatic", "ato",
     /// "mattermost", "whatsapp", "timer" or "claudeCode" — HomeContent.swift's
     /// cases. Defaulted explicitly, like the fields above, so a settings.json
@@ -259,6 +286,39 @@ impl Settings {
     pub fn onboarding_pending(&self) -> bool {
         self.enabled && self.onboarding_version < ONBOARDING_VERSION
     }
+
+    /// The displays mode, read the way the Mac reads its preference: a stored
+    /// mode it knows, or — for anything else — what the selection describes.
+    pub fn display_mode(&self) -> Mode {
+        displays::migrated_mode(Some(&self.display_mode), &self.display_set())
+    }
+
+    /// `display_selection` as the set the rules take.
+    pub fn display_set(&self) -> BTreeSet<String> {
+        self.display_selection.iter().cloned().collect()
+    }
+
+    /// Where the island sits on the display with this key: its own spot, or
+    /// the default every display starts from.
+    pub fn position_on(&self, key: &str) -> String {
+        displays::position(key, &self.display_positions, &self.position)
+    }
+
+    /// Writes `screen` as the mode's mirror, for an older build reading this
+    /// file: following the pointer is "cursor" there too, and every other mode
+    /// keeps an island on the main display at least, which is "primary".
+    pub fn mirror_screen(&mut self) {
+        self.screen = screen_for(self.display_mode()).to_string();
+    }
+}
+
+/// What `screen` says for a mode — `mirror_screen`.
+fn screen_for(mode: Mode) -> &'static str {
+    if mode == Mode::Cursor {
+        "cursor"
+    } else {
+        "primary"
+    }
 }
 
 /// The Mac's ⌃⌥X, in the keys a PC has.
@@ -326,6 +386,16 @@ const SUPERSEDED_AUTO_CLOSE: [f64; 2] = [15.0, 60.0];
 
 fn default_position() -> String {
     "bottom-right".to_string()
+}
+
+/// The Mac's: the island goes with the pointer, to whichever display it is on.
+fn default_display_mode() -> String {
+    Mode::Cursor.name().to_string()
+}
+
+/// The mirror of `default_display_mode` (`mirror_screen`).
+fn default_screen() -> String {
+    screen_for(Mode::Cursor).to_string()
 }
 
 /// Every pill that can be switched on — `PillCatalog.available` minus the one
@@ -403,8 +473,11 @@ impl Default for Settings {
             standby: false,
             always_visible: true,
             active_integrations: default_active_integrations(),
-            screen: "primary".into(),
+            screen: default_screen(),
             position: default_position(),
+            display_mode: default_display_mode(),
+            display_selection: Vec::new(),
+            display_positions: HashMap::new(),
             home_content: default_home_content(),
             language: default_language(),
             pill_characters: HashMap::new(),
@@ -455,7 +528,7 @@ const MOVED_FROM_HEADER: [&str; 2] = ["hydration", "agenda"];
 
 /// What a current settings.json is stamped with in `settings_version`, and what
 /// `migrate` brings an older one up to. Raise it with each step added there.
-pub const SETTINGS_VERSION: u32 = 2;
+pub const SETTINGS_VERSION: u32 = 3;
 
 /// Brings settings written by an older build up to `SETTINGS_VERSION`, one step
 /// at a time, stamping the version as it goes — so each step runs once per
@@ -503,6 +576,24 @@ pub fn migrate(settings: &mut Settings) -> Option<String> {
             }
         }
         settings.settings_version = 2;
+    }
+    if settings.settings_version < 3 {
+        // 3 — Where the island may be is one of the Mac's four modes, and each
+        // display keeps its own spot (`display_mode`, `display_positions`).
+        //
+        // `screen` was the whole choice before. "cursor" was asked for, and is
+        // the mode of that name. "primary" was the default, and having chosen
+        // it cannot be told apart from never having been asked — so it moves
+        // with the default, which is the Mac's: follow the pointer. Home's rule
+        // in version 1. The spot every display starts from stays `position`,
+        // wherever the island was put.
+        let was = settings.screen.clone();
+        settings.display_mode = Mode::Cursor.name().to_string();
+        settings.mirror_screen();
+        if was != settings.screen {
+            changes.push("displays: main display → follow the pointer");
+        }
+        settings.settings_version = 3;
     }
     let to = settings.settings_version;
     Some(if changes.is_empty() {
@@ -691,7 +782,7 @@ mod tests {
         assert_eq!(s.home_content, "notifications");
         assert_eq!(s.settings_version, SETTINGS_VERSION);
         // Logged, with what changed.
-        assert!(line.contains("v0 → v2"), "{line}");
+        assert!(line.contains("v0 → v3"), "{line}");
         assert!(line.contains("standby off"), "{line}");
         assert!(line.contains("automatic → notifications"), "{line}");
         // Nothing else moves: not the choices beside it, not autostart.
@@ -751,6 +842,93 @@ mod tests {
         fresh.island_edge_buttons = None;
         migrate(&mut fresh);
         assert!(fresh.island_edge_buttons.is_none());
+    }
+
+    /// A settings.json as the last build before display modes wrote it: no
+    /// mode, no spots, and `screen` as it was left.
+    fn before_version_3(screen: &str) -> Settings {
+        let mut old = serde_json::to_value(Settings::default()).unwrap();
+        let fields = old.as_object_mut().unwrap();
+        for key in ["displayMode", "displaySelection", "displayPositions"] {
+            assert!(fields.remove(key).is_some(), "{key}");
+        }
+        fields.insert("settingsVersion".into(), serde_json::json!(2));
+        fields.insert("screen".into(), serde_json::json!(screen));
+        fields.insert("position".into(), serde_json::json!("free:0.25,0.5"));
+        serde_json::from_value(old).unwrap()
+    }
+
+    #[test]
+    fn version_3_follows_the_pointer_whatever_screen_said() {
+        // The untouched default, which nobody chose.
+        let mut s = before_version_3("primary");
+        let line = migrate(&mut s).expect("a v2 file is migrated");
+        assert_eq!(s.display_mode, "cursor");
+        assert_eq!(s.display_mode(), Mode::Cursor);
+        assert_eq!(s.screen, "cursor", "and the mirror says so to an older build");
+        assert!(line.contains("v2 → v3"), "{line}");
+        assert!(line.contains("follow the pointer"), "{line}");
+        // Where the island was put is the spot every display starts from.
+        assert_eq!(s.position, "free:0.25,0.5");
+        assert!(s.display_positions.is_empty());
+
+        // Asked for: already the mode of that name, so nothing moves.
+        let mut s = before_version_3("cursor");
+        let line = migrate(&mut s).expect("still stamped");
+        assert_eq!((s.display_mode.as_str(), s.screen.as_str()), ("cursor", "cursor"));
+        assert!(line.contains("nothing to change"), "{line}");
+    }
+
+    /// Run again, it finds nothing to do — and leaves a mode chosen since alone.
+    #[test]
+    fn version_3_runs_once() {
+        let mut s = before_version_3("primary");
+        assert!(migrate(&mut s).is_some());
+        let once = serde_json::to_value(&s).unwrap();
+        assert_eq!(migrate(&mut s), None);
+        assert_eq!(serde_json::to_value(&s).unwrap(), once);
+
+        s.display_mode = "main".into();
+        s.mirror_screen();
+        assert_eq!(migrate(&mut s), None);
+        assert_eq!((s.display_mode.as_str(), s.screen.as_str()), ("main", "primary"));
+    }
+
+    /// `screen` used to have no default, so a settings.json without it failed
+    /// to parse and `load()` reset everything in it.
+    #[test]
+    fn a_settings_file_without_screen_still_loads() {
+        let mut old = serde_json::to_value(Settings::default()).unwrap();
+        let fields = old.as_object_mut().unwrap();
+        assert!(fields.remove("screen").is_some());
+        fields.insert("soundVolume".into(), serde_json::json!(0.05));
+        let loaded: Settings = serde_json::from_value(old).unwrap();
+        assert_eq!(loaded.sound_volume, 0.05);
+        assert_eq!(loaded.screen, "cursor");
+    }
+
+    #[test]
+    fn screen_mirrors_the_mode_for_an_older_build() {
+        let mut s = Settings::default();
+        assert_eq!((s.display_mode(), s.screen.as_str()), (Mode::Cursor, "cursor"));
+        for (mode, screen) in [("cursor", "cursor"), ("all", "primary"), ("main", "primary"), ("custom", "primary")] {
+            s.display_mode = mode.into();
+            s.mirror_screen();
+            assert_eq!(s.screen, screen, "{mode}");
+        }
+        // One from a newer build reads as what the selection describes.
+        s.display_mode = "everywhere".into();
+        assert_eq!(s.display_mode(), Mode::Cursor);
+        s.display_selection = vec!["w:00ff#1".into()];
+        assert_eq!(s.display_mode(), Mode::Custom);
+    }
+
+    #[test]
+    fn each_display_keeps_its_own_spot() {
+        let mut s = Settings::default();
+        s.display_positions.insert("w:aa".into(), "left:0.4".into());
+        assert_eq!(s.position_on("w:aa"), "left:0.4");
+        assert_eq!(s.position_on("w:bb"), "bottom-right", "one with none takes the default");
     }
 
     #[test]

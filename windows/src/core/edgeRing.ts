@@ -7,13 +7,13 @@
 // the screen, and getting them wrong makes that part of the display unclickable
 // — the island pushes their bounds to Rust as its own.
 //
-// One thing is not the Mac's. There the island hangs off the notch with the
-// panel around it on every side, so a button can sit left, right or below it.
-// Here the island is docked against a screen edge and aligned to a corner, so a
-// side that points off the screen has nowhere to be: `bottom` is read as "the
-// side away from the edge the island rests on", and a left or right button is
-// mirrored inward when the island is flush against that side of the window.
-// The stored side keeps its name either way — it is a contract value.
+// A side that faces a bezel has nowhere to put a button. The island draws by
+// the Mac's rule for that, "Out of the way of the bezel" below: a button whose
+// side has no room goes to the row under the island, else the row over it.
+// `layout` is this port's older answer — `bottom` read as "away from the edge
+// the island rests on", a side mirrored inward against a corner — kept for
+// what still reads it. The stored side keeps its name either way: it is a
+// contract value.
 
 import type { Align, Edge } from "./anchor";
 
@@ -202,6 +202,145 @@ export function addingMoved(list: readonly EdgeButton[]): EdgeButton[] {
  */
 export function drawn(all: readonly EdgeButton[], agendaEnabled: boolean): EdgeButton[] {
   return agendaEnabled ? [...all] : all.filter((b) => b.action !== "agenda");
+}
+
+// ── Out of the way of the bezel ──────────────────────────────────────────────
+//
+// The Mac's own answer to the problem `effectiveSide` solves here, from
+// `IslandEdgeLayout.blocked` and `placed`: a side with less than one button's
+// room between the island and the edge of what can be drawn in sends its
+// buttons to the row under the island, else to the row over it. A docked
+// island needs it — pressed against the left of the screen, there is no room
+// on its left at all, and a corner's mirroring has no answer for the row.
+//
+// What the island draws with (island.ts, `ringPlacement`), and what its
+// click-through rect is measured from. Where it and `layout` above overlap they
+// agree — pinned to the bottom edge an island has no room below it, and its
+// row goes above, at the same distance `layout` puts it; against a corner, a
+// side button goes to that row rather than to the other side.
+
+/**
+ * Where a button is drawn, which is not always the side it was put on.
+ *
+ * Draw-only: the stored and offered side is still `EdgeSide`, a contract
+ * value, and moving the island back puts every button back where it was asked
+ * for.
+ */
+export type EdgePlacement = "left" | "right" | "bottom" | "top";
+
+/** A button and where it is drawn. */
+export interface PlacedEdgeButton {
+  button: EdgeButton;
+  placement: EdgePlacement;
+}
+
+/** The room one button needs beside the island: the gap, then the button. */
+export const REACH = GAP + DIAMETER;
+
+/** `IslandEdgeButton.id`: what tells two buttons in one row apart. */
+function idOf(button: EdgeButton): string {
+  return `${button.side}:${button.action}`;
+}
+
+/**
+ * The placements with no room for a button: less than `REACH` between the
+ * island and the edge of `area`, both in the island's own space, y-down.
+ *
+ * `area` is what a button can be drawn in and reached — the window and the
+ * display's work area, together. Under the middle of the top edge nothing is
+ * blocked but the top, where nothing is ever placed, so every button stays
+ * where it was.
+ */
+export function blocked(island: Rect, area: Rect): Set<EdgePlacement> {
+  const out = new Set<EdgePlacement>();
+  if (island.x - area.x < REACH) out.add("left");
+  if (area.x + area.w - (island.x + island.w) < REACH) out.add("right");
+  if (area.y + area.h - (island.y + island.h) < REACH) out.add("bottom");
+  if (island.y - area.y < REACH) out.add("top");
+  return out;
+}
+
+/**
+ * Where each button is drawn: its own side when there is room, else the row
+ * under the island, else the row over it. With nowhere to go it stays put
+ * rather than vanish; the window clips what does not fit.
+ */
+export function placed(
+  all: readonly EdgeButton[],
+  isBlocked: ReadonlySet<EdgePlacement>,
+): PlacedEdgeButton[] {
+  return all.map((button) => {
+    const own: EdgePlacement = button.side;
+    if (!isBlocked.has(own)) return { button, placement: own };
+    for (const fallback of ["bottom", "top"] as const) {
+      if (fallback !== own && !isBlocked.has(fallback)) return { button, placement: fallback };
+    }
+    return { button, placement: own };
+  });
+}
+
+/**
+ * Centre of button `index` of `count` in `placement`, island-local. The sides
+ * and the row underneath are `IslandEdgeLayout.center(side:…)`, in its order of
+ * operations; the row over the top mirrors the one underneath.
+ */
+export function placementCentre(
+  placement: EdgePlacement,
+  index: number,
+  count: number,
+  islandW: number,
+  islandH: number,
+): { x: number; y: number } {
+  const step = DIAMETER + SPACING;
+  const offset = (index - (count - 1) / 2) * step;
+  switch (placement) {
+    case "left":
+      return { x: -(GAP + DIAMETER / 2), y: islandH / 2 + offset };
+    case "right":
+      return { x: islandW + GAP + DIAMETER / 2, y: islandH / 2 + offset };
+    case "bottom":
+      return { x: islandW / 2 + offset, y: islandH + GAP + DIAMETER / 2 };
+    case "top":
+      return { x: islandW / 2 + offset, y: -(GAP + DIAMETER / 2) };
+  }
+}
+
+/**
+ * Every placed button's centre, island-local, in list order. A button numbers
+ * itself within the row it was moved to, so one joining the row underneath
+ * sits beside the ones already there rather than on top of one.
+ */
+export function placedCentres(
+  list: readonly PlacedEdgeButton[],
+  islandW: number,
+  islandH: number,
+): { x: number; y: number }[] {
+  return list.map((p) => {
+    const row = list.filter((q) => q.placement === p.placement);
+    const i = row.findIndex((q) => idOf(q.button) === idOf(p.button));
+    return placementCentre(p.placement, Math.max(0, i), row.length, islandW, islandH);
+  });
+}
+
+/** The island plus its placed buttons, island-local: `chromeBounds` for `placed`. */
+export function placedChromeBounds(
+  list: readonly PlacedEdgeButton[],
+  islandW: number,
+  islandH: number,
+): Rect {
+  let minX = 0;
+  let minY = 0;
+  let maxX = islandW;
+  let maxY = islandH;
+  for (const c of placedCentres(list, islandW, islandH)) {
+    const x = c.x - DIAMETER / 2;
+    const y = c.y - DIAMETER / 2;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + DIAMETER);
+    maxY = Math.max(maxY, y + DIAMETER);
+  }
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
 // ── What a button can be besides a pill ──────────────────────────────────────

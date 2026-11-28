@@ -1,0 +1,77 @@
+import CoreGraphics
+import Foundation
+
+/// Picking the island up, without a pointer: where a press can start it, when
+/// a press becomes a drag, and the island staying shut under the hand that
+/// just put it down. `core/grab.ts` is checked against the same cases by
+/// `tests/island-grab.ts`.
+@main
+enum IslandGrabTests {
+
+    static var failures = 0
+
+    static func check(_ label: String, _ got: Any, _ expected: Any) {
+        let g = String(describing: got), e = String(describing: expected)
+        if g == e {
+            print("  ✓ \(label)")
+        } else {
+            print("  ✗ \(label)")
+            print("    got:      \(g)")
+            print("    expected: \(e)")
+            failures += 1
+        }
+    }
+
+    typealias G = IslandGrab
+
+    static func main() {
+        print("IslandGrab — where a press can pick it up")
+
+        // A 640-wide card on a MacBook whose notch is 185 wide.
+        let zone = G.headerZone(islandWidth: 640, notchWidth: 185)
+        check("the middle of the header, as wide as the notch", zone,
+              CGRect(x: 227.5, y: 0, width: 185, height: 42))
+        check("clear of the tabs on the left", zone.minX >= G.headerButtons, true)
+        check("clear of the icons on the right", zone.maxX <= 640 - G.headerButtons, true)
+        let narrow = G.headerZone(islandWidth: 300, notchWidth: 185)
+        check("on a narrow card it shrinks rather than cover a button", narrow.width, CGFloat(60))
+        check("…and with no room left, there is no zone", G.headerZone(islandWidth: 200, notchWidth: 185).width,
+              CGFloat(0))
+        let handle = G.handleZone(tab: CGSize(width: 32, height: 88))
+        check("a tab's handle is just past its lower end", handle.minY, CGFloat(88))
+        check("…and a little wider than the tab", handle.width, CGFloat(40))
+
+        print("\nIslandGrab — when a press becomes a drag")
+
+        var g = G.Gesture()
+        check("nothing pressed, nothing moves", g.move(to: CGPoint(x: 50, y: 50)), G.Outcome.none)
+        g.press(at: CGPoint(x: 10, y: 10))
+        check("a hand that wavers stays a click", g.move(to: CGPoint(x: 13, y: 12)), G.Outcome.none)
+        check("…so letting go is the click it always was", g.release(), G.Outcome.click)
+        g.press(at: CGPoint(x: 10, y: 10))
+        check("past four points it lifts", g.move(to: CGPoint(x: 15, y: 10)), G.Outcome.lift)
+        check("…once", g.move(to: CGPoint(x: 400, y: 300)), G.Outcome.none)
+        check("…and is carried", g.isCarrying, true)
+        check("letting go drops it", g.release(), G.Outcome.drop)
+        check("…and the gesture is over", g.isActive, false)
+        check("a release with nothing pressed is nothing", g.release(), G.Outcome.none)
+        g.press(at: .zero)
+        g.cancel()
+        check("cancelled, a release is nothing", g.release(), G.Outcome.none)
+
+        print("\nIslandGrab — after the drop")
+
+        var gate = G.HoverGate()
+        check("normally the pointer on it is over it", gate.hovering(inside: true), true)
+        check("…and a pointer elsewhere is not", gate.hovering(inside: false), false)
+        gate.afterDrop()
+        check("just dropped, the hand on it does not open it", gate.hovering(inside: true), false)
+        check("…however long it stays", gate.hovering(inside: true), false)
+        check("leaving does not open it either", gate.hovering(inside: false), false)
+        check("coming back does", gate.hovering(inside: true), true)
+        check("and leaving again is a leave", gate.hovering(inside: false), false)
+
+        print(failures == 0 ? "\nAll good." : "\n\(failures) failed.")
+        exit(failures == 0 ? 0 : 1)
+    }
+}

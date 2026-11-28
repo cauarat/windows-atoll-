@@ -78,6 +78,8 @@ interface Place {
   hug: Edge | null;
   /** Dropped rather than named. */
   free: boolean;
+  /** Docked against a side, where it rests as a tab. */
+  docked?: boolean;
 }
 
 const CORNER: Place = { hug: "bottom", free: false };
@@ -116,14 +118,23 @@ class Page {
 
   /** The island drawn inside it. */
   get draws(): IslandMode {
-    return drawModeFor(this.mode, this.place.hug);
+    return drawModeFor(this.mode, this.place.hug, this.place.docked);
   }
 
-  /** Is Mochi on screen, and how big? */
-  get mochi(): { shown: boolean; diameter: number } {
-    const { h } = islandSize(this.draws, "overview");
-    const p = botPosition(this.draws, "overview", h);
-    return { shown: p.opacity > 0, diameter: p.diameter };
+  get form(): "bar" | "tab" {
+    return this.place.docked ? "tab" : "bar";
+  }
+
+  /** The island's size, as drawn. */
+  get size(): { w: number; h: number } {
+    return islandSize(this.draws, "overview", 0, undefined, 0, false, false, 0, undefined, this.form);
+  }
+
+  /** Is Mochi on screen, where, and how big? */
+  get mochi(): { shown: boolean; diameter: number; cx: number; cy: number } {
+    const { h } = this.size;
+    const p = botPosition(this.draws, "overview", h, 0, undefined, false, this.form);
+    return { shown: p.opacity > 0, diameter: p.diameter, cx: p.cx, cy: p.cy };
   }
 }
 
@@ -402,6 +413,38 @@ console.log("\nSwitched off, the window is the smallest one there is");
   p.fsm.forceHidden();
   eq(p.fold, "strip", "not a 288x32 still taking the mouse over the desktop");
   ok(!p.mochi.shown, "and nothing drawn in it");
+}
+
+// ── Docked against a side ─────────────────────────────────────────────────────
+//
+// A dock is neither out in the open nor along a top or bottom edge: it rests as
+// the bar stood up into a tab, and folds sideways into a strip along its side,
+// drawn — the Mac's `islandSize` for a tab. Rust sizes its windows the same
+// (`dock_window` in island.rs).
+
+const SIDE: Place = { hug: null, free: false, docked: true };
+
+console.log("\nDocked, it rests as a tab and folds into a strip along its side");
+{
+  const p = new Page(SIDE, true);
+  eq(p.fold, "bar", "resting, the window is the tab and its handle");
+  eq(p.draws, "compact", "with the tab drawn in it");
+  eq(p.size.w, METRICS.tabW, "as thick as the bar is tall");
+  eq(p.size.h, METRICS.tabH, "and as long as the tab the zones and Rust measure");
+  ok(p.mochi.shown, "Mochi on it");
+  eq(p.mochi.diameter, 20, "at the bar's size");
+  eq(p.mochi.cx, METRICS.tabW / 2, "across the middle of the tab");
+  eq(p.mochi.cy, METRICS.tabW / 2 + 6, "and near its top, as IslandRestingLayout puts him");
+}
+{
+  const p = new Page(SIDE, false);
+  advance(61 * 1_000);
+  eq(p.mode, "hidden", "off, the minute folds it");
+  eq(p.fold, "strip", "into the strip along its side");
+  eq(p.draws, "hidden", "not into the bar a free island rests as");
+  eq(p.size.w, 4, "four wide");
+  eq(p.size.h, METRICS.tabH, "and the tab's length");
+  ok(!p.mochi.shown, "with no room for Mochi");
 }
 
 console.log(failures === 0 ? "\nAll good.\n" : `\n${failures} failing.\n`);

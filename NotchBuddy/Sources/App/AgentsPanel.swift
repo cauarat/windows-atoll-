@@ -120,10 +120,7 @@ final class AgentsPanelController {
     }
 
     private func place(_ panel: NSPanel) {
-        let chosen = IslandDisplays.chosenScreens(NSScreen.screens,
-                                                  selection: AppState.shared.displaySelection)
-        guard let screen = IslandDisplays.activeScreen(chosen, cursor: NSEvent.mouseLocation)
-                ?? NSScreen.main else { return }
+        guard let screen = IslandDisplays.activeScreen() ?? NSScreen.main else { return }
         let f = screen.frame
         let size = panel.frame.size
         panel.setFrameOrigin(NSPoint(x: f.midX - size.width / 2,

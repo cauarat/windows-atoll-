@@ -7,7 +7,7 @@
 
 import {
   Bridge, IS_TAURI, onEvent,
-  type ConnectionStatus, type MessageSource, type UpdateState,
+  type AttachedDisplay, type ConnectionStatus, type MessageSource, type UpdateState,
 } from "../core/bridge";
 import { DEFAULT_SETTINGS, type Settings, type SourceStatus } from "../core/state";
 import { resolve, setLanguage } from "../core/i18n";
@@ -64,6 +64,35 @@ export async function refreshSecret(key: string): Promise<boolean> {
 /** Last reported connection per message source, as far as this window has heard. */
 export const connection: Partial<Record<MessageSource, SourceStatus>> = {};
 
+// ── The displays ──────────────────────────────────────────────────────────────
+
+/**
+ * The displays attached right now, the main one first, as Rust measures them —
+ * what Dynamic Island › Behavior draws its map of. Kept current by the
+ * "displays-changed" event. `list` is replaced, never edited in place.
+ */
+export const displays: { list: AttachedDisplay[] } = { list: [] };
+
+/**
+ * Outside Tauri (plain Vite, the preview grid): a laptop and a monitor to its
+ * right, a little higher, at two scales — enough for the map to have something
+ * to arrange.
+ */
+const STAND_IN_DISPLAYS: AttachedDisplay[] = [
+  {
+    key: "w:stand-in-laptop", label: "Integrated display", primary: true, scale: 1.5, live: true,
+    physical: { x: 0, y: 0, width: 2880, height: 1800 },
+    logical: { x: 0, y: 0, width: 1920, height: 1200 },
+    work: { x: 0, y: 0, width: 1920, height: 1152 },
+  },
+  {
+    key: "w:stand-in-monitor", label: "DELL U2720Q", primary: false, scale: 1.5, live: false,
+    physical: { x: 2880, y: -420, width: 3840, height: 2160 },
+    logical: { x: 1920, y: -280, width: 2560, height: 1440 },
+    work: { x: 1920, y: -280, width: 2560, height: 1392 },
+  },
+];
+
 // ── Events ────────────────────────────────────────────────────────────────────
 
 /**
@@ -74,8 +103,10 @@ export const connection: Partial<Record<MessageSource, SourceStatus>> = {};
  * - "update": the updater's state changed (`boot.update`).
  * - "language": another window put another language in force here (the
  *   welcome's first screen, say). The shell redraws the window in it.
+ * - "displays": a display was plugged in, unplugged, moved or rescaled
+ *   (`displays.list`).
  */
-export type Topic = "settings" | "active" | "connection" | "update" | "language";
+export type Topic = "settings" | "active" | "connection" | "update" | "language" | "displays";
 
 const paneListeners = new Map<Topic, Set<() => void>>();
 const lasting = new Map<Topic, Set<() => void>>();
@@ -172,6 +203,12 @@ export async function loadStore(): Promise<void> {
   applyLanguage();
   boot.update = await Bridge.updateState();
   for (const key of SECRET_KEYS) secrets[key] = (await Bridge.secretPresent(key)) ?? false;
+  displays.list = (await Bridge.displays()) ?? (IS_TAURI ? [] : STAND_IN_DISPLAYS);
+
+  void onEvent<AttachedDisplay[]>("displays-changed", (list) => {
+    displays.list = list;
+    emit("displays");
+  });
 
   void onEvent<Settings>("settings-changed", (s) => {
     Object.assign(settings, s);

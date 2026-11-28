@@ -60,7 +60,7 @@ function forTheSite(): Plugin {
         // 0,0 in it, with Rust placing that window under the notch. A frame
         // on a page never moves, so here the island always lays itself out in
         // the whole panel, centred, as it does while open.
-        return code.replaceAll('this.windowIsBar = this.fold() === "bar";', "this.windowIsBar = false;").replace(
+        return code.replaceAll("this.windowFold = this.fold();", 'this.windowFold = "panel";').replace(
           ": svg(RING_MARKS[button.action] ?? ICONS.ellipsis, 15);",
           `: button.action === "integration_whatsapp"
           ? (() => { const e = svg("${WA}", 15); e.querySelector("path")!.setAttribute("fill-rule", "evenodd"); return e; })()

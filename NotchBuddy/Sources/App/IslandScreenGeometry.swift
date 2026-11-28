@@ -48,15 +48,39 @@ struct IslandScreenGeometry: Equatable {
 }
 
 /// Shared by the compact view and the greeting's collapse destination.
+///
+/// The resting island is a bar lying along the top or bottom of the screen, or
+/// — docked against a side — the same bar standing up as a tab. Taller than it
+/// is wide means standing up: Mochi goes to the top of the tab and what the bar
+/// keeps on its right goes underneath him.
 struct IslandRestingLayout: Equatable {
     let width: CGFloat
     let height: CGFloat
 
+    /// Standing up, as a docked tab.
+    var isVertical: Bool { height > width }
+
+    /// How thick the bar is, whichever way it stands.
+    var thickness: CGFloat { isVertical ? width : height }
+
     /// 20 pt in a measured bar, as it has always been, and bigger only once the
     /// bar is taller than any Mac actually measures — a chosen height. Below
     /// 38 pt this is exactly `min(20, height - 6)`, so nothing that ships moves.
-    var botDiameter: CGFloat { min(max(20, height - 18), max(0, height - 6)) }
-    var botCenterY: CGFloat { height / 2 }
-    var miniGridScale: CGFloat { min(1, max(0, height - 4) / 28) }
-    var miniGridCenterX: CGFloat { width - 40 }
+    var botDiameter: CGFloat { min(max(20, thickness - 18), max(0, thickness - 6)) }
+    var botCenterY: CGFloat { botCenter.y }
+    var miniGridScale: CGFloat { min(1, max(0, thickness - 4) / 28) }
+    var miniGridCenterX: CGFloat { contentCenter.x }
+
+    /// Where Mochi sits: 40 pt in from the bar's left end, or near the top of a tab.
+    var botCenter: CGPoint {
+        isVertical ? CGPoint(x: width / 2, y: thickness / 2 + 6)
+                   : CGPoint(x: 40, y: height / 2)
+    }
+
+    /// Where the bar's right-hand side goes — the mini grid, the timer, the
+    /// glass of water: 40 pt in from the right end, or near the bottom of a tab.
+    var contentCenter: CGPoint {
+        isVertical ? CGPoint(x: width / 2, y: height - thickness / 2 - 6)
+                   : CGPoint(x: width - 40, y: height / 2)
+    }
 }

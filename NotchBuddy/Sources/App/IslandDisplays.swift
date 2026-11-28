@@ -1,113 +1,205 @@
-import AppKit
 import CoreGraphics
+import Foundation
 
-/// Which displays Mochi is allowed on, and which one she is on right now.
+/// Which displays Mochi is on, which one is live, and where she sits on each.
 ///
-/// The screen-picking rules are kept as free functions over plain values —
-/// `DisplayInfo`, not `NSScreen` — so they can be tested with no display
-/// attached, the same way `IslandScreenGeometry` is.
+/// The rules are free functions over plain values — `DisplayInfo`, not
+/// `NSScreen` — so they can be tested with no display attached, the same way
+/// `IslandScreenGeometry` is. What reads an `NSScreen` lives in
+/// `IslandDisplays+Screens.swift`. Everything below the keys is ported value
+/// for value to windows/src/core/displays.ts and displays.rs, and checked
+/// against the table `--dump` writes.
 enum IslandDisplays {
 
     /// A display reduced to what the rules actually need.
     struct DisplayInfo: Equatable {
-        /// Stable across reconnects and reboots; nil when macOS will not give one.
+        /// The ColorSync UUID. Stable across reconnects and reboots; nil when
+        /// macOS will not give one.
         let id: String?
         let frame: CGRect
-    }
+        /// What the display calls itself.
+        var name: String = ""
 
-    // MARK: – Identity
-
-    /// A key for this display that survives unplugging it.
-    ///
-    /// `NSScreenNumber` is a `CGDirectDisplayID`, which macOS hands out afresh
-    /// on every reconnect and reboot — fine to act on now, useless to write
-    /// down. The ColorSync UUID is the physical display, so that is what gets
-    /// persisted.
-    ///
-    /// The `CFUUID` is turned into a `String` here and never stored: it is an
-    /// unmanaged CoreFoundation object, which has no place in a preference or
-    /// anywhere the strict-concurrency build has to reason about it.
-    static func identifier(for screen: NSScreen) -> String? {
-        let key = NSDeviceDescriptionKey("NSScreenNumber")
-        guard let number = screen.deviceDescription[key] as? NSNumber else { return nil }
-        let displayID = CGDirectDisplayID(number.uint32Value)
-        guard let uuid = CGDisplayCreateUUIDFromDisplayID(displayID) else { return nil }
-        return CFUUIDCreateString(nil, uuid.takeRetainedValue()) as String
-    }
-
-    /// Tells one attached display from another, right now.
-    ///
-    /// Not the same question as `identifier(for:)`, and this Mac is why. The
-    /// ColorSync UUID is built from vendor, model and serial, so two identical
-    /// monitors with no serial number — two Samsung LF24T35, say — come back
-    /// with the *same* UUID. Keyed on that, the island thought it was already on
-    /// the second one while it sat on the first, and never moved between them.
-    ///
-    /// `CGDirectDisplayID` is unique among attached displays, which is exactly
-    /// what runtime decisions need. macOS reassigns it on reconnect, so it is
-    /// never written down: `identifier(for:)` remains what the preference stores,
-    /// and two indistinguishable monitors sharing an entry there is reasonable —
-    /// nobody ticking "LF24T35" means only one of the two.
-    static func runtimeID(for screen: NSScreen) -> CGDirectDisplayID? {
-        let key = NSDeviceDescriptionKey("NSScreenNumber")
-        guard let number = screen.deviceDescription[key] as? NSNumber else { return nil }
-        return CGDirectDisplayID(number.uint32Value)
-    }
-
-    /// What to call this display in the settings window.
-    static func localizedName(for screen: NSScreen) -> String {
-        let name = screen.localizedName
-        return name.isEmpty ? "Display" : name
-    }
-
-    static func info(for screen: NSScreen) -> DisplayInfo {
-        DisplayInfo(id: identifier(for: screen), frame: screen.frame)
-    }
-
-    // MARK: – The rules
-
-    /// The displays Mochi may appear on.
-    ///
-    /// An empty selection means every display — the same "empty = all"
-    /// convention `vercelProjectFilter` and `n8nWorkflowFilter` use.
-    ///
-    /// A selection that matches nothing attached also means every display.
-    /// Unplugging the one display somebody picked must not leave Mochi with
-    /// nowhere to be: an app that silently vanishes reads as broken, and the
-    /// preference is still on disk for when that display comes back.
-    static func chosen(from displays: [DisplayInfo], selection: Set<String>) -> [DisplayInfo] {
-        if selection.isEmpty { return displays }
-        let picked = displays.filter { info in
-            guard let id = info.id else { return false }
-            return selection.contains(id)
+        init(id: String?, frame: CGRect, name: String = "") {
+            self.id = id
+            self.frame = frame
+            self.name = name
         }
-        return picked.isEmpty ? displays : picked
     }
 
-    /// The display the interactive island belongs on: the one under the cursor
-    /// when that is a display Mochi is allowed on, and otherwise the first
-    /// allowed one, so there is always exactly one answer.
-    static func active(in chosen: [DisplayInfo], cursor: CGPoint) -> DisplayInfo? {
-        chosen.first { $0.frame.contains(cursor) } ?? chosen.first
-    }
+    // MARK: – Telling displays apart
 
-    // MARK: – NSScreen convenience
-
-    /// `chosen(from:selection:)` over the attached screens, keeping the screens.
+    /// One key per display, stable across reconnects, that tells twins apart.
     ///
-    /// Matched by position rather than by id, so a screen macOS gives no UUID
-    /// for still comes through on the "everything" paths instead of silently
-    /// dropping out.
-    static func chosenScreens(_ screens: [NSScreen], selection: Set<String>) -> [NSScreen] {
-        let infos = screens.map(info(for:))
-        let keep = chosen(from: infos, selection: selection)
-        return zip(screens, infos)
-            .filter { _, info in keep.contains(info) }
-            .map { screen, _ in screen }
+    /// The ColorSync UUID is built from vendor, model and serial, so two
+    /// identical monitors with no serial number — this Mac has two Samsung
+    /// LF24T35 — come back with the same one. Each display gets its UUID and its
+    /// place among the displays that share it, counted left to right: `uuid#1`,
+    /// `uuid#2`. A display with no UUID falls back to its name.
+    ///
+    /// Moving the twins around swaps what they remember, which is fine: nobody
+    /// can tell them apart either.
+    static func keys(for displays: [DisplayInfo]) -> [String] {
+        let bases = displays.map { $0.id ?? ($0.name.isEmpty ? "display" : $0.name) }
+        return displays.indices.map { i in
+            let twins = displays.indices
+                .filter { bases[$0] == bases[i] }
+                .sorted { a, b in
+                    (displays[a].frame.minX, displays[a].frame.minY)
+                        < (displays[b].frame.minX, displays[b].frame.minY)
+                }
+            return "\(bases[i])#\((twins.firstIndex(of: i) ?? 0) + 1)"
+        }
     }
 
-    /// The screen the interactive island belongs on.
-    static func activeScreen(_ chosen: [NSScreen], cursor: CGPoint) -> NSScreen? {
-        chosen.first { $0.frame.contains(cursor) } ?? chosen.first
+    /// Whether a stored entry means this display.
+    ///
+    /// Exactly, or — for a bare UUID written before displays had keys — every
+    /// display with that UUID, which is what ticking "LF24T35" meant then.
+    static func matches(entry: String, key: String) -> Bool {
+        entry == key || (!entry.contains("#") && key.hasPrefix(entry + "#"))
+    }
+
+    /// What Settings calls each display: its name, numbered left to right when
+    /// two displays share it.
+    static func labels(for displays: [DisplayInfo]) -> [String] {
+        let names = displays.map { $0.name.isEmpty ? "Display" : $0.name }
+        return displays.indices.map { i in
+            let twins = displays.indices
+                .filter { names[$0] == names[i] }
+                .sorted { a, b in
+                    (displays[a].frame.minX, displays[a].frame.minY)
+                        < (displays[b].frame.minX, displays[b].frame.minY)
+                }
+            guard twins.count > 1 else { return names[i] }
+            return "\(names[i]) (\((twins.firstIndex(of: i) ?? 0) + 1))"
+        }
+    }
+
+    // MARK: – Which displays
+
+    /// Where the island may be.
+    enum Mode: String, CaseIterable, Sendable {
+        /// One island, on the display the pointer is on.
+        case cursor
+        /// An island on every display; the one under the pointer is live.
+        case all
+        /// The main display only.
+        case main
+        /// The displays ticked on the map, an island on each.
+        case custom
+    }
+
+    /// The mode a preference describes. Before there were modes there was only
+    /// the selection: empty meant "follow the pointer everywhere", anything else
+    /// meant "these displays".
+    static func migratedMode(stored: String?, selection: Set<String>) -> Mode {
+        if let s = stored, let m = Mode(rawValue: s) { return m }
+        return selection.isEmpty ? .cursor : .custom
+    }
+
+    /// The displays the island may be on, as indices; the first display is the
+    /// main one.
+    ///
+    /// A custom choice with none of its displays attached falls back to the main
+    /// display. Unplugging the one display somebody picked must not leave Mochi
+    /// with nowhere to be, and must not turn into an island on every display
+    /// either; the choice is kept for when the display comes back.
+    static func allowed(keys: [String], mode: Mode, selection: Set<String>) -> [Int] {
+        guard !keys.isEmpty else { return [] }
+        switch mode {
+        case .cursor, .all:
+            return Array(keys.indices)
+        case .main:
+            return [0]
+        case .custom:
+            let picked = keys.indices.filter { i in
+                selection.contains { matches(entry: $0, key: keys[i]) }
+            }
+            return picked.isEmpty ? [0] : picked
+        }
+    }
+
+    /// Whether a point is on a display, the way the pointer is: a pointer
+    /// pressed against the top of the screen reads `maxY`, which `CGRect.contains`
+    /// would leave out — and the top of the screen is exactly where the notch is.
+    static func pointer(_ p: CGPoint, isOn r: CGRect) -> Bool {
+        p.x >= r.minX && p.x < r.maxX && p.y > r.minY && p.y <= r.maxY
+    }
+
+    /// Where the live island goes, and which displays get a resting one.
+    struct Plan: Equatable, Sendable {
+        var live: Int?
+        var resting: [Int]
+    }
+
+    /// The whole of "which island is where", as one function.
+    ///
+    /// The live island goes to the allowed display under the pointer, except
+    /// while it is locked — a card open, or being carried — when moving it would
+    /// take it out from under the hand. `main` never follows the pointer.
+    /// `all` and `custom` rest an island on every other allowed display.
+    static func plan(
+        displays: [DisplayInfo], keys: [String], mode: Mode, selection: Set<String>,
+        cursor: CGPoint?, liveOn: Int?, liveLocked: Bool,
+    ) -> Plan {
+        let ok = allowed(keys: keys, mode: mode, selection: selection)
+        guard let first = ok.first else { return Plan(live: nil, resting: []) }
+        let under = cursor.flatMap { c in ok.first { pointer(c, isOn: displays[$0].frame) } }
+        let live: Int
+        if liveLocked, let on = liveOn, ok.contains(on) {
+            live = on
+        } else if let u = under {
+            live = u
+        } else if let on = liveOn, ok.contains(on) {
+            live = on
+        } else {
+            live = first
+        }
+        let resting = mode == .all || mode == .custom ? ok.filter { $0 != live } : []
+        return Plan(live: live, resting: resting)
+    }
+
+    // MARK: – Where on each
+
+    /// A display's own position, or the default one it has never been given.
+    static func position(for key: String, positions: [String: String], fallback: String) -> String {
+        positions[key] ?? fallback
+    }
+
+    /// What the choice of displays becomes once the island has been dropped on
+    /// `target`, having been picked up on `origin`.
+    ///
+    /// The drop wins: a hand that carried the island somewhere wanted it there.
+    /// Following the pointer, or on every display, it is already allowed. On the
+    /// main display alone, or one chosen display, the choice moves with it.
+    /// Among several chosen displays, the one it came from is swapped for the one
+    /// it went to. Chosen displays that are not attached are kept.
+    static func afterDrop(
+        mode: Mode, selection: Set<String>, keys: [String], origin: String?, target: String,
+    ) -> (mode: Mode, selection: Set<String>) {
+        switch mode {
+        case .cursor, .all:
+            return (mode, selection)
+        case .main:
+            if keys.first == target { return (mode, selection) }
+            return (.custom, [target])
+        case .custom:
+            // Bare UUIDs become keys first, so the set is edited display by display.
+            var set = Set<String>()
+            for entry in selection {
+                let hits = keys.filter { matches(entry: entry, key: $0) }
+                if hits.isEmpty { set.insert(entry) } else { set.formUnion(hits) }
+            }
+            let attached = set.filter { keys.contains($0) }
+            if attached.contains(target) { return (.custom, set) }
+            if attached.count <= 1 {
+                set.subtract(attached)
+            } else if let o = origin, attached.contains(o) {
+                set.remove(o)
+            }
+            set.insert(target)
+            return (.custom, set)
+        }
     }
 }

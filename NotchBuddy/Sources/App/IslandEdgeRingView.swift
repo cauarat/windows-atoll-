@@ -18,19 +18,20 @@ struct IslandEdgeRingView: View {
         let _ = agendaEnabled
         let buttons = IslandEdgeLayout.visible(state.drawnEdgeButtons,
                                                expanded: state.mode == .expanded)
+        // Each on its own side, unless that side faces a bezel — the same
+        // placement the controller's click-through reads, so what is drawn is
+        // what can be clicked.
+        let placed = state.islandPlacement.placed(buttons, islandSize: islandSize)
+        let centers = IslandEdgeLayout.centers(placed, islandWidth: islandSize.width,
+                                               islandHeight: islandSize.height)
+        let items = zip(placed, centers).map { RingItem(id: $0.id, action: $0.button.action, center: $1) }
         ZStack(alignment: .topLeading) {
-            ForEach(IslandEdgeSide.allCases, id: \.self) { side in
-                let onSide = IslandEdgeLayout.buttons(buttons, on: side)
-                ForEach(Array(onSide.enumerated()), id: \.element.id) { index, button in
-                    let c = IslandEdgeLayout.center(side: side, index: index, count: onSide.count,
-                                                    islandWidth: islandSize.width,
-                                                    islandHeight: islandSize.height)
-                    IslandEdgeButtonView(action: button.action, state: state)
-                        .position(x: c.x, y: c.y)
-                        // Just behind the shape, so the ring unfurls from the
-                        // island rather than arriving with it.
-                        .transition(.scale(scale: 0.3).combined(with: .opacity))
-                }
+            ForEach(items) { item in
+                IslandEdgeButtonView(action: item.action, state: state)
+                    .position(x: item.center.x, y: item.center.y)
+                    // Just behind the shape, so the ring unfurls from the
+                    // island rather than arriving with it.
+                    .transition(.scale(scale: 0.3).combined(with: .opacity))
             }
         }
         .frame(width: islandSize.width, height: islandSize.height, alignment: .topLeading)
@@ -39,6 +40,12 @@ struct IslandEdgeRingView: View {
         // different curve from the edge they are hung off.
         .animation(IslandMotion.forGrowing(state.mode == .expanded), value: state.mode)
     }
+}
+
+private struct RingItem: Identifiable {
+    let id: String
+    let action: String
+    let center: CGPoint
 }
 
 /// One button. A pill's colour and its symbol on the island's own black.

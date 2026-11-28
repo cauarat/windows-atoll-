@@ -7,7 +7,7 @@ Toutes les mesures sont en points macOS. Les valeurs viennent de `reference/notc
 ## 1. Fenêtre et notch
 
 - Une `NSPanel` sans bordure : `styleMask [.borderless, .nonactivatingPanel]`, fond transparent, sans ombre, niveau au-dessus de la barre de menus (`.mainMenu + 3` ou équivalent qui passe au-dessus de la barre et des apps plein écran), `collectionBehavior [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]`.
-- Taille fixe 720 × 320, ancrée en haut au centre de l'écran qui a un notch. L'island est dessinée dedans, collée au bord haut. Seule exception : la vue `web` (§5), pour laquelle la panel grandit le temps de la page puis revient à 720 × 320.
+- Taille fixe, posée là où l'island se trouve sur l'écran (§1bis) : par défaut en haut au centre de l'écran qui a un notch, l'island dessinée dedans, collée au bord haut. Seule exception : la vue `web` (§5), pour laquelle la panel grandit le temps de la page.
 - **Clics traversants** : la zone transparente ne doit jamais bloquer les clics. Toggle `ignoresMouseEvents` à 60 Hz selon que `NSEvent.mouseLocation` est dans la forme de l'island (plus 6 pt de marge) ou pas.
 - La panel peut devenir key uniquement quand un champ texte de l'island a le focus (prompt, mail). Sinon elle ne vole jamais le focus.
 - Détection du notch : `NSScreen.safeAreaInsets.top` > 0 et `auxiliaryTopLeftArea` / `auxiliaryTopRightArea`. Largeur du notch `wN` = largeur écran − les deux zones auxiliaires ; hauteur `hN` = `safeAreaInsets.top`. Le prototype utilise `wN = 184`, `hN = 32` : dans l'app, prendre les vraies valeurs.
@@ -17,6 +17,30 @@ Toutes les mesures sont en points macOS. Les valeurs viennent de `reference/notc
 ### Forme de l'island
 - Rectangle noir `#000`, coins hauts carrés (il se fond dans le bord de l'écran), coins bas arrondis : 14 pt en hidden/peek/compact, 30 pt en expanded.
 - Deux « oreilles » concaves de 14 pt aux coins hauts, à l'extérieur, pour que la forme coule dans le bord de l'écran (voir `#island::before/::after` du prototype).
+
+## 1bis. Position, glisser et écrans
+
+L'island n'est plus fixée au notch : on la prend et on la pose où l'on veut, sur n'importe quel écran, et chaque écran garde sa propre place.
+
+### Les places
+- **Le notch** (haut centre) : la seule place posée sur la barre de menus, l'island se cache dans l'encoche.
+- **Haut gauche, haut droite** : sous la barre de menus (dessus, elle couvrirait le menu  ou les icônes d'état). **Bas gauche, bas centre, bas droite** : sur le Dock, jamais derrière.
+- **Un bord gauche ou droit** (`left:<fy>`, `right:<fy>`, comme le dock d'agents d'OpenBot) : au repos l'island se dresse en **onglet** vertical collé au bord, épais comme la barre (32 pt au moins) et long de 2 × épaisseur + 24, Mochi en haut et ce que la barre compacte garde à droite (mini-grille, minuteur, verre d'eau) en dessous ; sous l'onglet, une **anse** en arc (trait noir de 4 pt, bouts ronds) qui part du bord et passe sous son coin intérieur, et qui sert à le tirer. Cachée, elle devient une bande de 4 pt sur le bord. Ouverte, la carte sort de ce bord, centrée sur l'onglet.
+- **Ailleurs** (`free:<fx>,<fy>`, fractions de la zone utile) : la barre compacte posée là, coins tous arrondis. Lâchée à moins de 48 pt du haut ou du bas, elle se colle au bord.
+- Coins carrés seulement contre le bord où l'island est collée. Un bouton de l'anneau dont le côté fait face à un bord passe dans la rangée du dessous, ou du dessus s'il n'y a pas de place dessous.
+
+### Glisser
+- **Prise** : le milieu de l'en-tête d'une carte ouverte (la largeur du notch, que chaque carte laisse vide), l'island au repos tout entière, ou l'anse d'un onglet. Pas sur un écran (`web`, ChatGPT), le salut ou le dépôt de fichier, ni pendant qu'une réponse est en cours d'écriture.
+- Appuyer et bouger de **4 pt** : l'island se replie dans sa barre de repos sous la main et la suit, d'un écran à l'autre. `peek` + émote Content. Un clic immobile reste le clic d'avant.
+- **Zones** pendant le port, sur l'écran sous le pointeur, à la Wispr Flow : les six places et une bande le long de chaque côté. Rectangles arrondis de 16 pt, fond noir 22 %, trait blanc 55 % de 1,5 pt ; la zone sous le pointeur passe en `#3B9EFF` (fond 22 %, trait 2,5 pt) et montre la silhouette de l'island à l'endroit où elle va se poser. Au-dessus d'une bande latérale, la barre portée se dresse en onglet.
+- **Lâcher** sur une zone : l'island s'y pose ; ailleurs : elle reste exactement là. Elle glisse jusqu'à sa place avec le ressort d'ouverture, son `approve`. Elle ne se rouvre pas sous la main qui vient de la poser tant que le pointeur n'est pas sorti une fois.
+- Rien ne s'ouvre pendant le port : une notification attend que l'island soit posée.
+
+### Les écrans
+- Chaque écran garde sa place (`islandPositions`, par clé d'écran) ; un écran sans place prend celle par défaut. Clé : l'UUID ColorSync, numéroté de gauche à droite quand deux moniteurs identiques partagent le même (`uuid#1`, `uuid#2`).
+- Quatre modes : **suivre le pointeur** (une island, sur l'écran du pointeur — par défaut), **tous les écrans** (une island au repos sur chaque écran ; celle de l'écran du pointeur est la vraie, les autres sont des copies au repos — un clic sur une copie y amène la vraie et l'ouvre), **écran principal**, **personnalisé** (les écrans cochés sur la carte, une island sur chacun ; si aucun n'est branché, l'écran principal).
+- Lâchée sur un écran hors du mode : écran principal ou un seul écran choisi → ce nouvel écran devient le choix ; plusieurs écrans choisis → l'écran de départ est remplacé par le nouveau ; suivre le pointeur ou tous les écrans → seule la place est retenue.
+- Réglages → Island → Comportement : les quatre modes, et une **carte des écrans** tels que macOS les range, avec la petite island de chacun à sa place ; on la fait glisser dans un écran (mêmes zones, à l'échelle) ou vers un autre ; en mode personnalisé, un clic coche un écran ; un menu par écran donne toutes les places par leur nom (clavier, VoiceOver).
 
 ## 2. Modes de l'island
 
@@ -257,7 +281,7 @@ visages disparaissent.
 - **Survol** (expanded) : clignement, yeux ×1,08, son `hover`. Immobile 1,9 s → Amour.
 - **Clic** en compact/peek → ouvre. **Clic** en expanded → claque : écrasement (70/130/170 ms), Agacé 800 ms, halo violet, sons `slap` + `annoyed`.
 - **3 clics en moins de 1,7 s** → état `dizzy` pendant 3,3 s, vue `confused`, son `dizzy`, puis retour à la vue et à l'état d'avant.
-- **Glisser** le bonhomme (> 7 pt) : un bonhomme flottant Ø 54 suit le curseur (Surpris + `pop`), celui du notch disparaît. Lâché sur une fenêtre d'une autre app → **attache** (voir INTEGRATIONS §4). Lâché ailleurs → revient dans le notch en 420 ms en rétrécissant.
+- **Glisser** le bonhomme (> 7 pt), sur une carte ouverte : un bonhomme flottant Ø 54 suit le curseur (Surpris + `pop`), celui du notch disparaît. Au repos, appuyer et bouger emporte l'island entière (§1bis). Lâché sur une fenêtre d'une autre app → **attache** (voir INTEGRATIONS §4). Lâché ailleurs → revient dans le notch en 420 ms en rétrécissant.
 - **Glisser un fichier** depuis le Finder vers la zone du notch (±220 pt autour du centre, jusqu'à 26 pt sous l'island) → vue `upload`, le bonhomme se transforme en « bac » (morph 380 ms avec rebond) et regarde le fichier. Contour vert et voile vert quand le fichier est au-dessus.
 - **Déposer** : le fichier file dans le bonhomme (360 ms), `gulp` à 330 ms, écrasement + Content, retour à la forme ronde à 950 ms, vue `uploading` (1,2 à 2,1 s, `tick` tous les 10 %, correspond à la copie dans le dossier de travail de l'app), son `approve`, puis vue `choose`.
 - Plusieurs fichiers : même flux, libellé « 3 fichiers ».

@@ -1,7 +1,7 @@
 // Entry point: boot the bridge, wire the island, start the greeting.
 
 import "./style.css";
-import { Bridge, IS_TAURI, onEvent, type PageState, type ScreenInfo } from "./core/bridge";
+import { Bridge, IS_TAURI, onEvent, type Dropped, type PageState, type ScreenInfo } from "./core/bridge";
 import { setPageState } from "./core/pageState";
 import { Sound } from "./core/sound";
 import { State, type Settings } from "./core/state";
@@ -65,6 +65,17 @@ async function main() {
     island.setScreen(screen);
     void Bridge.reposition();
   });
+
+  // Carrying the island (island.ts): the surface moved to the display the
+  // pointer crossed onto, the island came down — the page's pointer-up or
+  // Rust's — or the carry could not finish.
+  await onEvent<ScreenInfo>("carry-surface", (screen) => island.onSurface(screen));
+  await onEvent<Dropped>("island-dropped", (dropped) => island.land(dropped));
+  await onEvent<null>("carry-abandoned", () => island.abandonCarry());
+
+  // The island resting on another display was clicked (src/replica/): come
+  // over and open there.
+  await onEvent<string>("summon", (key) => island.summon(key));
 
   // The settings window writes preferences; apply them here without a restart.
   await onEvent<Settings>("settings-changed", (s) => {

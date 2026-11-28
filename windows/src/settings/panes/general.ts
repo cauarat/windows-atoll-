@@ -1,15 +1,14 @@
 // General — the Mac's generalSection (SettingsView.swift), GroupBox for
 // GroupBox and in its order: Notchy, Your name, Language, Sound, Behavior,
-// Displays, Hotkey, Startup, Updates.
+// Hotkey, Startup, Updates. The Mac's Notch height has no PC twin: there is no
+// notch to measure. Which displays the island is on went to Dynamic Island ›
+// Behavior, with the Mac's map of them.
 //
 // Where Windows does not have the Mac's feature yet, the group keeps today's
 // Windows behaviour in the Mac's shape:
 // - Behavior: "Never" beside "Hide after … s without movement" is the owner's
 //   choice, and the Mac is taking the same button in place of its "Always
 //   visible" checkbox. Standby is gone (W-15).
-// - Displays: the radio group the Mac draws, offering the two choices Windows
-//   has (main display, display under the pointer). Per-display checkboxes come
-//   with Phase 4, and so does the Notch height group.
 // - Hotkey: only the close shortcut. The open shortcut arrives in Phase 2.
 // - Updates: the Mac's three rows, plus one line under the first that carries
 //   what Sparkle's own window says on the Mac (looking, available, downloading,
@@ -19,7 +18,7 @@
 
 import "./general.css";
 import { Bridge, type UpdateState } from "../../core/bridge";
-import { SETTINGS_RANGES, type Settings } from "../../core/state";
+import { SETTINGS_RANGES } from "../../core/state";
 import { h } from "../../views/dom";
 import { LANGUAGES, LANGUAGE_LABEL, t, type Language } from "../../core/i18n";
 import { firstNameFromFullName } from "../../core/greetingName";
@@ -257,61 +256,6 @@ function behaviorGroup(): { el: HTMLElement; sync(): void } {
   return { el, sync };
 }
 
-// ── Displays ──────────────────────────────────────────────────────────────────
-
-type RadioGroup<T extends string> = HTMLElement & { set(v: T): void };
-
-let radioGroups = 0;
-
-/**
- * A vertical group of macOS radio buttons: `Picker` with `.pickerStyle(.radioGroup)`
- * and its label hidden. Each one is a 14px circle beside its label, filled in
- * the accent with a white dot when chosen. A real radio input sits under each
- * one, so the arrow keys and screen readers work as usual.
- */
-function radioGroup<T extends string>(
-  options: { value: T; label: string }[], value: T, onChange: (v: T) => void, ariaLabel: string,
-): RadioGroup<T> {
-  const name = `gen-radio-${++radioGroups}`;
-  const el = h("div", {
-    class: "gen-radio-group", role: "radiogroup", "aria-label": ariaLabel,
-  }) as unknown as RadioGroup<T>;
-  const inputs = options.map((o) => {
-    const input = h("input", { type: "radio", class: "gen-radio-input", name, value: o.value });
-    input.checked = o.value === value;
-    input.addEventListener("change", () => { if (input.checked) onChange(o.value); });
-    el.append(h("label", { class: "gen-radio" },
-      input,
-      h("span", { class: "gen-radio-dot" }),
-      h("span", { class: "gen-radio-label", text: o.label })));
-    return input;
-  });
-  el.set = (v) => { for (const input of inputs) input.checked = input.value === v; };
-  return el;
-}
-
-/**
- * Which display the island lives on. The Mac offers "All displays" and "Only
- * selected", with a checkbox per display. Windows has two choices until
- * Phase 4: the main display, or whichever one the pointer is on. Dropping the
- * island on another display switches this to the second (island.rs).
- */
-function displaysGroup(): { el: HTMLElement; sync(): void } {
-  const choice = radioGroup<Settings["screen"]>([
-    { value: "primary", label: t("Main display") },
-    { value: "cursor", label: t("Display under the cursor") },
-  ], settings.screen, (v) => {
-    settings.screen = v;
-    void save();
-  }, t("Displays"));
-
-  const el = groupBox({ title: t("Displays"), gap: 8 },
-    choice,
-    hint(t("Mochi rests on the main display, or on whichever display your pointer is on.")),
-  );
-  return { el, sync: () => choice.set(settings.screen) };
-}
-
 // ── Hotkey ────────────────────────────────────────────────────────────────────
 
 /**
@@ -525,15 +469,14 @@ export function render(): Node[] {
     languageGroup(),
     soundGroup(),
     behaviorGroup(),
-    displaysGroup(),
     hotkeyGroup(),
     startupGroup(),
   ];
   const updates = updatesGroup();
 
   // Every row follows the stored value, as a SwiftUI binding does: the tray's
-  // master switch, the welcome's name, and a drop on another display all
-  // change settings while this is open.
+  // master switch and the welcome's name both change settings while this is
+  // open.
   subscribe("settings", () => {
     for (const g of groups) g.sync();
     updates.sync();
