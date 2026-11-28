@@ -188,6 +188,13 @@ jobs:
       - name: Settings defaults tests
         run: bash scripts/test-settings-defaults.sh
 
+      # signing.sh and create-signing-identity.sh, with a throwaway
+      # certificate in a throwaway keychain. On CI the real certificate only
+      # ever signs a release, so a broken pin check would otherwise first show
+      # itself as a release that cannot be published.
+      - name: Signing tests
+        run: bash scripts/test-signing.sh
+
       - name: Build
         run: |
           xcodebuild \

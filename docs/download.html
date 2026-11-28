@@ -197,7 +197,7 @@
   <div class="sec-inner">
     <div class="center">
       <h2 id="fl-title">Opening it the first time</h2>
-      <p class="sub">Notchy isn’t code-signed yet, so macOS and Windows ask once. Here’s how to say yes to Notchy alone — never by turning Gatekeeper, Defender or your antivirus off.</p>
+      <p class="sub">Notchy has no Apple Developer ID or Windows code-signing certificate yet, so macOS and Windows ask once. Here’s how to say yes to Notchy alone — never by turning Gatekeeper, Defender or your antivirus off.</p>
     </div>
     <div class="seg" role="tablist" aria-label="Platform">
       <button type="button" role="tab" data-guide="mac" aria-selected="true">Mac</button>
@@ -254,11 +254,11 @@
     <details open><summary>Why does my Mac say it can’t check Notchy?<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
       <p>Notchy is built without an Apple Developer ID, so Gatekeeper asks before the first launch. Click Open Anyway in System Settings → Privacy &amp; Security, once. That trusts Notchy and nothing else — never turn Gatekeeper off system-wide.</p></details>
     <details><summary>How do I know the download is the real one?<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-      <p>Every build is made in the open by GitHub Actions from the commit its release names, and the release links the run. On a Mac, <code>codesign --verify --deep --strict /Applications/Notchy.app</code> confirms the bundle is whole. Linux releases carry SHA256SUMS.</p></details>
+      <p>Every build is made in the open by GitHub Actions from the commit its release names, and the release links the run. On a Mac, <code>codesign --verify --deep --strict /Applications/Notchy.app</code> confirms the bundle is whole, and for versions after 0.1.32 <code>codesign -d -r- /Applications/Notchy.app</code> shows the SHA-1 kept in <code>scripts/notchy-signing.sha1</code>. Linux releases carry SHA256SUMS.</p></details>
     <details><summary>Do I need a MacBook with a notch?<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
       <p>No. On a Mac without one, or on an external display, Mochi sits in a slim bar at the top of the screen. With several displays, the island follows your cursor.</p></details>
     <details><summary>How does it update?<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-      <p>Notchy checks for new versions on its own and tells you in the notch when one is ready. You choose when to restart.</p></details>
+      <p>Notchy checks for new versions on its own and tells you in the notch when one is ready. You choose when to restart. On a Mac, versions after 0.1.32 are all signed with the same certificate, so the permissions you give Notchy carry over from one to the next.</p></details>
     <details><summary>Is it really free? Can I build it myself?<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
       <p>Yes and yes. Notchy is open source under GPL v3, on <a href="https://github.com/cauarat/windows-atoll-">GitHub</a>. The Mac app builds with xcodegen and xcodebuild; Windows and Linux are a Tauri app in the windows/ folder.</p></details>
   </div>

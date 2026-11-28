@@ -12,6 +12,12 @@
 # you remember doing says, in words, which branch it was built from. Two
 # indistinguishable Notchy.apps is how four days of work went missing once.
 #
+# It is also signed, with the certificate every Mac build shares when this Mac
+# has it (scripts/signing.sh). An ad-hoc signature is a new identity on every
+# build, and macOS drops every permission the app was given — Accessibility,
+# Automation, the microphone — each time one replaces the other, while System
+# Settings goes on showing them switched on.
+#
 # Runs after every Debug build. Silent and harmless when it has no business
 # running: no /Applications to write to, on CI, or a Release build, which
 # belongs to scripts/release.sh and must not touch the installed copy.
@@ -25,31 +31,99 @@ DEST="/Applications/${WRAPPER_NAME:-Notchy.app}"
 [ -d "$SRC" ]                          || exit 0
 [ -w "$(dirname "$DEST")" ]            || { echo "note: $(dirname "$DEST") is not writable, leaving the installed copy alone"; exit 0; }
 
+# shellcheck source=signing.sh
+source "$(dirname "${BASH_SOURCE[0]}")/signing.sh"
+
+# Stamped on the installed copy rather than at compile time: the build itself is
+# shared between worktrees and must not be invalidated by a branch name, and a
+# stamp is only ever asked about for the app somebody opened.
+#
+# Best-effort throughout. A missing git, a detached HEAD or a read-only plist
+# must not fail a build that has already succeeded — `|| true` on the dirty
+# check too, where head closing the pipe early would otherwise end the script.
+BRANCH=$(git -C "$PROJECT_DIR/.." rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
+COMMIT=$(git -C "$PROJECT_DIR/.." rev-parse --short HEAD 2>/dev/null || echo "?")
+DIRTY=$(git -C "$PROJECT_DIR/.." status --porcelain 2>/dev/null | head -1 || true)
+[ -n "$DIRTY" ] && COMMIT="$COMMIT+"
+
 # Built beside the target and swapped in, rather than copied over the top: a
 # half-written bundle is an app that launches to nothing, and the one being
 # replaced may well be running right now.
-rm -rf "$DEST.new" "$DEST.old"
-ditto "$SRC" "$DEST.new"
+stage() {
+  rm -rf "$DEST.new" "$DEST.old"
+  ditto "$SRC" "$DEST.new"
 
-# Xcode embeds a Swift package's framework — Sparkle — after every script
-# phase, this one included. So the first build in a fresh DerivedData, which is
-# every new worktree, copied a bundle without it, and that app died in dyld
-# before it drew anything ("Library not loaded: @rpath/Sparkle.framework"),
-# leaving the island gone and the previous build nowhere. Later builds hid it:
-# by then the product had kept Sparkle from the build before. Take it from
-# where Xcode takes it; if it cannot be found, keep the installed copy rather
-# than replace a working app with one that cannot launch.
-if otool -L "$DEST.new/Contents/MacOS/"* 2>/dev/null | grep -q "@rpath/Sparkle.framework" \
-   && [ ! -d "$DEST.new/Contents/Frameworks/Sparkle.framework" ]; then
-  FW=$(ls -d "${BUILD_DIR%/Build/Products}"/SourcePackages/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-*/Sparkle.framework 2>/dev/null | head -1)
-  if [ -n "$FW" ]; then
-    mkdir -p "$DEST.new/Contents/Frameworks"
-    ditto "$FW" "$DEST.new/Contents/Frameworks/Sparkle.framework"
-  else
-    rm -rf "$DEST.new"
-    echo "warning: this build has no Sparkle.framework yet, so $DEST was left as it was — build once more to install it"
-    exit 0
+  # Xcode embeds a Swift package's framework — Sparkle — after every script
+  # phase, this one included. So the first build in a fresh DerivedData, which
+  # is every new worktree, copied a bundle without it, and that app died in
+  # dyld before it drew anything ("Library not loaded:
+  # @rpath/Sparkle.framework"), leaving the island gone and the previous build
+  # nowhere. Later builds hid it: by then the product had kept Sparkle from the
+  # build before. Take it from where Xcode takes it; if it cannot be found, keep
+  # the installed copy rather than replace a working app with one that cannot
+  # launch.
+  if otool -L "$DEST.new/Contents/MacOS/"* 2>/dev/null | grep -q "@rpath/Sparkle.framework" \
+     && [ ! -d "$DEST.new/Contents/Frameworks/Sparkle.framework" ]; then
+    FW=$(ls -d "${BUILD_DIR%/Build/Products}"/SourcePackages/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-*/Sparkle.framework 2>/dev/null | head -1)
+    if [ -n "$FW" ]; then
+      mkdir -p "$DEST.new/Contents/Frameworks"
+      ditto "$FW" "$DEST.new/Contents/Frameworks/Sparkle.framework"
+    else
+      rm -rf "$DEST.new"
+      echo "warning: this build has no Sparkle.framework yet, so $DEST was left as it was — build once more to install it"
+      return 1
+    fi
   fi
+
+  # Before signing, not after: the Info.plist is part of what a signature
+  # seals, and a stamp added afterwards would break it.
+  local plist="$DEST.new/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c "Add :NotchyBuildBranch string $BRANCH" "$plist" 2>/dev/null \
+    || /usr/libexec/PlistBuddy -c "Set :NotchyBuildBranch $BRANCH" "$plist" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :NotchyBuildCommit string $COMMIT" "$plist" 2>/dev/null \
+    || /usr/libexec/PlistBuddy -c "Set :NotchyBuildCommit $COMMIT" "$plist" 2>/dev/null || true
+}
+
+# Signed before the swap, so that the permissions Notchy was given still apply
+# to this build: with the shared certificate when this Mac has it, ad-hoc
+# otherwise. How, and why: scripts/signing.sh.
+#
+# A minute at most. codesign waits for as long as a Keychain dialog stays
+# unanswered, and a build an agent started may have nobody at the screen.
+#
+# What it says is replayed with "error:" turned into "warning:". Xcode fails
+# the whole build on any script output line that starts with "error:", and
+# codesign writes some of those itself; nothing here may fail a build that
+# has already worked.
+sign_staged() {
+  local log pid rc=0
+  log=$(mktemp "${TMPDIR:-/tmp}/notchy-sign.XXXXXX")
+  notchy_sign "$DEST.new" >"$log" 2>&1 &
+  pid=$!
+  for _ in $(seq 60); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+  if kill -0 "$pid" 2>/dev/null; then
+    pkill -P "$pid" 2>/dev/null || true
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    rc=124
+  else
+    wait "$pid" || rc=$?
+  fi
+  sed -e 's/^error:/warning:/' "$log"
+  rm -f "$log"
+  if [ "$rc" -eq 124 ]; then
+    echo "warning: codesign was still waiting after a minute, most likely on a Keychain dialog. When it asks whether codesign may use the Notchy Code Signing key, enter the login password and choose Always Allow; the next build is signed."
+  fi
+  return "$rc"
+}
+
+stage || exit 0
+if ! sign_staged; then
+  # Xcode's own copy, as every build was installed before this signed
+  # anything: a signing problem must not cost a build that worked. It loses
+  # the permissions, and says so.
+  echo "warning: $DEST is installed unsigned this time — macOS will not apply the permissions Notchy was given until a signed build replaces it"
+  stage || exit 0
 fi
 
 [ -d "$DEST" ] && mv "$DEST" "$DEST.old"
@@ -61,21 +135,4 @@ rm -rf "$DEST.old"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 [ -x "$LSREGISTER" ] && "$LSREGISTER" -f "$DEST" 2>/dev/null || true
 
-# Stamped on the installed copy rather than at compile time: the build itself is
-# shared between worktrees and must not be invalidated by a branch name, and a
-# stamp is only ever asked about for the app somebody opened.
-#
-# Best-effort throughout. A missing git, a detached HEAD or a read-only plist
-# must not fail a build that has already succeeded.
-BRANCH=$(git -C "$PROJECT_DIR/.." rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
-COMMIT=$(git -C "$PROJECT_DIR/.." rev-parse --short HEAD 2>/dev/null || echo "?")
-DIRTY=$(git -C "$PROJECT_DIR/.." status --porcelain 2>/dev/null | head -1)
-[ -n "$DIRTY" ] && COMMIT="$COMMIT+"
-
-PLIST="$DEST/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Add :NotchyBuildBranch string $BRANCH" "$PLIST" 2>/dev/null \
-  || /usr/libexec/PlistBuddy -c "Set :NotchyBuildBranch $BRANCH" "$PLIST" 2>/dev/null || true
-/usr/libexec/PlistBuddy -c "Add :NotchyBuildCommit string $COMMIT" "$PLIST" 2>/dev/null \
-  || /usr/libexec/PlistBuddy -c "Set :NotchyBuildCommit $COMMIT" "$PLIST" 2>/dev/null || true
-
-echo "installed $DEST ($BRANCH $COMMIT)"
+echo "installed $DEST ($BRANCH $COMMIT, signed $(notchy_signature_of "$DEST"))"

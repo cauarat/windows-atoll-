@@ -13,11 +13,20 @@
 #
 # Why it signs at all: Xcode leaves the bundle `linker-signed`, which has no
 # _CodeSignature directory. Copied to another Mac that bundle is reported as
-# *damaged* and there is no way past it. A real ad-hoc signature turns that dead
-# end into the ordinary "unidentified developer" prompt, which the user can get
-# through. That is the whole reason for the codesign step below.
+# *damaged* and there is no way past it. A real signature turns that dead end
+# into the ordinary "unidentified developer" prompt, which the user can get
+# through.
+#
+# Why with the Notchy certificate rather than ad-hoc: an ad-hoc signature is a
+# new identity on every release, and macOS dropped every permission a user had
+# given Notchy each time an update replaced it (scripts/signing.sh). Without
+# the certificate in a keychain this still signs ad-hoc, and says so;
+# NOTCHY_REQUIRE_IDENTITY=1, which the release workflow sets on a tag, makes
+# that an error instead.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=signing.sh
+source scripts/signing.sh
 
 OUT_DIR="${1:-dist}"
 SCHEME=NotchBuddy
@@ -92,30 +101,13 @@ for k in "NotchyBuildBranch:$BRANCH" "NotchyBuildCommit:$COMMIT"; do
     || /usr/libexec/PlistBuddy -c "Set :${k%%:*} ${k#*:}" "$PLIST"
 done
 
-say "Signing the bundle ad-hoc…"
-# --entitlements is not optional, though it reads that way. Re-signing drops
-# whatever the build put there, and this bundle has exactly one entitlement —
-# com.apple.security.automation.apple-events, which is what jumping to the
-# terminal, sending mail and controlling playback all run on. Without this
-# line every downloaded copy arrives with those quietly dead, and it looks
-# like a broken feature rather than a packaging mistake.
-#
-# No --options runtime, and it must stay that way until there is a Developer
-# ID. The hardened runtime turns on library validation, which requires every
-# loaded library to carry the same Team ID as the app. An ad-hoc signature has
-# no Team ID at all, so Sparkle.framework is refused and the app is killed by
-# dyld before main() — "Library not loaded: @rpath/Sparkle.framework". It was
-# added here on the reasoning that notarization would need it later, and it
-# shipped in mac-v0.1.7, which crashed on launch for everyone who downloaded
-# it. Notarization needs a Developer ID first; with one, the app and the
-# framework share a Team ID and validation passes. Without one, this flag buys
-# nothing and costs the whole app.
-ENTITLEMENTS=NotchBuddy/Resources/Notchy.entitlements
-[ -f "$ENTITLEMENTS" ] || die "no entitlements at $ENTITLEMENTS"
-codesign --force --deep --sign - \
-  --entitlements "$ENTITLEMENTS" \
-  "$VOL/$APP_NAME.app" \
-  || die "codesign failed"
+say "Signing the bundle…"
+# With the entitlements and without the hardened runtime, both for reasons
+# that cost a release each time they were forgotten: scripts/signing.sh has
+# them beside the codesign line.
+notchy_sign "$VOL/$APP_NAME.app" || die "signing failed — see above"
+SIGNATURE=$(notchy_signature_of "$VOL/$APP_NAME.app")
+say "Signed: $SIGNATURE"
 codesign --verify --deep --strict "$VOL/$APP_NAME.app" \
   || die "the signature does not verify — the .dmg would arrive 'damaged'"
 # Proves the entitlement survived rather than trusting that it did: a silent
@@ -125,11 +117,11 @@ codesign -d --entitlements - --xml "$VOL/$APP_NAME.app" 2>/dev/null \
   || die "the signed bundle has no apple-events entitlement"
 # The pairing that killed mac-v0.1.7, asserted rather than remembered: the
 # hardened runtime validates every loaded library against the app's Team ID,
-# an ad-hoc signature has none, and Sparkle.framework is then refused by dyld
-# before main() runs. A signature that verifies tells you nothing about this —
-# the app is well-formed and still cannot start.
+# neither an ad-hoc nor a self-signed signature has one, and Sparkle.framework
+# is then refused by dyld before main() runs. A signature that verifies tells
+# you nothing about this — the app is well-formed and still cannot start.
 codesign -dvv "$VOL/$APP_NAME.app" 2>&1 | grep -q "flags=.*runtime" \
-  && die "hardened runtime on an ad-hoc signature: Sparkle will not load"
+  && die "hardened runtime without a Team ID: Sparkle will not load"
 
 # ── 3. The drag-to-Applications window ────────────────────────────────────────
 ln -s /Applications "$VOL/Applications"
@@ -186,7 +178,7 @@ cat <<EOF
     architectures $ARCHS
     minimum macOS $MIN
     built from    $BRANCH @ $COMMIT
-    signing       ad-hoc — not notarized, not a Developer ID
+    signing       $SIGNATURE — not notarized, not a Developer ID
     entitlements  $ENTS
 
   The first open on any other Mac is refused, and the way through is a click,
