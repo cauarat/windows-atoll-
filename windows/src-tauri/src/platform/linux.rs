@@ -26,6 +26,7 @@ use tauri::{AppHandle, Webview, WebviewWindow, Window};
 use webkit2gtk::{LoadEvent, ScriptDialogType, SettingsExt, URIResponseExt, WebResourceExt, WebViewExt};
 
 use super::{home_dir, LocalTime};
+use crate::anchor::Side;
 use crate::island::{Align, Edge};
 use crate::page_model::{self, Signal};
 
@@ -217,6 +218,12 @@ pub fn left_button_down() -> bool {
     false
 }
 
+/// GDK names each output itself, and tao hands that name over with the
+/// monitor (monitors.rs): there is no display configuration to read here.
+pub fn monitor_identities() -> Vec<super::MonitorIdentity> {
+    Vec::new()
+}
+
 /// No such counter here: the clipboard poll reads on every tick, as it always
 /// has (see the Windows twin).
 pub fn clipboard_sequence() -> Option<u32> {
@@ -249,11 +256,19 @@ mod layer {
         pub fn gtk_layer_set_exclusive_zone(window: *mut GtkWindow, zone: c_int);
         pub fn gtk_layer_set_margin(window: *mut GtkWindow, edge: c_int, margin_size: c_int);
         pub fn gtk_layer_set_keyboard_mode(window: *mut GtkWindow, mode: c_int);
+        pub fn gtk_layer_set_monitor(window: *mut GtkWindow, monitor: *mut gtk::gdk::ffi::GdkMonitor);
     }
 }
 
 /// True once the island window is a layer-shell surface.
 static LAYER_SURFACE: AtomicBool = AtomicBool::new(false);
+
+/// Set while the surface's next map needs the unmap-and-map that gets WebKitGTK
+/// painting: the first, and the one after a move to another output.
+static REPAINT_ON_MAP: AtomicBool = AtomicBool::new(true);
+
+/// The output the surface was last put on, by its logical geometry.
+static LAYER_OUTPUT: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
 
 /// The input region last asked for, re-applied whenever the window is mapped:
 /// GTK resets it to the whole window on map. Until the page reports the island
@@ -344,11 +359,12 @@ pub fn make_non_activating(win: &Window) {
     // WebKitGTK in a freshly mapped layer surface never paints its first frame
     // (seen on COSMIC, and reproduced with a bare GTK window + WebKitGTK, no
     // Tauri involved): the surface stays empty. Unmapping and mapping it once,
-    // right after the first map, gets it drawing for good.
-    let remapped = std::cell::Cell::new(false);
+    // right after the first map, gets it drawing for good — and again after
+    // every map gtk-layer-shell makes of its own, which moving the surface to
+    // another output is (`set_layer_monitor`).
     gw.connect_map_event(move |w, _| {
         apply_input_region(w, *INPUT_REGION.lock().unwrap());
-        if !remapped.replace(true) {
+        if REPAINT_ON_MAP.swap(false, Ordering::Relaxed) {
             let w = w.clone();
             gtk::glib::idle_add_local_once(move || {
                 w.hide();
@@ -436,6 +452,75 @@ pub fn set_layer_free(win: &Window, x: f64, y: f64) {
         layer::gtk_layer_set_margin(ptr, layer::EDGE_TOP, y.round() as c_int);
         layer::gtk_layer_set_exclusive_zone(ptr, 0);
     }
+}
+
+/// Stands a docked island against a side: anchored to that side and to the
+/// top, pushed down to `y` — the window's top inside the work area, in logical
+/// pixels, as `set_layer_free` takes it. A tab claims no edge of the screen, so
+/// no exclusive zone either.
+pub fn set_layer_side(win: &Window, side: Side, y: f64) {
+    if !LAYER_SURFACE.load(Ordering::Relaxed) {
+        return;
+    }
+    let Ok(gw) = win.gtk_window() else { return };
+    let ptr = gtk_window_ptr(&gw);
+    let left = (side == Side::Left) as c_int;
+    unsafe {
+        layer::gtk_layer_set_anchor(ptr, layer::EDGE_TOP, 1);
+        layer::gtk_layer_set_anchor(ptr, layer::EDGE_BOTTOM, 0);
+        layer::gtk_layer_set_anchor(ptr, layer::EDGE_LEFT, left);
+        layer::gtk_layer_set_anchor(ptr, layer::EDGE_RIGHT, 1 - left);
+        layer::gtk_layer_set_margin(ptr, layer::EDGE_LEFT, 0);
+        layer::gtk_layer_set_margin(ptr, layer::EDGE_RIGHT, 0);
+        layer::gtk_layer_set_margin(ptr, layer::EDGE_TOP, y.round() as c_int);
+        layer::gtk_layer_set_exclusive_zone(ptr, 0);
+    }
+}
+
+/// Makes the surface the whole output, panels and all: what a carried island
+/// is drawn on, in the output's own coordinates — the ones its zones are in.
+pub fn set_layer_fill(win: &Window) {
+    if !LAYER_SURFACE.load(Ordering::Relaxed) {
+        return;
+    }
+    let Ok(gw) = win.gtk_window() else { return };
+    let ptr = gtk_window_ptr(&gw);
+    unsafe {
+        for edge in [layer::EDGE_TOP, layer::EDGE_BOTTOM, layer::EDGE_LEFT, layer::EDGE_RIGHT] {
+            layer::gtk_layer_set_anchor(ptr, edge, 1);
+            layer::gtk_layer_set_margin(ptr, edge, 0);
+        }
+        // -1: over the panels as well, so the surface's 0,0 is the output's.
+        layer::gtk_layer_set_exclusive_zone(ptr, -1);
+    }
+}
+
+/// Puts the surface on the output with this logical geometry — GDK's, which is
+/// what tao's monitor is divided down to.
+///
+/// Left to itself the compositor puts a layer surface on an output of its own
+/// choosing, which need not be the display the island is placed for. Asked
+/// only when the output changes: moving a mapped surface to another one is a
+/// remap, and the remap is a fresh map WebKitGTK will not paint.
+pub fn set_layer_monitor(win: &Window, logical: (i32, i32, i32, i32)) {
+    if !LAYER_SURFACE.load(Ordering::Relaxed) {
+        return;
+    }
+    if *LAYER_OUTPUT.lock().unwrap() == Some(logical) {
+        return;
+    }
+    let Ok(gw) = win.gtk_window() else { return };
+    let Some(display) = gtk::gdk::Display::default() else { return };
+    let found = (0..display.n_monitors()).filter_map(|i| display.monitor(i)).find(|m| {
+        let g = m.geometry();
+        (g.x(), g.y(), g.width(), g.height()) == logical
+    });
+    let Some(monitor) = found else { return };
+    *LAYER_OUTPUT.lock().unwrap() = Some(logical);
+    if gw.is_mapped() {
+        REPAINT_ON_MAP.store(true, Ordering::Relaxed);
+    }
+    unsafe { layer::gtk_layer_set_monitor(gtk_window_ptr(&gw), monitor.to_glib_none().0) };
 }
 
 /// Temporarily allow keyboard focus so a text field inside the island can be

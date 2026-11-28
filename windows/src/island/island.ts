@@ -3,21 +3,26 @@
 
 import { CLOSE_MS, OPEN_DAMPING, OPEN_RESPONSE, Spring, Tracked, clamp } from "../core/anim";
 import {
-  DEFAULT_POSITION, METRICS, anchorFor, islandOrigin, islandX, islandY, radiusCss,
-  type IslandAnchor,
+  DEFAULT_POSITION, METRICS, RULES_PC, anchorFor, dropPosition, form as formOf, islandOrigin,
+  islandX, islandY, panelOrigin, radiusCss, restingRect, zoneAt, zones as dropZones,
+  type DropZone, type Form, type IslandAnchor, type Rect, type Size,
 } from "../core/anchor";
-import { asleepFor, drawModeFor, foldFor, refoldNeeded, type Fold } from "../core/fold";
+import { position as displayPosition } from "../core/displays";
+import { asleepFor, dockRestSize, drawModeFor, foldFor, refoldNeeded, type Fold } from "../core/fold";
+import { Gesture, HoverGate, handleZone, headerZone } from "../core/grab";
 import { FocusTimer, TIMER_COLOR } from "../core/timer";
 import { Hydration } from "../core/hydrationStore";
 import { Updates } from "../core/updates";
-import { Bridge, IS_TAURI, onDragDrop } from "../core/bridge";
+import {
+  Bridge, IS_TAURI, onDragDrop, type CarryStart, type Dropped, type ScreenInfo,
+} from "../core/bridge";
 import {
   EXPANDED_CORNER, EXPANDED_W, MESSAGE_BODY_TWO_LINES, messageBodyWidth,
   VOICE_GAP, VOICE_PLAYER_HEIGHT, VOICE_SCROLLER_ROOM, PHOTO_CAPTION_GAP, photoColumnWidth, photoDisplaySize,
-  NOTCH_W, PANEL_H, PANEL_W,
+  DOCK_STRIP_W, NOTCH_W, PANEL_H, PANEL_W, TAB_H, TAB_W,
   ROUNDED_CORNER, VIEW_LAYOUTS, WAKE_STRIP_H, WAKE_STRIP_W,
   botGlowColor, botGlowOpacity, botPosition, chatPromptHeight,
-  isScreen, islandSize,
+  isScreen, islandSize, restingLayout,
   type BotEmoteName, type BotStateName, type IslandMode, type IslandViewName,
 } from "../core/layout";
 import { pageForView, siteHost } from "../core/pageState";
@@ -40,8 +45,9 @@ import { ICONS } from "../views/icons";
 import { PILL_LOGOS, siteGlyph } from "../views/logos";
 import { ATO_PILL, AtoDriver, atoFestiveFrom, atoStateFor, drawAtoInBotFrame, reactionFrom } from "../ato/view";
 import {
-  DIAMETER as RING_D, chromeBounds, drawn as ringDrawn, edgeAction, layout as ringLayout, visible as ringVisible,
-  type EdgeButton,
+  DIAMETER as RING_D, blocked as ringBlocked, drawn as ringDrawn, edgeAction, placed as ringPlaced,
+  placedCentres, placedChromeBounds, visible as ringVisible,
+  type EdgeButton, type PlacedEdgeButton,
 } from "../core/edgeRing";
 import { IslandStateMachine } from "./fsm";
 import { SnowLayer } from "./snowLayer";
@@ -86,19 +92,17 @@ const RING_MARKS: Record<string, string> = {
  * Long enough that crossing it on the way to the tray does nothing, short
  * enough that aiming for it still feels immediate.
  */
-/**
- * How long the resting island has to be held before it comes unstuck, in ms.
- *
- * Long, deliberately. The island is one press away from opening, and it sits
- * where the pointer passes on its way to the clock: anything quick enough to
- * feel like a shortcut would be short enough to trip over.
- */
-const HOLD_MS = 2000;
-
-/** How far the pointer may wander during that hold, in logical px. */
-const HOLD_SLOP = 6;
-
 const WAKE_DWELL_MS = 220;
+
+/**
+ * The views an open card cannot be carried from: the greeting, and the drop,
+ * which is not a card with a header to hold — `canGrab` on the Mac. A screen
+ * holds itself open, which rules it out on its own.
+ */
+const NOT_CARRIED: ReadonlySet<IslandViewName> = new Set(["greeting", "upload", "uploading", "choose"]);
+
+/** The window a docked island rests in, its tab and handle — island.rs's `DOCK_REST_*`. */
+const DOCK_REST = dockRestSize({ w: TAB_W, h: TAB_H });
 /** Same margin as the Rust hit test (src-tauri/src/island.rs). */
 /** Slack around the island that still counts as reaching it. */
 const ENTER_MARGIN = 14;
@@ -133,6 +137,58 @@ const PRE_PROGRESS = USC.T_PROG_START - USC.T_DROP;
 
 const modeOrder = (m: IslandMode) => (m === "hidden" ? 0 : m === "compact" ? 1 : 2);
 
+/**
+ * The island in the hand — "Carrying the island" below: `carrying` while it
+ * follows the pointer on the surface Rust made of its window, `landing` while
+ * it glides into the spot it was let go on.
+ */
+interface Carry {
+  phase: "carrying" | "landing";
+  /** The carried island's centre, from the pointer, logical px: what the drop is aimed with. */
+  offset: { x: number; y: number };
+  /** The pointer on the surface, in its display's logical px. */
+  pointer: { x: number; y: number };
+  /** The display the surface covers: the space the zones and the pointer are in. */
+  screen: ScreenInfo;
+  work: Rect;
+  zones: DropZone[];
+  /** The zone under the pointer, lit. */
+  hot: DropZone | null;
+  /** The bar it rests as — or the tab, over a side strip, that it would dock as. */
+  form: Form;
+  /** The glide is over and Rust has been asked for the window back. */
+  settling: boolean;
+}
+
+/** A lift asked for and not answered yet — `requestLift`. */
+interface Lifting {
+  /** Let go meanwhile: put down the moment the surface is up. */
+  released: boolean;
+  /** Something else took the press meanwhile. */
+  cancelled: boolean;
+  /**
+   * Put down by Rust before the answer arrived — its poll saw the button come
+   * up first. Landed the moment the island is in the hand.
+   */
+  dropped: Dropped | null;
+}
+
+/** A display's work area inside it, in its own logical px — `ScreenInfo`'s two rectangles made one. */
+function workOf(s: ScreenInfo): Rect {
+  return { x: s.workX - s.x, y: s.workY - s.y, w: s.workWidth, h: s.workHeight };
+}
+
+/** `CGRect.intersection`'s answer for two that meet, and nothing for two that do not. */
+function intersect(a: Rect, b: Rect): Rect {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w < 0 || h < 0 ? { x, y, w: 0, h: 0 } : { x, y, w, h };
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
 export class Island {
   readonly fsm = new IslandStateMachine();
 
@@ -145,8 +201,6 @@ export class Island {
   /** Ato's orb, for while Ato is in focus — kept beside the engine, not instead of it. */
   private readonly ato = new AtoDriver(true);
   private botGlow!: HTMLElement;
-  /** The ring that fills while the island is being held, and glows once it lifts. */
-  private grabGlow!: HTMLElement;
   private greetingCanvas!: HTMLCanvasElement;
   private miniGrid!: HTMLElement;
   private compactTimer!: HTMLElement;
@@ -158,6 +212,13 @@ export class Island {
   private snow = new SnowLayer();
   private wakeStrip!: HTMLElement;
   private ringEl!: HTMLElement;
+  /** Where a carried island can be let go of to land somewhere exact: under the island. */
+  private zonesEl!: HTMLElement;
+  /** The silhouette of where it would land, in the lit zone. */
+  private landingEl!: HTMLElement;
+  /** The arc under a docked tab that pulls it along its edge, and the band that catches the press. */
+  private handleEl!: HTMLElement;
+  private handlePath!: SVGPathElement;
   /** The buttons currently on the border, in the order `State.edgeButtons` gave. */
   private ring: { el: HTMLElement; button: EdgeButton }[] = [];
   /** What the ring was built from, so it is only rebuilt when it changes. */
@@ -174,23 +235,44 @@ export class Island {
    */
   private area = { w: 1920, h: 1080 };
   private anchorGeom: IslandAnchor = anchorFor(DEFAULT_POSITION, 1920, 1080);
+  /**
+   * The display the island is on, as Rust last said: its key, which is whose
+   * spot in `displayPositions` the island takes, and its size and work area in
+   * its own logical px, y-down from its top-left — what the ring's room and
+   * the zones are worked out in.
+   */
+  private screenKey = "";
+  private screenSize: Size = { w: 1920, h: 1080 };
+  private screenWork: Rect = { x: 0, y: 0, w: 1920, h: 1080 };
 
   /**
-   * A press on the resting island that has not become anything yet.
+   * A press that may become a carry, and the carry itself — core/grab.ts.
    *
-   * It turns into an open when the button comes back up, or into a drag when it
-   * has been held for `HOLD_MS` — which is why opening waits for the mouse-up
-   * rather than firing on the way down. The Mac has always opened on mouse-up
-   * (`leftMouseUp` in IslandWindowController), so this is the two of them
-   * landing on the same behaviour rather than parting ways.
+   * A press on the resting island opens it on the way back up, as the Mac's
+   * does (`leftMouseUp`), unless it travels 4 px first: then it lifts.
    */
-  private grab: { x: number; y: number; screenX: number; screenY: number; timer: number } | null =
-    null;
-  /** True from the moment the island comes unstuck until it is put down. */
-  private dragging = false;
-  /** Where the pointer was when the island lifted, in screen px (the Wayland delta). */
-  private liftFrom = { x: 0, y: 0 };
-  /** True where Rust has no global cursor to read and the page drives the drag. */
+  private gesture = new Gesture();
+  /** The press on the resting island that opens it when it comes up, unless it carried it. */
+  private pendingClick = false;
+  /**
+   * Shuts the island under the hand that just put it down, until that hand has
+   * left it once — opening there would undo the drop the moment it happened.
+   */
+  private hoverGate = new HoverGate();
+  /** From the lift until the island has landed. See `lift`. */
+  private carry: Carry | null = null;
+  /** Asked Rust for the surface, and not answered yet. */
+  private lifting: Lifting | null = null;
+  /**
+   * Where the carried island's centre is from the pointer. Sprung, as the
+   * Mac's `carriedCentre` is: a card glides in under the hand as it shrinks,
+   * and a landing glides from where it was let go into its spot.
+   */
+  private carryX = new Spring(0, OPEN_RESPONSE, OPEN_DAMPING);
+  private carryY = new Spring(0, OPEN_RESPONSE, OPEN_DAMPING);
+  /** A card that arrived mid-carry: it waits for the island to land. */
+  private pendingCarryView: IslandViewName | null = null;
+  /** True where Rust has no global cursor to read and the page drives the carry. */
   private pageCursor = false;
   /** Set while the pointer waits out the dwell on a bottom wake strip. */
   private wakeDwell: number | null = null;
@@ -256,8 +338,10 @@ export class Island {
    * Apart from `collapsed` because the resize is an IPC round trip: through one
    * the island has to go on using the panel's offsets, while everything that
    * decides what to ask Rust for next has to know the request is already out.
+   * Which of the two small windows it is matters to a docked island, which is
+   * drawn in both — `origin`.
    */
-  private windowIsBar = false;
+  private windowFold: Fold = "panel";
   private collapseTimer: number | null = null;
   /** A collapsed window asked for again (`refoldNeeded`), and not answered yet. */
   private refolding = false;
@@ -266,6 +350,11 @@ export class Island {
   private wasInIsland = false;
   /** Last shape handed to Rust for the click-through test. */
   private pushedRect = { x: -1, y: -1, w: -1, h: -1 };
+  /**
+   * Whether the pointer is over the island as far as opening it goes — what
+   * `HoverGate` lets through of `wasInIsland`. The machine hears its edges.
+   */
+  private wasHovering = false;
   private homeCollapseAt: number | null = null;
   /**
    * A card that arrived while the greeting was still playing.
@@ -446,11 +535,9 @@ export class Island {
       // Last, over the cards: faint, and white, so it can only lighten.
       this.snow.fall,
     );
-    this.grabGlow = h("div", { id: "grab-glow" });
     this.islandEl = h(
       "div",
       { id: "island" },
-      this.grabGlow,
       this.clipEl,
       this.botGlow,
       this.botCanvas,
@@ -472,7 +559,22 @@ export class Island {
     // together — which is what makes them read as one object instead of two
     // that happen to agree.
     this.ringEl = h("div", { id: "edge-ring" });
-    this.root.append(this.wakeStrip, this.ringEl, this.islandEl);
+
+    // The zones a carry lights up — IslandDropZonesView. Under the island,
+    // which is carried over them, and drawn only for the length of a carry.
+    this.landingEl = h("div", { id: "drop-landing" });
+    this.zonesEl = h("div", { id: "drop-zones" }, this.landingEl);
+
+    // A docked tab's handle: a quarter arc from the bezel under the tab round
+    // to its inner corner — IslandDockHandle. The band it sits in catches the
+    // press that pulls the tab along its edge, or away from it.
+    const arc = document.createElementNS(SVG_NS, "svg");
+    this.handlePath = document.createElementNS(SVG_NS, "path");
+    arc.append(this.handlePath);
+    this.handleEl = h("div", { id: "dock-handle" });
+    this.handleEl.append(arc);
+
+    this.root.append(this.wakeStrip, this.zonesEl, this.ringEl, this.handleEl, this.islandEl);
     // Before the first paint: boot() has not answered yet, so this is the
     // default until applySettings() says otherwise a moment later.
     this.applyPosition(this.position);
@@ -674,6 +776,12 @@ export class Island {
   }
 
   expand(view: IslandViewName) {
+    // Nothing opens out of the hand that is carrying it: it is delivered when
+    // the island lands.
+    if (this.carry) {
+      this.pendingCarryView = view;
+      return;
+    }
     this.stopSequenceIfLeaving(view);
     State.view = view;
     if (State.mode !== "expanded") this.setMode("expanded");
@@ -685,6 +793,10 @@ export class Island {
   }
 
   setView(view: IslandViewName) {
+    if (this.carry) {
+      this.pendingCarryView = view;
+      return;
+    }
     this.stopSequenceIfLeaving(view);
     if (State.mode !== "expanded") {
       this.fsm.forceHome();
@@ -912,6 +1024,12 @@ export class Island {
     // carries the badge, and a pending approval is what `closeScreen()` hands
     // over on the way out.
     if (this.viewHoldsIslandOpen) return;
+    // In the hand, the island waits to be put down; the card is delivered
+    // when it lands.
+    if (this.carry) {
+      this.pendingCarryView = view;
+      return;
+    }
     // The greeting plays to the end. A card arriving mid-animation used to
     // replace it on the spot — `expand()` below swaps the island's view out
     // from under it — so it waits for the island to settle instead. The
@@ -1112,14 +1230,22 @@ export class Island {
 
   /** The mode the island draws as — see `drawModeFor` in core/fold.ts. */
   private drawMode(): IslandMode {
-    return drawModeFor(State.mode, this.anchorGeom.hug);
+    return drawModeFor(State.mode, this.anchorGeom.hug, this.anchorGeom.dock != null);
+  }
+
+  /**
+   * What the resting island looks like: the bar, or the tab it stands up into
+   * against a side — and while it is carried, whichever it would land as.
+   */
+  private form(): Form {
+    return this.carry ? this.carry.form : formOf(this.anchorGeom);
   }
 
   /**
    * The window this island wants — see `foldFor` in core/fold.ts.
    *
    * Wants, not has. Rust is only asked once the island has finished settling,
-   * and then takes an IPC round trip to do it; `windowIsBar` is what the window
+   * and then takes an IPC round trip to do it; `windowFold` is what the window
    * actually is by the time anything is drawn.
    */
   private fold(): Fold {
@@ -1134,32 +1260,56 @@ export class Island {
   /**
    * Where the island is drawn inside the window — see `islandOrigin`.
    *
-   * `windowIsBar` rather than `fold()`, so this follows the window the island
+   * `windowFold` rather than `fold()`, so this follows the window the island
    * is in and not the one it has asked for: through a shrink it goes on using
    * the panel's offsets, which is the only pair that is right while the panel
    * is still up.
+   *
+   * Carried, it is wherever the hand has it, centred on `carryX`/`carryY`. A
+   * docked island is drawn in both of the small windows — the strip it hides
+   * as, and the tab and handle it rests in — against the bezel, from the top.
    */
   private origin(w: number, h: number): { x: number; y: number } {
-    return islandOrigin(this.anchorGeom, this.windowIsBar, w, h);
+    const c = this.carry;
+    if (c) return { x: c.pointer.x + this.carryX.value - w / 2, y: c.pointer.y + this.carryY.value - h / 2 };
+    const dock = this.anchorGeom.dock;
+    if (dock && this.windowFold !== "panel") {
+      const windowW = this.windowFold === "strip" ? DOCK_STRIP_W : DOCK_REST.w;
+      return { x: dock.side === "left" ? 0 : windowW - w, y: 0 };
+    }
+    return islandOrigin(this.anchorGeom, this.windowFold === "bar", w, h);
   }
 
   private targetSize(): { w: number; h: number; r: number } {
     const { w, h } = islandSize(this.drawMode(), State.view, State.chatHistory.length,
                                 State.settings.homeContent,
                                 State.replyAttachments.length, State.replyNotice != null,
-                                State.homeShowsPlayer, this.bodyOverflow());
+                                State.homeShowsPlayer, this.bodyOverflow(), undefined, this.form());
     const r = State.mode === "expanded" ? EXPANDED_CORNER : ROUNDED_CORNER;
     return { w, h, r };
   }
 
-  /** The work area a dropped point is a fraction of, as Rust last reported it. */
-  setScreen(info: { workWidth: number; workHeight: number }) {
+  /**
+   * The display the island is on, as Rust last reported it: its key, which
+   * says whose spot the island takes, and the work area a dropped point or a
+   * dock is a fraction of.
+   */
+  setScreen(info: ScreenInfo) {
+    this.screenKey = info.key ?? "";
     this.area = { w: info.workWidth, h: info.workHeight };
+    this.screenSize = { w: info.width, h: info.height };
+    this.screenWork = workOf(info);
     // Re-resolve: the same fraction on a different work area is a different
-    // pixel, which is the whole point of keeping it as a fraction.
-    this.applyPosition(this.position);
+    // pixel, which is the whole point of keeping it as a fraction — and another
+    // display can keep a spot of its own.
+    this.applyPosition(this.livePosition());
     // Another display can mean another scale, and a page is placed in pixels.
     this.pages.refresh();
+  }
+
+  /** Where the island sits on its display: that display's own spot, or the default. */
+  private livePosition(): string {
+    return displayPosition(this.screenKey, State.settings.displayPositions ?? {}, State.settings.position);
   }
 
   /**
@@ -1186,7 +1336,9 @@ export class Island {
   private applyGeometry() {
     const rect = this.islandRect();
     const { w, h: hh } = rect;
-    const r = this.radius.value;
+    // Never more than half a side, as the Mac's `IslandShape` takes it: a hidden
+    // tab is a strip 4 wide, and CSS would round it by the whole of that.
+    const r = Math.min(this.radius.value, w / 2, hh / 2);
     this.islandEl.style.width = `${w}px`;
     this.islandEl.style.height = `${hh}px`;
     // Written here rather than in the stylesheet because an inline style set
@@ -1196,25 +1348,48 @@ export class Island {
     this.islandEl.style.left = `${rect.x}px`;
     this.islandEl.style.top = `${rect.y}px`;
     this.islandEl.style.transform = "none";
-    this.islandEl.style.borderRadius = radiusCss(this.anchorGeom, r);
+    // In the hand it is out in the open, rounded the whole way round; it takes
+    // the corners of the spot it lands on the moment it is let go.
+    this.islandEl.style.borderRadius = this.carry && this.carry.phase !== "landing"
+      ? `${r}px`
+      : radiusCss(this.anchorGeom, r);
     this.snow.resize(w, hh);
     // These follow the island as it resizes, so they belong here rather than in
-    // the state-driven DOM sync.
-    this.miniGrid.style.left = `${w - 40 - 14.5}px`;
-    this.miniGrid.style.top = `${hh / 2 - 14.5}px`;
-    this.compactTimer.style.left = `${w - 62}px`;
-    this.compactTimer.style.top = `${hh / 2 - 7}px`;
+    // the state-driven DOM sync. Standing up as a tab, the bar's right-hand side
+    // goes under Mochi (`restingLayout`).
+    const resting = restingLayout(w, hh);
+    const c = resting.contentCenter;
+    this.miniGrid.style.left = `${c.x - 14.5}px`;
+    this.miniGrid.style.top = `${c.y - 14.5}px`;
+    this.miniGrid.style.transform = resting.miniGridScale < 1 ? `scale(${resting.miniGridScale})` : "";
+    if (resting.isVertical) {
+      // A tab is narrower than the clock, and the bar never is: it shrinks to
+      // fit, down to six tenths — the Mac's `minimumScaleFactor`.
+      const natural = this.compactTimer.offsetWidth || 1;
+      const fit = clamp((w - 4) / natural, 0.6, 1);
+      this.compactTimer.style.left = `${c.x}px`;
+      this.compactTimer.style.top = `${c.y}px`;
+      this.compactTimer.style.transform = `translate(-50%, -50%) scale(${fit})`;
+    } else {
+      this.compactTimer.style.left = `${w - 62}px`;
+      this.compactTimer.style.top = `${hh / 2 - 7}px`;
+      this.compactTimer.style.transform = "";
+    }
     // The glass is 12 × 14.4 and takes the mini grid's seat: its centre 40 px
     // in from the right, where Mochi's is 40 px in from the left.
-    this.compactSip.el.style.left = `${w - 40 - 6}px`;
-    this.compactSip.el.style.top = `${hh / 2 - 7.2}px`;
+    this.compactSip.el.style.left = `${c.x - 6}px`;
+    this.compactSip.el.style.top = `${c.y - 7.2}px`;
     this.greetingCanvas.style.left = `${(w - EXPANDED_W) / 2}px`;
     this.uploadCanvas.el.style.left = `${(w - EXPANDED_W) / 2}px`;
     // The ring hangs off the island's edge, so it moves with it rather than
     // with the state that decides what is on it.
     this.syncRing();
+    this.placeHandle(rect);
 
-    const want = this.targetRect();
+    // In the hand the window is the carry's surface, which lets everything
+    // through whatever it is told: nothing to hit-test until it has landed.
+    if (this.carry) return;
+    const want = this.clickRect();
     const p = this.pushedRect;
     // `y` belongs in this comparison: moving the island to another edge changes
     // it without touching the size, and Rust would keep hit-testing the old spot.
@@ -1344,11 +1519,6 @@ export class Island {
     if (source) void Bridge.openMessageService(source);
   }
 
-  /** Where the island is, which is what decides where a side can be. */
-  private anchor(): IslandAnchor {
-    return this.anchorGeom;
-  }
-
   /**
    * Rebuilds the ring when what it holds changes, and places it every time the
    * island moves or resizes.
@@ -1382,13 +1552,70 @@ export class Island {
   private placeRing() {
     if (this.ring.length === 0) return;
     const rect = this.islandRect();
-    const placed = ringLayout(this.ring.map((b) => b.button), this.anchor(), rect.w, rect.h);
-    for (const { button, x, y } of placed) {
+    // Which side each disc goes on is decided by where the island is headed,
+    // not where the spring has got to: a card growing past a bezel must not
+    // send its discs round the island and back mid-flight.
+    const target = this.targetSize();
+    const placed = this.ringPlacement(this.ring.map((b) => b.button), target.w, target.h);
+    const centres = placedCentres(placed, rect.w, rect.h);
+    placed.forEach(({ button }, i) => {
       const slot = this.ring.find((b) => b.button === button);
-      if (!slot) continue;
-      slot.el.style.left = `${rect.x + x - RING_D / 2}px`;
-      slot.el.style.top = `${rect.y + y - RING_D / 2}px`;
-    }
+      if (!slot) return;
+      slot.el.style.left = `${rect.x + centres[i].x - RING_D / 2}px`;
+      slot.el.style.top = `${rect.y + centres[i].y - RING_D / 2}px`;
+    });
+  }
+
+  /**
+   * Where each disc on the border is drawn around an island `w` × `h`: on its
+   * own side, unless that side faces a bezel — `IslandPlacement.placed`. What
+   * can be reached is the window and the display's work area together, in the
+   * island's own space; a side with less than a disc's room in it sends its
+   * discs to the row under the island, else to the row over it.
+   */
+  private ringPlacement(buttons: readonly EdgeButton[], w: number, h: number): PlacedEdgeButton[] {
+    if (buttons.length === 0) return [];
+    const o = this.origin(w, h);
+    const reach = intersect({ x: 0, y: 0, w: PANEL_W, h: PANEL_H }, this.workInWindow());
+    const area = { x: reach.x - o.x, y: reach.y - o.y, w: reach.w, h: reach.h };
+    return ringPlaced(buttons, ringBlocked({ x: 0, y: 0, w, h }, area));
+  }
+
+  /**
+   * The display's work area inside the panel, for the position the island is
+   * at: the window is where `panelOrigin` puts it, as island.rs does.
+   */
+  private workInWindow(): Rect {
+    const work = this.screenWork;
+    const o = panelOrigin(this.position, this.screenSize, work, METRICS, RULES_PC);
+    return { x: work.x - o.x, y: work.y - o.y, w: work.w, h: work.h };
+  }
+
+  /**
+   * The handle under a docked tab, at rest: the arc, and the band under the
+   * tab that catches a press — `IslandDockHandle` and `IslandGrab.handleZone`.
+   * Not while it is carried, nor open, nor hidden into the strip.
+   */
+  private placeHandle(rect: { x: number; y: number; w: number; h: number }) {
+    const dock = this.anchorGeom.dock;
+    const shown = dock != null && !this.carry && State.mode === "compact" && State.settings.enabled
+      && formOf(this.anchorGeom) === "tab";
+    this.handleEl.classList.toggle("on", shown);
+    if (!dock) return;
+    const zone = handleZone({ w: rect.w, h: rect.h });
+    const st = this.handleEl.style;
+    st.left = `${rect.x + zone.x}px`;
+    st.top = `${rect.y + zone.y}px`;
+    st.width = `${zone.w}px`;
+    st.height = `${zone.h}px`;
+    // From the bezel, just under the tab, round to its inner corner: centred on
+    // the tab's corner at the bezel, as wide as the tab less 8. In the band's
+    // own space, which starts 4 short of the tab's outer side.
+    const radius = Math.max(8, rect.w - 8);
+    const bezelX = (dock.side === "left" ? 0 : rect.w) - zone.x;
+    const endX = dock.side === "left" ? bezelX + radius : bezelX - radius;
+    const sweep = dock.side === "left" ? 0 : 1;
+    this.handlePath.setAttribute("d", `M ${bezelX} ${radius} A ${radius} ${radius} 0 0 ${sweep} ${endX} 0`);
   }
 
   /** One disc: a pill's colour and its mark on the island's own black. */
@@ -1547,15 +1774,35 @@ export class Island {
     const { w, h } = islandSize(this.drawMode(), State.view, State.chatHistory.length,
                                 State.settings.homeContent,
                                 State.replyAttachments.length, State.replyNotice != null,
-                                State.homeShowsPlayer, this.bodyOverflow());
+                                State.homeShowsPlayer, this.bodyOverflow(), undefined, this.form());
     const { x, y } = this.origin(w, h);
     // The ring is part of the island as far as the mouse is concerned: a disc
     // outside this rect would be drawn over a window that lets clicks through,
     // and leaving the island to reach one would fold it away mid-reach.
-    const chrome = chromeBounds(
-      ringVisible(ringDrawn(State.edgeButtons, State.settings.agendaEnabled), State.mode === "expanded"), this.anchor(), w, h,
-    );
+    const buttons = ringVisible(ringDrawn(State.edgeButtons, State.settings.agendaEnabled), State.mode === "expanded");
+    const chrome = placedChromeBounds(this.ringPlacement(buttons, w, h), w, h);
     return { x: x + chrome.x, y: y + chrome.y, w: chrome.w, h: chrome.h };
+  }
+
+  /**
+   * What Rust hands the mouse to — `targetRect`, and a resting tab's handle
+   * hanging under it, which takes the press that pulls the tab along its edge
+   * but opens nothing by hovering, so it is not part of the hover rect. The
+   * Mac's `clickRect` unions it the same way.
+   */
+  private clickRect(): { x: number; y: number; w: number; h: number } {
+    const r = this.targetRect();
+    if (!this.handleEl.classList.contains("on")) return r;
+    const t = this.targetSize();
+    const o = this.origin(t.w, t.h);
+    const z = handleZone({ w: t.w, h: t.h });
+    const x = Math.min(r.x, o.x + z.x);
+    const y = Math.min(r.y, o.y + z.y);
+    return {
+      x, y,
+      w: Math.max(r.x + r.w, o.x + z.x + z.w) - x,
+      h: Math.max(r.y + r.h, o.y + z.y + z.h) - y,
+    };
   }
 
   /**
@@ -1566,17 +1813,24 @@ export class Island {
    */
   private positionWakeStrip() {
     const st = this.wakeStrip.style;
+    // A carry's surface is the whole display: no strip in it to wake anything.
+    // Nor in the window a docked tab rests in, where the tab is what wakes it
+    // and the band under it is the handle's, which opens nothing by hovering.
+    st.display = this.carry || (this.anchorGeom.dock && this.collapsed && this.windowFold === "bar")
+      ? "none" : "";
     if (this.collapsed) {
       st.inset = "0";
       st.width = "";
       st.height = "";
       return;
     }
+    // Against a side it stands up, as the strip a docked island hides into.
+    const [w, h] = this.anchorGeom.dock ? [DOCK_STRIP_W, TAB_H] : [WAKE_STRIP_W, WAKE_STRIP_H];
     st.inset = "";
-    st.width = `${WAKE_STRIP_W}px`;
-    st.height = `${WAKE_STRIP_H}px`;
-    st.left = `${islandX(this.anchorGeom, WAKE_STRIP_W)}px`;
-    st.top = `${islandY(this.anchorGeom, WAKE_STRIP_H)}px`;
+    st.width = `${w}px`;
+    st.height = `${h}px`;
+    st.left = `${islandX(this.anchorGeom, w)}px`;
+    st.top = `${islandY(this.anchorGeom, h)}px`;
   }
 
   // ── Recovery ────────────────────────────────────────────────────────────────
@@ -1615,6 +1869,10 @@ export class Island {
   // is not the panel, because that is what the poll costs.
 
   private updateWindowCollapsed() {
+    // In the hand the window is the carry's surface, and the landing asks for
+    // the window it should then be (`settleCarry`); on its way to becoming one,
+    // nothing else may resize it.
+    if (this.carry || this.lifting) return;
     const wantsCollapse = () => this.fold() !== "panel";
     if (wantsCollapse()) {
       // Collapsed already, but into the other of the two: see `refoldNeeded`.
@@ -1622,13 +1880,14 @@ export class Island {
       // the window to the fold it should now be, hands it the mouse and
       // settles the poll — with the same tail once it lands.
       if (this.collapseTimer == null && !this.refolding
-          && refoldNeeded(this.collapsed, this.windowIsBar, this.fold())) {
+          && refoldNeeded(this.collapsed, this.windowFold === "bar", this.fold())) {
         this.refolding = true;
         void Bridge.setCollapsed(true)
           .then(() => {
-            // Opened while it was in flight: the window is the panel again.
-            if (!this.collapsed) return;
-            this.windowIsBar = this.fold() === "bar";
+            // Opened while it was in flight, or picked up: the window is the
+            // panel, or the carry's, again.
+            if (!this.collapsed || this.carry) return;
+            this.windowFold = this.fold();
             this.positionWakeStrip();
             this.applyGeometry();
           })
@@ -1648,7 +1907,7 @@ export class Island {
       // polls at all and hovering is the DOM's job — `wakeFromDom`.
       this.collapseTimer = window.setTimeout(() => {
         this.collapseTimer = null;
-        if (!wantsCollapse()) return;
+        if (!wantsCollapse() || this.carry || this.lifting) return;
         // The window first, then what is drawn inside it.
         //
         // The two move in opposite directions. The bar's 0,0 is the very screen
@@ -1668,8 +1927,9 @@ export class Island {
           // Overtaken: the pointer arrived while this was in flight and the
           // island is already on its way open, which has asked for the panel
           // back. Drawing the bar's offsets now would be the teleport again.
-          if (!this.collapsed) return;
-          this.windowIsBar = this.fold() === "bar";
+          // Picked up meanwhile, it is drawn on the carry's surface instead.
+          if (!this.collapsed || this.carry) return;
+          this.windowFold = this.fold();
           this.positionWakeStrip();
           this.applyGeometry();
         });
@@ -1686,131 +1946,430 @@ export class Island {
       // for the round trip, rather than sitting at the bar's 0,0 inside a
       // window that has already become the panel.
       this.collapsed = false;
-      this.windowIsBar = false;
+      this.windowFold = "panel";
       this.positionWakeStrip();
       this.applyGeometry();
       void Bridge.setCollapsed(false);
     }
   }
 
-  // ── Picking the island up ───────────────────────────────────────────────────
+  // ── Carrying the island ─────────────────────────────────────────────────────
   //
-  // Settings can put the island in one of six places; holding it puts it
-  // anywhere. A press on the resting island that lasts `HOLD_MS` without
-  // wandering unsticks it, and from there the window follows the pointer —
-  // across displays and all — until the button comes back up.
+  // Press the middle of an open card's header, the resting island, or a docked
+  // tab's handle, and move: past 4 px the island folds into its resting bar
+  // under the hand and goes with it (core/grab.ts, the Mac's IslandGrab). Rust
+  // makes the window a surface over the whole display, letting every click
+  // through, and the island and the zones are drawn on it where the pointer is
+  // — across displays on Windows, where the surface follows the pointer; on
+  // one output on Linux, where nothing outside it can be followed. Let go on a
+  // zone and it snaps there, against a side and it docks there as a tab,
+  // anywhere else and it stays where it was put; it glides into its spot and
+  // then has its window back. A still press is the click it always was.
   //
-  // Rust does the moving where it can (see `begin_drag` in island.rs): it reads
-  // the cursor and the button sixty times a second already, and asking the page
-  // for every frame would show as the island trailing the hand.
+  // On Windows Rust's poll reports the pointer on the surface (`onCursor`) and
+  // puts the island down itself if the pointer-up never arrives. On Linux the
+  // page's own events do all of it.
 
-  /** A press on the resting island may become a drag. Nothing happens yet. */
-  private armGrab(e: MouseEvent) {
-    this.clearGrab();
-    this.grab = {
-      x: e.clientX,
-      y: e.clientY,
-      screenX: e.screenX,
-      screenY: e.screenY,
-      timer: window.setTimeout(() => this.liftOff(), HOLD_MS),
-    };
-    // Two seconds of nothing reads as a hang: the ring fills over exactly that
-    // long, so the wait looks like a thing being done rather than a thing stuck.
-    this.grabGlow.classList.add("filling");
+  /** Whether a press at `x`, `y` — window coords — can pick the island up: `canGrab`. */
+  private canGrab(x: number, y: number, on: "island" | "handle"): boolean {
+    if (!State.settings.enabled || this.fsm.state === "coucou" || this.carry || this.lifting) return false;
+    // The handle is only there while the tab rests.
+    if (on === "handle") return State.mode !== "expanded" && formOf(this.anchorGeom) === "tab";
+    if (State.mode !== "expanded") return true;
+    // A half-written reply is never folded out from under its writer, and a
+    // screen or the drop is not a card with a header to hold.
+    if (this.holdsOpen() || isScreen(State.view) || NOT_CARRIED.has(State.view)) return false;
+    // The middle of the header, which every card leaves empty: as wide as the
+    // notch is on a Mac, and here the gap between the tabs and the icons.
+    const rect = this.islandRect();
+    const zone = headerZone(rect.w, NOTCH_W);
+    const px = x - rect.x;
+    const py = y - rect.y;
+    return px >= zone.x && px < zone.x + zone.w && py >= zone.y && py < zone.y + zone.h;
   }
 
-  /** Lets a press go: anything short of a lift is the click it always was. */
-  private clearGrab() {
-    if (this.grab != null) {
-      window.clearTimeout(this.grab.timer);
-      this.grab = null;
+  /** A press: perhaps the click it always was, perhaps the start of a carry. */
+  private press(e: PointerEvent, on: "island" | "handle") {
+    if (e.button !== 0) return;
+    Sound.resume();
+    State.lastActivity = performance.now();
+    // Not opened here: which of the two this was is only known once it moves
+    // or comes back up. The Mac has always opened on mouse-up.
+    if (on === "island" && State.mode !== "expanded") this.pendingClick = true;
+    if (this.canGrab(e.clientX, e.clientY, on)) {
+      this.gesture.press({ x: e.screenX, y: e.screenY });
+      // Every move and the release, wherever the pointer goes.
+      try {
+        (e.currentTarget as Element).setPointerCapture(e.pointerId);
+      } catch {
+        // A pointer the page did not see go down (a synthetic one): nothing to keep.
+      }
     }
-    this.grabGlow.classList.remove("filling");
+    // Mochi's slap starts only from an open card, on his head. At rest the
+    // whole island is what a press carries.
+    if (on === "island" && State.mode === "expanded" && !this.gesture.isActive
+        && this.isBotHit(e.clientX, e.clientY)) {
+      this.cancelBotHover();
+      this.engine.slap();
+    }
   }
 
-  /**
-   * The pointer wandered while a press was being held.
-   *
-   * A hold is a hold: past `HOLD_SLOP` this was a hand moving, not waiting, and
-   * the press goes back to being an ordinary click. `x`/`y` are window-logical,
-   * the same coordinates `onCursor` works in.
-   */
-  private checkGrabSlop(x: number, y: number) {
-    const g = this.grab;
-    if (g == null) return;
-    if (Math.abs(x - g.x) > HOLD_SLOP || Math.abs(y - g.y) > HOLD_SLOP) this.clearGrab();
+  private pointerMoved(e: PointerEvent) {
+    if (this.gesture.phase.kind === "pressed"
+        && this.gesture.move({ x: e.screenX, y: e.screenY }) === "lift") {
+      this.requestLift(e.clientX, e.clientY);
+    }
+    // From then on `onCursor` carries it: from the poll on Windows, from the
+    // page's own events on Linux.
   }
 
-  /** Held long enough: the island comes unstuck and takes the pointer with it. */
-  private liftOff() {
-    const g = this.grab;
-    if (g == null) return;
-    this.grab = null;
-    this.grabGlow.classList.remove("filling");
-    if (!this.canBeMoved()) return;
-
-    this.dragging = true;
-    this.liftFrom = { x: g.screenX, y: g.screenY };
-    this.grabGlow.classList.add("lifted");
-    document.documentElement.dataset.dragging = "1";
-    Sound.play("peek");
-
-    // The resting footprint, not whatever is drawn right now: the stored point
-    // is the resting island's centre, so that is what has to be handed over.
-    //
-    // Through `origin`, because the window it is a centre *of* is not always
-    // the panel: picked up from the resting bar, the window is that bar and the
-    // island is at 0,0 inside it. Measured against the panel from there, the
-    // island would jump by most of its own width the moment it came unstuck.
-    const { restW, restH } = METRICS;
-    const rest = this.origin(restW, restH);
-    const centreX = rest.x + restW / 2;
-    const centreY = rest.y + restH / 2;
-    void Bridge.startIslandDrag(centreX, centreY, g.x, g.y);
-    if (this.pageCursor) window.addEventListener("pointermove", this.onDragMove);
-  }
-
-  /**
-   * Only the resting island is picked up.
-   *
-   * An open card is full of things to press, and the stored point is the
-   * resting island's centre anyway — dragging a card by one of its corners
-   * would put Mochi somewhere nobody asked for.
-   */
-  private canBeMoved(): boolean {
-    return State.settings.enabled && State.mode !== "expanded";
-  }
-
-  /**
-   * Wayland only: no global cursor for Rust to read, so the page says how far
-   * the hand has gone. A delta off the press, because the window keeps moving
-   * out from under the pointer and its own coordinates stop meaning anything.
-   */
-  private onDragMove = (e: PointerEvent) => {
-    if (!this.dragging) return;
-    void Bridge.dragIsland(e.screenX - this.liftFrom.x, e.screenY - this.liftFrom.y);
-  };
-
-  /**
-   * The button came up.
-   *
-   * A press that never lifted is the click that opens the island. One that did
-   * is a drop: Rust works out where it landed, writes it to the settings and
-   * sends everything back through `settings-changed`, so there is nothing to
-   * apply here.
-   */
-  private releaseGrab() {
-    if (this.dragging) {
-      this.dragging = false;
-      this.grabGlow.classList.remove("lifted");
-      delete document.documentElement.dataset.dragging;
-      window.removeEventListener("pointermove", this.onDragMove);
-      void Bridge.endIslandDrag();
+  private pointerReleased(e: PointerEvent) {
+    const clicked = this.pendingClick;
+    this.pendingClick = false;
+    if (this.gesture.release() === "drop") {
+      this.release(e.clientX, e.clientY);
       return;
     }
-    const held = this.grab != null;
-    this.clearGrab();
-    if (held && State.mode !== "expanded") this.fsm.click();
+    if (clicked && State.mode !== "expanded") this.fsm.click();
+  }
+
+  /**
+   * The press went far enough. Rust makes the window the surface the island is
+   * carried on before anything moves: `x`, `y` are the pointer in the window
+   * it is leaving.
+   *
+   * The island is out of sight for that round trip. The window grows to the
+   * whole display under it, and for a frame it is drawn at its old offsets in
+   * a window that has moved to the display's corner — Mochi in the top left of
+   * the screen, then back under the hand. The Mac's panel never has to change
+   * size to be carried, so it never has to hide.
+   */
+  private requestLift(x: number, y: number) {
+    if (this.lifting || this.carry) return;
+    const lifting: Lifting = { released: false, cancelled: false, dropped: null };
+    this.lifting = lifting;
+    // What the lift needs of the window the island is leaving, before it goes.
+    const rect = this.islandRect();
+    const from = { x: rect.x + rect.w / 2 - x, y: rect.y + rect.h / 2 - y };
+    // A card shrinks into the bar under the hand, and so does a tab. A resting
+    // bar is carried by wherever it was held, so it does not jump.
+    const underHand = State.mode === "expanded" || formOf(this.anchorGeom) === "tab";
+    const offset = underHand ? { x: 0, y: 0 } : from;
+    document.documentElement.dataset.carrying = "lifting";
+    // One frame with the island hidden, so the last one drawn in the old window
+    // shows nothing where the window is about to be.
+    requestAnimationFrame(() => void (async () => {
+      const start = lifting.cancelled ? null
+        : IS_TAURI ? await Bridge.startIslandDrag(offset.x, offset.y, x, y)
+        : this.browserSurface(x, y);
+      if (this.lifting === lifting) this.lifting = null;
+      if (!start || lifting.cancelled) {
+        // It cannot be picked up after all, or nothing holds it any more.
+        if (start && IS_TAURI) void Bridge.abandonIslandDrag();
+        if (!this.carry) {
+          delete document.documentElement.dataset.carrying;
+          // Whatever it asked of its window meanwhile, it asks for now.
+          this.updateWindowCollapsed();
+        }
+        return;
+      }
+      this.lift(start, offset, from);
+      if (lifting.dropped) this.land(lifting.dropped);
+      else if (lifting.released) this.release(start.pointer.x, start.pointer.y);
+    })());
+  }
+
+  /**
+   * The surface is up: the island comes off the screen's edge and into the
+   * hand — `lift` on the Mac. `from` is where its centre was from the pointer,
+   * `offset` where it will be carried.
+   */
+  private lift(start: CarryStart, offset: { x: number; y: number }, from: { x: number; y: number }) {
+    // The press that would have opened the island on mouse-up is spent: it
+    // turned into this instead.
+    this.pendingClick = false;
+    this.clearWakeDwell();
+    this.cancelBotHover();
+    this.botHovering = false;
+    this.homeCollapseAt = null;
+    const fromHidden = State.mode === "hidden";
+    this.carry = {
+      phase: "carrying", offset, pointer: start.pointer, screen: start.screen,
+      work: workOf(start.screen), zones: [], hot: null, form: "bar", settling: false,
+    };
+    // From where it was under the hand to where it is carried, on the spring
+    // the card shrinks on.
+    this.carryX.configure(OPEN_RESPONSE, OPEN_DAMPING);
+    this.carryY.configure(OPEN_RESPONSE, OPEN_DAMPING);
+    this.carryX.set(from.x);
+    this.carryY.set(from.y);
+    this.carryX.target = offset.x;
+    this.carryY.target = offset.y;
+    document.documentElement.dataset.carrying = "1";
+    this.positionWakeStrip();
+    // Whatever the machine thought the pointer was doing, it is now carrying
+    // the island: no hover opens it, and no timer folds it away until it has
+    // been put down.
+    if (State.mode === "expanded") this.collapse();
+    else if (fromHidden) this.fsm.reveal();
+    this.wasInIsland = false;
+    this.wasHovering = false;
+    this.fsm.mouseLeft();
+    this.fsm.cancelTimers();
+    // The open spring, whichever way it is going: one motion from the card, or
+    // the bar, into the bar in the hand.
+    this.animateGeometry(false);
+    // Out of hiding, the reveal has peeked already.
+    if (!fromHidden && !this.silentNextReveal) Sound.play("peek");
+    this.emote("happy");
+    this.onSurface(start.screen);
+    this.carryTo(start.pointer.x, start.pointer.y);
+    this.applyGeometry();
+  }
+
+  /**
+   * The surface covers this display now — at the lift, or because the pointer
+   * crossed onto it (Windows): its zones, in its own coordinates. Where the
+   * pointer was moves with it, through the physical pixels both displays
+   * share, so the island does not jump while the next pointer is on its way.
+   */
+  onSurface(screen: ScreenInfo) {
+    const c = this.carry;
+    if (!c) return;
+    const was = c.screen;
+    if (was.key !== screen.key) {
+      const rebase = (v: number, from: number, to: number) =>
+        (from * was.scale + v * was.scale - to * screen.scale) / screen.scale;
+      c.pointer = { x: rebase(c.pointer.x, was.x, screen.x), y: rebase(c.pointer.y, was.y, screen.y) };
+    }
+    c.screen = screen;
+    c.work = workOf(screen);
+    c.zones = dropZones({ w: screen.width, h: screen.height }, c.work, METRICS, RULES_PC);
+    c.hot = null;
+    this.buildZones();
+    this.ensureRunning();
+  }
+
+  /** Every move of a carry: the island goes with the pointer, and the zone under it lights up. */
+  private carryTo(x: number, y: number) {
+    const c = this.carry;
+    if (!c || c.phase !== "carrying") return;
+    c.pointer = { x, y };
+    // Mochi's eyes, which the hover would have kept current.
+    State.mouse = { x, y };
+    const hot = zoneAt({ x, y }, c.zones);
+    // Over a side, the carried bar stands up as the tab it would dock as — or
+    // lies back down. Same spring, so it reads as one thing turning.
+    const next: Form = hot?.kind.type === "dock" ? "tab" : "bar";
+    if (next !== c.form) {
+      c.form = next;
+      this.animateGeometry(false);
+    }
+    c.hot = hot;
+    this.syncZones();
+    this.ensureRunning();
+  }
+
+  /**
+   * Let go. `x`, `y` are the pointer on the surface, which only Linux and the
+   * browser need: Windows reads its own cursor. Rust says where it landed with
+   * "island-dropped" as well as in its answer, and `land` takes whichever
+   * comes first.
+   */
+  private release(x: number, y: number) {
+    if (this.lifting) {
+      this.lifting.released = true;
+      return;
+    }
+    const c = this.carry;
+    if (!c || c.phase !== "carrying") return;
+    if (IS_TAURI) {
+      void Bridge.endIslandDrag(this.pageCursor ? { x, y } : null).then((d) => {
+        if (d) this.land(d);
+      });
+    } else {
+      this.land(this.browserDrop(x, y));
+    }
+  }
+
+  /**
+   * Put down: Rust has stored where — `drop` on the Mac. It glides from where
+   * it was let go into its spot, on the surface it was carried on, and once it
+   * is still the window is the island's again (`settleCarry`).
+   */
+  land(d: Dropped) {
+    if (this.lifting && !this.carry) {
+      this.lifting.dropped = d;
+      return;
+    }
+    const c = this.carry;
+    if (!c || c.phase === "landing") return;
+    // The poll's button can put it down before the page heard the pointer-up.
+    this.gesture.cancel();
+    this.pendingClick = false;
+    c.phase = "landing";
+    this.hideZones();
+    // Just put down, it stays shut under the hand that put it there until that
+    // hand has left it once.
+    this.hoverGate.afterDrop();
+    Sound.play("approve");
+    // The display it came down on, and its spot there: corners, form, where
+    // the window goes. Taken from the drop itself: the settings Rust has just
+    // saved are on their way too, and need not arrive first.
+    State.settings.displayPositions = { ...State.settings.displayPositions, [d.screen.key]: d.position };
+    this.setScreen(d.screen);
+    c.form = formOf(this.anchorGeom);
+    this.animateGeometry(false);
+    if (!d.glide) {
+      this.settleCarry();
+      return;
+    }
+    // The pointer stays where it let go, and the island springs from there
+    // into the spot it will rest in.
+    const rest = restingRect(d.position, { w: c.screen.width, h: c.screen.height }, c.work, METRICS, RULES_PC);
+    this.carryX.configure(OPEN_RESPONSE, OPEN_DAMPING);
+    this.carryY.configure(OPEN_RESPONSE, OPEN_DAMPING);
+    this.carryX.target = rest.x + rest.w / 2 - c.pointer.x;
+    this.carryY.target = rest.y + rest.h / 2 - c.pointer.y;
+    this.ensureRunning();
+  }
+
+  /** The glide is over: the window becomes the island's again, at its new spot. */
+  private settleCarry() {
+    const c = this.carry;
+    if (!c || c.settling) return;
+    c.settling = true;
+    const fold = this.fold();
+    const collapsed = fold !== "panel";
+    // Landed somewhere the hand is not: it has left already. Collapsed, no
+    // frame of the poll is there to say so as it does on the Mac — only the
+    // page's own events, which a window the pointer never enters never has.
+    const r = this.islandRect();
+    const under = c.pointer.x >= r.x - ENTER_MARGIN && c.pointer.x <= r.x + r.w + ENTER_MARGIN
+      && c.pointer.y >= r.y - ENTER_MARGIN && c.pointer.y <= r.y + r.h + ENTER_MARGIN;
+    if (!under) this.hoverGate.allows(false);
+    const done = () => {
+      if (this.carry !== c) return;
+      // The window first, then what is drawn inside it — the order the
+      // collapse keeps, for the same reason.
+      this.collapsed = collapsed;
+      this.windowFold = fold;
+      this.dropCarry();
+      // Nothing touched the hide countdown while it was carried.
+      if (!this.fsm.alwaysVisible) this.fsm.mouseLeft();
+      // A card that arrived mid-carry waited for it to land.
+      const pending = this.pendingCarryView;
+      this.pendingCarryView = null;
+      if (pending) this.alert(pending);
+    };
+    if (IS_TAURI) void Bridge.settleIslandDrag(collapsed).then(done);
+    else done();
+  }
+
+  /**
+   * A carry that cannot finish — the island switched off, the displays changed
+   * under it: it goes back where it was, and Rust has put the window back.
+   */
+  abandonCarry() {
+    if (this.lifting) this.lifting.cancelled = true;
+    if (!this.carry) return;
+    this.gesture.cancel();
+    this.dropCarry();
+  }
+
+  /** Drawn in its own window again, whatever ended the carry. */
+  private dropCarry() {
+    this.carry = null;
+    this.hideZones();
+    delete document.documentElement.dataset.carrying;
+    // Rust hit-tests a rect it was last given before the carry: give it the
+    // one that is true now.
+    this.pushedRect = { x: -1, y: -1, w: -1, h: -1 };
+    this.positionWakeStrip();
+    this.animateGeometry(false);
+    this.applyGeometry();
+    // Whatever the island asked of its window meanwhile, it asks for now.
+    this.updateWindowCollapsed();
+    State.notify();
+  }
+
+  /** The zones on the surface, one box each — `IslandDropZonesView`. */
+  private buildZones() {
+    const c = this.carry;
+    if (!c) return;
+    for (const el of [...this.zonesEl.querySelectorAll(".drop-zone")]) el.remove();
+    for (const z of c.zones) {
+      const el = h("div", { class: "drop-zone" });
+      el.style.left = `${z.rect.x}px`;
+      el.style.top = `${z.rect.y}px`;
+      el.style.width = `${z.rect.w}px`;
+      el.style.height = `${z.rect.h}px`;
+      this.zonesEl.insertBefore(el, this.landingEl);
+    }
+    // Faded in as the Mac fades its panel in, and gone at once when let go.
+    requestAnimationFrame(() => {
+      if (this.carry?.phase === "carrying") this.zonesEl.classList.add("on");
+    });
+    this.syncZones();
+  }
+
+  /** The lit zone, and where the island would land in it. */
+  private syncZones() {
+    const c = this.carry;
+    if (!c) return;
+    const boxes = this.zonesEl.querySelectorAll<HTMLElement>(".drop-zone");
+    c.zones.forEach((z, i) => boxes[i]?.classList.toggle("hot", z === c.hot));
+    const hot = c.hot;
+    if (!hot) {
+      this.landingEl.classList.remove("on");
+      return;
+    }
+    let land = hot.landing;
+    // A side lands where the pointer is along it, not at its middle.
+    if (hot.kind.type === "dock" && c.work.h > 0) {
+      const half = METRICS.tabH / 2;
+      const cy = Math.min(Math.max(c.pointer.y, c.work.y + half), c.work.y + c.work.h - half);
+      land = { ...land, y: cy - half };
+    }
+    const st = this.landingEl.style;
+    st.left = `${land.x}px`;
+    st.top = `${land.y}px`;
+    st.width = `${land.w}px`;
+    st.height = `${land.h}px`;
+    st.borderRadius = `${Math.min(10, land.w / 2, land.h / 2)}px`;
+    this.landingEl.classList.add("on");
+  }
+
+  private hideZones() {
+    this.zonesEl.classList.remove("on");
+    this.landingEl.classList.remove("on");
+    for (const el of [...this.zonesEl.querySelectorAll(".drop-zone")]) el.remove();
+  }
+
+  /**
+   * Outside Tauri (`npm run dev`, the preview harnesses) there is no Rust to
+   * make a surface, and the page is one already: its viewport is the display.
+   */
+  private browserSurface(x: number, y: number): CarryStart {
+    const screen: ScreenInfo = {
+      key: this.screenKey, x: 0, y: 0, width: window.innerWidth, height: window.innerHeight,
+      scale: window.devicePixelRatio || 1, workX: 0, workY: 0,
+      workWidth: window.innerWidth, workHeight: window.innerHeight,
+    };
+    return { screen, pointer: { x, y } };
+  }
+
+  /** Where a browser's carry lands, by the rule Rust stores it with. */
+  private browserDrop(x: number, y: number): Dropped {
+    const c = this.carry;
+    const screen = c ? c.screen : this.browserSurface(x, y).screen;
+    const offset = c?.offset ?? { x: 0, y: 0 };
+    const position = dropPosition(
+      { x, y }, { x: x + offset.x, y: y + offset.y },
+      { w: screen.width, h: screen.height }, workOf(screen), METRICS, RULES_PC,
+    );
+    State.settings.displayPositions = { ...State.settings.displayPositions, [this.screenKey]: position };
+    return { position, screen, glide: true };
   }
 
   /**
@@ -1832,8 +2391,10 @@ export class Island {
     if (asleepFor(State.settings.standby, State.settings.alwaysVisible)) return;
     // Not collapsed means the poll is awake and owns this; it reads the cursor
     // against the island's real shape, which inside the panel is most of what
-    // this element is not.
-    if (!this.collapsed) return;
+    // this element is not. In the hand, nothing is a hover.
+    if (!this.collapsed || this.carry) return;
+    // Just put down under this pointer: shut until it has left once.
+    if (!this.hoverGate.allows(true)) return;
     Sound.resume();
     if (State.mode === "expanded") return;
     // At the top the island is in a dead corner of the screen, so a touch of it
@@ -1881,7 +2442,11 @@ export class Island {
     for (const el of [this.wakeStrip, this.islandEl]) {
       el.addEventListener("mouseenter", () => this.wakeFromDom());
       el.addEventListener("mousemove", () => this.wakeFromDom());
-      el.addEventListener("mouseleave", () => this.clearWakeDwell());
+      el.addEventListener("mouseleave", () => {
+        this.clearWakeDwell();
+        // Left once: a hand that just put the island down may open it again.
+        if (this.collapsed && !this.carry) this.hoverGate.allows(false);
+      });
     }
 
     // The snow parts for the pointer. From the island's own events rather than
@@ -1893,24 +2458,23 @@ export class Island {
     });
     this.islandEl.addEventListener("mouseleave", () => this.snow.setPointer(null));
 
-    this.islandEl.addEventListener("mousedown", (e) => {
-      Sound.resume();
-      State.lastActivity = performance.now();
-      if (State.mode !== "expanded") {
-        // Not opened here: a press that stays down is how the island is picked
-        // up, so which of the two this was is only known when it comes back up.
-        this.armGrab(e);
-        return;
-      }
-      if (this.isBotHit(e.clientX, e.clientY)) {
-        this.cancelBotHover();
-        this.engine.slap();
-      }
+    // A press on the island, or on a docked tab's handle: a click, or a carry.
+    this.islandEl.addEventListener("pointerdown", (e) => this.press(e, "island"));
+    this.handleEl.addEventListener("pointerdown", (e) => this.press(e, "handle"));
+    // On the window, not the island: a carry ends wherever the hand stopped,
+    // and by then the pointer is usually nowhere near where it started.
+    window.addEventListener("pointermove", (e) => this.pointerMoved(e));
+    window.addEventListener("pointerup", (e) => this.pointerReleased(e));
+    // A press something else took: a carry still in the hand is put down where
+    // the pointer last was, rather than left hanging there.
+    window.addEventListener("pointercancel", () => {
+      this.pendingClick = false;
+      const carrying = this.gesture.isCarrying;
+      this.gesture.cancel();
+      if (this.lifting) this.lifting.cancelled = true;
+      const c = this.carry;
+      if (carrying && c) this.release(c.pointer.x, c.pointer.y);
     });
-
-    // On the window, not the island: a drag ends wherever the hand stopped, and
-    // by then the pointer is usually nowhere near where it started.
-    window.addEventListener("mouseup", () => this.releaseGrab());
 
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
@@ -1946,18 +2510,22 @@ export class Island {
 
   /** Cursor in window-logical coordinates. */
   onCursor(x: number, y: number) {
+    // A carried island is under the pointer in every frame. Letting the rest
+    // of this run would be the island telling itself it is being hovered all
+    // the way across the screen, which is how a carry would end with a card
+    // open under the hand that was moving it. On the surface the pointer is
+    // only where the island goes: from Rust's poll on Windows, from the page's
+    // own events on Linux.
+    if (this.carry) {
+      if (this.carry.phase === "carrying") this.carryTo(x, y);
+      return;
+    }
+    // Lifting: the pointer may already be on the surface the window is
+    // becoming, measured against an island that is not drawn there yet.
+    if (this.lifting) return;
     State.mouse = { x, y };
     const rect = this.islandRect();
     State.mouseInIsland = { x: x - rect.x, y: y - rect.y };
-
-    // A hold is a hold: a hand that is moving was never waiting.
-    this.checkGrabSlop(x, y);
-
-    // A picked-up island is carried by the pointer, so the pointer is on it in
-    // every frame. Letting the rest of this run would be the island telling
-    // itself it is being hovered all the way across the screen, which is how a
-    // drag would end with the card open under the hand that was moving it.
-    if (this.dragging) return;
 
     // Windows sends no cursor position with an OLE drag, so the drop sequence is
     // fed from the Win32 cursor poll instead — it runs throughout the drag.
@@ -1982,19 +2550,24 @@ export class Island {
     // because at a bottom corner the pointer is as often only on its way to the
     // clock. Where the cursor poll exists it is parked by then and none of this
     // runs at all; the guard is what makes the two platforms agree.
-    if (inIsland && !this.wasInIsland && !this.collapsed) {
+    //
+    // Just put down, it stays shut under the hand that put it there until
+    // that hand has left it once (`HoverGate`).
+    const hovering = this.hoverGate.allows(inIsland);
+    if (hovering && !this.wasHovering && !this.collapsed) {
       if (this.fsm.state === "coucou") this.greeting.hover();
       // The pointer is here: whatever countdown was running is off, and the
       // island stays open until it leaves.
       this.homeCollapseAt = null;
       this.fsm.mouseEntered();
     }
-    if (!inIsland && this.wasInIsland) {
+    if (!hovering && this.wasHovering) {
       // Leaving no longer starts a countdown worth drawing — the island is on
       // its way out within the grace period.
       this.homeCollapseAt = null;
       this.fsm.mouseLeft();
     }
+    this.wasHovering = hovering;
     this.wasInIsland = inIsland;
 
     // Bot hover → love
@@ -2101,7 +2674,18 @@ export class Island {
     this.width.step(dt, nowMs);
     this.height.step(dt, nowMs);
     this.radius.step(dt, nowMs);
+    // In the hand the island goes where the pointer puts it; landing, it
+    // springs from where it was let go into its spot.
+    const carry = this.carry;
+    if (carry) {
+      this.carryX.step(dt);
+      this.carryY.step(dt);
+    }
     this.applyGeometry();
+    if (carry?.phase === "landing" && this.carryX.settled && this.carryY.settled
+        && !this.width.animating && !this.height.animating) {
+      this.settleCarry();
+    }
 
     // A running clock has to redraw without anything else happening, and twice
     // a second is enough to move a `m:ss` display. Not every frame: syncDom
@@ -2188,12 +2772,12 @@ export class Island {
     // A page goes over its card once the island is still — and is moved, or
     // taken off, if the island goes anywhere while it is up.
     this.pages.frame(this.islandRect(), settling);
-    const busy = this.drawMode() === "hidden"
+    const busy = this.carry != null || (this.drawMode() === "hidden"
       ? settling
       : settling ||
         !this.botCx.settled || !this.botCy.settled || !this.botSize.settled ||
         greetingActive || this.engine.busy || UploadSeq.isActive || this.pages.pending ||
-        rowFading || (row != null && row.busy);
+        rowFading || (row != null && row.busy));
 
     if (busy) {
       requestAnimationFrame(this.frame);
@@ -2208,7 +2792,8 @@ export class Island {
     // machine is concerned and a compact bar as far as the screen is, and this
     // is the screen's question. Asked the machine, it answers opacity 0 — which
     // is an empty black bar in the corner, Mochi and all left out of it.
-    const p = botPosition(this.drawMode(), State.view, this.height.value, State.uploadProgress, State.settings.homeContent, State.homeShowsPlayer);
+    const p = botPosition(this.drawMode(), State.view, this.height.value, State.uploadProgress,
+                          State.settings.homeContent, State.homeShowsPlayer, this.form());
     this.botCx.target = p.cx;
     this.botCy.target = p.cy;
     this.botSize.target = p.diameter / 0.6;
@@ -2432,8 +3017,14 @@ export class Island {
     return Math.tanh((State.mouse.x - botScreenX) / 260);
   }
 
+  /**
+   * From where he is, not from the top of the window: the island sits at the
+   * bottom of the screen, against a side or anywhere it was put — the Mac's
+   * `islandScreenMinY + botCy`.
+   */
   private lookY(): number {
-    return -Math.tanh((State.mouse.y - this.botCy.value) / 200);
+    const rect = this.islandRect();
+    return -Math.tanh((State.mouse.y - (rect.y + this.botCy.value)) / 200);
   }
 
   /** The hairline that drains while a notification is holding itself open. */
@@ -2593,7 +3184,7 @@ export class Island {
     // the display — until the collapse below caught up.
     if (State.settings.enabled && !this.wasEnabled) {
       this.collapsed = false;
-      this.windowIsBar = false;
+      this.windowFold = "panel";
     }
     this.wasEnabled = State.settings.enabled;
     // One line covers all 28 sounds, at every call site.
@@ -2626,17 +3217,26 @@ export class Island {
     const christmasOn = State.settings.christmasMusic && State.settings.enabled;
     if (this.christmasWasOn && !christmasOn) ChristmasMusic.stop();
     this.christmasWasOn = christmasOn;
-    this.applyPosition(State.settings.position);
+    // The display's own spot, or the one every display starts from.
+    this.applyPosition(this.livePosition());
     State.notify();
   }
 
   /**
-   * Moves the island to another corner. Rust moves the window on the same
-   * event, so the two land together and the user sees one jump, not two.
+   * Moves the island to another spot — a corner, a side, anywhere it was put.
+   * Rust moves the window on the same event, so the two land together and the
+   * user sees one jump, not two.
    */
   private applyPosition(position: string) {
+    const was = formOf(this.anchorGeom);
     this.position = position;
     this.anchorGeom = anchorFor(position, this.area.w, this.area.h);
+    // Docked, or no longer: the resting bar stands up as a tab, or lies back
+    // down, on the open spring — the Mac's `onChange(of: placement.form)`. A
+    // carry's form is its own, and an open card is not the resting island.
+    if (formOf(this.anchorGeom) !== was && !this.carry && State.mode !== "expanded") {
+      this.animateGeometry(false);
+    }
     // The stylesheet reads these: anything whose place depends on which edge is
     // the screen edge — the auto-close hairline — keys off them. `free` is the
     // third state: out in the open there is no screen edge to key off, so the
@@ -2645,6 +3245,10 @@ export class Island {
     root.dataset.edge = this.anchorGeom.edge;
     root.dataset.align = this.anchorGeom.align;
     root.dataset.hug = this.anchorGeom.hug ?? "free";
+    // Docked, the screen edge is a side: what keys off the edge above reads
+    // this as well.
+    if (this.anchorGeom.dock) root.dataset.dock = this.anchorGeom.dock.side;
+    else delete root.dataset.dock;
     this.clearWakeDwell();
     this.positionWakeStrip();
     this.applyGeometry();

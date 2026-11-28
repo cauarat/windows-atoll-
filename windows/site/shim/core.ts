@@ -109,7 +109,7 @@ export async function invoke<T>(cmd: string, args: Record<string, any> = {}): Pr
     case "boot": {
       const boot: BootInfo = {
         settings: { ...(demoSettings() as BootInfo["settings"]) },
-        screen: { x: 0, y: 0, width: 760, height: 700, scale: 2, workX: 0, workY: 0, workWidth: 760, workHeight: 700 },
+        screen: { key: "", x: 0, y: 0, width: 760, height: 700, scale: 2, workX: 0, workY: 0, workWidth: 760, workHeight: 700 },
         version: "0.1.29",
         hookPath: "",
         cursorPoll: false,

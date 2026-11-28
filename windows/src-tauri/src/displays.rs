@@ -3,15 +3,17 @@
 // the table its tests write, tests/fixtures/island-displays.tsv, as
 // src/core/displays.ts is.
 //
-// Nothing on the PC calls these yet: the island here still follows `screen`,
-// "primary" or "cursor", one display at a time. They are ported ahead of being
-// wired so the rules exist once, in one shape, on all three sides — which is
-// why the module allows dead code outside its tests.
+// island.rs asks these where the live island goes (`plan`), and where it sits
+// once it is there (`position`); a drop asks `after_drop`. What is ported but
+// not yet asked — the labels, the resting copies `plan` names — waits for the
+// Settings map and the replicas, which is why the module allows dead code.
 //
-// A display arrives already keyed. Telling two identical monitors apart — the
-// ColorSync UUID and its place among its twins — is the Mac's own business,
-// read off its own screens. Frames are in the Mac's y-up space, the one the
-// table was written in; `pointer_is_on` is the one rule where that shows.
+// A display arrives already keyed. The Mac tells two identical monitors apart
+// by the ColorSync UUID and its place among its twins; a PC has neither, and
+// "Telling displays apart, here" below is how Windows and Linux key theirs.
+// Frames are in the Mac's y-up space, the one the table was written in;
+// `pointer_is_on` is the one rule where that shows, and `y_up` turns a PC's
+// y-down monitor into it.
 
 #![cfg_attr(not(test), allow(dead_code))]
 
@@ -65,6 +67,63 @@ pub fn labels(displays: &[DisplayInfo]) -> Vec<String> {
             }
             let place = twins.iter().position(|&j| j == i).unwrap_or(0) + 1;
             format!("{} ({place})", names[i])
+        })
+        .collect()
+}
+
+// ── Telling displays apart, here ─────────────────────────────────────────────
+//
+// What a key is made of is each platform's business, as the ColorSync UUID is
+// the Mac's: only the rules above have to agree on what one means. A prefix per
+// platform, so a settings.json carried from one to the other matches nothing
+// rather than the wrong display.
+
+/// FNV-1a, 64 bits: a short, stable stand-in for a long device path. Nobody
+/// has to agree with it but this build and the next, so the simplest hash that
+/// spreads well is enough.
+pub fn fnv64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+/// A Windows monitor's key: `w:` and the hash of its device path, which names
+/// the monitor and the connector it is on and outlives a reboot, a reconnect
+/// and a change of the display's number. Lowercased first, because Windows
+/// hands the same path back in more than one case.
+pub fn windows_key(device_path: &str) -> String {
+    format!("w:{:016x}", fnv64(device_path.to_lowercase().as_bytes()))
+}
+
+/// A Linux output's key before twins are told apart: `l:` and its name, or its
+/// size when GDK gives none — which is at least the same display each time it
+/// comes back.
+pub fn linux_key(name: Option<&str>, w: f64, h: f64) -> String {
+    match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(name) => format!("l:{name}"),
+        None => format!("l:{}x{}", w.round(), h.round()),
+    }
+}
+
+/// Keys that two displays share get their place among the displays that share
+/// them, left to right — `base#1`, `base#2` — the way the Mac numbers twins
+/// (`IslandDisplays.keys(for:)`). With `always`, a key nobody shares is numbered
+/// too, so it does not change when a twin is plugged in beside it: the Mac's
+/// choice, and Linux's, whose names are not always unique. Without it a unique
+/// key is left as it is: a Windows device path already is.
+pub fn twin_keys(bases: &[String], frames: &[Rect], always: bool) -> Vec<String> {
+    (0..bases.len())
+        .map(|i| {
+            let mut twins: Vec<usize> = (0..bases.len()).filter(|&j| bases[j] == bases[i]).collect();
+            if twins.len() <= 1 && !always {
+                return bases[i].clone();
+            }
+            twins.sort_by(|&a, &b| left_to_right(&frames[a], &frames[b]));
+            let place = twins.iter().position(|&j| j == i).unwrap_or(0) + 1;
+            format!("{}#{place}", bases[i])
         })
         .collect()
 }
@@ -150,9 +209,26 @@ pub fn allowed(keys: &[String], mode: Mode, selection: &BTreeSet<String>) -> Vec
 /// reads the frame's top edge — `y + h` — which a half-open containment test
 /// would leave out, and the top of the screen is exactly where the notch is. So
 /// the bottom edge is the one left out instead. A caller in a y-down space, as
-/// every monitor here is, flips first or loses the top row of its screen.
+/// every monitor here is, flips first (`y_up`) or loses the top row of its
+/// screen.
 pub fn pointer_is_on(p: Point, r: &Rect) -> bool {
     p.x >= r.x && p.x < r.x + r.w && p.y > r.y && p.y <= r.y + r.h
+}
+
+/// A y-down monitor — Windows' and GDK's, origin at the top-left of the main
+/// display — in the y-up space the rules were written in.
+///
+/// Mirrored about y = 0, so the top row of a monitor lands on its y-up top edge
+/// and the rule above keeps it: a pointer pressed against the top of a PC's
+/// screen is on that screen, and the row just under its bottom edge is on the
+/// one below. Any units, as long as the pointer is in the same ones.
+pub fn y_up(frame: Rect) -> Rect {
+    Rect { x: frame.x, y: -(frame.y + frame.h), w: frame.w, h: frame.h }
+}
+
+/// A y-down pointer, in the space `y_up` puts its monitors in.
+pub fn y_up_point(p: Point) -> Point {
+    Point { x: p.x, y: -p.y }
 }
 
 /// Where the live island goes, and which displays get a resting one.
@@ -432,6 +508,66 @@ mod tests {
             !pointer_is_on(Point { x: 700.0, y: 0.0 }, &laptop),
             "the bottom row of the one above is not"
         );
+    }
+
+    // ── The PC's own ─────────────────────────────────────────────────────────
+
+    #[test]
+    fn the_hash_is_fnv_1a() {
+        // The published test vectors.
+        assert_eq!(fnv64(b""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fnv64(b"a"), 0xaf63_dc4c_8601_ec8c);
+        assert_eq!(fnv64(b"foobar"), 0x8594_4171_f739_67e8);
+    }
+
+    #[test]
+    fn a_windows_monitor_is_its_device_path_whatever_the_case() {
+        let path = r"\\?\DISPLAY#DEL40F0#5&2a8c1b3&0&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
+        let key = windows_key(path);
+        assert!(key.starts_with("w:") && key.len() == 2 + 16, "{key}");
+        assert_eq!(key, windows_key(&path.to_uppercase()));
+        assert_ne!(key, windows_key(&path.replace("UID4353", "UID4354")), "another connector");
+        assert!(!key.contains('#'), "a key with a # in it would read as one twin of several");
+    }
+
+    #[test]
+    fn a_linux_output_is_its_name_or_its_size() {
+        assert_eq!(linux_key(Some("HDMI-1"), 1920.0, 1080.0), "l:HDMI-1");
+        assert_eq!(linux_key(Some("  "), 1920.0, 1080.0), "l:1920x1080");
+        assert_eq!(linux_key(None, 2560.4, 1440.0), "l:2560x1440");
+    }
+
+    #[test]
+    fn twins_are_numbered_left_to_right() {
+        let frame = |x: f64| Rect { x, y: 0.0, w: 1920.0, h: 1080.0 };
+        let bases = ["l:U2720Q", "l:eDP-1", "l:U2720Q"].map(String::from);
+        let frames = [frame(3840.0), frame(0.0), frame(1920.0)];
+        assert_eq!(twin_keys(&bases, &frames, true), ["l:U2720Q#2", "l:eDP-1#1", "l:U2720Q#1"]);
+        // Unique keys are left alone unless asked, and a twin still gets told apart.
+        assert_eq!(twin_keys(&bases, &frames, false), ["l:U2720Q#2", "l:eDP-1", "l:U2720Q#1"]);
+        // A bare key someone stored before the twin arrived means both, as on the Mac.
+        assert!(matches("l:U2720Q", "l:U2720Q#2") && matches("l:U2720Q", "l:U2720Q#1"));
+    }
+
+    /// The flip a PC's monitors need before `pointer_is_on`: two 1080p
+    /// monitors stacked, y-down, the lower one starting at y = 1080.
+    #[test]
+    fn a_pcs_top_row_is_on_its_monitor_and_its_bottom_row_is_not() {
+        let upper = y_up(Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 });
+        let lower = y_up(Rect { x: 0.0, y: 1080.0, w: 1920.0, h: 1080.0 });
+        let at = |x: f64, y: f64| y_up_point(Point { x, y });
+        assert!(pointer_is_on(at(500.0, 0.0), &upper), "the very top row");
+        assert!(pointer_is_on(at(500.0, 1079.0), &upper));
+        assert!(!pointer_is_on(at(500.0, 1080.0), &upper), "the row under it is the next monitor's");
+        assert!(pointer_is_on(at(500.0, 1080.0), &lower));
+        assert!(!pointer_is_on(at(1920.0, 10.0), &upper), "the right edge is the neighbour's");
+
+        // And `plan` with it: the pointer pressed against the top of the lower
+        // monitor sends the island there.
+        let shown = [upper, lower].map(|frame| DisplayInfo { id: None, frame, name: String::new() });
+        let keys = ["w:a".to_string(), "w:b".to_string()];
+        let p = plan(&shown, &keys, Mode::Cursor, &BTreeSet::new(), Some(at(10.0, 1080.0)), Some(0), false);
+        assert_eq!(p.live, Some(1));
     }
 
     #[test]

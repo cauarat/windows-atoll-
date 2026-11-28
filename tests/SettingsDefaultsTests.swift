@@ -53,6 +53,9 @@ enum SettingsDefaultsTests {
         "islandSnow":           .bool(SettingsDefaults.islandSnow),
         "christmasMusic":       .bool(SettingsDefaults.christmasMusic),
         "homeContent":          .text(HomeContent.defaultChoice.rawValue),
+        // What AppState reads for a fresh install: no mode stored, nothing
+        // ticked — the same call, with what a new install has.
+        "displayMode":          .text(IslandDisplays.migratedMode(stored: nil, selection: []).rawValue),
     ]
 
     /// Fixture keys with no stored default on the Mac to compare, and why.

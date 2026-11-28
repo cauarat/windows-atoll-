@@ -7,16 +7,13 @@
 // the screen, and getting them wrong makes that part of the display unclickable
 // — the island pushes their bounds to Rust as its own.
 //
-// One thing is not the Mac's. There the island hangs off the notch with the
-// panel around it on every side, so a button can sit left, right or below it.
-// Here the island is docked against a screen edge and aligned to a corner, so a
-// side that points off the screen has nowhere to be: `bottom` is read as "the
-// side away from the edge the island rests on", and a left or right button is
-// mirrored inward when the island is flush against that side of the window.
-// The stored side keeps its name either way — it is a contract value. The Mac
-// has since grown its own rule for a side that faces a bezel, and that is
-// ported below ("Out of the way of the bezel"), ready for the docked island;
-// `layout` is what is drawn until then.
+// A side that faces a bezel has nowhere to put a button. The island draws by
+// the Mac's rule for that, "Out of the way of the bezel" below: a button whose
+// side has no room goes to the row under the island, else the row over it.
+// `layout` is this port's older answer — `bottom` read as "away from the edge
+// the island rests on", a side mirrored inward against a corner — kept for
+// what still reads it. The stored side keeps its name either way: it is a
+// contract value.
 
 import type { Align, Edge } from "./anchor";
 
@@ -216,10 +213,11 @@ export function drawn(all: readonly EdgeButton[], agendaEnabled: boolean): EdgeB
 // island needs it — pressed against the left of the screen, there is no room
 // on its left at all, and a corner's mirroring has no answer for the row.
 //
-// Nothing draws with it yet: `layout` above still answers for every island
-// drawn today, mirrored columns and all. Where the two rules overlap they
+// What the island draws with (island.ts, `ringPlacement`), and what its
+// click-through rect is measured from. Where it and `layout` above overlap they
 // agree — pinned to the bottom edge an island has no room below it, and its
-// row goes above, at the same distance `layout` puts it.
+// row goes above, at the same distance `layout` puts it; against a corner, a
+// side button goes to that row rather than to the other side.
 
 /**
  * Where a button is drawn, which is not always the side it was put on.

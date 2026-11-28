@@ -20,6 +20,7 @@ mod message_proto;
 mod message_copy;
 mod messages;
 mod island;
+mod monitors;
 mod log;
 mod page_model;
 mod pipe;
@@ -101,11 +102,7 @@ fn apply_enabled(app: &AppHandle, shared: &Shared, enabled: bool) {
     integrations::apply_master(live);
     if let Some(win) = island::window(app) {
         if live {
-            let (screen, position, always_visible) = {
-                let s = shared.settings.lock().unwrap();
-                (s.screen.clone(), s.position.clone(), s.always_visible)
-            };
-            island::apply_geometry(app, &screen, &position, false, always_visible);
+            island::apply_geometry(app, false);
             shared.gate.collapsed.store(false, Ordering::Relaxed);
             if !platform::CURSOR_POLL {
                 island::refresh_click_through(app, &shared.gate);
@@ -113,6 +110,9 @@ fn apply_enabled(app: &AppHandle, shared: &Shared, enabled: bool) {
             let _ = win.show();
             shared.gate.settle(false);
         } else {
+            // Off puts the island down wherever it was in the hand: back where
+            // it was, as the Mac's `abandonCarry` does when it is switched off.
+            island::abandon_carry(app);
             shared.gate.set_mode(island::Watch::Parked);
             // Belt and braces: if hide() is ignored by an exotic compositor,
             // nothing on the island can still take the mouse.
@@ -278,18 +278,10 @@ fn show_onboarding_window(app: &AppHandle) {
         return;
     };
     if !win.is_visible().unwrap_or(false) {
-        if let Some(shared) = app.try_state::<Shared>() {
-            let (screen, position) = {
-                let s = shared.settings.lock().unwrap();
-                (s.screen.clone(), s.position.clone())
-            };
-            if let Some((x, y)) =
-                island::welcome_origin(app, &screen, &position, (ONBOARDING_W, ONBOARDING_H))
-            {
-                let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
-                // Across displays the scale can change under it: keep the size.
-                let _ = win.set_size(tauri::LogicalSize::new(ONBOARDING_W, ONBOARDING_H));
-            }
+        if let Some((x, y)) = island::welcome_origin(app, (ONBOARDING_W, ONBOARDING_H)) {
+            let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+            // Across displays the scale can change under it: keep the size.
+            let _ = win.set_size(tauri::LogicalSize::new(ONBOARDING_W, ONBOARDING_H));
         }
     }
     let _ = win.unminimize();
@@ -438,7 +430,7 @@ fn boot(app: AppHandle, shared: State<Shared>) -> BootInfo {
     let mut settings = shared.settings.lock().unwrap().clone();
     // The real state of ~/.claude/settings.json wins over whatever we stored.
     settings.hooks_installed = hooks::status().installed;
-    let screen = island::screen_info(&app, &settings.screen);
+    let screen = island::screen_info(&app);
     BootInfo {
         settings,
         screen,
@@ -454,14 +446,21 @@ fn boot(app: AppHandle, shared: State<Shared>) -> BootInfo {
 
 #[tauri::command]
 fn save_settings(app: AppHandle, shared: State<Shared>, mut settings: Settings) {
+    // Read before the settings are locked, never inside: nothing holds both.
+    let live_key = shared.gate.live.lock().unwrap().clone();
     let (placement_changed, autostart_changed, enabled_changed, standby_changed, resting_changed, shortcut_changed) = {
         let mut current = shared.settings.lock().unwrap();
         // Rust's own field: which migrations this file has been through. A page
         // sends the whole object back, and one that booted from an older copy —
         // or one that predates the field — must not undo a migration.
         settings.settings_version = current.settings_version;
-        let placement_changed =
-            current.screen != settings.screen || current.position != settings.position;
+        // The controls that still write `screen` and the single `position`,
+        // read for what they meant; and `screen` the mode's mirror.
+        settings::reconcile(&current, &mut settings, live_key.as_deref());
+        let placement_changed = current.position != settings.position
+            || current.display_mode != settings.display_mode
+            || current.display_selection != settings.display_selection
+            || current.display_positions != settings.display_positions;
         let autostart_changed = current.autostart != settings.autostart;
         let enabled_changed = current.enabled != settings.enabled;
         let standby_changed = current.standby != settings.standby;
@@ -504,13 +503,7 @@ fn save_settings(app: AppHandle, shared: State<Shared>, mut settings: Settings) 
     }
     if placement_changed {
         let collapsed = shared.gate.collapsed.load(Ordering::Relaxed);
-        island::apply_geometry(
-            &app,
-            &settings.screen,
-            &settings.position,
-            collapsed,
-            settings.always_visible,
-        );
+        island::apply_geometry(&app, collapsed);
         web::reanchor(&app);
     }
     if resting_changed {
@@ -524,7 +517,7 @@ fn save_settings(app: AppHandle, shared: State<Shared>, mut settings: Settings) 
         // bar on the way.
         if settings.always_visible {
             let collapsed = shared.gate.collapsed.load(Ordering::Relaxed);
-            island::apply_geometry(&app, &settings.screen, &settings.position, collapsed, true);
+            island::apply_geometry(&app, collapsed);
         }
         island::refresh_click_through(&app, &shared.gate);
     }
@@ -573,10 +566,6 @@ fn autostart_error(status: State<AutostartStatus>) -> Option<String> {
 /// a resting Mochi cost what a hidden one used to.
 #[tauri::command]
 fn set_collapsed(app: AppHandle, shared: State<Shared>, collapsed: bool) {
-    let (pref, position, always_visible) = {
-        let s = shared.settings.lock().unwrap();
-        (s.screen.clone(), s.position.clone(), s.always_visible)
-    };
     shared.gate.collapsed.store(collapsed, Ordering::Relaxed);
     // Parked under the first-run welcome: the island is hidden, and whatever
     // the page asks for meanwhile — a fold at boot, a card opening for a timer
@@ -585,7 +574,7 @@ fn set_collapsed(app: AppHandle, shared: State<Shared>, collapsed: bool) {
     if shared.welcome.lock().unwrap().parked {
         return;
     }
-    island::apply_geometry(&app, &pref, &position, collapsed, always_visible);
+    island::apply_geometry(&app, collapsed);
     // The strip — or the bar — must take the mouse unless standby says
     // otherwise, and a resize invalidates the flag either way.
     island::refresh_click_through(&app, &shared.gate);
@@ -684,47 +673,53 @@ fn focus_window(app: AppHandle, focused: bool) {
 
 #[tauri::command]
 fn reposition(app: AppHandle, shared: State<Shared>) {
-    let (pref, position, always_visible) = {
-        let s = shared.settings.lock().unwrap();
-        (s.screen.clone(), s.position.clone(), s.always_visible)
-    };
     let collapsed = shared.gate.collapsed.load(Ordering::Relaxed);
-    island::apply_geometry(&app, &pref, &position, collapsed, always_visible);
+    island::apply_geometry(&app, collapsed);
     // A display change moves the island; a page anchored to it has to come too.
     web::reanchor(&app);
 }
 
-/// The island has been held long enough to come unstuck: from here it follows
-/// the pointer. `centre` and `pointer` are both in the window's logical pixels.
+/// The press went far enough: the island lifts, and the window becomes the
+/// surface it is carried on (island.rs, "Carrying the island"). `offset` is the
+/// carried island's centre from the pointer, `pointer` the press inside the
+/// window, both logical px. None when it cannot be picked up — switched off,
+/// already in the hand, no display to carry it over.
 #[tauri::command]
 fn start_island_drag(
     app: AppHandle,
-    shared: State<Shared>,
-    centre_x: f64,
-    centre_y: f64,
+    offset_x: f64,
+    offset_y: f64,
     pointer_x: f64,
     pointer_y: f64,
-) {
-    island::begin_drag(&app, &shared.gate, (centre_x, centre_y), (pointer_x, pointer_y));
+) -> Option<island::CarryStart> {
+    island::begin_carry(&app, (offset_x, offset_y), (pointer_x, pointer_y))
 }
 
-/// Moves a picked-up island by how far the pointer has gone since the press, in
-/// logical pixels.
-///
-/// Only Wayland calls this. Where there is a global cursor the poll thread does
-/// the moving instead, in the same 16 ms tick it reads the pointer — a round
-/// trip per frame would show as the island trailing the hand.
+/// Let go. `x`, `y` are the page's pointer on the surface, which only Linux
+/// needs: Windows reads its own cursor. Harmless if the island is not in the
+/// hand, which is what makes it safe to call from a pointer-up that may have
+/// lost the race with the poll thread noticing the button come back up.
 #[tauri::command]
-fn drag_island(app: AppHandle, shared: State<Shared>, dx: f64, dy: f64) {
-    island::drag_by(&app, &shared.gate, dx, dy);
+fn end_island_drag(app: AppHandle, x: Option<f64>, y: Option<f64>) -> Option<island::Dropped> {
+    island::end_carry(&app, x.zip(y))
 }
 
-/// Puts the island down where it is. Harmless if it was never picked up, which
-/// is what makes it safe to call from a pointer-up that may have lost the race
-/// with the poll thread noticing the button come back up.
+/// The landing's glide is over: the window is the island's again, collapsed or
+/// not as the page now wants it.
 #[tauri::command]
-fn end_island_drag(app: AppHandle) {
-    island::finish_drag(&app);
+fn settle_island_drag(app: AppHandle, collapsed: bool) {
+    island::settle_carry(&app, collapsed);
+}
+
+/// A carry the page cannot finish: the island goes back where it was.
+#[tauri::command]
+fn abandon_island_drag(app: AppHandle) {
+    if island::abandon_carry(&app) {
+        let collapsed = app
+            .try_state::<Shared>()
+            .is_some_and(|s| s.gate.collapsed.load(Ordering::Relaxed));
+        island::settle_carry(&app, collapsed);
+    }
 }
 
 #[tauri::command]
@@ -1295,12 +1290,9 @@ pub fn show_settings_window(app: &AppHandle, section: Option<&str>) {
 /// Returns the scale factor the window was sized at, or None when there was
 /// nothing to place.
 fn place_settings_window(app: &AppHandle, win: &tauri::WebviewWindow) -> Option<f64> {
-    let (screen, position) = {
-        let shared = app.try_state::<Shared>()?;
-        let s = shared.settings.lock().unwrap();
-        (s.screen.clone(), s.position.clone())
-    };
-    let info = island::screen_info(app, &screen);
+    let live = island::live(app)?;
+    let info = island::info_of(&live.display);
+    let position = live.position;
     let scale = info.scale;
     let px = |v: f64| (v * scale).round() as i32;
     let (work_x, work_y) = (px(info.work_x), px(info.work_y));
@@ -1531,9 +1523,11 @@ pub fn run() {
             volume::volume_set_muted,
             focus_window,
             reposition,
+            monitors::displays,
             start_island_drag,
-            drag_island,
             end_island_drag,
+            settle_island_drag,
+            abandon_island_drag,
             open_url,
             open_message_service,
             open_application,
@@ -1627,13 +1621,7 @@ pub fn run() {
                     }
                 });
                 if live {
-                    island::apply_geometry(
-                        &handle,
-                        &loaded.screen,
-                        &loaded.position,
-                        false,
-                        loaded.always_visible,
-                    );
+                    island::apply_geometry(&handle, false);
                     let _ = win.show();
                 } else {
                     // tauri.conf.json declares the window visible, so an off

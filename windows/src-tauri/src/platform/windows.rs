@@ -32,7 +32,15 @@ use ::webview2_com::{
 // handle crosses over as its raw pointer.
 use ::windows_core::Interface as _;
 use ::windows::core::{BOOL, PCWSTR, PWSTR};
-use ::windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, HWND, LPARAM, LocalFree, POINT};
+use ::windows::Win32::Devices::Display::{
+    DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig,
+    DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+    DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SOURCE_DEVICE_NAME,
+    DISPLAYCONFIG_TARGET_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS,
+};
+use ::windows::Win32::Foundation::{
+    CloseHandle, ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS, HANDLE, HLOCAL, HWND, LPARAM, LocalFree, POINT,
+};
 use ::windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use ::windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn};
 use ::windows::Win32::Security::Authorization::ConvertSidToStringSidW;
@@ -55,6 +63,7 @@ use ::windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::LocalTime;
+use crate::anchor::Side;
 use crate::island::{Align, Edge, WINDOW_LABEL};
 use crate::page_model::{self, Signal};
 
@@ -238,6 +247,81 @@ pub fn cursor_physical() -> Option<(f64, f64)> {
 /// drag might be in flight before it reaches the window.
 pub fn left_button_down() -> bool {
     unsafe { (GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000) != 0 }
+}
+
+// ── Monitors ──────────────────────────────────────────────────────────────────
+
+/// Every active monitor's GDI name, device path and own name, from the display
+/// configuration: what monitors.rs keys a display by.
+///
+/// `QueryDisplayConfig` rather than `EnumDisplayDevices`: its target name is
+/// the monitor's device path — the monitor and its connector — where the GDI
+/// name tao reports, `\\.\DISPLAY1`, is only a number handed out in the order
+/// monitors happened to arrive. Empty when the call fails, and the key then
+/// falls back to that number (monitors.rs).
+pub fn monitor_identities() -> Vec<super::MonitorIdentity> {
+    // The set can change between asking how many paths there are and asking for
+    // them, which Windows answers with ERROR_INSUFFICIENT_BUFFER: asking again
+    // is what its documentation says to do.
+    for _ in 0..3 {
+        let (mut paths_n, mut modes_n) = (0u32, 0u32);
+        let sized = unsafe { GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut paths_n, &mut modes_n) };
+        if sized != ERROR_SUCCESS {
+            return Vec::new();
+        }
+        let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); paths_n as usize];
+        let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); modes_n as usize];
+        let status = unsafe {
+            QueryDisplayConfig(
+                QDC_ONLY_ACTIVE_PATHS,
+                &mut paths_n,
+                paths.as_mut_ptr(),
+                &mut modes_n,
+                modes.as_mut_ptr(),
+                None,
+            )
+        };
+        if status == ERROR_INSUFFICIENT_BUFFER {
+            continue;
+        }
+        if status != ERROR_SUCCESS {
+            return Vec::new();
+        }
+        paths.truncate(paths_n as usize);
+        return paths.iter().filter_map(monitor_identity).collect();
+    }
+    Vec::new()
+}
+
+/// One active path's source — the GDI device — and target — the monitor.
+fn monitor_identity(path: &DISPLAYCONFIG_PATH_INFO) -> Option<super::MonitorIdentity> {
+    let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();
+    source.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+    source.header.size = std::mem::size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32;
+    source.header.adapterId = path.sourceInfo.adapterId;
+    source.header.id = path.sourceInfo.id;
+    if unsafe { DisplayConfigGetDeviceInfo(&mut source.header) } != ERROR_SUCCESS.0 as i32 {
+        return None;
+    }
+    let mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME::default();
+    target.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+    target.header.size = std::mem::size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32;
+    target.header.adapterId = path.targetInfo.adapterId;
+    target.header.id = path.targetInfo.id;
+    if unsafe { DisplayConfigGetDeviceInfo(&mut target.header) } != ERROR_SUCCESS.0 as i32 {
+        return None;
+    }
+    Some(super::MonitorIdentity {
+        gdi_name: utf16_until_nul(&source.viewGdiDeviceName),
+        device_path: utf16_until_nul(&target.monitorDevicePath),
+        friendly: utf16_until_nul(&target.monitorFriendlyDeviceName),
+    })
+}
+
+/// A fixed-size UTF-16 field, up to its terminating nul.
+fn utf16_until_nul(field: &[u16]) -> String {
+    let end = field.iter().position(|&c| c == 0).unwrap_or(field.len());
+    String::from_utf16_lossy(&field[..end])
 }
 
 // ── Island window ─────────────────────────────────────────────────────────────
@@ -478,6 +562,16 @@ pub fn set_layer_anchor(_win: &Window, _edge: Edge, _align: Align) {}
 
 /// Same, for an island that was dropped somewhere of its own.
 pub fn set_layer_free(_win: &Window, _x: f64, _y: f64) {}
+
+/// Same, for an island docked against a side.
+pub fn set_layer_side(_win: &Window, _side: Side, _y: f64) {}
+
+/// Same, for the surface a carried island is drawn on.
+pub fn set_layer_fill(_win: &Window) {}
+
+/// Windows has no output to bind a window to: it is wherever its coordinates
+/// put it.
+pub fn set_layer_monitor(_win: &Window, _logical: (i32, i32, i32, i32)) {}
 
 /// Whether the island is the window the keyboard goes to right now.
 pub fn is_foreground(win: &Window) -> bool {

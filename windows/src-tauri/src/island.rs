@@ -1,19 +1,23 @@
-// Island window: placement on the chosen display, the two window sizes
-// (full panel / invisible wake strip), click-through and the cursor poll.
+// Island window: which display it is on and where on it, the three window
+// sizes (full panel / wake strip / resting bar), carrying it somewhere else,
+// click-through and the cursor poll.
 //
 // There is no notch on a PC, so the island is a black shape drawn against one
-// edge of the chosen display — bottom right by default, next to the clock —
-// inside a borderless, transparent, always-on-top window that never takes focus.
-// Which of the six spots it uses is the `position` preference.
+// edge of a display — bottom right by default, next to the clock — inside a
+// borderless, transparent, always-on-top window that never takes focus. Which
+// display is the displays mode's (displays.rs); where on it is that display's
+// own spot, or the `position` every display starts from.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, Webview, Window};
 
-use crate::anchor::{self, Point, Rect, Size};
+use crate::anchor::{self, Point, Side};
+use crate::displays::{self, DisplayInfo};
+use crate::monitors::{self, Attached};
 use crate::platform::{self, cursor_physical, left_button_down};
 
 /// The two axes of a named spot. They live in anchor.rs with the rest of the
@@ -31,6 +35,21 @@ pub const PANEL_H: f64 = anchor::METRICS.panel.h;
 /// Logical size of the invisible strip that wakes the island when it is hidden.
 pub const STRIP_W: f64 = 240.0;
 pub const STRIP_H: f64 = 6.0;
+
+/// A docked island hidden: the strip it folds into along the side, as wide as
+/// the Mac's (`islandSize`, hidden as a tab) and as long as the tab. Unlike the
+/// wake strip it is drawn — black against the bezel — so it is the window too.
+pub const DOCK_STRIP_W: f64 = 4.0;
+
+/// How far a docked tab's handle reaches: past the tab's inner side, and under
+/// it — `HANDLE_REACH` in core/grab.ts, and 8 more for the arc's round cap.
+const HANDLE_SLOP: f64 = 4.0;
+const HANDLE_BAND: f64 = 20.0 + 8.0;
+
+/// The window a docked island rests in: the tab and its handle. The twin of
+/// `dockRestSize` in core/fold.ts, which draws inside it.
+pub const DOCK_REST_W: f64 = anchor::METRICS.tab.w + HANDLE_SLOP;
+pub const DOCK_REST_H: f64 = anchor::METRICS.tab.h + HANDLE_BAND;
 
 /// What the island's window is at any moment.
 ///
@@ -94,29 +113,33 @@ pub fn parse_position(position: &str) -> (Edge, Align) {
 const REST_W: f64 = anchor::METRICS.rest.w;
 const REST_H: f64 = anchor::METRICS.rest.h;
 
-/// Where the island was put: one of the six spots, or anywhere at all.
+/// Where the island was put: one of the six spots, against a side, or anywhere
+/// at all.
 ///
-/// Where it is dropped is kept as a fraction of the display's work area rather
-/// than as pixels — the same pair on another display is the same place, so the
-/// island reappears where it was put on whichever screen the cursor is on.
+/// A dropped point and a dock are kept as fractions of the display's work area
+/// rather than as pixels, so a display that changes resolution still finds the
+/// island where it was put.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Placement {
     Preset(Edge, Align),
     /// The island's resting centre, as a fraction of the work area.
     Free { fx: f64, fy: f64 },
+    /// Standing against a side as a tab; `fy` is the tab's centre, as a
+    /// fraction of the work area's height.
+    Dock { side: Side, fy: f64 },
 }
 
-/// Reads either form. `free:0.734,0.882` is a dropped point; anything else goes
-/// through `parse_position`, which already lands on the default when it does
-/// not recognise what it was given.
+/// Reads any of the three. `left:0.42` is a dock and `free:0.734,0.882` a
+/// dropped point — asked in that order, as `anchor::resolve` asks; anything else
+/// goes through `parse_position`, which already lands on the default when it
+/// does not recognise what it was given.
 pub fn parse_placement(position: &str) -> Placement {
+    if let Some(d) = anchor::parse_dock(position) {
+        return Placement::Dock { side: d.side, fy: d.fy };
+    }
     if let Some(p) = anchor::parse_free(position) {
         return Placement::Free { fx: p.fx, fy: p.fy };
     }
-    // TODO(dock placement): a dock — `left:0.42` — parses (`anchor::parse_dock`),
-    // but nothing here can stand the island against a side as a tab yet. Until
-    // something can, it goes where an older build puts one: `parse_position`
-    // reads it as the bottom right corner, which is a place rather than nowhere.
     let (edge, align) = parse_position(position);
     Placement::Preset(edge, align)
 }
@@ -131,9 +154,12 @@ pub struct CursorPayload {
 /// It went out as `work_width` for as long as it existed: `rename_all` on
 /// `BootInfo` does not reach the structs nested inside it, so the page read
 /// `workWidth` as undefined and every `free:` position resolved to NaN.
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct ScreenInfo {
+    /// The display's key (monitors.rs): which of `display_positions` the
+    /// island sits by, here. The page reads the same map with it.
+    pub key: String,
     pub x: f64,
     pub y: f64,
     pub width: f64,
@@ -159,24 +185,59 @@ pub struct IslandRect {
     pub h: f64,
 }
 
-/// A drag in flight.
+/// The island in the hand, from the moment it lifts until it has landed.
 ///
-/// `grab` is the cursor's offset from the window origin in physical pixels,
-/// fixed at the moment the island came unstuck — carrying the offset rather
-/// than re-reading it is what keeps the island still under the pointer instead
-/// of creeping toward one corner over a long drag.
-#[derive(Clone, Copy)]
-pub struct DragGrab {
-    /// Window origin when the island came unstuck, physical px. What the page
-    /// moves the island by on Wayland is measured from here.
-    pub origin_x: i32,
-    pub origin_y: i32,
-    pub grab_x: i32,
-    pub grab_y: i32,
-    /// The island's resting centre inside the window, logical px. Handed over by
-    /// the front end at the start, because only it knows what it has drawn.
-    pub centre_x: f64,
-    pub centre_y: f64,
+/// For that long the island's window is a surface over the whole of one
+/// display, and lets every click through: the page draws the carried island
+/// and the zones on it, where the pointer is (`begin_carry`). No window of its
+/// own for the zones, as the Mac has — a second always-on-top window would be
+/// a second WebView2, a whole set of Edge processes, for the length of a drag.
+#[derive(Clone, Debug)]
+pub struct Carry {
+    /// The display it was picked up on: what `displays::after_drop` swaps out.
+    pub from: Option<String>,
+    /// The carried island's centre, from the pointer, in logical px. The drop
+    /// is aimed with both, as the Mac's is.
+    pub offset: (f64, f64),
+    /// The displays as they were at the lift. A carry does not outlive a change
+    /// to them: the watchdog abandons it, as the Mac's `abandonCarry` does.
+    pub displays: Vec<Attached>,
+    /// Which of them the surface covers now. Windows moves it to the display
+    /// under the pointer as it crosses; Linux has no pointer outside its own
+    /// surface to follow, so a carry stays on the one output it began on.
+    pub surface: usize,
+    pub phase: CarryPhase,
+    /// What the drop came to, once it has: said again to an end that arrives
+    /// after it, so a page whose pointer-up lost the race to the poll's button
+    /// still hears where the island went.
+    pub dropped: Option<Dropped>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CarryPhase {
+    /// Following the pointer.
+    Carrying,
+    /// Put down: the page glides it into its spot on the surface, then asks for
+    /// the window back (`settle_carry`). The number tells one landing from the
+    /// next, for the timer that settles a landing nobody finished.
+    Landing(u64),
+}
+
+/// What the page is told when the island lifts: the display the surface covers
+/// and where the pointer is on it, both in that display's logical pixels.
+#[derive(Serialize, Clone)]
+pub struct CarryStart {
+    pub screen: ScreenInfo,
+    pub pointer: CursorPayload,
+}
+
+/// What a drop came to: the spot stored for the display it was let go on, and
+/// whether the page can glide the island there on the surface it is drawn on.
+#[derive(Serialize, Clone, Debug)]
+pub struct Dropped {
+    pub position: String,
+    pub screen: ScreenInfo,
+    pub glide: bool,
 }
 
 /// What the poll thread should be doing.
@@ -227,8 +288,15 @@ pub struct PollGate {
     pub rect: Mutex<IslandRect>,
     /// Mirrors the window flag so we only call into the OS when it changes.
     ignoring: AtomicBool,
-    /// Set while the island has been picked up and is following the cursor.
-    pub drag: Mutex<Option<DragGrab>>,
+    /// Set from the lift until the island has landed — see `Carry`.
+    pub carry: Mutex<Option<Carry>>,
+    /// The key of the display the island was last placed on: where it stays
+    /// while that display is attached and allowed (`live`), and what the
+    /// watchdog compares the pointer's display against.
+    pub live: Mutex<Option<String>>,
+    /// Where the window was last put, physical px — x, y, width, height. Where
+    /// the page's pointer is on the screen, where nothing else can say (Wayland).
+    pub placed: Mutex<Option<(i32, i32, u32, u32)>>,
 }
 
 impl PollGate {
@@ -242,8 +310,17 @@ impl PollGate {
             rest_size: Mutex::new((STRIP_W, STRIP_H)),
             rect: Mutex::new(IslandRect::default()),
             ignoring: AtomicBool::new(false),
-            drag: Mutex::new(None),
+            carry: Mutex::new(None),
+            live: Mutex::new(None),
+            placed: Mutex::new(None),
         }
+    }
+
+    /// Whether the island is in the hand, or landing from it: the window is the
+    /// carry's surface, and nothing else may move it, size it or decide what it
+    /// lets through.
+    pub fn carrying(&self) -> bool {
+        self.carry.lock().unwrap().is_some()
     }
 
     pub fn set_rect(&self, rect: IslandRect) {
@@ -327,8 +404,11 @@ impl PollGate {
     /// pass only one of them. Folded away under standby is the one collapsed
     /// state with nothing left to watch for: the island takes no mouse there and
     /// only a message reopens it, so there is no reachability left to protect.
+    ///
+    /// In the hand it is Live whatever else is true: on Windows the poll is
+    /// what carries it, and what notices the button coming up.
     pub fn settle(&self, collapsed: bool) {
-        self.set_mode(if !collapsed {
+        self.set_mode(if !collapsed || self.carrying() {
             Watch::Live
         } else if self.asleep() {
             Watch::Parked
@@ -378,51 +458,94 @@ pub fn webview(app: &AppHandle) -> Option<Webview> {
     app.get_webview(WINDOW_LABEL)
 }
 
-fn monitor_contains(m: &Monitor, x: f64, y: f64) -> bool {
+// ── Which display ─────────────────────────────────────────────────────────────
+
+/// The display the live island is on, and where it sits there.
+#[derive(Clone)]
+pub struct Live {
+    pub display: Attached,
+    /// That display's own spot, or the default (`Settings::position_on`).
+    pub position: String,
+}
+
+/// The display the island is on: the one it was last placed on, while that one
+/// is still attached and allowed, and otherwise where `displays::plan` sends it
+/// — the display under the pointer, or the first allowed. What everything that
+/// places the island asks.
+pub fn live(app: &AppHandle) -> Option<Live> {
+    plan_live(app, false, monitors::attached(app))
+}
+
+/// The watchdog's question: is the island where the pointer says it should be?
+///
+/// The same plan with the lock let go while nothing holds it: a card open, or
+/// the island in the hand, keeps it where it is (parity IC-G18) — moving it
+/// then would take it out from under the hand — and the main display never
+/// follows at all. A display that went away is left either way. `list` is the
+/// displays as the watchdog has just read them.
+fn follow(app: &AppHandle, list: Vec<Attached>) -> Option<Live> {
+    plan_live(app, true, list)
+}
+
+fn plan_live(app: &AppHandle, follow: bool, list: Vec<Attached>) -> Option<Live> {
+    let shared = app.try_state::<crate::Shared>()?;
+    if list.is_empty() {
+        return None;
+    }
+    // Read once, and let go of before anything else is locked.
+    let (mode, selection, positions, fallback) = {
+        let s = shared.settings.lock().unwrap();
+        (s.display_mode(), s.display_set(), s.display_positions.clone(), s.position.clone())
+    };
+    let keys: Vec<String> = list.iter().map(|d| d.key.clone()).collect();
+    // The rules were written in the Mac's y-up space; a PC's monitors are
+    // y-down, and flipped they keep their top row (`displays::y_up`).
+    let shown: Vec<DisplayInfo> = list
+        .iter()
+        .map(|d| DisplayInfo { id: None, frame: displays::y_up(d.frame()), name: String::new() })
+        .collect();
+    let cursor = cursor_physical().map(|(x, y)| displays::y_up_point(Point { x, y }));
+    let remembered = shared.gate.live.lock().unwrap().clone();
+    let live_on = remembered.as_ref().and_then(|k| keys.iter().position(|key| key == k));
+    let locked =
+        !follow || !shared.gate.collapsed.load(Ordering::Relaxed) || shared.gate.carrying();
+    let i = displays::plan(&shown, &keys, mode, &selection, cursor, live_on, locked).live?;
+    let display = list.into_iter().nth(i)?;
+    if remembered.as_deref() != Some(display.key.as_str()) {
+        *shared.gate.live.lock().unwrap() = Some(display.key.clone());
+    }
+    let position = displays::position(&display.key, &positions, &fallback);
+    Some(Live { display, position })
+}
+
+/// What the page is told about a display: its key, and where it is, in its own
+/// logical pixels.
+pub fn info_of(d: &Attached) -> ScreenInfo {
+    let m = &d.monitor;
+    let scale = m.scale_factor();
     let p = m.position();
     let s = m.size();
-    x >= p.x as f64
-        && x < (p.x + s.width as i32) as f64
-        && y >= p.y as f64
-        && y < (p.y + s.height as i32) as f64
-}
-
-/// The display the island lives on: the primary one, or the one under the cursor.
-fn target_monitor(app: &AppHandle, pref: &str) -> Option<Monitor> {
-    let monitors = app.available_monitors().ok()?;
-    if pref == "cursor" {
-        if let Some((cx, cy)) = cursor_physical() {
-            if let Some(m) = monitors.iter().find(|m| monitor_contains(m, cx, cy)) {
-                return Some(m.clone());
-            }
-        }
+    let a = m.work_area();
+    ScreenInfo {
+        key: d.key.clone(),
+        x: p.x as f64 / scale,
+        y: p.y as f64 / scale,
+        width: s.width as f64 / scale,
+        height: s.height as f64 / scale,
+        scale,
+        work_x: a.position.x as f64 / scale,
+        work_y: a.position.y as f64 / scale,
+        work_width: a.size.width as f64 / scale,
+        work_height: a.size.height as f64 / scale,
     }
-    app.primary_monitor()
-        .ok()
-        .flatten()
-        .or_else(|| monitors.into_iter().next())
 }
 
-pub fn screen_info(app: &AppHandle, pref: &str) -> ScreenInfo {
-    match target_monitor(app, pref) {
-        Some(m) => {
-            let scale = m.scale_factor();
-            let p = m.position();
-            let s = m.size();
-            let a = m.work_area();
-            ScreenInfo {
-                x: p.x as f64 / scale,
-                y: p.y as f64 / scale,
-                width: s.width as f64 / scale,
-                height: s.height as f64 / scale,
-                scale,
-                work_x: a.position.x as f64 / scale,
-                work_y: a.position.y as f64 / scale,
-                work_width: a.size.width as f64 / scale,
-                work_height: a.size.height as f64 / scale,
-            }
-        }
+/// The display the island is on, for the page.
+pub fn screen_info(app: &AppHandle) -> ScreenInfo {
+    match live(app) {
+        Some(l) => info_of(&l.display),
         None => ScreenInfo {
+            key: String::new(),
             x: 0.0,
             y: 0.0,
             width: 1920.0,
@@ -471,25 +594,21 @@ const WELCOME_FALLBACK_TOP: f64 = 60.0;
 /// area of the island's display, and hung off the island's resting bar — under
 /// it when the island is at the top, the way the Mac's hangs under the notch,
 /// and standing on it when the island is at the bottom, which is where a PC
-/// keeps it by default. Out in the open there is no edge to hang it from, so it
-/// sits near the top. `size` is the window's logical size.
-pub fn welcome_origin(
-    app: &AppHandle,
-    pref: &str,
-    position: &str,
-    size: (f64, f64),
-) -> Option<(i32, i32)> {
-    let m = target_monitor(app, pref)?;
+/// keeps it by default. Out in the open, or against a side, there is no edge to
+/// hang it from, so it sits near the top. `size` is the window's logical size.
+pub fn welcome_origin(app: &AppHandle, size: (f64, f64)) -> Option<(i32, i32)> {
+    let live = live(app)?;
+    let m = &live.display.monitor;
     let scale = m.scale_factor();
     let w = (size.0 * scale).round() as i32;
     let h = (size.1 * scale).round() as i32;
     let work = m.work_area();
-    let anchor = match parse_placement(position) {
+    let anchor = match parse_placement(&live.position) {
         Placement::Preset(edge, _) => {
-            let (_, ay, _, ah) = placement_area(&m, edge);
+            let (_, ay, _, ah) = placement_area(m, edge);
             Some((edge, ay, ah))
         }
-        Placement::Free { .. } => None,
+        Placement::Free { .. } | Placement::Dock { .. } => None,
     };
     let work_y = (work.position.y, work.size.height as i32);
     let y = welcome_top(anchor, m.position().y, work_y, h, scale);
@@ -527,6 +646,19 @@ pub fn resting_bar(screen: &ScreenInfo, position: &str) -> RestingBar {
             let g = anchor::free_geometry(fx, fy, aw, ah, &anchor::METRICS);
             let top = g.win_y + if g.grow == Edge::Top { g.off_y } else { g.off_y - REST_H };
             RestingBar::Free { top, bottom: top + REST_H, grows_down: g.grow == Edge::Top }
+        }
+        // Against a side it is the tab, read the way the Mac reads it to place
+        // a window beside it: in the upper half, what opens hangs under it.
+        Placement::Dock { side, fy } => {
+            let (aw, ah) = (screen.work_width, screen.work_height);
+            let g = anchor::dock_geometry(side, fy, aw, ah, &anchor::METRICS);
+            let tab = anchor::METRICS.tab;
+            let centre = g.win_y + g.off_y;
+            RestingBar::Free {
+                top: centre - tab.h / 2.0,
+                bottom: centre + tab.h / 2.0,
+                grows_down: centre < ah / 2.0,
+            }
         }
     }
 }
@@ -595,40 +727,47 @@ fn preset_origin(
     (x, y)
 }
 
-/// Places and sizes the window.
+/// Places and sizes the window, on the display the island is on (`live`), at
+/// that display's spot.
 ///
-/// `collapsed` is the island saying it has nothing open; `always_visible` is
-/// the preference saying it never folds away. Together they pick one of the
-/// three sizes in `Fold` — and the two smaller ones both park the cursor poll,
-/// which is the point of shrinking at all.
-pub fn apply_geometry(
-    app: &AppHandle,
-    pref: &str,
-    position: &str,
-    collapsed: bool,
-    always_visible: bool,
-) {
+/// `collapsed` is the island saying it has nothing open; the `always_visible`
+/// preference says it never folds away. Together they pick one of the three
+/// sizes in `Fold` — and the two smaller ones both park the cursor poll, which
+/// is the point of shrinking at all.
+///
+/// Not while the island is in the hand: the window is the carry's surface until
+/// it has landed, and `settle_carry` places it then.
+pub fn apply_geometry(app: &AppHandle, collapsed: bool) {
+    let Some(shared) = app.try_state::<crate::Shared>() else { return };
+    if shared.gate.carrying() {
+        return;
+    }
     let Some(win) = window(app) else { return };
-    // `target_monitor` already falls back from the preference to the primary
-    // display and from there to whichever one it can see, so None here means the
-    // OS reported no displays at all. There is nothing to place the island
+    let always_visible = shared.settings.lock().unwrap().always_visible;
+    // `live` already falls back from the display the island was on to the one
+    // under the pointer and from there to the first allowed, so None here means
+    // the OS reported no displays at all. There is nothing to place the island
     // against, and leaving it where it was is the only answer — but it leaves a
     // line, because from the outside this is the island having vanished.
-    let Some(m) = target_monitor(app, pref) else {
+    let Some(live) = live(app) else {
         crate::log::line("no display to place the island on — leaving it where it is".to_string());
         return;
     };
+    let m = &live.display.monitor;
 
     let scale = m.scale_factor();
     let fold = fold_of(collapsed, always_visible);
+    // Wayland puts a layer surface on an output of its own choosing unless it
+    // is told which: the one the island is on. A no-op everywhere else.
+    platform::set_layer_monitor(&win, logical_frame(&live.display));
 
-    let (x, y, pw, ph, lw, lh) = match parse_placement(position) {
+    let (x, y, pw, ph, lw, lh) = match parse_placement(&live.position) {
         Placement::Preset(edge, align) => {
             let (lw, lh) = preset_size(fold);
             let pw = (lw * scale).round().max(1.0) as u32;
             let ph = (lh * scale).round().max(1.0) as u32;
 
-            let area = placement_area(&m, edge);
+            let area = placement_area(m, edge);
             let (x, y) = preset_origin(edge, align, area, (pw, ph), scale);
 
             // Wayland places a layer surface itself and ignores set_position, so
@@ -680,16 +819,31 @@ pub fn apply_geometry(
                 lh,
             )
         }
+        Placement::Dock { side, fy } => {
+            // Against a side, in the work area: a vertical taskbar is a bezel
+            // the tab stands against rather than one it covers.
+            let a = m.work_area();
+            let (aw, ah) = (a.size.width as f64 / scale, a.size.height as f64 / scale);
+            let (lw, lh, lx, ly) = dock_window(side, fy, aw, ah, fold);
+            platform::set_layer_side(&win, side, ly);
+            (
+                a.position.x + (lx * scale).round() as i32,
+                a.position.y + (ly * scale).round() as i32,
+                (lw * scale).round().max(1.0) as u32,
+                (lh * scale).round().max(1.0) as u32,
+                lw,
+                lh,
+            )
+        }
     };
 
     // What the mouse may be handed while the window is this small. Written here
     // rather than worked out again in `refresh_click_through`, which has the
     // gate and neither the monitor nor the placement.
     if fold != Fold::Panel {
-        if let Some(shared) = app.try_state::<crate::Shared>() {
-            *shared.gate.rest_size.lock().unwrap() = (lw, lh);
-        }
+        *shared.gate.rest_size.lock().unwrap() = (lw, lh);
     }
+    *shared.gate.placed.lock().unwrap() = Some((x, y, pw, ph));
 
     // GTK never sizes a non-resizable window below its natural size (200 px
     // here), so on Linux the 6 px wake strip would stay a 200 px block. tao
@@ -705,218 +859,378 @@ pub fn apply_geometry(
     let _ = win.set_always_on_top(true);
 }
 
-// ── Picking the island up ─────────────────────────────────────────────────────
+/// The window of a docked island, in logical px inside the work area — width,
+/// height, x, y — for one fold.
+///
+/// Open, it is the panel `anchor::dock_geometry` centres on the tab, against
+/// the bezel and clamped to the work area. At rest it is the tab and its
+/// handle, and hidden the strip along the side, both from the tab's top. The
+/// handle hangs under the tab, as on the Mac, but never out of the work area:
+/// a tab at the bottom of the screen would put it over the taskbar, and a
+/// window there takes the clicks meant for the clock. So it is cut short
+/// instead, which on a Mac never comes up — the Dock is not where its clock is.
+fn dock_window(side: Side, fy: f64, aw: f64, ah: f64, fold: Fold) -> (f64, f64, f64, f64) {
+    let g = anchor::dock_geometry(side, fy, aw, ah, &anchor::METRICS);
+    let tab = anchor::METRICS.tab;
+    let tab_top = g.win_y + g.off_y - tab.h / 2.0;
+    let against = |w: f64| if side == Side::Left { 0.0 } else { aw - w };
+    match fold {
+        Fold::Panel => (PANEL_W, PANEL_H, g.win_x, g.win_y),
+        Fold::Strip => (DOCK_STRIP_W, tab.h, against(DOCK_STRIP_W), tab_top),
+        Fold::Bar => {
+            let h = DOCK_REST_H.min(ah - tab_top).max(tab.h);
+            (DOCK_REST_W, h, against(DOCK_REST_W), tab_top)
+        }
+    }
+}
+
+/// A display's frame in its own logical pixels, rounded — what GDK measures an
+/// output in, and so what tells Wayland which output a surface belongs on.
+fn logical_frame(d: &Attached) -> (i32, i32, i32, i32) {
+    let (f, s) = (d.frame(), d.scale());
+    (
+        (f.x / s).round() as i32,
+        (f.y / s).round() as i32,
+        (f.w / s).round() as i32,
+        (f.h / s).round() as i32,
+    )
+}
+
+// ── Carrying the island ───────────────────────────────────────────────────────
 //
-// Holding the resting island unsticks it; from then on the window follows the
-// pointer until the button comes up. On Windows the poll thread owns the move,
-// for the reason written above `IslandRect`: it already reads the cursor and
-// the button sixty times a second, and an IPC round trip per frame would show
-// as the island lagging behind the pointer. Where there is no global cursor
-// (Wayland) the page drives it instead, through `drag_island`.
+// Pressed in the middle of an open card's header, on the resting island or on a
+// docked tab's handle, and moved 4 px: the page lifts it (core/grab.ts), folds
+// it into its resting bar under the hand and asks for `begin_carry`. From then
+// on the window is a surface over the whole of the display under the pointer,
+// letting every click through, and the page draws the carried island and the
+// zones on it. Let go, and `end_carry` works out where it landed — the same
+// `drop_position` the Mac stores, from the pointer and the carried centre — and
+// keeps it for that display; the page glides the island into its spot and then
+// asks for the window back, `settle_carry`.
+//
+// On Windows the poll carries it: it reads the cursor and the button sixty
+// times a second already, so it tells the page where the pointer is, moves the
+// surface to the next display as the pointer crosses, and puts the island down
+// itself if the page's pointer-up never arrives. Linux has no global cursor and
+// no pointer outside its own surface, so there the page drives the whole carry
+// from its own events, and a carry stays on the output it began on.
+
+/// How long a landing may take before Rust gives the window back by itself —
+/// for a page that reloaded mid-glide, or is gone.
+const LANDING_LIMIT: Duration = Duration::from_millis(2000);
+
+/// Tells one landing from the next, for the timer above.
+static LANDINGS: AtomicU64 = AtomicU64::new(1);
 
 /// Picks the island up.
 ///
-/// Both points are in the window's own logical pixels: `centre` is the resting
-/// island's centre as the page has drawn it, `pointer` is where the press
-/// landed. Window coordinates rather than screen ones because that is what both
-/// platforms can say without guessing — Windows reads them off the cursor poll,
-/// Wayland off the DOM event — and the window origin here turns them into the
-/// screen pixels the rest of the drag works in.
-pub fn begin_drag(app: &AppHandle, gate: &PollGate, centre: (f64, f64), pointer: (f64, f64)) {
-    let Some(win) = window(app) else { return };
-    let Ok(origin) = win.outer_position() else { return };
-    let scale = win.scale_factor().unwrap_or(1.0);
-    *gate.drag.lock().unwrap() = Some(DragGrab {
-        origin_x: origin.x,
-        origin_y: origin.y,
-        grab_x: (pointer.0 * scale).round() as i32,
-        grab_y: (pointer.1 * scale).round() as i32,
-        centre_x: centre.0,
-        centre_y: centre.1,
-    });
-    // A picked-up island keeps the mouse wherever the pointer goes. Without
-    // this the first frame that leaves the island shape would hand the drag to
-    // whatever is underneath and the island would be dropped mid-air.
-    set_ignore_cursor(app, false);
-    gate.note_ignoring(false);
-    // And it needs the poll thread, which a collapsed window has parked.
-    //
-    // The resting island is exactly the one you can pick up — an open card is
-    // full of things to press — so on Windows every drag starts from a parked
-    // poll, and the poll is what moves the window and what sees the button come
-    // back up. Left asleep, the hold would light the ring, play the sound and
-    // then hold an island that never moved. `finish_drag` parks it again.
-    gate.set_mode(Watch::Live);
+/// `offset` is where the carried island's centre is from the pointer, and
+/// `pointer` where the press is inside the window — both logical px. The
+/// pointer is only read where the OS cannot say where the cursor is (Linux),
+/// and is turned into the screen's pixels by where the window was put.
+pub fn begin_carry(app: &AppHandle, offset: (f64, f64), pointer: (f64, f64)) -> Option<CarryStart> {
+    let shared = app.try_state::<crate::Shared>()?;
+    if !crate::is_enabled(app) || shared.gate.carrying() {
+        return None;
+    }
+    let win = window(app)?;
+    let displays = monitors::attached(app);
+    if displays.is_empty() {
+        return None;
+    }
+    let from = shared.gate.live.lock().unwrap().clone();
+    let at = match cursor_physical() {
+        Some(at) => at,
+        None => {
+            let (x, y, _, _) = (*shared.gate.placed.lock().unwrap())?;
+            let scale = win.scale_factor().unwrap_or(1.0);
+            (x as f64 + pointer.0 * scale, y as f64 + pointer.1 * scale)
+        }
+    };
+    let under = displays.iter().position(|d| d.holds(at.0, at.1));
+    let on = from.as_ref().and_then(|k| displays.iter().position(|d| &d.key == k));
+    // Windows follows the pointer; Linux keeps the output the window is on,
+    // which is the only one its surface can be told about.
+    let surface = if platform::CURSOR_POLL { under.or(on) } else { on.or(under) }.unwrap_or(0);
+    let display = displays[surface].clone();
+
+    // Windows: through to whatever is behind it before it grows. A surface the
+    // size of the display that took the mouse would take every click on it,
+    // and the poll reads the pointer without the window's help. Linux reads the
+    // pointer from the page alone, so there the surface takes it — the button
+    // is down for as long as that lasts — and lets it go the moment the button
+    // comes up (`end_carry`).
+    if platform::CURSOR_POLL {
+        let_through(app, &win, &shared.gate);
+    } else {
+        platform::set_input_region(&win, None);
+    }
+    cover(&win, &shared.gate, &display);
+    *shared.gate.carry.lock().unwrap() =
+        Some(Carry { from, offset, displays, surface, phase: CarryPhase::Carrying, dropped: None });
+    // The poll carries it on Windows, and a resting island has parked it.
+    shared.gate.set_mode(Watch::Live);
+
+    let f = display.frame();
+    let scale = display.scale();
+    Some(CarryStart {
+        screen: info_of(&display),
+        pointer: CursorPayload { x: (at.0 - f.x) / scale, y: (at.1 - f.y) / scale },
+    })
 }
 
-/// Moves a picked-up island so the grabbed point sits under `cursor`, in
-/// physical screen pixels. The Windows path: the poll thread already has them.
-pub fn drag_to(app: &AppHandle, gate: &PollGate, cursor: (f64, f64)) {
-    let grab = { *gate.drag.lock().unwrap() };
-    let Some(grab) = grab else { return };
-    place_window(app, cursor.0.round() as i32 - grab.grab_x, cursor.1.round() as i32 - grab.grab_y);
-}
-
-/// Puts the window at a point in physical screen pixels, by whichever of the
-/// two routes this system has: coordinates, or — on Wayland, where a layer
-/// surface is placed by the compositor and `set_position` is ignored — margins
-/// off the top-left of its output.
-fn place_window(app: &AppHandle, x: i32, y: i32) {
-    let Some(win) = window(app) else { return };
-    let _ = win.set_position(PhysicalPosition::new(x, y));
-    if let Some(m) = win.current_monitor().ok().flatten() {
-        let a = m.work_area();
-        let scale = m.scale_factor();
-        platform::set_layer_free(
-            &win,
-            (x - a.position.x) as f64 / scale,
-            (y - a.position.y) as f64 / scale,
-        );
+/// The window lets everything through: the poll's click-through on Windows,
+/// an empty input region on Linux — before the surface shrinks, so no click
+/// lands on it in between.
+fn let_through(app: &AppHandle, win: &Window, gate: &PollGate) {
+    if platform::CURSOR_POLL {
+        set_ignore_cursor(app, true);
+        gate.note_ignoring(true);
+    } else {
+        platform::set_input_region(win, Some((0.0, 0.0, 0.0, 0.0)));
     }
 }
 
-/// Moves a picked-up island by how far the pointer has travelled since the
-/// press, in logical pixels. The Wayland path, where there is no global cursor
-/// to read: a delta, because the window keeps moving out from under the
-/// pointer, so its own coordinates say nothing about where the hand went.
-pub fn drag_by(app: &AppHandle, gate: &PollGate, dx: f64, dy: f64) {
-    let grab = { *gate.drag.lock().unwrap() };
-    let Some(grab) = grab else { return };
-    let Some(win) = window(app) else { return };
-    let scale = win.scale_factor().unwrap_or(1.0);
-    place_window(
-        app,
-        grab.origin_x + (dx * scale).round() as i32,
-        grab.origin_y + (dy * scale).round() as i32,
-    );
+/// Makes the window the whole of one display: the carry's surface.
+fn cover(win: &Window, gate: &PollGate, d: &Attached) {
+    let f = d.frame();
+    let (x, y, w, h) = (f.x as i32, f.y as i32, f.w.max(1.0) as u32, f.h.max(1.0) as u32);
+    platform::set_layer_monitor(win, logical_frame(d));
+    platform::set_layer_fill(win);
+    #[cfg(target_os = "linux")]
+    let _ = win.set_resizable(true);
+    let _ = win.set_size(PhysicalSize::new(w, h));
+    let _ = win.set_position(PhysicalPosition::new(x, y));
+    // Across displays the scale can change under it: re-assert the size.
+    let _ = win.set_size(PhysicalSize::new(w, h));
+    *gate.placed.lock().unwrap() = Some((x, y, w, h));
 }
 
-/// Puts the island down: works out where it landed, writes it to the settings
-/// and places the window there properly.
-///
-/// Dropping on another display switches `screen` to "cursor". The point is kept
-/// as a fraction, so from then on the island shows up at the same spot on
-/// whichever display the pointer is on — which is what dropping it over there
-/// was asking for.
-pub fn finish_drag(app: &AppHandle) {
+/// What the poll needs of a carry, sixty times a second.
+struct CarryView {
+    phase: CarryPhase,
+    surface: usize,
+    displays: Vec<Attached>,
+}
+
+fn carry_view(gate: &PollGate) -> Option<CarryView> {
+    let slot = gate.carry.lock().unwrap();
+    let c = slot.as_ref()?;
+    Some(CarryView { phase: c.phase, surface: c.surface, displays: c.displays.clone() })
+}
+
+/// The pointer crossed onto another display mid-carry: the surface goes with
+/// it, and the page hears which display it is drawing on now.
+fn carry_onto(app: &AppHandle, next: usize) {
     let Some(shared) = app.try_state::<crate::Shared>() else { return };
-    let grab = { shared.gate.drag.lock().unwrap().take() };
-    let Some(grab) = grab else { return };
     let Some(win) = window(app) else { return };
-    let Ok(origin) = win.outer_position() else { return };
-    let scale = win.scale_factor().unwrap_or(1.0);
-
-    // Where the resting island ended up, in physical screen pixels.
-    let cx = origin.x as f64 + grab.centre_x * scale;
-    let cy = origin.y as f64 + grab.centre_y * scale;
-
-    let Ok(monitors) = app.available_monitors() else { return };
-    let Some(m) = monitors.iter().find(|m| monitor_contains(m, cx, cy)).cloned().or_else(|| {
-        // Dropped in the gap between two displays, or off the end of one: keep
-        // the island on the display it was already on rather than nowhere.
-        let pref = shared.settings.lock().unwrap().screen.clone();
-        target_monitor(app, &pref)
-    }) else {
-        return;
-    };
-
-    // The drop in the monitor's own logical pixels, from its top-left — the
-    // space `anchor::drop_position` works in, with the work area inside it.
-    let m_scale = m.scale_factor();
-    let (mp, ms, a) = (m.position(), m.size(), m.work_area());
-    let screen = Size { w: ms.width as f64 / m_scale, h: ms.height as f64 / m_scale };
-    let work = Rect {
-        x: (a.position.x - mp.x) as f64 / m_scale,
-        y: (a.position.y - mp.y) as f64 / m_scale,
-        w: a.size.width as f64 / m_scale,
-        h: a.size.height as f64 / m_scale,
-    };
-    let at = Point { x: (cx - mp.x as f64) / m_scale, y: (cy - mp.y as f64) / m_scale };
-    let position = stored_drop(at, screen, work);
-
-    // Read before the write lock, never inside it: resolving the preference
-    // goes back out to the monitor list, and this mutex is held all over.
-    let pref = { shared.settings.lock().unwrap().screen.clone() };
-    // Landed somewhere other than the display the preference points at: the
-    // island is meant to be over there now, so let it follow the cursor.
-    let moved_display = !same_monitor(app, &pref, &m);
-    let settings = {
-        let mut s = shared.settings.lock().unwrap();
-        s.position = position;
-        if moved_display {
-            s.screen = "cursor".into();
+    let display = {
+        let mut slot = shared.gate.carry.lock().unwrap();
+        let Some(c) = slot.as_mut() else { return };
+        // Asked again by a tick that ran before the last move landed.
+        if c.phase != CarryPhase::Carrying || c.surface == next || next >= c.displays.len() {
+            return;
         }
+        c.surface = next;
+        c.displays[next].clone()
+    };
+    cover(&win, &shared.gate, &display);
+    let _ = app.emit_to(WINDOW_LABEL, "carry-surface", info_of(&display));
+}
+
+/// Puts the island down where it was let go.
+///
+/// `point` is the page's pointer on the surface, in logical px — only read
+/// where the OS cannot say where the cursor is (Linux). Harmless if the island
+/// is not in the hand: the page's pointer-up and the poll's button can both
+/// arrive, and the second is told what the first came to.
+pub fn end_carry(app: &AppHandle, point: Option<(f64, f64)>) -> Option<Dropped> {
+    let shared = app.try_state::<crate::Shared>()?;
+    let landing = LANDINGS.fetch_add(1, Ordering::Relaxed);
+    let carry = {
+        let mut slot = shared.gate.carry.lock().unwrap();
+        let c = slot.as_mut()?;
+        if c.phase != CarryPhase::Carrying {
+            return c.dropped.clone();
+        }
+        c.phase = CarryPhase::Landing(landing);
+        c.clone()
+    };
+    let win = window(app);
+    if let Some(win) = &win {
+        let_through(app, win, &shared.gate);
+    }
+    let surface = &carry.displays[carry.surface];
+    let at = match (cursor_physical(), point) {
+        (Some(at), _) => at,
+        (None, Some((x, y))) => {
+            let f = surface.frame();
+            (f.x + x * surface.scale(), f.y + y * surface.scale())
+        }
+        // Nowhere to say it was let go: it goes back where it was.
+        (None, None) => {
+            abandon_carry(app);
+            place_again(app);
+            return None;
+        }
+    };
+    // The display it was let go over; in the gap between two, the one it was
+    // being carried on.
+    let target_i = carry.displays.iter().position(|d| d.holds(at.0, at.1)).unwrap_or(carry.surface);
+    let target = &carry.displays[target_i];
+    let (screen, work) = target.layout();
+    let f = target.frame();
+    let scale = target.scale();
+    let pointer = Point { x: (at.0 - f.x) / scale, y: (at.1 - f.y) / scale };
+    let centre = Point { x: pointer.x + carry.offset.0, y: pointer.y + carry.offset.1 };
+    let position = stored_drop(pointer, centre, screen, work);
+
+    let keys: Vec<String> = carry.displays.iter().map(|d| d.key.clone()).collect();
+    let updated = {
+        let mut s = shared.settings.lock().unwrap();
+        s.display_positions.insert(target.key.clone(), position.clone());
+        // Put down on a display outside the choice: the drop wins.
+        let (mode, selection) = displays::after_drop(
+            s.display_mode(),
+            &s.display_set(),
+            &keys,
+            carry.from.as_deref(),
+            &target.key,
+        );
+        s.display_mode = mode.name().to_string();
+        s.display_selection = selection.into_iter().collect();
+        s.mirror_screen();
         s.clone()
     };
-    if let Err(err) = crate::settings::save(&settings) {
+    if let Err(err) = crate::settings::save(&updated) {
         crate::log::line(format!("could not save the island's new place — {err}"));
     }
+    *shared.gate.live.lock().unwrap() = Some(target.key.clone());
+    crate::log::line(format!("dropped on {} at {position}", target.key));
+    let _ = app.emit("settings-changed", updated);
+
+    // Let go on the display the surface covers, the page glides the island into
+    // its spot there; over another, the window has to move first, so it lands.
+    let dropped = Dropped { position, screen: info_of(target), glide: target_i == carry.surface };
+    if let Some(c) = shared.gate.carry.lock().unwrap().as_mut() {
+        c.dropped = Some(dropped.clone());
+    }
+    let _ = app.emit_to(WINDOW_LABEL, "island-dropped", dropped.clone());
+
+    let handle = app.clone();
+    let _ = std::thread::Builder::new().name("landing".into()).spawn(move || {
+        std::thread::sleep(LANDING_LIMIT);
+        let on_main = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            let Some(shared) = on_main.try_state::<crate::Shared>() else { return };
+            let stale = {
+                let mut slot = shared.gate.carry.lock().unwrap();
+                let stale = slot.as_ref().is_some_and(|c| c.phase == CarryPhase::Landing(landing));
+                if stale {
+                    *slot = None;
+                }
+                stale
+            };
+            if stale {
+                crate::log::line("a landing nobody finished — the island goes back by itself".to_string());
+                place_again(&on_main);
+            }
+        });
+    });
+    Some(dropped)
+}
+
+/// The glide is over: the window becomes the island's again, at its new spot.
+/// `collapsed` is what the page now wants it to be — the fold it would have
+/// asked for with `set_collapsed`.
+pub fn settle_carry(app: &AppHandle, collapsed: bool) {
+    let Some(shared) = app.try_state::<crate::Shared>() else { return };
+    shared.gate.carry.lock().unwrap().take();
+    shared.gate.collapsed.store(collapsed, Ordering::Relaxed);
+    place_again(app);
+}
+
+/// The displays changed mid-carry. A taskbar sliding out, or one moved, only
+/// moves the work area, and the zones are drawn again for it; a display gone,
+/// added, moved or rescaled takes the surface and the zones with it, and the
+/// island goes back where it was.
+fn carry_displays_changed(app: &AppHandle, now: Vec<Attached>) {
+    let Some(shared) = app.try_state::<crate::Shared>() else { return };
+    let surface = {
+        let mut slot = shared.gate.carry.lock().unwrap();
+        let Some(c) = slot.as_mut() else { return };
+        let same = c.displays.len() == now.len()
+            && c.displays.iter().zip(&now).all(|(a, b)| {
+                a.key == b.key && a.frame() == b.frame() && a.scale() == b.scale()
+            });
+        if same {
+            c.displays = now;
+            Some(c.displays[c.surface].clone())
+        } else {
+            None
+        }
+    };
+    match surface {
+        Some(display) => {
+            let _ = app.emit_to(WINDOW_LABEL, "carry-surface", info_of(&display));
+        }
+        None => {
+            if abandon_carry(app) {
+                place_again(app);
+            }
+        }
+    }
+}
+
+/// A carry that cannot finish — the island switched off, the displays changed
+/// under it: the page is told to stop drawing it, and the caller puts the
+/// window back where it was. Whether there was one.
+pub fn abandon_carry(app: &AppHandle) -> bool {
+    let Some(shared) = app.try_state::<crate::Shared>() else { return false };
+    if shared.gate.carry.lock().unwrap().take().is_none() {
+        return false;
+    }
+    crate::log::line("carry abandoned".to_string());
+    let _ = app.emit_to(WINDOW_LABEL, "carry-abandoned", ());
+    true
+}
+
+/// The window back to the island, at its spot, with the mouse and the poll
+/// settled for it.
+fn place_again(app: &AppHandle) {
+    let Some(shared) = app.try_state::<crate::Shared>() else { return };
     let collapsed = shared.gate.collapsed.load(Ordering::Relaxed);
-    apply_geometry(app, &settings.screen, &settings.position, collapsed, settings.always_visible);
+    apply_geometry(app, collapsed);
     refresh_click_through(app, &shared.gate);
-    // Back to resting if that is where the drag found it: `begin_drag` woke the
-    // poll to carry the island, and a window that is still the bar or the strip
-    // must not be left polling at 60 Hz for the rest of the session.
     shared.gate.settle(collapsed);
-    let _ = app.emit("settings-changed", settings);
+    crate::web::reanchor(app);
 }
 
-/// What a drop at `at` is stored as, in the logical pixels of the display it
-/// landed on: `screen` is that display's size and `work` its work area, both
-/// from its top-left.
+/// What a drop at `pointer`, carrying the island's resting centre at `centre`,
+/// is stored as, in the logical pixels of the display it landed on: `screen` is
+/// that display's size and `work` its work area, both from its top-left.
 ///
-/// The point is the island's resting centre where it was let go, and it is both
-/// of the points `anchor::drop_position` asks for: the island is carried by the
-/// spot it was picked up at, so what the zones light up for and where the
-/// centre was carried to are one point.
-fn stored_drop(at: Point, screen: Size, work: Rect) -> String {
-    let position = anchor::drop_position(at, at, screen, work, &anchor::METRICS, &anchor::RULES_PC);
-    // TODO(dock placement): let go along a side, the island is meant to dock
-    // there — but `parse_placement` cannot place a dock yet and would send it
-    // to the bottom right corner, a jump nobody asked for. Until it can, the
-    // island stays where it was let go, as the point the drop would have been
-    // anywhere else, exactly as it did before there were docks.
-    if anchor::is_dock(&position) {
-        return anchor::free_position(at, work);
-    }
-    position
+/// `anchor::drop_position`, the Mac's rule: the zone under the pointer when
+/// there is one, the carried centre otherwise. PC metrics and rules.
+fn stored_drop(pointer: Point, centre: Point, screen: anchor::Size, work: anchor::Rect) -> String {
+    anchor::drop_position(pointer, centre, screen, work, &anchor::METRICS, &anchor::RULES_PC)
 }
 
-/// Whether the display the island was dropped on is the one `screen` already
-/// means, so the preference is only rewritten when the drop really moved it.
-fn same_monitor(app: &AppHandle, pref: &str, dropped: &Monitor) -> bool {
-    match target_monitor(app, pref) {
-        Some(m) => m.position() == dropped.position() && m.size() == dropped.size(),
-        None => true,
-    }
-}
+/// The display the island is on, as the watchdog compares it: which one, and
+/// its place, size, work area and scale. Any change means placing it again —
+/// the work area included, because a bottom-anchored island rests on the
+/// taskbar, so moving it, resizing it or turning auto-hide on moves the island.
+type ScreenKey = (String, (i32, i32, u32, u32), (i32, i32, u32, u32), u64);
 
-/// Position, size, work area and scale of the monitor the island lives on. Any
-/// change here means the island has to be placed again — the work area included,
-/// because a bottom-anchored island rests on the taskbar, so moving it, resizing
-/// it or turning auto-hide on moves the island too.
-type ScreenKey = (i32, i32, u32, u32, i32, i32, u32, u32, u64);
-
-fn current_screen_key(app: &AppHandle) -> Option<ScreenKey> {
-    let pref = app
-        .try_state::<crate::Shared>()
-        .map(|s| s.settings.lock().unwrap().screen.clone())
-        .unwrap_or_else(|| "primary".into());
-    let m = target_monitor(app, &pref)?;
-    let p = m.position();
-    let size = m.size();
-    let a = m.work_area();
-    Some((
-        p.x,
-        p.y,
-        size.width,
-        size.height,
-        a.position.x,
-        a.position.y,
-        a.size.width,
-        a.size.height,
+fn screen_key(d: &Attached) -> ScreenKey {
+    let m = &d.monitor;
+    let (p, s, a) = (m.position(), m.size(), m.work_area());
+    (
+        d.key.clone(),
+        (p.x, p.y, s.width, s.height),
+        (a.position.x, a.position.y, a.size.width, a.size.height),
         m.scale_factor().to_bits(),
-    ))
+    )
 }
 
 /// Emits `cursor` (window-logical coordinates) at ~60 Hz while the island is
@@ -940,6 +1254,8 @@ pub fn spawn_cursor_poll(app: AppHandle, gate: Arc<PollGate>) {
         let mut last = (f64::MIN, f64::MIN);
         // The cursor as the OS reported it, before any window arithmetic.
         let mut last_physical: Option<(f64, f64)> = None;
+        // Where the pointer was last said to be on a carry's surface.
+        let mut carried = (f64::MIN, f64::MIN);
         let mut ticks: u32 = 0;
         let mut was_fast = false;
         let mut period = SLOW;
@@ -973,23 +1289,35 @@ pub fn spawn_cursor_poll(app: AppHandle, gate: Arc<PollGate>) {
             // Monitors get plugged in, unplugged, rearranged and rescaled, and
             // an island pinned to coordinates that no longer exist is an island
             // nobody can reach. Checked in the resting tick above all, which is
-            // where the island actually spends its life.
+            // where the island actually spends its life. And the pointer moves
+            // to another display, which in the modes that follow it is where
+            // the island goes — but not while a card is open or it is in the
+            // hand (`follow`).
             if watching {
-                let now = current_screen_key(&app);
-                if now.is_some() && now != last_screen {
-                    let first = last_screen.is_none();
-                    last_screen = now;
-                    if !first {
-                        crate::log::line("display layout changed — repositioning".to_string());
-                        // With the screen, not bare: a dropped point is a
-                        // fraction of the work area, so the page cannot
-                        // draw the island until it knows the new one.
-                        let pref = app
-                            .try_state::<crate::Shared>()
-                            .map(|s| s.settings.lock().unwrap().screen.clone())
-                            .unwrap_or_else(|| "primary".into());
-                        let info = screen_info(&app, &pref);
-                        let _ = app.emit_to(WINDOW_LABEL, "screen-changed", info);
+                // Every page hears of a change to the displays themselves.
+                let (displays, displays_changed) = monitors::refresh(&app);
+                if gate.carrying() {
+                    if displays_changed {
+                        let handle = app.clone();
+                        let _ = app.run_on_main_thread(move || carry_displays_changed(&handle, displays));
+                    }
+                } else if let Some(now) = follow(&app, displays) {
+                    let now_key = screen_key(&now.display);
+                    if last_screen.as_ref() != Some(&now_key) {
+                        let first = last_screen.is_none();
+                        last_screen = Some(now_key);
+                        if !first {
+                            crate::log::line(format!(
+                                "display layout changed — repositioning on {}",
+                                now.display.key
+                            ));
+                            // With the screen, not bare: a dropped point is a
+                            // fraction of the work area, and the display's key
+                            // says which spot is its own, so the page cannot
+                            // draw the island until it knows both.
+                            let info = info_of(&now.display);
+                            let _ = app.emit_to(WINDOW_LABEL, "screen-changed", info);
+                        }
                     }
                 }
             }
@@ -1043,7 +1371,40 @@ pub fn spawn_cursor_poll(app: AppHandle, gate: Arc<PollGate>) {
             repaired = false;
 
             let Some((cx, cy)) = cursor_physical() else { continue };
-            let dragging = { gate.drag.lock().unwrap().is_some() };
+
+            // In the hand, the poll is what carries it, ahead of everything
+            // below: the window is the surface, and lets every click through
+            // until the island has landed.
+            if let Some(carry) = carry_view(&gate) {
+                if carry.phase != CarryPhase::Carrying {
+                    // Landing: the page glides it, then asks for the window back.
+                    continue;
+                }
+                if !left_button_down() {
+                    // The page's pointer-up is the drop. This is for the one it
+                    // never hears — capture lost to a window that moved under it.
+                    let handle = app.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        let _ = end_carry(&handle, None);
+                    });
+                    continue;
+                }
+                if let Some(next) = carry.displays.iter().position(|d| d.holds(cx, cy)) {
+                    if next != carry.surface {
+                        let handle = app.clone();
+                        let _ = app.run_on_main_thread(move || carry_onto(&handle, next));
+                    }
+                }
+                let d = &carry.displays[carry.surface];
+                let (f, scale) = (d.frame(), d.scale());
+                let at = ((cx - f.x) / scale, (cy - f.y) / scale);
+                if at != carried {
+                    carried = at;
+                    let _ = win.emit("cursor", CursorPayload { x: at.0, y: at.1 });
+                }
+                continue;
+            }
+            carried = (f64::MIN, f64::MIN);
 
             // A pointer that has not moved has nothing new to say, and each of
             // the window's position, scale and size below is a question the
@@ -1052,26 +1413,13 @@ pub fn spawn_cursor_poll(app: AppHandle, gate: Arc<PollGate>) {
             // the move filter further down would give, a step earlier — but for
             // a window that moved under a still pointer, so the full path still
             // runs four times a second whatever the pointer does.
-            if !dragging && last_physical == Some((cx, cy)) && ticks % 15 != 0 {
+            if last_physical == Some((cx, cy)) && ticks % 15 != 0 {
                 continue;
             }
             last_physical = Some((cx, cy));
 
             let Ok(origin) = win.outer_position() else { continue };
             let scale = win.scale_factor().unwrap_or(1.0);
-
-            // A picked-up island follows the pointer from here, ahead of the
-            // move filter below: a drag that creeps a pixel at a time is
-            // still a drag, and it must not be the one thing that stutters.
-            if dragging {
-                if left_button_down() {
-                    drag_to(&app, &gate, (cx, cy));
-                    continue;
-                }
-                let handle = app.clone();
-                let _ = app.run_on_main_thread(move || finish_drag(&handle));
-                continue;
-            }
 
             let x = (cx - origin.x as f64) / scale;
             let y = (cy - origin.y as f64) / scale;
@@ -1162,7 +1510,13 @@ fn collapsed_region(asleep: bool, rest: (f64, f64)) -> (f64, f64, f64, f64) {
 ///
 /// In standby neither hands the strip anything: the point of the mode is that
 /// hovering the edge does nothing and only a message reopens the island.
+///
+/// Nothing while the island is in the hand: the carry decides what its surface
+/// lets through, and `settle_carry` comes back here once it has landed.
 pub fn refresh_click_through(app: &AppHandle, gate: &PollGate) {
+    if gate.carrying() {
+        return;
+    }
     let asleep = gate.asleep();
     if platform::CURSOR_POLL {
         set_ignore_cursor(app, asleep);
@@ -1203,18 +1557,20 @@ mod tests {
     // is tested in anchor.rs, against the table the Swift suite writes. What is
     // left here is what this file adds to it.
 
-    /// What a drop is stored as on a PC: `anchor::drop_position`, less the
-    /// docks nothing here can place yet.
+    /// What a drop is stored as on a PC: `anchor::drop_position`, with the PC's
+    /// metrics and rules.
     mod dropping {
         use super::*;
+        use crate::anchor::{Rect, Size};
 
         /// A 1080p screen with a 40 px taskbar along the bottom, the same as
         /// the Swift suite's.
         const SCREEN: Size = Size { w: 1920.0, h: 1080.0 };
         const WORK: Rect = Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1040.0 };
 
+        /// Let go with the island centred on the pointer.
         fn drop_at(x: f64, y: f64) -> String {
-            stored_drop(Point { x, y }, SCREEN, WORK)
+            stored_drop(Point { x, y }, Point { x, y }, SCREEN, WORK)
         }
 
         #[test]
@@ -1240,18 +1596,34 @@ mod tests {
             assert_eq!(drop_at(600.0, 16.0), "free:0.3125,0.0154");
         }
 
-        /// TODO(dock placement): `left:0.5` once a dock can be placed.
+        /// Against a side it docks there, where the pointer is along it.
         #[test]
-        fn let_go_against_a_side_it_stays_where_it_was_let_go() {
-            assert_eq!(drop_at(4.0, 520.0), "free:0.0021,0.5");
-            assert!(matches!(parse_placement(&drop_at(4.0, 520.0)), Placement::Free { .. }));
-            assert_eq!(drop_at(1915.0, 100.0), "free:0.9974,0.0962");
+        fn let_go_against_a_side_it_docks_there() {
+            assert_eq!(drop_at(4.0, 520.0), "left:0.5");
+            assert_eq!(parse_placement(&drop_at(4.0, 520.0)), Placement::Dock { side: Side::Left, fy: 0.5 });
+            assert_eq!(drop_at(1915.0, 100.0), "right:0.0962");
         }
 
-        /// One written by a build that can place it, read by one that cannot.
+        /// The pointer says which zone, the carried centre where it lands out
+        /// in the open — the Mac's two points, not one.
         #[test]
-        fn a_dock_lands_in_the_corner_an_older_build_puts_it_in() {
-            assert_eq!(parse_placement("left:0.4"), Placement::Preset(Edge::Bottom, Align::Right));
+        fn the_pointer_aims_and_the_centre_lands() {
+            // Held by its right end, the bar is let go with the pointer in the
+            // bottom-right zone and its centre well outside it: the zone wins.
+            let pointer = Point { x: 1890.0, y: 1020.0 };
+            let centre = Point { x: 1760.0, y: 1020.0 };
+            assert_eq!(stored_drop(pointer, centre, SCREEN, WORK), "bottom-right");
+            // Out in the open, what is stored is where the island is, not the hand.
+            let pointer = Point { x: 700.0, y: 500.0 };
+            let centre = Point { x: 600.0, y: 500.0 };
+            assert_eq!(stored_drop(pointer, centre, SCREEN, WORK), "free:0.3125,0.4808");
+        }
+
+        /// One written by a newer build, or by hand, reads as somewhere.
+        #[test]
+        fn anything_unknown_lands_in_the_default_corner() {
+            assert_eq!(parse_placement("left:0.4"), Placement::Dock { side: Side::Left, fy: 0.4 });
+            assert_eq!(parse_placement("left:banana"), Placement::Preset(Edge::Bottom, Align::Right));
             assert_eq!(parse_placement("free:banana"), Placement::Preset(Edge::Bottom, Align::Right));
             assert_eq!(parse_placement("free:2,-1"), Placement::Free { fx: 1.0, fy: 0.0 });
         }
@@ -1262,6 +1634,7 @@ mod tests {
         #[test]
         fn a_free_island_near_the_top_rests_flush_against_it() {
             let screen = ScreenInfo {
+                key: "w:test".into(),
                 x: 0.0,
                 y: 0.0,
                 width: SCREEN.w,
@@ -1487,6 +1860,33 @@ mod tests {
             assert!(gate.wants_mouse_at_rest(), "standby has no fold to hold on a bar");
             gate.always_visible.store(false, Ordering::Relaxed);
             assert!(!gate.wants_mouse_at_rest(), "folded away in standby, only a message brings it back");
+        }
+
+        /// A docked island's windows — open, at rest and hidden — against
+        /// either side, in the work area's logical px.
+        #[test]
+        fn a_docked_island_stands_against_its_side() {
+            let (aw, ah) = (1920.0, 1040.0);
+            let tab = anchor::METRICS.tab;
+            // Halfway down the left: the tab's top is half a tab above the middle.
+            let (w, h, x, y) = dock_window(Side::Left, 0.5, aw, ah, Fold::Bar);
+            assert_eq!((w, h, x), (DOCK_REST_W, DOCK_REST_H, 0.0));
+            assert_eq!(y, ah / 2.0 - tab.h / 2.0);
+            // Hidden, the strip along the same side, from the same top.
+            assert_eq!(dock_window(Side::Left, 0.5, aw, ah, Fold::Strip), (DOCK_STRIP_W, tab.h, 0.0, y));
+            // On the right, flush with the right edge.
+            let (w, _, x, _) = dock_window(Side::Right, 0.5, aw, ah, Fold::Bar);
+            assert_eq!(x + w, aw);
+            // Open, the panel against the bezel and centred on the tab.
+            let (pw, ph, px, py) = dock_window(Side::Right, 0.5, aw, ah, Fold::Panel);
+            assert_eq!((pw, ph), (PANEL_W, PANEL_H));
+            assert_eq!(px + pw, aw);
+            assert_eq!(py + ph / 2.0, ah / 2.0);
+            // At the very bottom the handle is cut short rather than hung over
+            // the taskbar, whose clicks the window would take.
+            let (_, h, _, y) = dock_window(Side::Left, 1.0, aw, ah, Fold::Bar);
+            assert_eq!(y + h, ah);
+            assert_eq!(h, tab.h);
         }
 
         /// A display the island is not at the origin of, at 200%: the bar has

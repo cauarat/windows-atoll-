@@ -263,6 +263,7 @@ pub fn is_free(p: &str) -> bool {
     p.starts_with(FREE_PREFIX)
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn is_dock(p: &str) -> bool {
     parse_dock(p).is_some()
 }

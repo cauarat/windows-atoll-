@@ -80,31 +80,95 @@ body {
   will-change: width, height, left, top;
 }
 
-/* The hold that unsticks the island.
-   Two seconds of nothing reads as a hang, so the ring grows for exactly that
-   long and then stays lit while the island is being carried. A box-shadow
-   rather than a transform: `applyGeometry` rewrites the island's own transform
-   every frame, and this has to survive that. */
-#grab-glow {
+/* Carrying the island (island.ts). While Rust turns the window into the
+   surface it is carried on, the island is out of sight: for a frame the window
+   has moved to the display's corner and the page has not yet followed it. */
+[data-carrying="lifting"] #island,
+[data-carrying="lifting"] #edge-ring,
+[data-carrying="lifting"] #dock-handle {
+  visibility: hidden;
+}
+
+/* The zones a carry lights up — IslandDropZonesView: the six spots and a strip
+   down each side, on the display under the pointer, the one under it lit in the
+   app's blue. Under the island, which is carried over them. Faded in, and gone
+   at once when it is let go. */
+#drop-zones {
   position: absolute;
   inset: 0;
-  border-radius: inherit;
   pointer-events: none;
   opacity: 0;
-  box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.5);
 }
 
-#grab-glow.filling {
+#drop-zones.on {
   opacity: 1;
-  box-shadow: 0 0 18px 5px rgba(255, 255, 255, 0.45);
-  transition: box-shadow 2s linear, opacity 0.25s linear;
+  transition: opacity 0.15s ease-out;
 }
 
-/* Lifted: off the surface it was stuck to, and following the pointer. */
-#grab-glow.lifted {
+/* RoundedRectangle(16) filled black at 22 %, a 1.5 pt white stroke at 55 %
+   inside its edge, and a shadow — SwiftUI's radius 6 is a 12 px CSS blur. The
+   stroke is an inset shadow rather than a border, which Chromium would snap to
+   whole pixels; the shadow a drop shadow, so a see-through fill casts as faint
+   a shadow as SwiftUI's does. */
+.drop-zone {
+  position: absolute;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+  filter: drop-shadow(0 0 12px rgba(0, 0, 0, 0.25));
+  transition: background-color 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+
+.drop-zone.hot {
+  background: rgba(59, 158, 255, 0.22);
+  box-shadow: inset 0 0 0 2.5px #3b9eff;
+}
+
+/* Where the island would land: its silhouette, inside the lit zone. Its corner
+   is set inline — 10, or half the shorter side. A side's follows the pointer
+   up and down it. */
+#drop-landing {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.6);
+  box-shadow: inset 0 0 0 1.5px #3b9eff;
+  opacity: 0;
+  transition: left 0.08s ease-out, top 0.08s ease-out, opacity 0.12s ease-out;
+}
+
+#drop-landing.on {
   opacity: 1;
-  box-shadow: 0 10px 28px 6px rgba(0, 0, 0, 0.55), 0 0 0 1.5px rgba(255, 255, 255, 0.55);
-  transition: box-shadow 0.18s ease-out;
+}
+
+/* The handle under a docked tab — IslandDockHandle: black, 4 wide, round caps,
+   a quarter arc from the bezel under the tab to its inner corner. The band is
+   what takes the press that pulls the tab along its edge or away; it shows
+   only while the tab rests. */
+#dock-handle {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease-in-out;
+}
+
+#dock-handle.on {
+  pointer-events: auto;
+  opacity: 1;
+}
+
+#dock-handle svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 28px;
+  overflow: visible;
+}
+
+#dock-handle path {
+  fill: none;
+  stroke: #000;
+  stroke-width: 4;
+  stroke-linecap: round;
 }
 
 #island-clip {
