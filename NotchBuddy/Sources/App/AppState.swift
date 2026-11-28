@@ -97,30 +97,6 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(showAgentsPanel, forKey: "showAgentsPanel") }
     }
 
-    /// The wheel on the mouse: both buttons together opens it.
-    @Published var radialEnabled: Bool = false {
-        didSet {
-            UserDefaults.standard.set(radialEnabled, forKey: "radialEnabled")
-            if radialEnabled { RadialChordTap.shared.start() }
-            else { RadialChordTap.shared.stop() }
-        }
-    }
-
-    /// Set when the tap could not be created. The permission was refused or
-    /// taken away; trust this over `AXIsProcessTrusted`, which lags a revoke.
-    @Published var radialTapFailed: Bool = false
-
-    /// The wedges, in order. Unknown names are dropped on load, so removing an
-    /// action in a later version cannot leave a wheel that will not open.
-    @Published var radialSlots: [String] = RadialAction.defaults.map(\.rawValue) {
-        didSet {
-            if let d = try? JSONEncoder().encode(radialSlots) {
-                UserDefaults.standard.set(d, forKey: "radialSlots")
-            }
-        }
-    }
-
-    var radialActions: [RadialAction] { radialSlots.compactMap(RadialAction.init(rawValue:)) }
 
     /// How big a `.large` view gets. `nil` takes the designed size.
     @Published var largeIslandWidth: CGFloat? = nil {
@@ -1012,9 +988,6 @@ final class AppState: ObservableObject {
         if let v = ud.object(forKey: "islandSnow") as? Bool { islandSnow = v }
         if let v = ud.object(forKey: "christmasMusic") as? Bool { christmasMusic = v }
         showAgentsPanel = ud.bool(forKey: "showAgentsPanel")
-        radialEnabled = ud.bool(forKey: "radialEnabled")
-        if let d = ud.data(forKey: "radialSlots"),
-           let a = try? JSONDecoder().decode([String].self, from: d) { radialSlots = a }
         // A size stored under an older build can sit outside the range the
         // slider now offers. Clamp on the way in, so the number in Settings and
         // the size the island actually takes never disagree.

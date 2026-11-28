@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+The radial menu is rebuilt from scratch: your Dock in a ring around the pointer, opened with the middle mouse button or ⌥Space.
+
+- **Your apps in a ring, at the pointer.** Press the middle mouse button (or ⌥Space) and the Dock's apps, the other open apps, your Dock folders, Notchy and the Trash appear in a ring around the pointer. Flick toward one and let go — the direction is what counts, not reaching the icon — or click quickly and choose with a second click. Finder is always at 12 o'clock and nothing moves when an app opens or quits, so the same flick always opens the same app.
+- **Looks like the Dock.** Liquid Glass on macOS 26 and later, the frosted glass before it, and a plain outline under Reduce Transparency or Increase Contrast. The app you aim at grows the way Dock icons do, its name shows in the middle, and dots mark the apps that are open.
+- **Notchy's actions in one slot.** Open Notchy, Clipboard, Play/Pause, Next, Focus timer and Settings fan out from the Notchy slot. The wheel's old choices carry over.
+- **Keyboard, menu and more.** ← → walk the ring, typing jumps to an app, right-click an app to show, hide, quit, keep it in the ring or remove it, and pressing twice goes back to the previous app.
+- **Your middle click, where you want it.** Settings → Radial menu lists apps that keep their middle click (a browser opening links in new tabs, say).
+- **It says when Accessibility is gone.** macOS used to forget the permission after an update while System Settings still showed it on, and the menu went quietly dead. Notchy now says so once, in the notch, with the way back, and the ring starts again by itself once the permission is there.
+- The left-and-right-buttons chord is gone: a trackpad could never do it.
+
 ## 0.1.32 — November 28, 2026
 
 Notchy's Christmas music starts at half volume, and on the Mac it no longer wakes up whatever you were listening to before.

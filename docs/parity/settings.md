@@ -306,9 +306,9 @@ How Windows should be organised to mirror the Mac: split main.ts (2512 lines, on
 
 ### W-32 — Radial menu pane missing
 
-- **Mac:** `RadialSettingsView.swift:4-121; RadialAction.swift; RadialGeometry.swift:25-26` — GroupBox: checkbox 'Use the radial menu' (default off), hint, permission row (dot #34D399 ok / #F5A524, text, 'Open Settings'), trackpad hint. GroupBox 'What is on the wheel': hint 'Between 2 and 8…', a row per slot (16pt icon, popup of 9 actions, ⌃ ⌄ ⊖ with remove disabled at 2), menu '+ Add' while below 8.
+- **Mac:** `NotchBuddy/Sources/App/Radial/AppRingSettingsView.swift` — the toggle and its Accessibility row; "Open it with" (middle button + the apps that keep their middle click, side button, keyboard shortcut, press twice for the previous app); "On the ring" (Dock apps, other open apps, Dock folders, Trash, Notchy; your apps; hidden from the ring); "In the Notchy slot" (1–9 actions, ⌃ ⌄ ⊖); "Look" (style, accent colour); "Show the ring".
 - **Windows:** `none` — No radial menu exists on Windows.
-- **Fix:** Feature port: a low-level mouse hook (SetWindowsHookEx WH_MOUSE_LL in a Rust thread) detects the left+right chord and suppresses the context menu; a transparent always-on-top wheel window draws the wedges. Windows needs no Accessibility permission, so the permission row becomes a constant 'granted' state or is omitted. Settings pane = a 1:1 port of RadialSettingsView with radialEnabled/radialSlots in settings.rs/state.ts and a RadialAction TS twin, parity-tested.
+- **Fix:** a row-for-row port with the settings in `settings.rs`/`state.ts`. Windows has no Accessibility permission, so its row becomes the trigger-status row (touchpad three-finger tap → middle button on Windows, the portal shortcut on Wayland) — platform-forced.
 - **Phase:** Phase 7
 
 ### W-33 — AI Agents pane missing (and no AI Agents panel at all on Windows)

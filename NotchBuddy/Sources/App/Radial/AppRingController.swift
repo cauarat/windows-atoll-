@@ -1,0 +1,687 @@
+import AppKit
+import SwiftUI
+
+/// The app ring on screen: opens it where the pointer is, follows the aim,
+/// runs what was chosen, and puts everything away again.
+///
+/// The panel covers the whole display the pointer is on, with an almost
+/// transparent shield, so a click anywhere while the ring is open lands here
+/// and never in the app underneath — no tap needed for that, and it holds
+/// without Accessibility too. Other displays get a shield of their own. The
+/// display link that follows the pointer exists only while the ring is open.
+@MainActor
+final class AppRingController: NSObject {
+    static let shared = AppRingController()
+
+    let model = AppRingModel()
+    var doublePressEnabled = AppRingCatalog.Defaults.doublePress {
+        didSet { machine.doublePressEnabled = doublePressEnabled }
+    }
+
+    private var machine = AppRingTriggerMachine()
+    private var navigator = AppRingNavigator()
+    private var panel: AppRingPanel?
+    private var container: AppRingContainerView?
+    private var shields: [NSPanel] = []
+    private var displayLink: CADisplayLink?
+    private var source: AppRingTriggerSource?
+    private var panelOriginCG: CGPoint = .zero
+    private var centerCG: CGPoint = .zero
+    private var lastPointer: CGPoint?
+    private var aimedAt: TimeInterval = 0
+    private var releaseMisses = 0
+    private var restoreKey: NSWindow?
+    private var observers: [NSObjectProtocol] = []
+    private var closeWork: DispatchWorkItem?
+    /// The displays as they were when the ring opened.
+    fileprivate var screensAtOpen: [CGRect] = []
+
+    var isOpen: Bool { machine.isOpen }
+
+    private override init() {
+        super.init()
+        machine.doublePressEnabled = doublePressEnabled
+    }
+
+    // MARK: Input
+
+    func input(_ input: AppRingInput) {
+        if case .press(let s, _, _) = input, !machine.isOpen { source = s }
+        perform(machine.step(input))
+    }
+
+    /// The tap was turned off and on again: a held button may have been let
+    /// go without the ring hearing it.
+    func inputWasReset() {
+        if case .holding = machine.phase { close(animated: true, reason: "tap reset") }
+    }
+
+    private func perform(_ outputs: [AppRingOutput]) {
+        for output in outputs {
+            switch output {
+            case .open(let at, let sticky): open(at: at, sticky: sticky)
+            case .aim(let v): aim(v)
+            case .becomeSticky: becomeSticky()
+            case .commit(let v): commit(v)
+            case .close: close(animated: true, reason: "gesture")
+            case .previousApp: AppRingActivation.previousApp()
+            }
+        }
+    }
+
+    // MARK: Opening
+
+    func prewarm() { _ = ensurePanel() }
+
+    private func open(at p: CGPoint, sticky: Bool) {
+        closeWork?.cancel()
+        closeWork = nil
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let screen = NSScreen.screens.first {
+            AppRingGeometry.flipped($0.frame, primaryHeight: primaryHeight).contains(p)
+        } ?? NSScreen.main ?? NSScreen.screens.first
+        guard let screen, let panel = ensurePanel() else {
+            machine.reset()
+            return
+        }
+
+        let composition = AppRingData.shared.compose()
+        let geometry = AppRingGeometry(slotCount: composition.tier)
+        let screenCG = AppRingGeometry.flipped(screen.frame, primaryHeight: primaryHeight)
+        let visibleCG = AppRingGeometry.flipped(screen.visibleFrame, primaryHeight: primaryHeight)
+        centerCG = AppRingGeometry.clamp(center: p, outer: geometry.outer, in: visibleCG)
+        panelOriginCG = screenCG.origin
+        machine.placed(center: centerCG, outer: geometry.outer)
+
+        let prefs = AppRingPreferences.shared
+        let ws = NSWorkspace.shared
+        model.composition = composition
+        model.geometry = geometry
+        var icons: [String: NSImage] = [:]
+        for item in composition.items { icons[item.id] = AppRingData.shared.icon(for: item) }
+        model.icons = icons
+        model.center = CGPoint(x: centerCG.x - panelOriginCG.x, y: centerCG.y - panelOriginCG.y)
+        model.target = nil
+        model.fanSlot = nil
+        model.fanItems = []
+        model.fanTarget = nil
+        model.filter = ""
+        model.hint = sticky ? "Click to choose" : ""
+        model.look = AppRingLook.resolve(prefs.look,
+                                         macOSMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+                                         reduceTransparency: ws.accessibilityDisplayShouldReduceTransparency,
+                                         increaseContrast: ws.accessibilityDisplayShouldIncreaseContrast)
+        model.dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        model.accent = prefs.accent.hex.map { Color(hex: $0) } ?? Color(nsColor: .controlAccentColor)
+        model.reduceMotion = ws.accessibilityDisplayShouldReduceMotion
+        model.shown = false
+        navigator = AppRingNavigator()
+        lastPointer = nil
+        releaseMisses = 0
+
+        screensAtOpen = NSScreen.screens.map(\.frame)
+        panel.setFrame(screen.frame, display: false)
+        panel.orderFrontRegardless()
+        showShields(except: screen)
+        AppRingInputTap.setRingOpen(true)
+        if sticky || source == .shortcut { takeKeyboard() }
+        startFollowing()
+        observeWhileOpen()
+        SoundEngine.shared.play("peek")
+        appendAppLog("radial.log", "ring opened by \(source?.rawValue ?? "?")\(sticky ? " for clicking" : ""): "
+                     + "\(composition.items.count) items in \(composition.tier) slots")
+        DispatchQueue.main.async { self.model.shown = true }
+    }
+
+    private func becomeSticky() {
+        model.hint = "Click to choose"
+        takeKeyboard()
+    }
+
+    private func takeKeyboard() {
+        guard let panel, !panel.isKeyWindow else { return }
+        // Only one of Notchy's own windows is ever given back the keyboard;
+        // another app's window keeps it by itself, since Notchy never activates.
+        let key = NSApp.keyWindow
+        restoreKey = (key !== panel) ? key : nil
+        panel.makeKey()
+        panel.makeFirstResponder(container)
+    }
+
+    // MARK: Following the pointer
+
+    private func startFollowing() {
+        guard displayLink == nil, let view = container else { return }
+        let link = view.displayLink(target: self, selector: #selector(tick(_:)))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    private func stopFollowing() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        guard machine.isOpen else { return }
+        #if DEBUG
+        if frozen { return }
+        #endif
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let p = AppRingGeometry.flipped(NSEvent.mouseLocation, primaryHeight: primaryHeight)
+        if p != lastPointer {
+            lastPointer = p
+            perform(machine.step(.move(to: p)))
+            followFan(p)
+        }
+        guard machine.isOpen else { return }
+        openFanOnDwell()
+        catchLostRelease(at: p)
+    }
+
+    /// A release the tap never reported (it was switched off for being slow,
+    /// or the button came up while another app had a grab) would leave the
+    /// ring held for ever. The hardware's own state is the tie-breaker.
+    private func catchLostRelease(at p: CGPoint) {
+        guard case .holding(let held, _, _) = machine.phase else { releaseMisses = 0; return }
+        // `pressedMouseButtons` is the hardware's answer, whoever swallowed
+        // the events: bit n is button n.
+        let buttons = NSEvent.pressedMouseButtons
+        let down: Bool
+        switch held {
+        case .middle: down = buttons & (1 << 2) != 0
+        case .side:
+            let number = Int(AppRingPreferences.shared.sideButton.buttonNumber ?? 3)
+            down = buttons & (1 << number) != 0
+        case .trackpadClick: down = buttons & 1 != 0
+        case .shortcut:
+            down = CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(AppRingPreferences.shared.shortcutCode))
+        case .trackpadTap, .button: down = true
+        }
+        releaseMisses = down ? 0 : releaseMisses + 1
+        if releaseMisses >= 2 {
+            releaseMisses = 0
+            perform(machine.step(.release(held, at: p, t: ProcessInfo.processInfo.systemUptime)))
+        }
+    }
+
+    // MARK: Aiming
+
+    private func aim(_ v: CGVector?) {
+        guard let v else {
+            if model.fanSlot == nil { setTarget(nil) }
+            return
+        }
+        let slot = model.geometry.nearestSlot(to: AppRingGeometry.angle(of: v), occupied: model.composition.occupied)
+        if model.fanSlot != nil, slot != model.fanSlot, let p = lastPointer,
+           AppRingGeometry.length(vector(fromCentreTo: p)) < model.geometry.outer {
+            // Back inside the ring, pointing somewhere else: the fan folds.
+            closeFan()
+        }
+        if model.fanSlot == nil { setTarget(slot) }
+    }
+
+    private func setTarget(_ slot: Int?) {
+        guard model.target != slot else { return }
+        model.target = slot
+        aimedAt = ProcessInfo.processInfo.systemUptime
+        navigator.pointerFocused(slot)
+    }
+
+    private func vector(fromCentreTo p: CGPoint) -> CGVector {
+        CGVector(dx: p.x - centerCG.x, dy: p.y - centerCG.y)
+    }
+
+    // MARK: Fans
+
+    private func fanCount(_ slot: Int) -> Int? {
+        guard slot < model.composition.slots.count, let item = model.composition.slots[slot] else { return nil }
+        switch item.kind {
+        case .notchy: return AppRingPreferences.shared.notchyActions.count
+        case .more: return model.composition.overflow.count
+        default: return nil
+        }
+    }
+
+    private func openFanOnDwell() {
+        guard model.fanSlot == nil, let t = model.target, fanCount(t) != nil else { return }
+        let past = lastPointer.map { AppRingGeometry.length(vector(fromCentreTo: $0)) > model.geometry.outer } ?? false
+        if past || ProcessInfo.processInfo.systemUptime - aimedAt >= AppRingCatalog.fanDwell {
+            openFan(t)
+        }
+    }
+
+    private func openFan(_ slot: Int) {
+        guard let item = model.composition.slots[slot] else { return }
+        switch item.kind {
+        case .notchy:
+            model.fanItems = AppRingPreferences.shared.notchyActions.map { a in
+                AppRingFanItem(id: a.rawValue, title: a.title, translatable: true, symbol: a.icon,
+                               icon: nil, available: a.isAvailable, action: a, item: nil)
+            }
+        case .more:
+            model.fanItems = model.composition.overflow.map { o in
+                AppRingFanItem(id: o.id, title: o.title, translatable: false, symbol: nil,
+                               icon: AppRingData.shared.icon(for: o), available: true, action: nil, item: o)
+            }
+        default:
+            return
+        }
+        model.fanTarget = nil
+        model.fanSlot = slot
+        model.target = slot
+    }
+
+    private func closeFan() {
+        model.fanSlot = nil
+        model.fanItems = []
+        model.fanTarget = nil
+    }
+
+    private func followFan(_ p: CGPoint) {
+        guard let f = model.fanSlot else { return }
+        let size = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
+        let k = model.geometry.fanHover(vector(fromCentreTo: p), anchor: model.geometry.angle(ofSlot: f),
+                                        count: model.fanItems.count, item: size)
+        if model.fanTarget != k { model.fanTarget = k }
+    }
+
+    // MARK: Choosing
+
+    private func commit(_ v: CGVector) {
+        if let f = model.fanSlot {
+            if let k = model.fanTarget {
+                runFan(slot: f, index: k)
+            } else {
+                stayOpen()
+            }
+            return
+        }
+        guard let slot = model.geometry.nearestSlot(to: AppRingGeometry.angle(of: v),
+                                                    occupied: model.composition.occupied) else {
+            close(animated: true, reason: "nothing aimed")
+            return
+        }
+        commitSlot(slot)
+    }
+
+    private func commitSlot(_ slot: Int) {
+        guard let item = model.composition.slots[slot] else { close(animated: true, reason: "empty slot"); return }
+        if fanCount(slot) != nil {
+            // Flicked onto the Notchy slot or "+n": what is inside fans out and
+            // the ring stays for the next click.
+            setTarget(slot)
+            openFan(slot)
+            stayOpen()
+            return
+        }
+        finish { AppRingActivation.open(item) }
+    }
+
+    private func runFan(slot: Int, index: Int) {
+        guard index < model.fanItems.count else { return }
+        let fan = model.fanItems[index]
+        if let action = fan.action {
+            guard fan.available else { NSSound.beep(); return }
+            finish { action.perform() }
+        } else if let item = fan.item {
+            finish { AppRingActivation.open(item) }
+        }
+    }
+
+    /// The machine let go (a commit), but the ring has more to offer: back
+    /// into click mode, where it was.
+    private func stayOpen() {
+        machine.stayOpenForClick(at: centerCG)
+        model.hint = "Click to choose"
+        takeKeyboard()
+    }
+
+    /// Closes, then runs the choice once the panel is gone, so an app coming
+    /// forward never races the ring going away.
+    private func finish(_ action: @escaping @MainActor () -> Void) {
+        SoundEngine.shared.play("blip")
+        close(animated: true, reason: "chosen")
+        DispatchQueue.main.async { action() }
+    }
+
+    // MARK: Closing
+
+    func close(animated: Bool, reason: String = "closed") {
+        if machine.isOpen || panel?.isVisible == true {
+            appendAppLog("radial.log", "ring closed: \(reason)")
+        }
+        #if DEBUG
+        frozen = false
+        #endif
+        machine.reset()
+        AppRingInputTap.setRingOpen(false)
+        stopFollowing()
+        stopObserving()
+        source = nil
+        let wasKey = panel?.isKeyWindow ?? false
+        let restore = restoreKey
+        restoreKey = nil
+        closeWork?.cancel()
+        let hide = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.panel?.orderOut(nil)
+            self.shields.forEach { $0.orderOut(nil) }
+            self.closeFan()
+            self.model.target = nil
+            self.closeWork = nil
+        }
+        closeWork = hide
+        if animated && model.shown {
+            model.shown = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + AppRingCatalog.closeDuration + 0.04, execute: hide)
+        } else {
+            model.shown = false
+            hide.perform()
+        }
+        if wasKey, let restore, restore.isVisible { restore.makeKey() }
+    }
+
+    private func observeWhileOpen() {
+        stopObserving()
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppRingController.shared.close(animated: false, reason: "space changed") }
+        })
+        // Posted for more than a display coming or going (it fires as the
+        // ring itself appears), so only an actual change of frames counts.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                let c = AppRingController.shared
+                if NSScreen.screens.map(\.frame) != c.screensAtOpen {
+                    c.close(animated: false, reason: "displays changed")
+                }
+            }
+        })
+    }
+
+    private func stopObserving() {
+        for o in observers {
+            NSWorkspace.shared.notificationCenter.removeObserver(o)
+            NotificationCenter.default.removeObserver(o)
+        }
+        observers.removeAll()
+    }
+
+    // MARK: Clicks and keys, from the panel
+
+    func mouseDown(_ event: NSEvent, right: Bool) {
+        guard machine.isOpen else { return }
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let p = AppRingGeometry.flipped(NSEvent.mouseLocation, primaryHeight: primaryHeight)
+        if right {
+            showMenu(at: p, event: event)
+            return
+        }
+        if let f = model.fanSlot {
+            let size = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
+            if let k = model.geometry.fanHover(vector(fromCentreTo: p), anchor: model.geometry.angle(ofSlot: f),
+                                               count: model.fanItems.count, item: size) {
+                runFan(slot: f, index: k)
+                return
+            }
+        }
+        switch machine.phase {
+        case .sticky: perform(machine.step(.click(at: p)))
+        case .holding, .idle: break
+        }
+    }
+
+    /// A click on another display: the ring closes, and the click goes nowhere.
+    func shieldClicked() { close(animated: true, reason: "click on another display") }
+
+    func keyDown(_ event: NSEvent) -> Bool {
+        guard machine.isOpen else { return false }
+        if event.modifierFlags.contains(.command) {
+            if event.charactersIgnoringModifiers == "," {
+                close(animated: false, reason: "settings")
+                NotificationCenter.default.post(name: .openFullSettings, object: "radial")
+                return true
+            }
+            return false
+        }
+        let key: AppRingNavigator.Key
+        switch event.keyCode {
+        case 123: key = .left
+        case 124: key = .right
+        case 126: key = .up
+        case 125: key = .down
+        case 36, 76: key = .enter
+        case 53: key = .escape
+        case 48: key = .tab
+        case 51: key = .backspace
+        default:
+            guard let text = event.characters, !text.isEmpty,
+                  text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return false }
+            key = .text(text)
+        }
+        let titles = model.composition.slots.map { $0?.title }
+        let effect = navigator.handle(key, titles: titles, fanCount: { [weak self] in self?.fanCount($0) })
+        model.filter = navigator.filter
+        switch effect {
+        case .none: break
+        case .focus(let slot):
+            if model.fanSlot != nil { closeFan() }
+            setTarget(slot)
+        case .openFan(let slot):
+            setTarget(slot)
+            openFan(slot)
+            model.fanTarget = 0
+        case .focusFan(let index): model.fanTarget = index
+        case .closeFan: closeFan()
+        case .commit(let slot): commitSlot(slot)
+        case .commitFan(let slot, let index): runFan(slot: slot, index: index)
+        case .close:
+            perform(machine.step(.escape))
+            if machine.isOpen { close(animated: true, reason: "escape") }
+        }
+        return true
+    }
+
+    // MARK: The menu
+
+    private func showMenu(at p: CGPoint, event: NSEvent) {
+        guard let container else { return }
+        let v = vector(fromCentreTo: p)
+        guard let slot = model.geometry.hover(v, occupied: model.composition.occupied),
+              let item = model.composition.slots[slot] else { return }
+        setTarget(slot)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let prefs = AppRingPreferences.shared
+        func add(_ title: String, _ handler: @escaping @MainActor () -> Void) {
+            let entry = AppRingMenuItem(title: title, handler: handler)
+            menu.addItem(entry)
+        }
+        switch item.kind {
+        case .app:
+            if let app = AppRingActivation.running(item) {
+                add(L("Show")) { [weak self] in self?.finish { AppRingActivation.open(item) } }
+                add(app.isHidden ? L("Unhide") : L("Hide")) { [weak self] in
+                    self?.finish {
+                        if app.isHidden { _ = app.unhide() } else { AppRingActivation.hide(item) }
+                    }
+                }
+                add(L("Quit")) { [weak self] in self?.finish { AppRingActivation.quit(item) } }
+            } else {
+                add(L("Open")) { [weak self] in self?.finish { AppRingActivation.open(item) } }
+            }
+            menu.addItem(.separator())
+            let pinned = prefs.pins.contains { $0.id == item.id }
+            if item.group != .start || pinned {
+                let keep = AppRingMenuItem(title: L("Keep in Ring")) {
+                    if pinned { prefs.unpin(id: item.id) } else { prefs.pin(id: item.id, path: item.path, title: item.title) }
+                }
+                keep.state = pinned ? .on : .off
+                menu.addItem(keep)
+            }
+            if item.id != AppRingItems.finderID {
+                add(L("Remove from Ring")) { [weak self] in
+                    prefs.hide(id: item.id)
+                    self?.close(animated: true, reason: "removed from ring")
+                }
+            }
+            menu.addItem(.separator())
+            add(L("Show in Finder")) { [weak self] in self?.finish { AppRingActivation.showInFinder(item) } }
+        case .folder:
+            add(L("Open")) { [weak self] in self?.finish { AppRingActivation.open(item) } }
+            add(L("Remove from Ring")) { [weak self] in
+                prefs.hide(id: item.id)
+                self?.close(animated: true, reason: "removed from ring")
+            }
+        case .trash:
+            add(L("Open")) { [weak self] in self?.finish { AppRingActivation.open(item) } }
+        case .notchy:
+            add(L("Radial menu settings…")) { [weak self] in
+                self?.finish { NotificationCenter.default.post(name: .openFullSettings, object: "radial") }
+            }
+        case .more:
+            return
+        }
+        let local = container.convert(event.locationInWindow, from: nil)
+        menu.popUp(positioning: nil, at: local, in: container)
+    }
+
+    #if DEBUG
+    /// Set by `AppRingPreview`: the pointer is not followed, so a capture shows
+    /// the state that was asked for rather than wherever the mouse rests.
+    private var frozen = false
+
+    /// `AppRingPreview`: the ring frozen on a known state, opened for clicking.
+    func debugOpen(at p: CGPoint, seed: String, style: AppRingLook?, target: Int?) {
+        if machine.isOpen { close(animated: false, reason: "debug reopen") }
+        frozen = true
+        source = .button
+        perform(machine.step(.press(.button, at: p, t: ProcessInfo.processInfo.systemUptime)))
+        if let style { model.look = style }
+        switch seed {
+        case "notchy":
+            if let slot = model.composition.slot(ofID: AppRingItems.notchyID) {
+                setTarget(slot)
+                openFan(slot)
+                model.fanTarget = target ?? 1
+            }
+        case "filter":
+            _ = keyDownText("ca")
+        default:
+            if let target, target < model.composition.slots.count { setTarget(target) }
+        }
+        model.hint = ""
+    }
+
+    private func keyDownText(_ text: String) -> Bool {
+        let titles = model.composition.slots.map { $0?.title }
+        if case .focus(let slot) = navigator.handle(.text(text), titles: titles, fanCount: { _ in nil }) {
+            setTarget(slot)
+        }
+        model.filter = navigator.filter
+        return true
+    }
+    #endif
+
+    // MARK: Windows
+
+    private func ensurePanel() -> AppRingPanel? {
+        if let panel { return panel }
+        let p = AppRingPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 400),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false
+        p.ignoresMouseEvents = false
+        p.hidesOnDeactivate = false
+        p.isReleasedWhenClosed = false
+        p.becomesKeyOnlyIfNeeded = false
+        // Above the island (+3): the ring opens over it as readily as over
+        // anything else, and the island's own drag ghost (+4) only exists
+        // while the island is being dragged.
+        p.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 4)
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle, .transient]
+        let view = AppRingContainerView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
+        view.autoresizingMask = [.width, .height]
+        let host = NSHostingView(rootView: Localizing { AppRingRootView(model: self.model) })
+        host.frame = view.bounds
+        host.autoresizingMask = [.width, .height]
+        view.addSubview(host)
+        p.contentView = view
+        panel = p
+        container = view
+        return p
+    }
+
+    private func showShields(except screen: NSScreen) {
+        shields.forEach { $0.orderOut(nil) }
+        let others = NSScreen.screens.filter { $0 != screen }
+        while shields.count < others.count {
+            let s = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+            s.isOpaque = false
+            s.backgroundColor = NSColor.black.withAlphaComponent(0.001)
+            s.hasShadow = false
+            s.ignoresMouseEvents = false
+            s.hidesOnDeactivate = false
+            s.isReleasedWhenClosed = false
+            s.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 4)
+            s.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle, .transient]
+            s.contentView = AppRingShieldView(frame: .zero)
+            shields.append(s)
+        }
+        for (s, other) in zip(shields, others) {
+            s.setFrame(other.frame, display: false)
+            s.orderFrontRegardless()
+        }
+    }
+}
+
+/// The ring's window: a panel that takes the keyboard without making Notchy
+/// the active app.
+final class AppRingPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+/// Takes every click and key on the panel itself, so the hosting view never
+/// swallows one, and hands them to the controller.
+final class AppRingContainerView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override func mouseDown(with event: NSEvent) { AppRingController.shared.mouseDown(event, right: false) }
+    override func rightMouseDown(with event: NSEvent) { AppRingController.shared.mouseDown(event, right: true) }
+    override func otherMouseDown(with event: NSEvent) { AppRingController.shared.mouseDown(event, right: false) }
+    override func keyDown(with event: NSEvent) {
+        if !AppRingController.shared.keyDown(event) { super.keyDown(with: event) }
+    }
+}
+
+/// A display the ring is not on: a click there closes it and goes no further.
+final class AppRingShieldView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { AppRingController.shared.shieldClicked() }
+    override func rightMouseDown(with event: NSEvent) { AppRingController.shared.shieldClicked() }
+    override func otherMouseDown(with event: NSEvent) { AppRingController.shared.shieldClicked() }
+}
+
+/// A menu item that runs a closure, so the menu needs no target objects.
+/// Menus act on the main thread, which is what `@MainActor` asks.
+@MainActor
+final class AppRingMenuItem: NSMenuItem {
+    private let handler: @MainActor () -> Void
+
+    init(title: String, handler: @escaping @MainActor () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(run), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    @objc private func run() { handler() }
+}

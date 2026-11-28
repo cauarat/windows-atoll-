@@ -56,8 +56,8 @@ jobs:
       - name: Pill open tests
         run: bash scripts/test-pill-open.sh
 
-      - name: Radial chord tests
-        run: bash scripts/test-radial-chord.sh
+      - name: App ring tests
+        run: bash scripts/test-app-ring.sh
 
       - name: Close hotkey tests
         run: bash scripts/test-close-hotkey.sh

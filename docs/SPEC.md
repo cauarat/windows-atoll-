@@ -324,6 +324,19 @@ Fenêtre Réglages (SwiftUI, simple), sections dans l'ordre d'affichage :
 - **Startup** : lancer au démarrage (`SMAppService.mainApp`).
 - **Characters** : visage par pastille (corps, tête, accessoire, yeux) ; en tête de section, l'interrupteur **Hide the characters** (voir §7). Quand il est activé, le reste du panneau reste affiché mais grisé et inerte.
 
+## 10bis. Menu radial (anneau d'apps)
+
+Le Dock, autour du pointeur. Code : `NotchBuddy/Sources/App/Radial/` (règles pures dans `AppRing*.swift`, testées par `scripts/test-app-ring.sh`). Maquettes : le canvas Claude Design « Notchy — Menu radial ».
+
+- **Ouvrir :** bouton du milieu (avalé, sauf dans les apps de la liste « laisser passer »), ⌥Espace (ou un autre raccourci), bouton latéral au choix. L'anneau s'ouvre centré sur le pointeur, sur l'écran du pointeur, décalé juste assez pour rester dans la zone visible.
+- **Choisir :** la direction compte, pas la distance, mesurée depuis le point d'appui. Au-delà de 24 pt, la case la plus proche de cette direction est la cible ; elle grossit (×1,35, voisines ×1,15 et ×1,01) et son nom s'affiche au centre. Relâcher = ouvrir. Appui bref (≤ 0,3 s) sans viser = l'anneau reste ouvert pour un clic. Tenu puis relâché sans viser = fermé. Plus de 120 pt au-delà du bord = annulé. Deux appuis rapides au centre = app précédente.
+- **Contenu, toujours au même endroit :** Finder à midi, puis les apps du Dock dans l'ordre du Dock (ouvertes ou non) et les apps épinglées, dans le sens horaire ; à gauche de midi, la Corbeille, Notchy, puis les dossiers du Dock ; les apps ouvertes hors Dock remplissent les cases libres entre les deux. Paliers de 8, 12, 16, 20 et 24 cases ; au-delà, la dernière case libre devient « +n ».
+- **Notchy :** une case dont les actions (`RadialAction`) s'ouvrent en éventail ; une action indisponible reste grisée à sa place.
+- **Clavier (mode clic) :** ← → parcourent l'anneau, ↑ ouvre un éventail, ↓ revient, Entrée ouvre, Échap recule d'un niveau, la frappe saute à la première app qui commence par ces lettres.
+- **Apparence :** Liquid Glass (macOS 26+), verre dépoli avant, contour sous « Réduire la transparence » ou « Augmenter le contraste ».
+- **Accessibilité :** nécessaire pour avaler le clic du milieu et ramener une app au premier plan. Demandée seulement quand on active le menu. Si elle disparaît (mise à jour), une carte dans le notch le dit une fois par version, et l'anneau repart seul quand elle revient.
+- **0 % CPU fermé :** pas de tap ni de fil sans déclencheur actif ; le suivi du pointeur n'existe que pendant que l'anneau est ouvert.
+
 ## 11. Jalons
 
 Chaque jalon se termine par build + capture + comparaison aux références + commit (voir CLAUDE.md).
