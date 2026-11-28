@@ -1615,6 +1615,10 @@ pub enum WhatsAppEvent {
     State(&'static str),
     Sent { request_id: Option<String> },
     SendFailed { request_id: Option<String>, reason: String },
+    /// A chat read or answered somewhere other than Notchy — on the phone, in
+    /// WhatsApp's own app. `chat` is the name as the notifications for it
+    /// gave it, which is what their `conversation_id` holds.
+    Settled { chat: String },
 }
 
 fn non_empty(value: Option<&Value>) -> Option<String> {
@@ -1649,6 +1653,7 @@ pub fn whatsapp_event(value: &Value) -> Option<WhatsAppEvent> {
             request_id: non_empty(object.get("requestId")),
             reason: non_empty(object.get("reason")).unwrap_or_else(|| "unknown".to_string()),
         }),
+        "settled" => Some(WhatsAppEvent::Settled { chat: non_empty(object.get("chat"))? }),
         _ => None,
     }
 }
@@ -2019,12 +2024,15 @@ mod tests {
             {"type":"state","state":"qr"},
             {"type":"sent","requestId":"r1"},
             {"type":"sendFailed","requestId":"r2","reason":"could not open Maria"},
+            {"type":"settled","chat":"~Maria"},
+            {"type":"settled","chat":" "},
+            {"type":"settled"},
             {"type":"state","state":"banned"},
             {"type":"message","chat":"no key"},
             {"hello":"world"}
         ]"#;
         let events = whatsapp_events(raw);
-        assert_eq!(events.len(), 4);
+        assert_eq!(events.len(), 5);
         assert_eq!(
             events[0],
             WhatsAppEvent::Message {
@@ -2040,6 +2048,9 @@ mod tests {
             events[3],
             WhatsAppEvent::SendFailed { request_id: Some("r2".into()), reason: "could not open Maria".into() }
         );
+        // Read or answered on the phone, by the name its messages carry; a
+        // blank or missing chat settles nothing.
+        assert_eq!(events[4], WhatsAppEvent::Settled { chat: "~Maria".into() });
     }
 
     #[test]
