@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 @main
@@ -148,6 +149,21 @@ enum IslandScreenGeometryTests {
         )
         precondition(notched != geometry(plain: nil),
                      "a notched screen and a plain one must not look the same")
+
+        // Docked against a side, the bar stands up as a tab. Lying down nothing
+        // moves: the compact bar's two literals are what shipped.
+        let bar = IslandRestingLayout(width: 345, height: 32)
+        precondition(!bar.isVertical, "a bar lies down")
+        precondition(bar.botCenter == CGPoint(x: 40, y: 16) && bar.botCenterY == 16,
+                     "Mochi stays 40 pt in from the bar's left end")
+        precondition(bar.contentCenter == CGPoint(x: 305, y: 16) && bar.miniGridCenterX == 305,
+                     "the mini grid stays 40 pt in from the right end")
+        let tab = IslandRestingLayout(width: 32, height: 88)
+        precondition(tab.isVertical && tab.thickness == 32, "a tab stands up, as thick as the bar")
+        precondition(tab.botDiameter == bar.botDiameter, "Mochi is the same size standing up")
+        precondition(tab.botCenter.x == 16 && tab.contentCenter.x == 16, "both centred across the tab")
+        precondition(tab.botCenter.y < tab.contentCenter.y, "Mochi on top, the rest underneath")
+        precondition(tab.contentCenter.y + 16 <= 88, "…and nothing hangs off the bottom")
 
         print("Island screen geometry and resting layout: all cases passed")
     }

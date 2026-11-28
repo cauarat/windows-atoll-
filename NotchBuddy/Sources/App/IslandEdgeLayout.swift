@@ -26,6 +26,23 @@ struct IslandEdgeButton: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// Where a button is drawn, which is not always the side it was put on.
+///
+/// A side that faces a bezel has no room: docked against the left of the
+/// screen, a button on the island's left would be off it. Draw-only — the
+/// stored and offered side is still `IslandEdgeSide`, and moving the island
+/// back puts every button back where it was asked for.
+enum IslandEdgePlacement: String, CaseIterable, Sendable {
+    case left, right, bottom, top
+}
+
+/// A button and where it is drawn.
+struct PlacedEdgeButton: Equatable, Identifiable, Sendable {
+    var button: IslandEdgeButton
+    var placement: IslandEdgePlacement
+    var id: String { button.id }
+}
+
 /// Where the buttons sit, and what the pointer can therefore hit.
 ///
 /// Everything is in island-local coordinates: the origin is the island's
@@ -135,5 +152,92 @@ enum IslandEdgeLayout {
     static func addingMoved(to list: [IslandEdgeButton]) -> [IslandEdgeButton] {
         let taken = Set(list.map(\.action))
         return list + movedFromHeader.filter { !taken.contains($0) }.map { IslandEdgeButton($0, .bottom) }
+    }
+
+    // MARK: – Out of the way of the bezel
+
+    /// The room one button needs beside the island: the gap, then the button.
+    static var reach: CGFloat { gap + diameter }
+
+    /// The placements with no room for a button: less than `reach` between the
+    /// island and the edge of `area`, both island-space rects, y-down.
+    ///
+    /// `area` is what a button can be drawn in and reached — the panel and the
+    /// display's work area, together. Under the notch nothing is blocked but the
+    /// top, where nothing is ever placed, so every button stays where it was.
+    static func blocked(island: CGRect, area: CGRect) -> Set<IslandEdgePlacement> {
+        var out = Set<IslandEdgePlacement>()
+        if island.minX - area.minX < reach { out.insert(.left) }
+        if area.maxX - island.maxX < reach { out.insert(.right) }
+        if area.maxY - island.maxY < reach { out.insert(.bottom) }
+        if island.minY - area.minY < reach { out.insert(.top) }
+        return out
+    }
+
+    /// Where each button is drawn: its own side when there is room, else the
+    /// row under the island, else the row over it. With nowhere to go it stays
+    /// put rather than vanish; the panel clips what does not fit.
+    static func placed(_ all: [IslandEdgeButton],
+                       blocked: Set<IslandEdgePlacement>) -> [PlacedEdgeButton] {
+        all.map { b in
+            let own: IslandEdgePlacement
+            switch b.side {
+            case .left:   own = .left
+            case .right:  own = .right
+            case .bottom: own = .bottom
+            }
+            guard blocked.contains(own) else { return PlacedEdgeButton(button: b, placement: own) }
+            for fallback in [IslandEdgePlacement.bottom, .top]
+            where fallback != own && !blocked.contains(fallback) {
+                return PlacedEdgeButton(button: b, placement: fallback)
+            }
+            return PlacedEdgeButton(button: b, placement: own)
+        }
+    }
+
+    /// Centre of button `index` of `count` in `placement`. The three sides
+    /// answer exactly as `center(side:…)` does; the top row mirrors the bottom.
+    static func center(placement: IslandEdgePlacement, index: Int, count: Int,
+                       islandWidth w: CGFloat, islandHeight h: CGFloat) -> CGPoint {
+        switch placement {
+        case .left:
+            return center(side: .left, index: index, count: count, islandWidth: w, islandHeight: h)
+        case .right:
+            return center(side: .right, index: index, count: count, islandWidth: w, islandHeight: h)
+        case .bottom:
+            return center(side: .bottom, index: index, count: count, islandWidth: w, islandHeight: h)
+        case .top:
+            let step = diameter + spacing
+            let offset = (CGFloat(index) - CGFloat(count - 1) / 2) * step
+            return CGPoint(x: w / 2 + offset, y: -(gap + diameter / 2))
+        }
+    }
+
+    /// Every placed button's centre, island-local, in list order.
+    static func centers(_ placed: [PlacedEdgeButton],
+                        islandWidth w: CGFloat, islandHeight h: CGFloat) -> [CGPoint] {
+        placed.map { p in
+            let row = placed.filter { $0.placement == p.placement }
+            let i = row.firstIndex { $0.id == p.id } ?? 0
+            return center(placement: p.placement, index: i, count: row.count, islandWidth: w, islandHeight: h)
+        }
+    }
+
+    /// The island plus its placed buttons, island-local.
+    static func chromeBounds(placed: [PlacedEdgeButton],
+                             islandWidth w: CGFloat, islandHeight h: CGFloat) -> CGRect {
+        let island = CGRect(x: 0, y: 0, width: w, height: h)
+        return centers(placed, islandWidth: w, islandHeight: h).reduce(island) { r, c in
+            r.union(CGRect(x: c.x - diameter / 2, y: c.y - diameter / 2, width: diameter, height: diameter))
+        }
+    }
+
+    /// The same thing in the panel's own y-up coordinates. See the other
+    /// `chromeFrame` for why it is a flip rather than an offset.
+    static func chromeFrame(islandFrame: CGRect, placed: [PlacedEdgeButton]) -> CGRect {
+        guard !placed.isEmpty else { return islandFrame }
+        let b = chromeBounds(placed: placed, islandWidth: islandFrame.width, islandHeight: islandFrame.height)
+        return CGRect(x: islandFrame.minX + b.minX, y: islandFrame.maxY - b.maxY,
+                      width: b.width, height: b.height)
     }
 }

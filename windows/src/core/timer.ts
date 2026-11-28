@@ -25,6 +25,16 @@ export const TIMER_COLOR: Record<TimerKind, string> =
 
 type Listener = () => void;
 
+/** Seconds left as the clock shows them: `m:ss`, or `h:mm:ss` once there is an hour. */
+export function timerClock(remaining: number): string {
+  const t = Math.ceil(Math.max(0, remaining));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = t % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
 class FocusTimerStore {
   kind: TimerKind = "focus";
   /** null when nothing is running. */
@@ -83,12 +93,17 @@ class FocusTimerStore {
 
   /** `m:ss`, or `h:mm:ss` once there is an hour to show. */
   get clock(): string {
-    const t = Math.ceil(this.remaining);
-    const h = Math.floor(t / 3600);
-    const m = Math.floor((t % 3600) / 60);
-    const s = t % 60;
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+    return timerClock(this.remaining);
+  }
+
+  /**
+   * When a running timer ends, in milliseconds since the epoch — null while it
+   * is paused or stopped. Wall-clock time rather than this page's own clock,
+   * so another page can count down to the same moment: the island's resting
+   * copies on the other displays draw the clock too (src/replica/).
+   */
+  get endsAtEpoch(): number | null {
+    return this.endsAt == null ? null : performance.timeOrigin + this.endsAt;
   }
 
   get pickerTotal(): number {

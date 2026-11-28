@@ -91,6 +91,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applyEnabled(_ on: Bool) {
         AppState.shared.isEnabled = on      // didSet persists it and feeds the gate
         islandController?.setRunning(on)
+        islandIsRunning = on && !welcome.isShowing
+        refreshIslands()
         // Off means off everywhere: a banner left in Notification Center would
         // still be sitting there with a Reply box an hour later.
         #if !APPSTORE
@@ -163,6 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Switched off from the menu bar while the welcome was up: stays off.
         guard AppState.shared.isEnabled else { return }
         islandController?.startAfterWelcome()
+        islandIsRunning = true
+        refreshIslands()
     }
 
     /// Clicking the app icon in Finder, Launchpad, Spotlight or the Dock while
@@ -222,18 +226,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Centres the window horizontally and keeps its title bar clear of the room
     /// the island reserves at the top of the screen, shrinking it to fit if needed.
     private func placeBelowIsland(_ win: NSWindow) {
-        let chosen = IslandDisplays.chosenScreens(NSScreen.screens,
-                                                  selection: AppState.shared.displaySelection)
-        let screen = IslandDisplays.activeScreen(chosen, cursor: NSEvent.mouseLocation)
-            ?? NSScreen.main ?? win.screen
+        let screen = IslandDisplays.activeScreen() ?? NSScreen.main ?? win.screen
         guard let screen else { win.center(); return }
         let visible = screen.visibleFrame
-        // Under the island itself, wherever it got to. The reservation at the
-        // top of the screen is still the answer for an island in the notch, and
-        // the fallback for before the panel exists.
-        let islandBottom = islandController?.islandScreenFrame()
-            .map { $0.minY - 12 }
-            ?? (screen.frame.maxY - IslandConst.topReservation - 12)
+        // Under the island itself when it is at the top of the screen. The
+        // reservation there is still the answer for an island in the notch, and
+        // the fallback for before the panel exists. An island at the bottom or
+        // against a side leaves the top of the screen to the window.
+        let island = islandController?.islandScreenFrame()
+        let islandBottom: CGFloat
+        if let island, island.midY < screen.frame.midY {
+            islandBottom = visible.maxY
+        } else {
+            islandBottom = island.map { $0.minY - 12 }
+                ?? (screen.frame.maxY - IslandConst.topReservation - 12)
+        }
         let top = min(visible.maxY, islandBottom)
         var frame = win.frame
         frame.size.height = min(frame.height, max(top - visible.minY - 12, win.minSize.height))
@@ -256,23 +263,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// rearranged, when the preference changes, and when the cursor crosses to
     /// another allowed display.
     func refreshIslands(rebuild: Bool = false) {
-        let selection = AppState.shared.displaySelection
-        let chosen = IslandDisplays.chosenScreens(NSScreen.screens, selection: selection)
-        guard let active = IslandDisplays.activeScreen(chosen, cursor: NSEvent.mouseLocation) else {
-            return
-        }
         guard let controller = islandController else { return }
+        let attached = IslandDisplays.attached()
+        let state = AppState.shared
+        let liveOn = attached.firstIndex { controller.isOn($0.screen) }
+        let plan = IslandDisplays.plan(
+            displays: attached.map { IslandDisplays.info(for: $0.screen) },
+            keys: attached.map(\.key), mode: state.islandDisplayMode,
+            selection: state.displaySelection, cursor: NSEvent.mouseLocation,
+            liveOn: liveOn, liveLocked: controller.isLocked)
+        guard let live = plan.live else { return }
         // `rebuild` re-measures even when the screen has not changed, for when
         // the thing that moved is a chosen height rather than the display.
-        if rebuild || !controller.isOn(active) {
-            controller.move(to: active)
+        if rebuild || !controller.isOn(attached[live].screen) {
+            controller.move(to: attached[live].screen)
         }
+        replicas.sync(resting: plan.resting.map { attached[$0].screen },
+                      running: state.isEnabled && islandIsRunning)
     }
 
+    /// Mochi at rest on the displays the live island is not on, in the modes
+    /// that put one on every display.
+    let replicas = IslandReplicas()
+
+    /// A resting copy was clicked: the live island comes to that display and
+    /// opens there. A card being written in stays where it is — `collapse()`
+    /// refuses it, and then so does this.
+    func summonIsland(to screen: NSScreen) {
+        guard let controller = islandController, AppState.shared.isEnabled else { return }
+        if AppState.shared.viewHoldsIslandOpen { controller.closeScreen() }
+        if AppState.shared.mode == .expanded { controller.collapse() }
+        guard AppState.shared.mode != .expanded else { return }
+        controller.move(to: screen)
+        refreshIslands()
+        controller.fsm.click()
+    }
+
+    /// Whether the island is up — not parked behind the welcome, not switched off.
+    private(set) var islandIsRunning = false
+
     private func setupIsland() {
-        let selection = AppState.shared.displaySelection
-        let chosen = IslandDisplays.chosenScreens(NSScreen.screens, selection: selection)
-        let start = IslandDisplays.activeScreen(chosen, cursor: NSEvent.mouseLocation)
+        let attached = IslandDisplays.attached()
+        let state = AppState.shared
+        let plan = IslandDisplays.plan(
+            displays: attached.map { IslandDisplays.info(for: $0.screen) },
+            keys: attached.map(\.key), mode: state.islandDisplayMode,
+            selection: state.displaySelection, cursor: NSEvent.mouseLocation,
+            liveOn: nil, liveLocked: false)
+        let start = plan.live.map { attached[$0].screen }
             ?? IslandWindowController.notchScreen() ?? NSScreen.main!
         islandController = IslandWindowController(screen: start)
 
@@ -282,7 +320,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil, queue: .main
         ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshIslands(rebuild: true) }
+        }
+        // The mode, or the displays ticked for it.
+        NotificationCenter.default.addObserver(
+            forName: .islandDisplaysChanged, object: nil, queue: .main
+        ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshIslands() }
+        }
+        // A display's position, from Settings: the resting islands move too.
+        NotificationCenter.default.addObserver(
+            forName: .islandPositionChanged, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.replicas.relayout() }
+        }
+        // The menu bar and the Dock hide in a full-screen space, which moves the
+        // work area a docked or dropped island is placed in.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshIslands(rebuild: true) }
         }
 
         refreshIslands()
@@ -303,6 +360,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if AppState.shared.isEnabled {
             islandController?.showWindow(nil)
             islandController?.fsm.launch()
+            islandIsRunning = true
+            refreshIslands()
         } else {
             // Launched into a switched-off state: no island, no greeting. The
             // menu bar icon is the way back on.
@@ -318,6 +377,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         NotificationCenter.default.addObserver(self, selector: #selector(openSettingsFromNotification(_:)),
                                                name: .openFullSettings, object: nil)
+        // `NOTCHY_SIMULATE_DRAG="x,y;x,y;…"` carries the island along those
+        // points once the greeting is over, for looking at the drop zones and a
+        // landing; see `simulateCarry`.
+        if let spec = ProcessInfo.processInfo.environment["NOTCHY_SIMULATE_DRAG"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 9) { [weak self] in
+                MainActor.assumeIsolated { self?.islandController?.simulateCarry(spec) }
+            }
+        }
         // `NOTCHY_SEED_HYDRATION=mid|goal|empty|limit` fills today's glass for
         // looking at the hydration cards without living a day first, and
         // `NOTCHY_OPEN_HYDRATION=hydration|sip` opens the island on one of them

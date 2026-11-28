@@ -453,7 +453,7 @@ export interface MenuButtonOptions {
 
 export type MenuButton = HTMLButtonElement & WithDisabled & { setText(text: string): void };
 
-let openMenu: { el: HTMLElement; close(): void } | null = null;
+let openMenu: { el: HTMLElement; owner: HTMLElement; close(): void } | null = null;
 
 /**
  * Folds whichever menu is open. The shell calls it before a pane is drawn
@@ -469,6 +469,77 @@ function menuIndicator(): SVGSVGElement {
   const chevron = symbol("chevron.down", 8);
   chevron.querySelector("path")?.setAttribute("stroke-width", "3.2");
   return chevron;
+}
+
+/**
+ * Shows `entries` as a menu for `owner`, the control it was opened from: the
+ * keyboard goes into it, and back to `owner` on Escape. Left at `x` and under
+ * `below`, or over `above` when it does not fit under. It folds when an entry
+ * is chosen, the pointer goes down elsewhere, the keyboard leaves, or the
+ * window goes to the background; `onClose` hears it. One menu at a time.
+ */
+function showMenu(
+  owner: HTMLElement, list: MenuEntry[], at: { x: number; below: number; above: number },
+  onClose?: () => void,
+): void {
+  openMenu?.close();
+  const menu = h("div", { class: "mc-menu", role: "menu" });
+  const close = () => {
+    if (openMenu?.el !== menu) return;
+    menu.remove();
+    openMenu = null;
+    owner.removeEventListener("focusout", focusLeft);
+    document.removeEventListener("mousedown", outside, true);
+    document.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("blur", close);
+    onClose?.();
+  };
+  const outside = (e: MouseEvent) => {
+    if (!menu.contains(e.target as Node) && !owner.contains(e.target as Node)) close();
+  };
+  // Only while the keyboard is in the menu or on its owner: the arrows of a
+  // popup or of the sidebar elsewhere in the window are theirs.
+  const onKey = (e: KeyboardEvent) => {
+    const active = document.activeElement;
+    const inMenu = menu.contains(active);
+    if (!inMenu && active !== owner) return;
+    const items = [...menu.querySelectorAll<HTMLButtonElement>(".mc-menu-item:not(:disabled)")];
+    const index = items.indexOf(active as HTMLButtonElement);
+    if (e.key === "Escape") { e.preventDefault(); close(); owner.focus(); }
+    // An open NSMenu ignores Tab: the keyboard stays in the menu until it is
+    // used or put away.
+    else if (e.key === "Tab") e.preventDefault();
+    else if (inMenu && e.key === "ArrowDown") { e.preventDefault(); items[Math.min(items.length - 1, index + 1)]?.focus(); }
+    else if (inMenu && e.key === "ArrowUp") { e.preventDefault(); items[Math.max(0, index - 1)]?.focus(); }
+  };
+  // The keyboard taken somewhere else — not a click on the menu's own padding
+  // or separator, which moves it nowhere (no relatedTarget).
+  const focusLeft = (e: FocusEvent) => {
+    const to = e.relatedTarget as Node | null;
+    if (to && !menu.contains(to) && !owner.contains(to)) close();
+  };
+  owner.addEventListener("focusout", focusLeft);
+  menu.addEventListener("focusout", focusLeft);
+  for (const entry of list) {
+    if (entry === "separator") { menu.append(h("div", { class: "mc-menu-sep", role: "separator" })); continue; }
+    const item = h("button", { type: "button", class: "mc-menu-item", role: "menuitem", disabled: entry.disabled },
+      entry.color ? h("i", { class: "mc-menu-dot", style: `background:${entry.color}` }) : null,
+      entry.symbol ? symbol(entry.symbol, 12) : null,
+      h("span", { text: entry.label }));
+    item.addEventListener("click", () => { close(); entry.onSelect(); });
+    menu.append(item);
+  }
+  document.body.append(menu);
+  const mh = menu.offsetHeight;
+  const below = at.below + mh <= window.innerHeight;
+  menu.style.left = `${Math.min(at.x, window.innerWidth - menu.offsetWidth - 8)}px`;
+  menu.style.top = `${below ? at.below : Math.max(8, at.above - mh)}px`;
+  openMenu = { el: menu, owner, close };
+  document.addEventListener("mousedown", outside, true);
+  document.addEventListener("keydown", onKey, true);
+  // As a menu folds when its app goes to the background.
+  window.addEventListener("blur", close);
+  menu.querySelector<HTMLButtonElement>(".mc-menu-item:not(:disabled)")?.focus();
 }
 
 /**
@@ -490,79 +561,32 @@ export function menuButton(
   textEl,
   menuIndicator()) as MenuButton;
 
-  const close = () => {
-    if (!openMenu) return;
-    openMenu.el.remove();
-    openMenu = null;
-    el.setAttribute("aria-expanded", "false");
-    document.removeEventListener("mousedown", outside, true);
-    document.removeEventListener("keydown", onKey, true);
-    window.removeEventListener("blur", close);
-  };
-  const outside = (e: MouseEvent) => {
-    if (openMenu && !openMenu.el.contains(e.target as Node) && !el.contains(e.target as Node)) close();
-  };
-  // Only while the keyboard is in the menu or on its button: the arrows of a
-  // popup or of the sidebar elsewhere in the window are theirs.
-  const onKey = (e: KeyboardEvent) => {
-    if (!openMenu) return;
-    const active = document.activeElement;
-    const inMenu = openMenu.el.contains(active);
-    if (!inMenu && active !== el) return;
-    const items = [...openMenu.el.querySelectorAll<HTMLButtonElement>(".mc-menu-item:not(:disabled)")];
-    const at = items.indexOf(active as HTMLButtonElement);
-    if (e.key === "Escape") { e.preventDefault(); close(); el.focus(); }
-    // An open NSMenu ignores Tab: the keyboard stays in the menu until it is
-    // used or put away.
-    else if (e.key === "Tab") e.preventDefault();
-    else if (inMenu && e.key === "ArrowDown") { e.preventDefault(); items[Math.min(items.length - 1, at + 1)]?.focus(); }
-    else if (inMenu && e.key === "ArrowUp") { e.preventDefault(); items[Math.max(0, at - 1)]?.focus(); }
-  };
-  // The keyboard taken somewhere else — not a click on the menu's own padding
-  // or separator, which moves it nowhere (no relatedTarget).
-  const focusLeft = (e: FocusEvent) => {
-    const to = e.relatedTarget as Node | null;
-    if (openMenu && to && !openMenu.el.contains(to) && !el.contains(to)) close();
-  };
-  el.addEventListener("focusout", focusLeft);
-
   el.addEventListener("click", () => {
     // A second click on the same button folds its menu, as AppKit's does.
     if (openMenu) {
-      const mine = el.getAttribute("aria-expanded") === "true";
+      const mine = openMenu.owner === el;
       openMenu.close();
       if (mine) return;
     }
-    const list = typeof entries === "function" ? entries() : entries;
-    const menu = h("div", { class: "mc-menu", role: "menu" });
-    menu.addEventListener("focusout", focusLeft);
-    for (const entry of list) {
-      if (entry === "separator") { menu.append(h("div", { class: "mc-menu-sep", role: "separator" })); continue; }
-      const item = h("button", { type: "button", class: "mc-menu-item", role: "menuitem", disabled: entry.disabled },
-        entry.color ? h("i", { class: "mc-menu-dot", style: `background:${entry.color}` }) : null,
-        entry.symbol ? symbol(entry.symbol, 12) : null,
-        h("span", { text: entry.label }));
-      item.addEventListener("click", () => { close(); entry.onSelect(); });
-      menu.append(item);
-    }
-    document.body.append(menu);
     const r = el.getBoundingClientRect();
-    const mh = menu.offsetHeight;
-    const below = r.bottom + 4 + mh <= window.innerHeight;
-    menu.style.left = `${Math.min(r.left, window.innerWidth - menu.offsetWidth - 8)}px`;
-    menu.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - 4 - mh)}px`;
-    openMenu = { el: menu, close };
+    showMenu(el, typeof entries === "function" ? entries() : entries,
+      { x: r.left, below: r.bottom + 4, above: r.top - 4 },
+      () => el.setAttribute("aria-expanded", "false"));
     el.setAttribute("aria-expanded", "true");
-    document.addEventListener("mousedown", outside, true);
-    document.addEventListener("keydown", onKey, true);
-    // As a menu folds when its app goes to the background.
-    window.addEventListener("blur", close);
-    menu.querySelector<HTMLButtonElement>(".mc-menu-item:not(:disabled)")?.focus();
   });
   el.setText = (v) => { textEl.textContent = v; };
   el.setDisabled = (d) => { el.disabled = d; };
   if (opts.disabled) el.setDisabled(true);
   return el;
+}
+
+/**
+ * A context menu — SwiftUI's `.contextMenu`: `entries`, for `owner`, with its
+ * top-left at `x`, `y` (window px) — where the pointer was right-clicked, or
+ * under the control for the keyboard's menu key.
+ */
+export function contextMenu(owner: HTMLElement, entries: MenuEntry[], x: number, y: number): void {
+  showMenu(owner, entries, { x, below: y, above: y });
 }
 
 // ── Slider ────────────────────────────────────────────────────────────────────

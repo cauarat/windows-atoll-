@@ -105,6 +105,8 @@ export default defineConfig({
         settings: resolve(__dirname, "settings.html"),
         clipboard: resolve(__dirname, "clipboard.html"),
         onboarding: resolve(__dirname, "onboarding.html"),
+        // The island resting on the displays it is not on (src-tauri/src/replicas.rs).
+        replica: resolve(__dirname, "replica.html"),
       },
     },
   },

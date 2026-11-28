@@ -11,6 +11,12 @@ struct BotCanvasView: View {
     /// fire from, but it must not cost a frame while it is invisible.
     var asleep: Bool = false
 
+    /// A resting copy of Mochi on another display. It hears none of the
+    /// island's cues — a slap, a greeting, an emote — because those play sounds
+    /// and every copy would play them again, and it looks straight ahead: the
+    /// pointer is on another display, measured against another island.
+    var passive: Bool = false
+
     // One engine per view instance (main bot)
     @StateObject private var engine = BotEngine()
     /// Ato's orb, for while Ato owns the island. Kept beside the engine rather
@@ -127,31 +133,38 @@ struct BotCanvasView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .triggerEmote)) { notif in
+            guard !passive else { return }
             if let emote = notif.object as? BotEmote {
                 engine.triggerEmote(emote)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .triggerSlap)) { _ in
+            guard !passive else { return }
             engine.slap()
         }
         .onReceive(NotificationCenter.default.publisher(for: .botBlink)) { _ in
+            guard !passive else { return }
             engine.blink()
         }
         .onReceive(NotificationCenter.default.publisher(for: .botSetTgEs)) { notif in
+            guard !passive else { return }
             if let v = notif.object as? CGFloat {
                 engine.tgEs = v
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .botGulp)) { _ in
+            guard !passive else { return }
             engine.gulp()
         }
         .onReceive(NotificationCenter.default.publisher(for: .botMorphTo)) { notif in
+            guard !passive else { return }
             if let target = notif.object as? CGFloat {
                 let dur: CGFloat = target > 0.5 ? 550 : 650
                 engine.anim("morph", keys: [TweenKey(target: target, duration: dur, ease: Ease.inOut)])
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .botGreet)) { _ in
+            guard !passive else { return }
             engine.greet()
         }
         .onAppear {
@@ -160,12 +173,14 @@ struct BotCanvasView: View {
     }
 
     private func lookX(state: AppState, size: CGSize) -> CGFloat {
+        if passive { return 0 }
         let (islandW, islandH) = islandSize(mode: state.mode, view: state.view,
                                              progress: state.uploadProgress,
                                              nw: state.notchWidth, nh: state.notchHeight,
                                              home: state.homeContent,
                                                                     large: state.largeIslandSize,
-                                             bodyOverflow: state.messageBodyOverflow)
+                                             bodyOverflow: state.messageBodyOverflow,
+                                             form: state.islandPlacement.form)
         let (botCx, _, _, _) = botPosition(mode: state.mode, view: state.view,
                                             islandW: islandW, islandH: islandH,
                                             uploadProgress: state.uploadProgress,
@@ -178,12 +193,14 @@ struct BotCanvasView: View {
     }
 
     private func lookY(state: AppState, size: CGSize) -> CGFloat {
+        if passive { return 0 }
         let (islandW, islandH) = islandSize(mode: state.mode, view: state.view,
                                              progress: state.uploadProgress,
                                              nw: state.notchWidth, nh: state.notchHeight,
                                              home: state.homeContent,
                                                                     large: state.largeIslandSize,
-                                             bodyOverflow: state.messageBodyOverflow)
+                                             bodyOverflow: state.messageBodyOverflow,
+                                             form: state.islandPlacement.form)
         let actualH: CGFloat = (state.mode == .expanded && state.view == .prompt)
             ? min(300, 240 + CGFloat(state.chatHistory.count) * 40)
             : islandH
@@ -191,8 +208,9 @@ struct BotCanvasView: View {
                                              islandW: islandW, islandH: actualH,
                                              uploadProgress: state.uploadProgress,
                                              home: state.homeContent)
-        // Island top = screen top → bot screen Y = botCy from island top
-        return -tanh((state.mousePosition.y - botCy) / 200)
+        // The island's top edge on its screen — zero in the notch — plus how
+        // far down the island Mochi is.
+        return -tanh((state.mousePosition.y - (state.islandScreenMinY + botCy)) / 200)
     }
 }
 

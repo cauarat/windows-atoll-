@@ -9,7 +9,7 @@
 import { emitLocal } from "./event";
 import { pageShow, pageHide, pageOpenInBrowser } from "./pages";
 import { SCENE, SAVED_KEY, MEDIA, demoSettings, meetings, clipboard, media, S } from "../data";
-import type { BootInfo, MediaState } from "../../src/core/bridge";
+import type { AttachedDisplay, BootInfo, MediaState } from "../../src/core/bridge";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -109,7 +109,7 @@ export async function invoke<T>(cmd: string, args: Record<string, any> = {}): Pr
     case "boot": {
       const boot: BootInfo = {
         settings: { ...(demoSettings() as BootInfo["settings"]) },
-        screen: { x: 0, y: 0, width: 760, height: 700, scale: 2, workX: 0, workY: 0, workWidth: 760, workHeight: 700 },
+        screen: { key: "", x: 0, y: 0, width: 760, height: 700, scale: 2, workX: 0, workY: 0, workWidth: 760, workHeight: 700 },
         version: "0.1.29",
         hookPath: "",
         cursorPoll: false,
@@ -123,6 +123,17 @@ export async function invoke<T>(cmd: string, args: Record<string, any> = {}): Pr
     }
     case "secret_present":
       return true as T;
+    case "displays": {
+      // The MacBook the page was modelled on, alone: what Settings' map of the
+      // displays draws. Its work area is the screen less the menu bar.
+      const macbook: AttachedDisplay = {
+        key: "demo:built-in", label: "Built-in Retina Display", primary: true, scale: 2, live: true,
+        physical: { x: 0, y: 0, width: 3024, height: 1964 },
+        logical: { x: 0, y: 0, width: 1512, height: 982 },
+        work: { x: 0, y: 37, width: 1512, height: 945 },
+      };
+      return [macbook] as T;
+    }
     case "clipboard_entries":
       return [IN_CLIPBOARD ? clipEntries : clipboard(), false] as T;
     case "clipboard_copy": {

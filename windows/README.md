@@ -223,9 +223,14 @@ connection problems. It stays on your machine.
 ## What's different from the Mac version
 
 - No notch, so the island lives against a screen edge — bottom right by default,
-  above the taskbar and next to the clock. **Settings… → Dynamic Island →
-  Behavior → Island sits at** offers the same six spots as the Mac; only the
-  default differs, since the Mac's top centre is the notch.
+  above the taskbar and next to the clock; the Mac's default, top centre, is the
+  notch. Otherwise it goes where the Mac's does: press the middle of an open
+  card's header, or the resting island, and move it. The zones it can snap to
+  light up; let go along a side and it stands up as a tab there, anywhere else
+  and it stays where you put it. Each display keeps its own spot. **Settings… →
+  Dynamic Island → Behavior → Where Notchy sits** chooses the displays (follow
+  the pointer, every display, the main display, or the ones you tick) and has a
+  map of them to drag it around on.
 - **It stays out.** There is no notch to disappear into here, so the resting
   bar simply sits in its corner rather than folding away — the Mac island is
   invisible at rest because the notch is already there, and a PC island that
@@ -321,16 +326,19 @@ npm run pack           # AppImage, .deb and .rpm in windows/release/
 
 What changes on Linux:
 
-- **The island** is a gtk-layer-shell overlay anchored to the edge and corner
-  you picked, on compositors that support it: COSMIC, KDE Plasma, Hyprland, Sway
+- **The island** is a gtk-layer-shell overlay anchored where you put it, on
+  compositors that support it: COSMIC, KDE Plasma, Hyprland, Sway
   and other wlroots compositors. At the top it sits over any panel, the way the
   Mac island sits in the notch; at the bottom it keeps clear of one, so it rests
   on your panel rather than covering its clock. GNOME has no layer-shell, so there the island
-  is a regular window. `COUCOU_LAYER_SHELL=0` forces that mode anywhere.
+  is a regular window, and where it goes is the window manager's call.
+  `COUCOU_LAYER_SHELL=0` forces that mode anywhere.
 - **Click-through** is the window's input region, kept equal to the island
   shape, so the compositor sends every other click to what is underneath.
 - **Mochi's eyes** follow the pointer only while it is over the island: Wayland
-  gives no app the cursor position anywhere else.
+  gives no app the cursor position anywhere else. For the same reason the island
+  cannot follow the pointer to another output, and a carried island stays on
+  the output it was picked up on; the map in Settings moves it to another.
 - **Claude Code hooks** go through `~/.local/share/coucou/bin/coucou-hook` and a
   Unix socket at `$XDG_RUNTIME_DIR/coucou.sock`. Both ends check that the other
   runs as the same user.

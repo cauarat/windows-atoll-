@@ -17,6 +17,7 @@
     "islandSnow": true,
     "christmasMusic": true,
     "homeContent": "notifications",
+    "displayMode": "cursor",
     "autostart": false
   },
   "ranges": {

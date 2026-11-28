@@ -11,7 +11,7 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [x] **W-05** · high · visual · M — Buttons are pills; Mac uses native push buttons (prominent blue, bordered grey, link, small) — _Phase 1_
 - [x] **W-06** · high · visual · M — Cards with an inside h2 instead of macOS GroupBoxes (title above the box) — _Phase 1_
 - [x] **W-14** · high · copy · S — Behavior rows renamed and restructured (Auto-close, Hide after + Never pill) vs 'Close after … s inactive' / 'Always visible' / 'Hide after … s without movement' — _Phase 1_
-- [ ] **W-16** · high · behaviour · L — Displays: 'Island lives on' (Main display / Display under the cursor) instead of the Mac All displays / Only selected + per-display checkboxes — _Phase 4_ (partial: the Displays GroupBox draws a Mac radio group over today's two choices; per-display checkboxes are Phase 4)
+- [x] **W-16** · high · behaviour · L — Displays: 'Island lives on' (Main display / Display under the cursor) instead of the Mac All displays / Only selected + per-display checkboxes — _Phase 4 — done, after the Mac moved on: both now have Dynamic Island › Behavior › "Where Notchy sits", four modes and a map of the displays (`IslandDisplayMapView.swift`, `settings/panes/displayMap.ts`); General's Displays group is gone on both_
 - [ ] **W-18** · high · missing on windows · M — Hotkey: 'Show island with shortcut' missing; close row renamed 'Close shortcut' — _Phase 2_ (partial: the Hotkey GroupBox and the close-shortcut rows are the Mac's; 'Show island with shortcut' is Phase 2)
 - [x] **W-21** · high · missing on windows · M — Active pills pane missing; pill switches scattered across Integrations and Messages — _Phase 1_
 - [x] **W-23** · high · behaviour · M — Home shows: 'Notifications' option and the Mac default missing; automatic hint truncated — _Phase 1_
@@ -197,6 +197,7 @@ How Windows should be organised to mirror the Mac: split main.ts (2512 lines, on
 - **Windows:** `windows/src/settings/main.ts:2205-2214, 2392-2395; windows/src-tauri/src/settings.rs:64-65` — A select with 2 values; 'primary' pins to the main monitor, 'cursor' follows the mouse across all monitors.
 - **Fix:** Add displaySelection: string[] to settings.rs/state.ts (empty = all) and a Rust command listing monitors from app.available_monitors() with a stable id (name + position + size) and a display name. Render a radio group plus checkboxes exactly as DisplayPickerRow, with the same 'never untick the last one' rule and the remembered-count note. Migrate screen: 'cursor' → [] and 'primary' → [primary id]. island.rs chooses the active monitor = the allowed monitor under the cursor.
 - **Phase:** Phase 4
+- **Done (2026-11-28):** the Mac replaced its Displays group with "Where Notchy sits" in the Behavior tab — Follow the pointer / Every display / Main display / Custom, a map of the displays to drag the island on and tick displays in, a menu per display, and Reset positions — and Windows ports it value for value. The keys are `islandDisplayMode`, `displaySelection` and `islandPositions` on the Mac, `displayMode`, `displaySelection` and `displayPositions` on Windows (settings v3 migrates `screen`). Where the two still differ is listed in README.md › "Where the island sits".
 
 ### W-17 — Notch height group missing
 

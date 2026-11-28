@@ -9,6 +9,7 @@ import type {
 import { islandOwner } from "./owner";
 import type { EyeShape } from "../mochi/engine";
 import { DEFAULT_POSITION, type IslandPosition } from "./anchor";
+import type { Mode as DisplayMode } from "./displays";
 import { defaults as ringDefaults, type EdgeButton } from "./edgeRing";
 import { characterFromStorage, type MochiCharacter } from "../mochi/character";
 import type { Language } from "./i18n";
@@ -284,13 +285,25 @@ export interface Settings {
    */
   alwaysVisible: boolean;
   activeIntegrations: string[];
-  screen: "primary" | "cursor";
-  /** Which of the six spots on that display the island sits in. */
   /**
-   * One of the six names, or `free:fx,fy` for an island that was dragged where
-   * the user wanted it. One field either way — see core/anchor.ts.
+   * Which display the island lived on before there were modes. Nothing reads
+   * it now — `displayMode` decides — and Rust keeps it the mode's mirror for
+   * an older build: "cursor" when following the pointer, else "primary".
+   */
+  screen: "primary" | "cursor";
+  /**
+   * Where the island sits on a display with no spot of its own in
+   * `displayPositions`: one of the six names, `free:fx,fy` for an island that
+   * was put down out in the open, or a dock, `left:fy`/`right:fy`. One field
+   * either way — see core/anchor.ts.
    */
   position: IslandPosition | string;
+  /** Where the island may be — the Mac's four modes, core/displays.ts. */
+  displayMode: DisplayMode;
+  /** The displays ticked for "custom", by key (monitors.rs). */
+  displaySelection: string[];
+  /** Each display's own spot, by key: where the island was put down on it. */
+  displayPositions: Record<string, string>;
   /** What the Home tab shows. */
   homeContent: HomeContent;
   /**
@@ -422,8 +435,11 @@ export const DEFAULT_SETTINGS: Settings = {
   activeIntegrations: [
     NOTIFICATIONS_PILL, "integration_mattermost", "integration_ato", "integration_music",
   ],
-  screen: "primary",
+  screen: "cursor",
   position: DEFAULT_POSITION,
+  displayMode: "cursor",
+  displaySelection: [],
+  displayPositions: {},
   homeContent: "notifications",
   language: "system",
   pillCharacters: {},

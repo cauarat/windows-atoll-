@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// Top-level SwiftUI view rendered inside the transparent island panel.
-/// The island is drawn at the top-center; everything else is transparent and click-through.
+/// The island is drawn where `state.islandPlacement` puts it — at the top
+/// centre in the notch, at the bottom, against a side, or anywhere it was
+/// dropped; everything else is transparent and click-through.
 /// Note: drag-drop is handled at the AppKit level in IslandWindowController (FileDropNSView),
 /// not in SwiftUI, to avoid interfering with SwiftUI hit-testing.
 struct IslandRootView: View {
@@ -18,15 +20,69 @@ struct IslandRootView: View {
                                            height: IslandConst.notchHeight)
 
     var body: some View {
+        // Where the placement puts the island, as an offset from the top centre
+        // the stack lays it out at. Zero in the notch, so that path is exactly
+        // what it always was. An offset rather than a different layout on
+        // purpose: rebuilding the container would re-run every view's onAppear
+        // (they are all built at once) and start Mochi over.
+        //
+        // Worked out from the size the island is springing to, so the offset
+        // springs on the same curve: an island pinned to the bottom keeps its
+        // bottom edge where it is while it grows upward out of it.
+        let placement = state.islandPlacement
+        let origin = placement.origin(w: islandBounds.width, h: islandBounds.height)
+        let dx = origin.x - (IslandWindowController.panelWidth - islandBounds.width) / 2
+        let dy = origin.y
         ZStack(alignment: .top) {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             IslandEdgeRingView(state: state, islandSize: islandBounds)
                 .frame(maxWidth: .infinity, alignment: .center)
+                .offset(x: dx, y: dy)
+            IslandDockHandle(state: state, islandSize: islandBounds)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .offset(x: dx, y: dy)
             IslandContainer(state: state, islandBounds: $islandBounds)
                 .frame(maxWidth: .infinity, alignment: .center)
+                .offset(x: dx, y: dy)
         }
         .ignoresSafeArea()
+    }
+}
+
+/// The handle under a docked tab: a short arc curling from the bezel under the
+/// tab's inner corner, like the one OpenBot hangs off its dock. It is how a tab
+/// is pulled along its edge, or away from it — the controller hit-tests it, so
+/// this only draws.
+struct IslandDockHandle: View {
+    @ObservedObject var state: AppState
+    let islandSize: CGSize
+
+    var body: some View {
+        let placement = state.islandPlacement
+        let shown = placement.form == .tab && !placement.isCarried
+            && state.mode == .compact && state.isEnabled
+        Canvas { ctx, _ in
+            guard case let side? = placement.anchor.dock?.side else { return }
+            let w = islandSize.width, h = islandSize.height
+            let r = max(8, w - 8)
+            // From the bezel, just under the tab, round to its inner corner.
+            let bezelX: CGFloat = side == .left ? 0 : w
+            var arc = Path()
+            arc.addArc(center: CGPoint(x: bezelX, y: h),
+                       radius: r,
+                       startAngle: .degrees(90),
+                       endAngle: .degrees(side == .left ? 0 : 180),
+                       clockwise: side == .left)
+            ctx.stroke(arc, with: .color(.black),
+                       style: StrokeStyle(lineWidth: 4, lineCap: .round))
+        }
+        .frame(width: islandSize.width, height: islandSize.height + IslandGrab.handleReach + 8,
+               alignment: .topLeading)
+        .frame(width: islandSize.width, height: islandSize.height, alignment: .topLeading)
+        .opacity(shown ? 1 : 0)
+        .animation(.easeInOut(duration: 0.2), value: shown)
+        .allowsHitTesting(false)
     }
 }
 
@@ -78,7 +134,8 @@ struct IslandContainer: View {
                                 home: state.homeContent, player: state.homeShowsPlayer,
                                 attachments: state.replyAttachments.count,
                                 notice: state.replyNotice != nil,
-                                bodyOverflow: state.messageBodyOverflow)
+                                bodyOverflow: state.messageBodyOverflow,
+                                form: state.islandPlacement.form)
         withAnimation(openSpring) { islandHeight = h }
     }
 
@@ -96,6 +153,13 @@ struct IslandContainer: View {
 
         let greetingActive = state.mode == .expanded && state.view == .greeting
 
+        // Square against the bezel it hugs, rounded everywhere else — the top
+        // in the notch, the bottom, a side for a docked tab, none out in the open.
+        let square = state.islandPlacement.squareEdge
+
+        // Standing up as a docked tab, the bar's right-hand side goes under Mochi.
+        let resting = IslandRestingLayout(width: islandWidth, height: islandHeight)
+
         // The characters are off. Two places keep theirs and so are not
         // counted here: the drop, where Mochi *is* the progress, and the
         // compact bar, where he is the only thing on it.
@@ -106,7 +170,8 @@ struct IslandContainer: View {
         return ZStack(alignment: .topLeading) {
             // Black island shape
             IslandShape(width: islandWidth, height: islandHeight,
-                        cornerRadius: cornerRadius, topRadius: islandTopRadius)
+                        cornerRadius: cornerRadius, topRadius: islandTopRadius,
+                        square: square)
                 .fill(Color.black)
 
             // Snow on the floor, in season. Straight after the black and
@@ -114,7 +179,8 @@ struct IslandContainer: View {
             // over it — and it takes no clicks.
             IslandSnowLayer(state: state, width: islandWidth, height: islandHeight)
                 .clipShape(IslandShape(width: islandWidth, height: islandHeight,
-                                       cornerRadius: cornerRadius, topRadius: islandTopRadius))
+                                       cornerRadius: cornerRadius, topRadius: islandTopRadius,
+                        square: square))
                 .allowsHitTesting(false)
 
             // Content
@@ -125,14 +191,16 @@ struct IslandContainer: View {
                         .frame(width: IslandConst.expandedWidth, height: 150)
                         .offset(x: (islandWidth - IslandConst.expandedWidth) / 2)
                         .clipShape(IslandShape(width: islandWidth, height: islandHeight,
-                                              cornerRadius: cornerRadius, topRadius: islandTopRadius))
+                                              cornerRadius: cornerRadius, topRadius: islandTopRadius,
+                        square: square))
                         .transition(.opacity)
                 } else if uploadActive {
                     ZStack(alignment: .topLeading) {
                         UploadCanvasView(state: state)
                             .frame(width: islandWidth, height: islandHeight)
                             .clipShape(IslandShape(width: islandWidth, height: islandHeight,
-                                                  cornerRadius: cornerRadius, topRadius: islandTopRadius))
+                                                  cornerRadius: cornerRadius, topRadius: islandTopRadius,
+                        square: square))
                         // Header overlaid: canvas CARD_Y=42 aligns exactly with header bottom,
                         // matching normal view proportions (8pt top + 34pt header + card + 10pt bottom).
                         IslandHeader(state: state)
@@ -145,7 +213,8 @@ struct IslandContainer: View {
                         .frame(width: islandWidth, height: islandHeight - earOffset)
                         .offset(y: earOffset)
                         .clipShape(IslandShape(width: islandWidth, height: islandHeight,
-                                              cornerRadius: cornerRadius, topRadius: islandTopRadius))
+                                              cornerRadius: cornerRadius, topRadius: islandTopRadius,
+                        square: square))
                         .transition(.opacity)
                 }
             }
@@ -154,7 +223,8 @@ struct IslandContainer: View {
             // the site. Faint, blended so it can only lighten, and no clicks.
             IslandSnowfallLayer(state: state, width: islandWidth, height: islandHeight)
                 .clipShape(IslandShape(width: islandWidth, height: islandHeight,
-                                       cornerRadius: cornerRadius, topRadius: islandTopRadius))
+                                       cornerRadius: cornerRadius, topRadius: islandTopRadius,
+                        square: square))
                 .allowsHitTesting(false)
 
             // Single BotPlacement — always alive in the view tree so spring animations
@@ -179,7 +249,8 @@ struct IslandContainer: View {
                 NotchSiteView(state: state)
                     .frame(width: islandWidth, height: islandHeight)
                     .clipShape(IslandShape(width: islandWidth, height: islandHeight,
-                                           cornerRadius: cornerRadius, topRadius: islandTopRadius))
+                                           cornerRadius: cornerRadius, topRadius: islandTopRadius,
+                        square: square))
                     .transition(.opacity)
             }
 
@@ -193,22 +264,24 @@ struct IslandContainer: View {
                     // the physical notch, where nothing can be drawn.
                     if FocusTimer.shared.isActive {
                         CompactTimerBadge()
-                            .position(x: islandWidth - 44, y: islandHeight / 2)
+                            .frame(maxWidth: resting.isVertical ? islandWidth - 4 : nil)
+                            .position(x: resting.isVertical ? resting.contentCenter.x : islandWidth - 44,
+                                      y: resting.isVertical ? resting.contentCenter.y : islandHeight / 2)
                             .transition(.opacity)
                     } else if hydration.enabled && hydration.awaiting {
                         // A reminder nobody has answered yet: the glass waits
                         // here until they do. Only then — the rest of the time
                         // this side of the bar is the mini grid's, as before.
                         CompactHydrationCue(level: hydration.level)
-                            .position(x: islandWidth - 40, y: islandHeight / 2)
+                            .position(x: resting.contentCenter.x, y: resting.contentCenter.y)
                             .transition(.opacity)
                     } else if !state.hideCharacters {
                         // Four little faces and nothing else, so with the
                         // characters off this side of the bar simply goes
                         // quiet. Mochi keeps the left.
                         CompactMiniGrid(state: state)
-                            .scaleEffect(IslandRestingLayout(width: islandWidth, height: islandHeight).miniGridScale)
-                            .position(x: islandWidth - 40, y: islandHeight / 2)
+                            .scaleEffect(resting.miniGridScale)
+                            .position(x: resting.contentCenter.x, y: resting.contentCenter.y)
                             .transition(.opacity)
                     }
                 }
@@ -225,7 +298,8 @@ struct IslandContainer: View {
                                                            large: state.largeIslandSize,
                                                            attachments: state.replyAttachments.count,
                                                            notice: state.replyNotice != nil,
-                                bodyOverflow: state.messageBodyOverflow)
+                                bodyOverflow: state.messageBodyOverflow,
+                                form: state.islandPlacement.form)
             let cr  = newMode == .expanded ? IslandConst.expandedCorner : IslandConst.roundedCorner
             let tr: CGFloat = 0
             // Opening is left exactly as it was. Only the close is given the
@@ -253,11 +327,28 @@ struct IslandContainer: View {
                                                            large: state.largeIslandSize,
                                                            attachments: state.replyAttachments.count,
                                                            notice: state.replyNotice != nil,
-                                bodyOverflow: state.messageBodyOverflow)
+                                bodyOverflow: state.messageBodyOverflow,
+                                form: state.islandPlacement.form)
             withAnimation(openSpring) {
                 islandWidth  = w
                 islandHeight = (state.mode == .expanded && state.view == .prompt)
                     ? chatPromptHeight : h
+            }
+        }
+        // Docked, or carried over a side strip: the resting bar stands up as a
+        // tab, or lies back down. Same spring, so it reads as one thing turning.
+        .onChange(of: state.islandPlacement.form) { _, newForm in
+            guard state.mode != .expanded else { return }
+            let (w, h) = islandSize(mode: state.mode, view: state.view,
+                                    progress: state.uploadProgress,
+                                    nw: state.notchWidth, nh: state.notchHeight,
+                                    home: state.homeContent, player: state.homeShowsPlayer,
+                                    large: state.largeIslandSize,
+                                    bodyOverflow: state.messageBodyOverflow,
+                                    form: newForm)
+            withAnimation(openSpring) {
+                islandWidth  = w
+                islandHeight = h
             }
         }
         .onChange(of: state.view) { _, newView in
@@ -274,7 +365,8 @@ struct IslandContainer: View {
                                                            large: state.largeIslandSize,
                                                            attachments: state.replyAttachments.count,
                                                            notice: state.replyNotice != nil,
-                                bodyOverflow: state.messageBodyOverflow)
+                                bodyOverflow: state.messageBodyOverflow,
+                                form: state.islandPlacement.form)
             withAnimation(IslandMotion.grow(travel: max(abs(w - islandWidth), abs(h - islandHeight)))) {
                 islandWidth  = w
                 islandHeight = newView == .prompt ? chatPromptHeight : h
@@ -298,7 +390,8 @@ struct IslandContainer: View {
                                                            large: state.largeIslandSize,
                                                            attachments: state.replyAttachments.count,
                                                            notice: state.replyNotice != nil,
-                                bodyOverflow: state.messageBodyOverflow)
+                                bodyOverflow: state.messageBodyOverflow,
+                                form: state.islandPlacement.form)
             islandWidth      = w
             islandHeight     = state.view == .prompt ? chatPromptHeight : h
             cornerRadius     = state.mode == .expanded ? IslandConst.expandedCorner : IslandConst.roundedCorner
@@ -325,6 +418,11 @@ struct IslandShape: Shape {
     var height: CGFloat
     var cornerRadius: CGFloat   // bottom corners
     var topRadius: CGFloat      // see above
+    /// The bezel the island is pressed against, whose two corners stay square.
+    /// `.top` — the notch — is the shape it has always had, drawn exactly as
+    /// before. The bottom and the sides square theirs and round the other
+    /// three; nil, out in the open, rounds all four.
+    var square: IslandAnchor.Bezel? = .top
 
     var animatableData: AnimatablePair<AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat>, CGFloat> {
         get { .init(.init(.init(width, height), cornerRadius), topRadius) }
@@ -339,6 +437,31 @@ struct IslandShape: Shape {
     func path(in rect: CGRect) -> Path {
         let cr = max(0, cornerRadius)
         var p  = Path()
+
+        if square != .top {
+            // Every corner rounded but the two on the bezel.
+            let r = min(cr, width / 2, height / 2)
+            let tl: CGFloat = square == .bottom || square == .right ? r : 0
+            let tr: CGFloat = square == .bottom || square == .left ? r : 0
+            let br: CGFloat = square == .top || square == .left ? r : 0
+            let bl: CGFloat = square == .top || square == .right ? r : 0
+            let round: (CGFloat, CGFloat, CGFloat, CGFloat) = square == nil ? (r, r, r, r) : (tl, tr, br, bl)
+            p.move(to: CGPoint(x: round.0, y: 0))
+            p.addLine(to: CGPoint(x: width - round.1, y: 0))
+            p.addArc(center: CGPoint(x: width - round.1, y: round.1), radius: round.1,
+                     startAngle: .degrees(270), endAngle: .degrees(0), clockwise: false)
+            p.addLine(to: CGPoint(x: width, y: height - round.2))
+            p.addArc(center: CGPoint(x: width - round.2, y: height - round.2), radius: round.2,
+                     startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+            p.addLine(to: CGPoint(x: round.3, y: height))
+            p.addArc(center: CGPoint(x: round.3, y: height - round.3), radius: round.3,
+                     startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+            p.addLine(to: CGPoint(x: 0, y: round.0))
+            p.addArc(center: CGPoint(x: round.0, y: round.0), radius: round.0,
+                     startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+            p.closeSubpath()
+            return p
+        }
 
         if topRadius >= 0 {
             // ── Convex rounded top corners (expanded) ──────────────────────────
@@ -406,7 +529,7 @@ struct BotPlacement: View {
     var asleep: Bool = false
 
     var body: some View {
-        let (cx, cy, diameter, opacity) = botPosition(mode: state.mode, view: state.view, islandW: islandW, islandH: islandH, uploadProgress: state.uploadProgress, hasNotch: state.hasNotch, home: state.homeContent, player: state.homeShowsPlayer)
+        let (cx, cy, diameter, opacity) = botPosition(mode: state.mode, view: state.view, islandW: islandW, islandH: islandH, uploadProgress: state.uploadProgress, hasNotch: state.drawsInNotch, home: state.homeContent, player: state.homeShowsPlayer)
         let canvasSize = diameter / 0.6
         let overhang: CGFloat = 40
         let isUploading = state.view == .uploading
@@ -497,10 +620,14 @@ func botPosition(mode: IslandMode, view rawView: IslandView, islandW: CGFloat, i
     let view = rawView.layoutTwin(home: home, player: player)
     let resting = IslandRestingLayout(width: islandW, height: islandH)
     switch mode {
+    // A docked island hidden as a strip on the edge has no room for him.
+    case .hidden where resting.isVertical:
+        return (islandW / 2, islandH / 2, 0, 0)
     case .hidden:
         return hasNotch ? (46, 16, 6, 0)
             : (islandW / 2, resting.botCenterY, resting.botDiameter, 1)
-    case .compact: return (40, resting.botCenterY, resting.botDiameter, 1)
+    case .compact:
+        return (resting.botCenter.x, resting.botCenter.y, resting.botDiameter, 1)
     case .expanded:
         let layout = IslandConst.viewLayouts[view]!
         let diameter = layout.botDiameter
@@ -689,6 +816,9 @@ struct CompactTimerBadge: View {
         let _ = tick
         Text(timer.clock)
             .font(.system(size: 11, weight: .semibold).monospacedDigit())
+            // A docked tab is narrower than the clock; the bar never is.
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .foregroundColor(Color(hex: timer.isPaused ? "#8E939C" : timer.kind.hex))
             .background(
                 Group {

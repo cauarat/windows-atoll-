@@ -77,24 +77,22 @@ final class IslandWindowController: NSWindowController {
     private var lastLoveTime: Double = 0
     private var botHoverStartPos: CGPoint = .zero
 
-    // Holding the island to move it
-    /// Set while a press on the resting island might still become a drag.
-    private var grabStart: NSPoint? = nil
-    private var grabTimer: DispatchWorkItem?
-    /// True from the moment the island comes unstuck until it is put down.
-    private var movingIsland = false
-    /// The pointer's offset from the panel's origin when it came unstuck.
-    private var grabOffset: CGSize = .zero
-
-    /// How long the resting island must be held before it comes unstuck.
-    ///
-    /// Long, deliberately. The island is one click away from opening and it
-    /// sits where the pointer passes on its way to the menu bar: anything quick
-    /// enough to feel like a shortcut would be short enough to trip over.
-    static let holdToMove: TimeInterval = 2.0
-
-    /// How far the pointer may wander during that hold, in points.
-    static let holdSlop: CGFloat = 6
+    // Carrying the island somewhere else
+    /// A press that may become a carry, and the carry itself. See `IslandGrab`.
+    private var grab = IslandGrab.Gesture()
+    /// Shuts the island under the hand that just put it down, until that hand
+    /// has left it once.
+    private var hoverGate = IslandGrab.HoverGate()
+    /// Where the pointer was inside the panel (AppKit, y-up) when it lifted the
+    /// island. The panel follows the pointer by keeping it on this point.
+    private var carryPoint: CGPoint = .zero
+    /// The display the island was picked up on: what `afterDrop` swaps out.
+    private var carriedFrom: String?
+    /// The zones a carry lights up, on the display under the pointer.
+    private let dropZones = IslandDropZonesController()
+    /// Where `simulateCarry` says the pointer is. Nil — the real pointer — but
+    /// for that.
+    private var simulatedMouse: NSPoint?
 
     // Window attach drag (M8)
     private var attachDragStart: NSPoint? = nil
@@ -136,6 +134,8 @@ final class IslandWindowController: NSWindowController {
     /// The screen the panel is on, so a move that changes nothing costs nothing.
     /// The runtime id, not the stored one — see `IslandDisplays.runtimeID`.
     private var currentScreenID: CGDirectDisplayID?
+    /// The same screen's key, which is what positions and choices are stored by.
+    private(set) var currentScreenKey: String?
 
     convenience init(screen: NSScreen) {
         let panel = IslandPanel(
@@ -149,7 +149,8 @@ final class IslandWindowController: NSWindowController {
         setupPanel(screen: screen)
     }
 
-    /// Puts the island on `screen`, measuring that screen's own notch.
+    /// Puts the island on `screen`, measuring that screen's own notch, at the
+    /// position that screen keeps.
     ///
     /// The frame used to be set once, in `init`, and never again — so plugging a
     /// display in left Mochi where she was, and closing the lid in clamshell
@@ -157,22 +158,25 @@ final class IslandWindowController: NSWindowController {
     /// returns the rect untouched, so AppKit never pulled her back either.
     func move(to screen: NSScreen) {
         guard let panel = window as? IslandPanel else { return }
+        // In the hand, the panel goes where the pointer goes. A display plugged
+        // in or a Space switched mid-carry would otherwise put it back at its
+        // spot while the hand goes on carrying an island no longer under it.
+        // The carry reads the displays afresh every frame, and `land` measures
+        // and places it on whichever one it is let go over.
+        guard !grab.isCarrying else { return }
         let id = IslandDisplays.runtimeID(for: screen)
-        let geometry = Self.screenGeometry(for: screen)
+        let key = IslandDisplays.key(for: screen)
+        let geometry = measure(screen)
 
-        notchW = geometry.width
-        notchH = geometry.height
-        hasNotch = geometry.hasNotch
-        panel.notchWidth = notchW
-        panel.notchHeight = notchH
-
-        // Publishing this is what makes the views redraw at the new size.
-        AppState.shared.screenGeometry = geometry
-
-        panel.anchor = Self.anchor(on: screen, geometry: geometry)
-        panel.metrics = Self.metrics(for: geometry)
-        panel.setFrame(Self.panelFrame(on: screen, anchor: panel.anchor), display: false)
+        let position = state.position(for: key)
+        let frame = Self.panelFrame(on: screen, position: position, geometry: geometry)
+        publish(Self.placement(on: screen, position: position, geometry: geometry, panelFrame: frame))
+        // Drawn in the new place before the window gets there, so the two
+        // arrive in the same frame rather than one after the other.
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.setFrame(frame, display: true)
         currentScreenID = id
+        currentScreenKey = key
 
         // Moving a window between displays does not reliably leave it above the
         // menu bar on the new one.
@@ -183,140 +187,81 @@ final class IslandWindowController: NSWindowController {
         // build machine; one line in ~/Library/Logs/Notchy/island.log is cheaper.
         appendAppLog("island.log",
                      "→ \(IslandDisplays.localizedName(for: screen)) "
-                     + "[\(id.map(String.init) ?? "?")] "
+                     + "[\(id.map(String.init) ?? "?")] \(key ?? "?") "
                      + "\(Int(geometry.width))×\(Int(geometry.height)) "
-                     + "notch=\(geometry.hasNotch)")
+                     + "notch=\(geometry.hasNotch) at \(position)")
+    }
+
+    /// Measures `screen`'s notch and publishes it: the views redraw at the new size.
+    private func measure(_ screen: NSScreen) -> IslandScreenGeometry {
+        let geometry = Self.screenGeometry(for: screen)
+        notchW = geometry.width
+        notchH = geometry.height
+        hasNotch = geometry.hasNotch
+        islandPanel.notchWidth = notchW
+        islandPanel.notchHeight = notchH
+        if state.screenGeometry != geometry { state.screenGeometry = geometry }
+        return geometry
+    }
+
+    /// Publishes only a change: every view reads this, and `@Published` fires
+    /// on every set whether or not anything differs.
+    private func publish(_ placement: IslandPlacement) {
+        if state.islandPlacement != placement { state.islandPlacement = placement }
     }
 
     /// The island's resting footprint and the panel's size, for `IslandAnchor`.
     ///
     /// The resting footprint is the compact bar — what a hand is actually
-    /// holding when it picks the island up — which on a Mac is the notch plus
-    /// its tail, measured per display.
+    /// holding when it carries the island — which on a Mac is the notch plus its
+    /// tail, measured per display. Docked, the same bar stands up as a tab.
     static func metrics(for geometry: IslandScreenGeometry) -> IslandAnchor.Metrics {
         IslandAnchor.Metrics(
             rest: CGSize(width: geometry.width + 160, height: geometry.height),
             panel: CGSize(width: panelWidth, height: panelHeight))
     }
 
-    /// The stored position, resolved against a screen's own work area.
+    /// The display's size and its work area inside it, y-down from its own
+    /// top-left: the space `IslandAnchor` works in.
     ///
-    /// `visibleFrame` is the Mac's work area: a dropped island keeps clear of
-    /// the Dock and the menu bar, where one in the notch deliberately does not.
-    static func anchor(on screen: NSScreen, geometry: IslandScreenGeometry) -> IslandAnchor.Resolved {
-        let vf = screen.visibleFrame
-        return IslandAnchor.resolve(
-            AppState.shared.islandPosition,
-            areaW: vf.width, areaH: vf.height, metrics: metrics(for: geometry))
+    /// `visibleFrame` is the Mac's work area: a dropped or docked island keeps
+    /// clear of the Dock and the menu bar, where one in the notch deliberately
+    /// does not.
+    static func layout(of screen: NSScreen) -> (size: CGSize, work: CGRect) {
+        let f = screen.frame, vf = screen.visibleFrame
+        return (f.size, CGRect(x: vf.minX - f.minX, y: f.maxY - vf.maxY,
+                               width: vf.width, height: vf.height))
     }
 
-    /// Where the panel goes on `screen` for that anchor.
+    /// Where the panel goes on `screen` for a stored position, in AppKit's
+    /// own coordinates — the one y flip between `IslandAnchor`, which counts
+    /// down from the top like the web port it has to agree with, and AppKit.
     ///
-    /// The rectangle a named position is placed inside follows the same split as
-    /// `placement_area` in windows/src-tauri/src/island.rs: at the top it is the
-    /// whole screen, so the island sits against the very edge over the menu bar,
-    /// which is what being in the notch means; at the bottom it is the visible
-    /// frame, so the island rests on the Dock instead of behind it.
-    ///
-    /// This has to agree with `IslandPanel.islandFrame`, which places the island
-    /// *inside* the panel from the same anchor. While it did not — while every
-    /// named position came back as this one top-centre rect — choosing any of
-    /// them but top centre drew the island in a corner of a panel that was still
-    /// at the top of the screen, which is to say nowhere near where it said.
-    ///
-    /// The y flip is here because `IslandAnchor` counts down from the top, like
-    /// the web port it has to agree with, while AppKit counts up from the bottom.
-    static func panelFrame(on screen: NSScreen, anchor: IslandAnchor.Resolved) -> NSRect {
-        let size = NSSize(width: panelWidth, height: panelHeight)
-        if let free = anchor.free {
-            let vf = screen.visibleFrame
-            return NSRect(x: vf.minX + free.winX,
-                          y: vf.maxY - free.winY - panelHeight,
-                          width: size.width, height: size.height)
-        }
-        let area = anchor.edge == .top ? screen.frame : screen.visibleFrame
-        let x: CGFloat
-        switch anchor.align {
-        case .left:   x = area.minX
-        case .centre: x = area.midX - panelWidth / 2
-        case .right:  x = area.maxX - panelWidth
-        }
-        let y = anchor.edge == .top ? area.maxY - panelHeight : area.minY
-        return NSRect(x: x, y: y, width: size.width, height: size.height)
+    /// Only the notch sits over the menu bar (`IslandAnchor.Rules.mac`): top
+    /// left or top right there would cover the Apple menu or the status items.
+    static func panelFrame(on screen: NSScreen, position: String,
+                           geometry: IslandScreenGeometry) -> NSRect {
+        let (size, work) = layout(of: screen)
+        let o = IslandAnchor.panelOrigin(position, screen: size, work: work,
+                                         metrics: metrics(for: geometry), rules: .mac)
+        return NSRect(x: screen.frame.minX + o.x, y: screen.frame.maxY - o.y - panelHeight,
+                      width: panelWidth, height: panelHeight)
     }
 
-    // MARK: - Picking the island up
-    //
-    // Settings can put the island in one of six places; holding it puts it
-    // anywhere. A press on the resting island that lasts `holdToMove` without
-    // wandering unsticks it, and from there the panel follows the pointer —
-    // across displays and all — until the button comes back up.
-
-    /// A press on the resting island that might still become a drag.
-    private func armGrab(at mouse: NSPoint) {
-        cancelGrab()
-        guard state.mode != .expanded else { return }
-        grabStart = mouse
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.liftIsland() }
-        }
-        grabTimer = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.holdToMove, execute: work)
-    }
-
-    /// Lets a press go. Anything short of a lift is the click it always was.
-    private func cancelGrab() {
-        grabTimer?.cancel()
-        grabTimer = nil
-        grabStart = nil
-    }
-
-    /// The pointer wandered while a press was being held: a hand that is moving
-    /// was never waiting, so the press goes back to being an ordinary click.
-    private func checkGrabSlop(_ mouse: NSPoint) {
-        guard let start = grabStart else { return }
-        if hypot(mouse.x - start.x, mouse.y - start.y) > Self.holdSlop { cancelGrab() }
-    }
-
-    /// Held long enough: the island comes unstuck and takes the pointer with it.
-    private func liftIsland() {
-        guard grabStart != nil, let panel = window as? IslandPanel else { return }
-        cancelGrab()
-        guard state.mode != .expanded else { return }
-        let mouse = NSEvent.mouseLocation
-        grabOffset = CGSize(width: mouse.x - panel.frame.minX, height: mouse.y - panel.frame.minY)
-        movingIsland = true
-        // The press that would have opened the island on mouse-up is spent: it
-        // turned into this instead.
-        pendingIslandClick = false
-        attachDragStart = nil
-        if !silentNextReveal { SoundEngine.shared.play("peek") }
-        NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.happy)
-    }
-
-    /// Puts the island down: works out where it landed and writes it to the
-    /// preference, which places the panel properly through `islandPositionChanged`.
-    ///
-    /// Dropped on another display, it is simply stored against that display's
-    /// work area. The point is kept as a fraction, so the island turns up in
-    /// the same spot on whichever screen it is shown on next — which is what
-    /// dropping it over there was asking for.
-    private func dropIsland() {
-        movingIsland = false
-        guard let panel = window as? IslandPanel else { return }
-        let centre = panel.restingCentre()
-        let onScreen = CGPoint(x: panel.frame.minX + centre.x, y: panel.frame.minY + centre.y)
-        let screen = NSScreen.screens.first { $0.frame.contains(onScreen) }
-            ?? panel.screen ?? NSScreen.main
-        guard let screen else { return }
-        let vf = screen.visibleFrame
-        AppState.shared.islandPosition = IslandAnchor.positionForDrop(
-            centre: CGPoint(x: onScreen.x - vf.minX, y: vf.maxY - onScreen.y),
-            areaW: vf.width,
-            areaH: vf.height,
-            metrics: Self.metrics(for: Self.screenGeometry(for: screen)))
-        move(to: screen)
-        SoundEngine.shared.play("approve")
+    /// What the views and the hit test read, for a panel at `panelFrame`.
+    static func placement(on screen: NSScreen, position: String,
+                          geometry: IslandScreenGeometry, panelFrame: NSRect) -> IslandPlacement {
+        let (_, work) = layout(of: screen)
+        let metrics = metrics(for: geometry)
+        let anchor = IslandAnchor.resolve(position, areaW: work.width, areaH: work.height, metrics: metrics)
+        let panelLeft = panelFrame.minX - screen.frame.minX
+        let panelTop = screen.frame.maxY - panelFrame.maxY
+        let home = anchor.dock == nil && anchor.free == nil
+            && anchor.edge == .top && anchor.align == .centre
+        return IslandPlacement(
+            anchor: anchor, metrics: metrics,
+            workInPanel: work.offsetBy(dx: -panelLeft, dy: -panelTop),
+            isNotchHome: geometry.hasNotch && home)
     }
 
     /// The island's own rectangle in screen coordinates, or nil while there is
@@ -327,8 +272,8 @@ final class IslandWindowController: NSWindowController {
         return r.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
     }
 
-    /// Places the panel again after the position changed — dragged, or picked
-    /// from the list in Settings.
+    /// Places the panel again after a position changed — in Settings, or on
+    /// the map there.
     func reposition() {
         guard let screen = window?.screen ?? NSScreen.main else { return }
         move(to: screen)
@@ -338,6 +283,260 @@ final class IslandWindowController: NSWindowController {
     func isOn(_ screen: NSScreen) -> Bool {
         guard let id = IslandDisplays.runtimeID(for: screen) else { return false }
         return id == currentScreenID
+    }
+
+    // MARK: - Carrying the island
+    //
+    // Press the middle of an open card's header — the notch, on a MacBook — or
+    // anywhere on the resting island, or a docked tab's handle, and move: the
+    // island folds into its resting bar under the hand and goes with it, across
+    // displays and all. Zones light up where it can land exactly; anywhere else
+    // it stays where it is let go. See `IslandGrab` for the rules on their own.
+
+    /// Whether a press at `local` — panel coordinates, AppKit y-up — can pick
+    /// the island up.
+    private func canGrab(at local: CGPoint) -> Bool {
+        guard state.isEnabled, fsm.state != .coucou, !inAttachDrag else { return false }
+        guard let panel = window as? IslandPanel else { return false }
+        let island = panel.currentIslandFrame(nw: notchW, nh: notchH)
+        // Island-local, y-down, like `IslandGrab`.
+        let p = CGPoint(x: local.x - island.minX, y: island.maxY - local.y)
+        switch state.mode {
+        case .expanded:
+            // A half-written reply is never folded out from under its writer,
+            // and a screen or the drop is not a card with a header to hold.
+            guard fsm.isHeldOpen?() != true, !state.view.isScreen,
+                  ![.greeting, .upload, .uploading, .choose].contains(state.view) else { return false }
+            return IslandGrab.headerZone(islandWidth: island.width, notchWidth: notchW).contains(p)
+        case .compact, .hidden:
+            if CGRect(origin: .zero, size: island.size).insetBy(dx: -Self.enterMargin, dy: -Self.enterMargin)
+                .contains(p) { return true }
+            return state.islandPlacement.form == .tab
+                && IslandGrab.handleZone(tab: island.size).contains(p)
+        }
+    }
+
+    /// The press went far enough: the island comes off the screen's edge and
+    /// into the hand.
+    private func lift() {
+        guard let panel = window as? IslandPanel else { return }
+        // The press that would have opened the island on mouse-up is spent:
+        // it turned into this instead.
+        pendingIslandClick = false
+        attachDragStart = nil
+        hoverTimer?.cancel()
+        botHoverTimer?.cancel()
+        botHovering = false
+        state.holdingUntil = nil
+        carriedFrom = currentScreenKey
+        state.islandCarried = true
+
+        let mouse = simulatedMouse ?? NSEvent.mouseLocation
+        carryPoint = CGPoint(x: mouse.x - panel.frame.minX, y: mouse.y - panel.frame.minY)
+        let underHand = CGPoint(x: carryPoint.x, y: panel.frame.height - carryPoint.y)
+        // A card shrinks into the bar under the hand. A resting island is
+        // carried by wherever it was held, so it does not jump.
+        let resting = panel.currentIslandFrame(nw: notchW, nh: notchH)
+        let centre = state.mode == .expanded || state.islandPlacement.form == .tab
+            ? underHand
+            : CGPoint(x: resting.midX, y: panel.frame.height - resting.midY)
+        let wasHidden = state.mode == .hidden
+
+        withAnimation(IslandMotion.open) {
+            var p = state.islandPlacement
+            p.carriedCentre = centre
+            p.carriedForm = nil
+            state.islandPlacement = p
+            if state.mode == .expanded {
+                collapse()
+            } else if state.mode == .hidden {
+                fsm.reveal()
+            }
+        }
+        // Whatever the machine thought the pointer was doing, it is now
+        // carrying the island: no hover opens it, and no timer folds it away
+        // until it has been put down.
+        wasHovering = false
+        wasInIsland = false
+        fsm.mouseLeft()
+        fsm.cancelTimers()
+
+        if let screen = screenUnder(mouse) { showZones(on: screen, mouse: mouse) }
+        // Out of hiding, the reveal has peeked already — or stayed quiet, as
+        // `silentNextReveal` asked, and spent the flag doing it.
+        if !wasHidden && !silentNextReveal { SoundEngine.shared.play("peek") }
+        NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.happy)
+    }
+
+    /// Every frame of a carry: the panel follows the pointer, and the zone
+    /// under it lights up.
+    private func carry(_ mouse: NSPoint) {
+        guard let panel = window as? IslandPanel else { return }
+        panel.setFrameOrigin(NSPoint(x: mouse.x - carryPoint.x, y: mouse.y - carryPoint.y))
+        if let screen = screenUnder(mouse) { showZones(on: screen, mouse: mouse) }
+
+        // Mochi's eyes, which pollFrame would have kept current.
+        if let c = state.islandPlacement.carriedCentre, let screen = panel.screen {
+            state.islandScreenMinX = panel.frame.minX + c.x - screen.frame.minX
+            state.islandScreenMinY = screen.frame.maxY - (panel.frame.maxY - c.y)
+        }
+    }
+
+    /// The screen the pointer is on, top row included — where the notch is.
+    private func screenUnder(_ mouse: NSPoint) -> NSScreen? {
+        NSScreen.screens.first { IslandDisplays.pointer(mouse, isOn: $0.frame) }
+    }
+
+    /// Lights up the zones on `screen`, and stands the carried island up as a
+    /// tab while it is over a side.
+    private func showZones(on screen: NSScreen, mouse: NSPoint) {
+        let (size, work) = Self.layout(of: screen)
+        let metrics = Self.metrics(for: Self.screenGeometry(for: screen))
+        let zones = IslandAnchor.zones(screen: size, work: work, metrics: metrics, rules: .mac)
+        let pointer = CGPoint(x: mouse.x - screen.frame.minX, y: screen.frame.maxY - mouse.y)
+        let hot = IslandAnchor.zone(at: pointer, in: zones)
+        dropZones.show(on: screen, zones: zones, hot: hot, pointer: pointer, metrics: metrics, work: work)
+
+        var form: IslandAnchor.Form? = nil
+        if case .dock? = hot?.kind { form = .tab }
+        if state.islandPlacement.carriedForm != form {
+            withAnimation(IslandMotion.open) {
+                var p = state.islandPlacement
+                p.carriedForm = form
+                state.islandPlacement = p
+            }
+        }
+    }
+
+    /// Let go: works out where it landed, keeps it for that display, and puts
+    /// it there.
+    private func drop() {
+        guard let panel = window as? IslandPanel else { return }
+        dropZones.hide()
+        let mouse = simulatedMouse ?? NSEvent.mouseLocation
+        guard let screen = screenUnder(mouse) ?? panel.screen ?? NSScreen.main,
+              let key = IslandDisplays.key(for: screen) else {
+            state.islandCarried = false
+            reposition()
+            return
+        }
+        let f = screen.frame
+        let geometry = Self.screenGeometry(for: screen)
+        let (size, work) = Self.layout(of: screen)
+        let carried = state.islandPlacement.carriedCentre
+            ?? CGPoint(x: panel.frame.width / 2, y: panel.frame.height / 2)
+        // Where the carried island's centre is on the screen right now.
+        let now = CGPoint(x: panel.frame.minX + carried.x, y: panel.frame.maxY - carried.y)
+        let position = IslandAnchor.dropPosition(
+            pointer: CGPoint(x: mouse.x - f.minX, y: f.maxY - mouse.y),
+            centre: CGPoint(x: now.x - f.minX, y: f.maxY - now.y),
+            screen: size, work: work, metrics: Self.metrics(for: geometry), rules: .mac)
+
+        // Written without the notification: placing it is this, right here.
+        // The observer would place it on `window.screen`, which mid-carry can
+        // be the display it came from.
+        state.islandPositions[key] = position
+        land(on: screen, position: position, from: now)
+
+        // Dropped on a display outside the choice: the drop wins.
+        let keys = IslandDisplays.attached().map(\.key)
+        let after = IslandDisplays.afterDrop(
+            mode: state.islandDisplayMode, selection: state.displaySelection,
+            keys: keys, origin: carriedFrom, target: key)
+        if after.selection != state.displaySelection { state.displaySelection = after.selection }
+        if after.mode != state.islandDisplayMode { state.islandDisplayMode = after.mode }
+        carriedFrom = nil
+
+        hoverGate.afterDrop()
+        SoundEngine.shared.play("approve")
+        appendAppLog("island.log", "dropped on \(key) at \(position)")
+    }
+
+    /// Puts a carried island down at `position` on `screen`, gliding it from
+    /// `from` — where it is on the screen, AppKit coordinates — into its spot.
+    ///
+    /// The panel jumps to where it belongs while the island is drawn exactly
+    /// where it already was inside it; the next turn lets go of that, and the
+    /// island springs into the zone it was dropped on.
+    private func land(on screen: NSScreen, position: String, from now: CGPoint) {
+        guard let panel = window as? IslandPanel else { return }
+        let geometry = measure(screen)
+        let frame = Self.panelFrame(on: screen, position: position, geometry: geometry)
+        var placement = Self.placement(on: screen, position: position,
+                                       geometry: geometry, panelFrame: frame)
+        placement.carriedCentre = CGPoint(x: now.x - frame.minX, y: frame.maxY - now.y)
+        placement.carriedForm = state.islandPlacement.carriedForm
+        publish(placement)
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.setFrame(frame, display: true)
+        currentScreenID = IslandDisplays.runtimeID(for: screen)
+        currentScreenKey = IslandDisplays.key(for: screen)
+        if panel.isVisible { panel.orderFrontRegardless() }
+
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                withAnimation(IslandMotion.open) {
+                    var p = self.state.islandPlacement
+                    p.carriedCentre = nil
+                    p.carriedForm = nil
+                    self.state.islandPlacement = p
+                }
+                self.state.islandCarried = false
+                // Nothing touched the hide countdown while it was carried.
+                if !self.fsm.alwaysVisible { self.fsm.mouseLeft() }
+                // A card that arrived mid-carry waited for it to land.
+                if let view = self.pendingNotifyView {
+                    self.pendingNotifyView = nil
+                    self.notify(view)
+                }
+            }
+        }
+    }
+
+    /// Carries the island along `spec` — "x,y;x,y;…" in global AppKit points —
+    /// and lets go at the last point, from `NOTCHY_SIMULATE_DRAG`.
+    ///
+    /// Nothing on a build machine can move the mouse, and the zones, the tab a
+    /// side turns the island into and the landing are only there mid-carry. Each
+    /// point is held 0.8 s, the last 4 s, so a screenshot can catch it.
+    func simulateCarry(_ spec: String) {
+        let points: [NSPoint] = spec.split(separator: ";").compactMap { pair in
+            let xy = pair.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            return xy.count == 2 ? NSPoint(x: xy[0], y: xy[1]) : nil
+        }
+        guard let first = points.first else { return }
+        simulatedMouse = first
+        grab.press(at: first)
+        guard grab.move(to: NSPoint(x: first.x + IslandGrab.threshold + 1, y: first.y)) == .lift else { return }
+        lift()
+        for (i, point) in points.dropFirst().enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8 * Double(i + 1)) { [weak self] in
+                MainActor.assumeIsolated { self?.simulatedMouse = point }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8 * Double(points.count - 1) + 4) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.grab.release() == .drop else { return }
+                self.drop()
+                self.simulatedMouse = nil
+            }
+        }
+    }
+
+    /// A carry that cannot finish — the island switched off under it: it goes
+    /// back where it was. A display change does not end one (`move(to:)`).
+    private func abandonCarry() {
+        guard grab.isCarrying else { return }
+        grab.cancel()
+        dropZones.hide()
+        var p = state.islandPlacement
+        p.carriedCentre = nil
+        p.carriedForm = nil
+        publish(p)
+        state.islandCarried = false
+        carriedFrom = nil
+        reposition()
     }
 
     private func setupPanel(screen: NSScreen) {
@@ -655,17 +854,14 @@ final class IslandWindowController: NSWindowController {
 
         let mouse = NSEvent.mouseLocation
 
-        // A picked-up island is carried by the pointer, so the pointer is on it
-        // in every frame. Letting the rest of this run would be the island
-        // telling itself it is being hovered all the way across the screen,
-        // which is how a drag would end with a card open under the hand that
-        // was moving it.
-        if movingIsland {
-            panel.setFrameOrigin(NSPoint(x: mouse.x - grabOffset.width,
-                                         y: mouse.y - grabOffset.height))
+        // A carried island is under the pointer in every frame. Letting the
+        // rest of this run would be the island telling itself it is being
+        // hovered all the way across the screen, which is how a carry would end
+        // with a card open under the hand that was moving it.
+        if grab.isCarrying {
+            carry(simulatedMouse ?? mouse)
             return
         }
-        checkGrabSlop(mouse)
 
         // Convert mouse to panel-local coords (macOS: origin bottom-left)
         let pf = panel.frame
@@ -732,14 +928,25 @@ final class IslandWindowController: NSWindowController {
         } ?? false
         let justReshaped = reshapedAt.map { Date().timeIntervalSince($0) < 0.5 } ?? false
 
-        let hovering = inIsland || (state.mode == .expanded && justReshaped && pointerStill)
+        // Just put down, it stays shut under the hand that put it there until
+        // that hand has left it once.
+        let hovering = hoverGate.hovering(
+            inside: inIsland || (state.mode == .expanded && justReshaped && pointerStill))
 
         // Click-through covers the buttons in every mode, open or not.
-        let clickRect = !hasNotch && state.mode != .expanded
+        var clickRect = !state.drawsInNotch && state.mode != .expanded
             ? islandRect.union(chromeRect)
             : hoverRect.union(chromeRect)
+        // A docked tab's handle hangs under it, outside the island: it takes the
+        // press that pulls the tab along its edge, and opens nothing by hovering.
+        if state.islandPlacement.form == .tab && state.mode == .compact {
+            let handle = IslandGrab.handleZone(tab: islandRect.size)
+            clickRect = clickRect.union(CGRect(x: islandRect.minX + handle.minX,
+                                               y: islandRect.maxY - handle.maxY,
+                                               width: handle.width, height: handle.height))
+        }
         var shouldAcceptMouse = clickRect.contains(local)
-            || inAttachDrag || attachDragStart != nil
+            || inAttachDrag || attachDragStart != nil || grab.isActive
         #if !APPSTORE
         // A drag or momentum scroll that leaves the island would otherwise lose its mouseUp
         // to the 60 Hz flip, stranding WebKit mid-gesture. The watchdog below is unaffected:
@@ -768,8 +975,10 @@ final class IslandWindowController: NSWindowController {
         }
 
         // Mouse in screen coords (Y flipped, origin top-left) for Bot look-at
-        let screenH = panel.screen?.frame.height ?? NSScreen.main!.frame.height
-        let newPos = CGPoint(x: mouse.x - (panel.screen?.frame.minX ?? 0), y: screenH - mouse.y)
+        // From the screen's top edge rather than its height: the same thing on
+        // the main display, and right on one arranged above or below it.
+        let screenTop = panel.screen?.frame.maxY ?? NSScreen.main!.frame.maxY
+        let newPos = CGPoint(x: mouse.x - (panel.screen?.frame.minX ?? 0), y: screenTop - mouse.y)
         let cur = AppState.shared.mousePosition
         if abs(newPos.x - cur.x) > 1 || abs(newPos.y - cur.y) > 1 {
             AppState.shared.mousePosition = newPos
@@ -780,6 +989,12 @@ final class IslandWindowController: NSWindowController {
         let minX = panel.frame.minX + islandRect.minX - (panel.screen?.frame.minX ?? 0)
         if abs(minX - AppState.shared.islandScreenMinX) > 1 {
             AppState.shared.islandScreenMinX = minX
+        }
+        // And its top edge, y-down, the way `mousePosition` counts: zero in the
+        // notch, which is all it ever was before the island could move.
+        let minY = (panel.screen?.frame.maxY ?? panel.frame.maxY) - (panel.frame.minY + islandRect.maxY)
+        if abs(minY - AppState.shared.islandScreenMinY) > 1 {
+            AppState.shared.islandScreenMinY = minY
         }
 
         // AppState can hide the island by itself (last task ended): keep the FSM in step.
@@ -863,16 +1078,21 @@ final class IslandWindowController: NSWindowController {
     /// Throttled to the screen *changing*, not to every tick: `NSScreen.screens`
     /// and the ColorSync UUID lookup are cheap but not free at 60 Hz.
     private func followCursorAcrossDisplays(_ mouse: NSPoint) {
-        guard let panelScreen = window?.screen else { return }
-        if panelScreen.frame.contains(mouse) { return }
+        // The main display alone never follows the pointer.
+        guard state.islandDisplayMode != .main else { return }
+        let here = NSScreen.screens.first { IslandDisplays.runtimeID(for: $0) == currentScreenID }
+        if let here, IslandDisplays.pointer(mouse, isOn: here.frame) { return }
         // The cursor being elsewhere is not enough: parked on a display Mochi is
         // not allowed on, the island has nowhere to go, and asking every tick
         // would run the screen scan at 60 Hz for nothing.
-        let chosen = IslandDisplays.chosenScreens(NSScreen.screens,
-                                                  selection: state.displaySelection)
-        guard chosen.contains(where: { $0.frame.contains(mouse) }) else { return }
+        guard IslandDisplays.allowedScreens()
+            .contains(where: { IslandDisplays.pointer(mouse, isOn: $0.frame) }) else { return }
         AppDelegate.shared?.refreshIslands()
     }
+
+    /// Whether the island may not move between displays right now: a card is
+    /// open, or it is in the hand.
+    var isLocked: Bool { state.mode == .expanded || grab.isActive }
 
     private func scheduleLoveTimer() {
         botHoverTimer?.cancel()
@@ -989,6 +1209,7 @@ final class IslandWindowController: NSWindowController {
             startPolling()
             fsm.reveal()
         } else {
+            abandonCarry()
             fsm.cancelTimers()
             fsm.hiddenExternally()
             state.isPinned = false
@@ -1020,6 +1241,12 @@ final class IslandWindowController: NSWindowController {
     /// pending approval is what `closeScreen()` hands over on the way out.
     func notify(_ view: IslandView) {
         guard !state.viewHoldsIslandOpen else { return }
+        // In the hand, the island waits to be put down; the card is delivered
+        // when it lands.
+        if grab.isCarrying {
+            pendingNotifyView = view
+            return
+        }
         // The greeting plays to the end. A card arriving mid-animation used to
         // replace it on the spot — `expand(to:)` below swaps the island's view
         // out from under it — so it waits for the island to settle instead. The
@@ -1040,6 +1267,11 @@ final class IslandWindowController: NSWindowController {
 
     func expand(to view: IslandView) {
         guard state.isEnabled else { return }
+        // Nothing opens out of the hand that is carrying it.
+        if grab.isCarrying {
+            pendingNotifyView = view
+            return
+        }
         // Anything but the card forgets who asked, so the request cannot
         // outlive the view it was for.
         state.view = view
@@ -1329,20 +1561,24 @@ final class IslandWindowController: NSWindowController {
                 // the button — and this is still a click our own panel was
                 // handed, not one we are taking from anyone else.
                 pillClickLandedOnIsland(at: NSEvent.mouseLocation)
+                // A press the island can be carried by. Whether it is a carry or
+                // the click it always was is only known once it moves or comes
+                // back up. The monitor sees every window of the app, Settings
+                // included, so it has to be ours.
+                if event.window === self.window, self.canGrab(at: event.locationInWindow) {
+                    self.grab.press(at: NSEvent.mouseLocation)
+                }
                 guard self.wasInIsland else { return }
                 self.pendingIslandClick = true
-                // A press that stays put is how the island is picked up. Which
-                // of the two this was is only known when it comes back up, or
-                // when the hold runs out.
-                self.armGrab(at: NSEvent.mouseLocation)
                 self.hoverTimer?.cancel()
                 self.botHoverTimer?.cancel()
                 self.botHovering = false
-                // Drag only starts when clicking directly on the bot head
-                guard self.isBotHit(event.locationInWindow) else { return }
+                // Mochi's own drag — onto a window, to ask about it — and the
+                // slap start only from an open card, on his head. At rest the
+                // whole island is what a press carries.
+                guard self.state.mode == .expanded, !self.grab.isActive,
+                      self.isBotHit(event.locationInWindow) else { return }
                 self.attachDragStart = NSEvent.mouseLocation
-                // Post slap only when expanded
-                guard self.state.mode == .expanded else { return }
                 NotificationCenter.default.post(name: .triggerSlap, object: nil)
             }
             return event
@@ -1350,7 +1586,10 @@ final class IslandWindowController: NSWindowController {
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDragged) { [weak self] event in
             guard let self else { return event }
             MainActor.assumeIsolated {
-                self.checkGrabSlop(NSEvent.mouseLocation)
+                if self.grab.move(to: NSEvent.mouseLocation) == .lift {
+                    self.lift()
+                    return
+                }
                 guard let start = self.attachDragStart, !self.inAttachDrag else { return }
                 let m = NSEvent.mouseLocation
                 guard hypot(m.x - start.x, m.y - start.y) > 3 else { return }
@@ -1389,9 +1628,8 @@ final class IslandWindowController: NSWindowController {
                 let hadPendingClick = self.pendingIslandClick
                 let wasDragging     = self.inAttachDrag
                 self.pendingIslandClick = false
-                self.cancelGrab()
-                if self.movingIsland {
-                    self.dropIsland()
+                if self.grab.release() == .drop {
+                    self.drop()
                     return
                 }
                 if wasDragging {
@@ -1413,8 +1651,7 @@ final class IslandWindowController: NSWindowController {
         NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                self.cancelGrab()
-                if self.movingIsland { self.dropIsland() }
+                if self.grab.release() == .drop { self.drop() }
             }
             finishDrag()
         }
@@ -1719,7 +1956,8 @@ final class IslandWindowController: NSWindowController {
                                                                    large: s.largeIslandSize,
                                                                    attachments: s.replyAttachments.count,
                                                                    notice: s.replyNotice != nil,
-                                bodyOverflow: s.messageBodyOverflow)
+                                bodyOverflow: s.messageBodyOverflow,
+                                form: s.islandPlacement.form)
         // Chat view resizes dynamically — must match IslandContainer.chatPromptHeight
         let islandH: CGFloat
         if s.mode == .expanded && s.view == .prompt {
@@ -1736,7 +1974,7 @@ final class IslandWindowController: NSWindowController {
                       width: islandW, height: islandH)
         let (cx, cy, diameter, _) = botPosition(mode: s.mode, view: s.view,
                                                   islandW: islandW, islandH: islandH,
-                                                  uploadProgress: s.uploadProgress, hasNotch: s.hasNotch,
+                                                  uploadProgress: s.uploadProgress, hasNotch: s.drawsInNotch,
                                                   home: s.homeContent, player: s.homeShowsPlayer)
         let radius = (diameter / 0.6) / 2
         // botPosition cy is from the island's TOP; AppKit counts up from the
@@ -1781,13 +2019,6 @@ final class IslandPanel: NSPanel {
     var notchWidth:  CGFloat = IslandConst.notchWidth
     var notchHeight: CGFloat = IslandConst.notchHeight
 
-    /// Where the island sits, resolved against the screen this panel is on.
-    /// The controller keeps it current; everything here reads it.
-    var anchor = IslandAnchor.Resolved(
-        edge: .top, align: .centre, hug: .top, free: nil)
-    var metrics = IslandAnchor.Metrics(
-        rest: CGSize(width: IslandConst.notchWidth + 160, height: IslandConst.notchHeight),
-        panel: CGSize(width: 1200, height: 820))
 
     override var canBecomeKey:  Bool { true }
     override var canBecomeMain: Bool { false }
@@ -1805,7 +2036,8 @@ final class IslandPanel: NSPanel {
                                                              large: s.largeIslandSize,
                                                              attachments: s.replyAttachments.count,
                                                              notice: s.replyNotice != nil,
-                                bodyOverflow: s.messageBodyOverflow)
+                                bodyOverflow: s.messageBodyOverflow,
+                                form: s.islandPlacement.form)
         let h: CGFloat
         if s.mode == .expanded && s.view == .prompt {
             let base: CGFloat = 240
@@ -1823,15 +2055,9 @@ final class IslandPanel: NSPanel {
     /// arithmetic the web port runs; AppKit counts up from the bottom. The one
     /// flip lives here rather than in three ports of the rules.
     func islandFrame(w: CGFloat, h: CGFloat) -> CGRect {
-        let x = IslandAnchor.islandX(anchor, w: w, metrics: metrics)
-        let top = IslandAnchor.islandY(anchor, h: h, metrics: metrics)
-        return CGRect(x: x, y: frame.height - top - h, width: w, height: h)
-    }
-
-    /// The resting island's centre in panel coordinates — what a drop stores.
-    func restingCentre() -> CGPoint {
-        let r = islandFrame(w: metrics.rest.width, h: metrics.rest.height)
-        return CGPoint(x: r.midX, y: r.midY)
+        // The same placement the drawing reads, so what is drawn is what is hit.
+        let o = AppState.shared.islandPlacement.origin(w: w, h: h)
+        return CGRect(x: o.x, y: frame.height - o.y - h, width: w, height: h)
     }
 
     /// The island plus whatever is hung off its edges — what the pointer can hit.
@@ -1841,9 +2067,11 @@ final class IslandPanel: NSPanel {
     /// reach a pill without opening anything is the whole point of the ring.
     func currentChromeFrame(nw: CGFloat, nh: CGFloat) -> CGRect {
         let s = AppState.shared
+        let island = currentIslandFrame(nw: nw, nh: nh)
+        let visible = IslandEdgeLayout.visible(s.drawnEdgeButtons, expanded: s.mode == .expanded)
         return IslandEdgeLayout.chromeFrame(
-            islandFrame: currentIslandFrame(nw: nw, nh: nh),
-            buttons: IslandEdgeLayout.visible(s.drawnEdgeButtons, expanded: s.mode == .expanded))
+            islandFrame: island,
+            placed: s.islandPlacement.placed(visible, islandSize: island.size))
     }
 }
 
@@ -1881,6 +2109,9 @@ extension Notification.Name {
     /// The island was put somewhere else — dragged there, or picked from the
     /// list in Settings. The controller places the panel again.
     static let islandPositionChanged = Notification.Name("notchBuddy.islandPositionChanged")
+    /// Which displays the island may be on changed — the mode, or the displays
+    /// ticked for it. The app delegate puts the islands where they now belong.
+    static let islandDisplaysChanged = Notification.Name("notchBuddy.islandDisplaysChanged")
 
     static let triggerSlap      = Notification.Name("notchBuddy.triggerSlap")
     static let botDizzy         = Notification.Name("notchBuddy.botDizzy")
@@ -1912,8 +2143,17 @@ func islandSize(mode: IslandMode, view: IslandView,
                 large: CGSize = IslandConst.defaultLargeSize,
                 attachments: Int = 0,
                 notice: Bool = false,
-                bodyOverflow: CGFloat = 0) -> (CGFloat, CGFloat) {
+                bodyOverflow: CGFloat = 0,
+                form: IslandAnchor.Form = .bar) -> (CGFloat, CGFloat) {
     switch mode {
+    // Docked against a side, the resting island stands up as a tab, and hides
+    // as a strip along the edge — OpenBot's dock, and the notch's own idea of
+    // folding into the bezel turned on its side.
+    case .hidden where form == .tab:
+        return (4, IslandAnchor.tabSize(barHeight: nh).height)
+    case .compact where form == .tab:
+        let tab = IslandAnchor.tabSize(barHeight: nh)
+        return (tab.width, tab.height)
     case .hidden:   return (nw, nh)
     case .compact:  return (nw + 160, nh)
     case .expanded:

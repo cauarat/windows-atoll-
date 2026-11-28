@@ -5,6 +5,7 @@
 // Type-only, so nothing is imported at runtime and the two modules stay
 // acyclic: state.ts already imports this one.
 import type { HomeContent } from "./state";
+import type { Form } from "./anchor";
 
 export type IslandMode = "hidden" | "compact" | "expanded";
 
@@ -119,6 +120,49 @@ export const DEFAULT_LARGE_SIZE = { w: 600, h: 650 } as const;
 /** Invisible hover strip that wakes the island when hidden. */
 export const WAKE_STRIP_W = 240;
 export const WAKE_STRIP_H = 6;
+
+/**
+ * A docked island hidden: a strip this wide along the side, as long as the tab
+ * — the Mac's `islandSize` for a hidden tab. Unlike the wake strip it is drawn.
+ */
+export const DOCK_STRIP_W = 4;
+
+/**
+ * The docked tab: the resting bar stood on its end, as thick as the bar is tall
+ * and long enough for Mochi and the bar's right-hand side — `tabSize(NOTCH_H)`
+ * in core/anchor.ts, written out because this file imports nothing at run time
+ * (the parity suites load it on its own). island.rs's `DOCK_REST_*` and the
+ * tab `METRICS` carries are the same 32 × 88.
+ */
+export const TAB_W = Math.max(32, NOTCH_H);
+export const TAB_H = 2 * TAB_W + 24;
+
+/**
+ * The resting island laid out — `IslandRestingLayout`: a bar lying along an
+ * edge, or the same bar stood up as a docked tab. Taller than it is wide means
+ * standing up: Mochi goes to the top of the tab and what the bar keeps on its
+ * right goes under him.
+ */
+export function restingLayout(w: number, h: number) {
+  const isVertical = h > w;
+  const thickness = isVertical ? w : h;
+  return {
+    isVertical,
+    thickness,
+    /** 20 at the bar's 32, as it has always been. */
+    botDiameter: Math.min(Math.max(20, thickness - 18), Math.max(0, thickness - 6)),
+    miniGridScale: Math.min(1, Math.max(0, thickness - 4) / 28),
+    /** Where Mochi sits: 40 in from the bar's left end, or near the top of a tab. */
+    botCenter: isVertical ? { x: w / 2, y: thickness / 2 + 6 } : { x: 40, y: h / 2 },
+    /**
+     * Where the bar's right-hand side goes — the mini grid, the timer, the
+     * glass of water: 40 in from the right end, or near the bottom of a tab.
+     */
+    contentCenter: isVertical
+      ? { x: w / 2, y: h - thickness / 2 - 6 }
+      : { x: w - 40, y: h / 2 },
+  };
+}
 
 export const VIEW_LAYOUTS: Record<IslandViewName, ViewLayout> = {
   overview: { height: 160, botX: 68, botY: null, botDiameter: 58, agentMode: "pills" },
@@ -344,7 +388,14 @@ export function islandSize(
   player = false,
   bodyOverflow = 0,
   large: { w: number; h: number } = DEFAULT_LARGE_SIZE,
+  form: Form = "bar",
 ): { w: number; h: number } {
+  // Docked against a side, the resting island stands up as a tab, and hides as
+  // a strip along the edge — the Mac's own rule, the notch's idea of folding
+  // into the bezel turned on its side.
+  if (form === "tab" && mode !== "expanded") {
+    return mode === "hidden" ? { w: DOCK_STRIP_W, h: TAB_H } : { w: TAB_W, h: TAB_H };
+  }
   switch (mode) {
     case "hidden":
       // No notch to hide inside on a PC: the island retracts to zero height and
@@ -392,8 +443,16 @@ export function botPosition(
   uploadProgress = 0,
   home: HomeContent = "automatic",
   player = false,
+  form: Form = "bar",
 ): BotPlacement {
   const view = layoutTwin(rawView, home, player);
+  // Stood up as a docked tab: Mochi near its top, and nowhere at all in the
+  // strip a hidden tab folds into — there is no room for him there.
+  if (form === "tab" && mode !== "expanded") {
+    const resting = restingLayout(TAB_W, TAB_H);
+    if (mode === "hidden") return { cx: DOCK_STRIP_W / 2, cy: TAB_H / 2, diameter: 0, opacity: 0 };
+    return { cx: resting.botCenter.x, cy: resting.botCenter.y, diameter: resting.botDiameter, opacity: 1 };
+  }
   switch (mode) {
     case "hidden":
       return { cx: 46, cy: 16, diameter: 6, opacity: 0 };

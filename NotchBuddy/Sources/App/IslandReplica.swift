@@ -1,0 +1,228 @@
+import AppKit
+import SwiftUI
+
+/// Mochi at rest on the displays the live island is not on — in "every
+/// display", or on the displays ticked in "custom".
+///
+/// There is exactly one live island: it owns every view, the drop zone, the
+/// event monitors and the sounds, and it goes to the display the pointer is on.
+/// These are the others, the resting island and nothing more, so several cost
+/// no more than their drawing — and nothing at all while they are hidden.
+///
+/// Resting copies existed once before and were taken out because they did not
+/// answer the mouse: something shaped like the island that never opens reads as
+/// broken. These answer. The live island moves to the pointer's display as soon
+/// as the pointer gets there, so a copy is rarely under a hand at all; when it
+/// is — the live island held open on another display — a click on it brings the
+/// live island over and opens it there.
+@MainActor
+final class IslandReplicas {
+    /// By runtime id: the two Samsungs on this Mac share a UUID, never an id.
+    private var byScreen: [CGDirectDisplayID: IslandReplicaController] = [:]
+
+    /// One resting island on each of `screens`, and none anywhere else.
+    func sync(resting screens: [NSScreen], running: Bool) {
+        var wanted: [CGDirectDisplayID: NSScreen] = [:]
+        if running {
+            for screen in screens {
+                if let id = IslandDisplays.runtimeID(for: screen) { wanted[id] = screen }
+            }
+        }
+        for (id, replica) in byScreen where wanted[id] == nil {
+            replica.close()
+            byScreen[id] = nil
+        }
+        for (id, screen) in wanted {
+            if let replica = byScreen[id] {
+                replica.place(on: screen)
+            } else {
+                let replica = IslandReplicaController(screen: screen)
+                byScreen[id] = replica
+                replica.show()
+            }
+        }
+    }
+
+    /// A position changed: each copy goes to its display's own spot.
+    func relayout() {
+        for replica in byScreen.values { replica.relayout() }
+    }
+}
+
+@MainActor
+final class IslandReplicaController {
+    private let panel: NSPanel
+    private let model = IslandReplicaModel()
+    private var screen: NSScreen
+
+    init(screen: NSScreen) {
+        self.screen = screen
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
+                        styleMask: [.borderless, .nonactivatingPanel],
+                        backing: .buffered, defer: false)
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = false
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 3)
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        panel.isReleasedWhenClosed = false
+        // As small as the resting island, so taking the mouse takes nothing
+        // from anything beside it.
+        panel.ignoresMouseEvents = false
+
+        let click = IslandReplicaClickView(frame: .zero)
+        click.onClick = { [weak self] in self?.summon() }
+        let host = NSHostingView(rootView: IslandReplicaView(model: model, state: AppState.shared))
+        host.autoresizingMask = [.width, .height]
+        click.addSubview(host)
+        panel.contentView = click
+        relayout()
+    }
+
+    func place(on screen: NSScreen) {
+        self.screen = screen
+        relayout()
+    }
+
+    /// Puts the copy where this display keeps its island.
+    func relayout() {
+        let geometry = IslandWindowController.screenGeometry(for: screen)
+        let metrics = IslandWindowController.metrics(for: geometry)
+        let (size, work) = IslandWindowController.layout(of: screen)
+        let position = AppState.shared.position(for: IslandDisplays.key(for: screen))
+        let anchor = IslandAnchor.resolve(position, areaW: work.width, areaH: work.height, metrics: metrics)
+        // The compact footprint: the most of the screen a resting island takes.
+        // A hidden one is drawn inside it, against its bezel.
+        let rest = IslandAnchor.restingRect(position, screen: size, work: work, metrics: metrics, rules: .mac)
+        let f = screen.frame
+        panel.setFrame(NSRect(x: f.minX + rest.minX, y: f.maxY - rest.maxY,
+                              width: rest.width, height: rest.height), display: false)
+        let home = anchor.dock == nil && anchor.free == nil && anchor.edge == .top && anchor.align == .centre
+        model.update(IslandReplicaModel.Layout(
+            geometry: geometry,
+            form: IslandAnchor.form(anchor),
+            square: IslandAnchor.squareEdge(anchor),
+            hug: anchor.hug,
+            inNotch: geometry.hasNotch && home,
+            footprint: rest.size))
+    }
+
+    func show() { panel.orderFrontRegardless() }
+
+    /// Always called before the controller is dropped. Deliberately not a
+    /// `deinit`: `deinit` on a `@MainActor` class is not guaranteed to run on
+    /// the main actor, so taking the panel away there would mean either a hop
+    /// or a trap during teardown.
+    func close() { panel.orderOut(nil) }
+
+    private func summon() {
+        AppDelegate.shared?.summonIsland(to: screen)
+    }
+}
+
+/// Where a copy is and what shape it takes. Its own object, so a copy redraws
+/// when its display's position changes without anything on `AppState` doing so.
+@MainActor
+final class IslandReplicaModel: ObservableObject {
+    struct Layout: Equatable {
+        var geometry: IslandScreenGeometry
+        var form: IslandAnchor.Form
+        var square: IslandAnchor.Bezel?
+        var hug: IslandAnchor.Edge?
+        var inNotch: Bool
+        var footprint: CGSize
+    }
+
+    @Published private(set) var layout: Layout?
+
+    func update(_ layout: Layout) {
+        if self.layout != layout { self.layout = layout }
+    }
+}
+
+/// Takes every click on the copy, before SwiftUI does.
+final class IslandReplicaClickView: NSView {
+    var onClick: (() -> Void)?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        frame.contains(point) ? self : nil
+    }
+    override func mouseDown(with event: NSEvent) { onClick?() }
+}
+
+/// The resting island, drawn on its own: the shape, Mochi, and what the compact
+/// bar keeps on its right. Never the cards, which belong to the live island.
+struct IslandReplicaView: View {
+    @ObservedObject var model: IslandReplicaModel
+    @ObservedObject var state: AppState
+    @ObservedObject private var hydration = HydrationStore.shared
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if let layout = model.layout, state.isEnabled {
+                resting(layout)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ignoresSafeArea()
+    }
+
+    @ViewBuilder
+    private func resting(_ layout: IslandReplicaModel.Layout) -> some View {
+        // A copy rests the way the live island would: open over there means
+        // compact here, which is what it folds back to.
+        let mode: IslandMode = state.mode == .expanded ? .compact : state.mode
+        let (w, h) = islandSize(mode: mode, view: .overview,
+                                nw: layout.geometry.width, nh: layout.geometry.height,
+                                form: layout.form)
+        let W = layout.footprint.width, H = layout.footprint.height
+        // Against the bezel the footprint is pressed to.
+        let x: CGFloat = layout.form == .tab
+            ? (layout.square == .left ? 0 : W - w)
+            : (W - w) / 2
+        let y: CGFloat = layout.form == .tab ? (H - h) / 2
+            : layout.hug == .top ? 0 : layout.hug == .bottom ? H - h : (H - h) / 2
+        let (cx, cy, diameter, opacity) = botPosition(
+            mode: mode, view: .overview, islandW: w, islandH: h, uploadProgress: 0,
+            hasNotch: layout.inNotch)
+        let resting = IslandRestingLayout(width: w, height: h)
+
+        // Hidden in a notch, there is nothing to see — and nothing to draw.
+        if !(mode == .hidden && layout.inNotch) {
+            ZStack(alignment: .topLeading) {
+                IslandShape(width: w, height: h, cornerRadius: IslandConst.roundedCorner,
+                            topRadius: 0, square: layout.square)
+                    .fill(Color.black)
+                if opacity > 0, diameter > 0, !state.hideCharacters || mode == .compact {
+                    BotCanvasView(state: state, passive: true)
+                        .frame(width: diameter / 0.6, height: diameter / 0.6)
+                        .position(x: cx, y: cy)
+                        .allowsHitTesting(false)
+                }
+                if mode == .compact {
+                    Group {
+                        if FocusTimer.shared.isActive {
+                            CompactTimerBadge()
+                                .frame(maxWidth: resting.isVertical ? w - 4 : nil)
+                                .position(x: resting.isVertical ? resting.contentCenter.x : w - 44,
+                                          y: resting.isVertical ? resting.contentCenter.y : h / 2)
+                        } else if hydration.enabled && hydration.awaiting {
+                            CompactHydrationCue(level: hydration.level)
+                                .position(x: resting.contentCenter.x, y: resting.contentCenter.y)
+                        } else if !state.hideCharacters {
+                            CompactMiniGrid(state: state)
+                                .scaleEffect(resting.miniGridScale)
+                                .position(x: resting.contentCenter.x, y: resting.contentCenter.y)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .frame(width: w, height: h, alignment: .topLeading)
+            .offset(x: x, y: y)
+            .animation(IslandMotion.forGrowing(mode == .compact), value: mode)
+        }
+    }
+}
