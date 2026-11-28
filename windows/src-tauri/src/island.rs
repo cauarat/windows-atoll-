@@ -237,7 +237,12 @@ pub struct CursorPayload {
     pub y: f64,
 }
 
+/// Sent to the page as camelCase, which is what `ScreenInfo` in bridge.ts reads.
+/// It went out as `work_width` for as long as it existed: `rename_all` on
+/// `BootInfo` does not reach the structs nested inside it, so the page read
+/// `workWidth` as undefined and every `free:` position resolved to NaN.
 #[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct ScreenInfo {
     pub x: f64,
     pub y: f64,
