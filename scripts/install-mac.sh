@@ -31,7 +31,7 @@ DEST="/Applications/${WRAPPER_NAME:-Notchy.app}"
 [ -d "$SRC" ]                          || exit 0
 [ -w "$(dirname "$DEST")" ]            || { echo "note: $(dirname "$DEST") is not writable, leaving the installed copy alone"; exit 0; }
 
-# shellcheck source=signing.sh
+# shellcheck source=scripts/signing.sh
 source "$(dirname "${BASH_SOURCE[0]}")/signing.sh"
 
 # Stamped on the installed copy rather than at compile time: the build itself is

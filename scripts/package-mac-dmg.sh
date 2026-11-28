@@ -25,7 +25,7 @@
 # that an error instead.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# shellcheck source=signing.sh
+# shellcheck source=scripts/signing.sh
 source scripts/signing.sh
 
 OUT_DIR="${1:-dist}"

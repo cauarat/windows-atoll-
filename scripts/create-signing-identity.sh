@@ -18,7 +18,7 @@
 #   security import notchy-signing.p12 -k ~/Library/Keychains/login.keychain-db -T /usr/bin/codesign
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# shellcheck source=signing.sh
+# shellcheck source=scripts/signing.sh
 source scripts/signing.sh
 
 NAME="Notchy Code Signing"

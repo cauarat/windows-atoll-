@@ -25,7 +25,7 @@ export NOTCHY_SIGNING_KEYCHAIN="$KEYCHAIN"
 export NOTCHY_SIGNING_SHA1_FILE="$WORK/pinned.sha1"
 unset NOTCHY_REQUIRE_IDENTITY
 
-# shellcheck source=signing.sh
+# shellcheck source=scripts/signing.sh
 source scripts/signing.sh
 
 failures=0
