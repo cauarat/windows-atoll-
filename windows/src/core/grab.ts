@@ -1,0 +1,146 @@
+// Picking the island up: where a press can start it, and when a press has
+// become a drag — IslandGrab.swift, value for value, held to the same cases by
+// tests/island-grab.ts.
+//
+// The island opens the moment the pointer reaches it, so it is almost never
+// resting under a hand that could press on it. A hold on the resting island was
+// the old way in, and nobody could reach it. The open card is what is under the
+// hand, so that is what can be picked up — by the middle of its header, which
+// every card leaves empty for the notch.
+//
+// Pure, and importing nothing, so it is asserted headlessly; island.ts wires it
+// to its own events, the way the Mac's window controller wires the Swift one.
+
+/**
+ * How far a press travels before it is a drag rather than a click. Small: a
+ * press here never meant anything else, so there is nothing to protect.
+ */
+export const THRESHOLD = 4;
+
+/**
+ * The band at the top of every open card: 8 px of padding, then the 34 px
+ * header with its tabs on the left and its icons on the right.
+ */
+export const HEADER_HEIGHT = 42;
+
+/** The header's own buttons reach this far in from each end; the zone stops short of them on a narrow card. */
+export const HEADER_BUTTONS = 120;
+
+/** How far past a docked tab's lower end its handle can be caught. */
+export const HANDLE_REACH = 20;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** Island-local and y-down: the origin is the island's top-left corner. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+// ── Where a press can pick it up ──────────────────────────────────────────────
+
+/**
+ * The middle of the open card's header: as wide as the notch, which is the
+ * empty space between the tabs and the icons.
+ */
+export function headerZone(islandWidth: number, notchWidth: number): Rect {
+  const zw = Math.min(notchWidth, Math.max(0, islandWidth - 2 * HEADER_BUTTONS));
+  return { x: (islandWidth - zw) / 2, y: 0, w: zw, h: HEADER_HEIGHT };
+}
+
+/** The handle under a docked tab: the band just past the tab. */
+export function handleZone(tab: { w: number; h: number }): Rect {
+  return { x: -4, y: tab.h, w: tab.w + 8, h: HANDLE_REACH };
+}
+
+// ── When a press becomes a drag ───────────────────────────────────────────────
+
+/**
+ * What a step of the gesture amounts to: nothing; a press that went nowhere,
+ * which is what the press always did; the press just travelling past the
+ * threshold; or letting go while carrying.
+ */
+export type Outcome = "none" | "click" | "lift" | "drop";
+
+export type Phase =
+  | { kind: "idle" }
+  | { kind: "pressed"; at: Point }
+  | { kind: "carrying" };
+
+export class Gesture {
+  private current: Phase = { kind: "idle" };
+
+  get phase(): Phase {
+    return this.current;
+  }
+
+  get isCarrying(): boolean {
+    return this.current.kind === "carrying";
+  }
+
+  get isActive(): boolean {
+    return this.current.kind !== "idle";
+  }
+
+  press(at: Point): void {
+    this.current = { kind: "pressed", at };
+  }
+
+  /** "lift" the moment a press travels past the threshold, once. */
+  move(to: Point): Outcome {
+    if (this.current.kind !== "pressed") return "none";
+    const start = this.current.at;
+    if (!(Math.hypot(to.x - start.x, to.y - start.y) > THRESHOLD)) return "none";
+    this.current = { kind: "carrying" };
+    return "lift";
+  }
+
+  release(): Outcome {
+    const was = this.current.kind;
+    this.current = { kind: "idle" };
+    switch (was) {
+      case "idle":
+        return "none";
+      case "pressed":
+        return "click";
+      case "carrying":
+        return "drop";
+    }
+  }
+
+  /** Something else took the press — a sheet, the island going away. */
+  cancel(): void {
+    this.current = { kind: "idle" };
+  }
+}
+
+// ── After the drop ────────────────────────────────────────────────────────────
+
+/**
+ * A dropped island lands under the hand that put it there. Opening it there
+ * would undo the drop the moment it happened, so it stays shut until the
+ * pointer has left it once.
+ */
+export class HoverGate {
+  private isQuiet = false;
+
+  get quiet(): boolean {
+    return this.isQuiet;
+  }
+
+  afterDrop(): void {
+    this.isQuiet = true;
+  }
+
+  /** Whether a pointer that is — or is not — over the island may open it. */
+  allows(inside: boolean): boolean {
+    if (!this.isQuiet) return true;
+    if (!inside) this.isQuiet = false;
+    return false;
+  }
+}

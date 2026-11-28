@@ -2,9 +2,11 @@
 
 mod agenda;
 mod agenda_proto;
+mod anchor;
 mod claude;
 mod clipboard;
 mod ato;
+mod displays;
 mod files;
 mod hooks;
 mod i18n;

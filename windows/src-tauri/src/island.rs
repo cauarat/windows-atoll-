@@ -13,15 +13,21 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, Webview, Window};
 
+use crate::anchor::{self, Point, Rect, Size};
 use crate::platform::{self, cursor_physical, left_button_down};
+
+/// The two axes of a named spot. They live in anchor.rs with the rest of the
+/// position arithmetic, and are named here as well because the platform code
+/// anchors the window by them.
+pub use crate::anchor::{Align, Edge};
 
 /// Logical size of the full window — the largest island view, like the macOS
 /// panel. The height holds the AI Agents dashboard, which is the one view that
 /// breaks the 160 law; the window is transparent and click-through everywhere
 /// the island is not, so what is not the island is never seen. Kept in step
-/// with `PANEL_W`/`PANEL_H` in src/core/layout.ts.
-pub const PANEL_W: f64 = 760.0;
-pub const PANEL_H: f64 = 700.0;
+/// with `PANEL_W`/`PANEL_H` in src/core/layout.ts, by way of `anchor::METRICS`.
+pub const PANEL_W: f64 = anchor::METRICS.panel.w;
+pub const PANEL_H: f64 = anchor::METRICS.panel.h;
 /// Logical size of the invisible strip that wakes the island when it is hidden.
 pub const STRIP_W: f64 = 240.0;
 pub const STRIP_H: f64 = 6.0;
@@ -71,60 +77,28 @@ const HIT_MARGIN: f64 = 14.0;
 /// Not a design inset — it is invisible at 2 px. An auto-hidden taskbar is not
 /// subtracted from the work area, so without this the wake strip would land in
 /// the very bottom row of the screen, which is the row that pops the taskbar
-/// back out. Mochi would then be woken and immediately covered.
-const BOTTOM_GAP: f64 = 2.0;
-
-/// The screen edge the island hugs and retracts into.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Edge {
-    Top,
-    Bottom,
-}
-
-/// Where along that edge it sits.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Align {
-    Left,
-    Centre,
-    Right,
-}
+/// back out. Mochi would then be woken and immediately covered. The PC's
+/// `bottom_gap` in anchor.rs, which the page and the table agree on.
+const BOTTOM_GAP: f64 = anchor::RULES_PC.bottom_gap;
 
 /// Splits the `position` preference into its two axes. Anything unknown — an
 /// empty string, a value from a newer build — falls back to the default rather
-/// than leaving the island somewhere nobody can reach it.
+/// than leaving the island somewhere nobody can reach it. The rule is
+/// `anchor::edge_of` and `align_of`, the page's `edgeOf` and `alignOf`.
 pub fn parse_position(position: &str) -> (Edge, Align) {
-    let (edge, align) = position.split_once('-').unwrap_or(("bottom", "right"));
-    let edge = match edge {
-        "top" => Edge::Top,
-        _ => Edge::Bottom,
-    };
-    let align = match align {
-        "left" => Align::Left,
-        // Both spellings, so a settings.json hand-edited either way still works.
-        "centre" | "center" => Align::Centre,
-        _ => Align::Right,
-    };
-    (edge, align)
+    (anchor::edge_of(position), anchor::align_of(position))
 }
 
-/// Prefix of a dropped point, as written into `Settings::position`.
-pub const FREE_PREFIX: &str = "free:";
-
 /// The island's resting footprint in logical px — what a drop is aiming with.
-/// `COMPACT_W` and `NOTCH_H` in src/core/layout.ts.
-const REST_W: f64 = 288.0;
-const REST_H: f64 = 32.0;
-
-/// How near an edge a drop still counts as on that edge, in logical px.
-/// The front end magnetises the drop itself; this is here so the two agree.
-const MAGNET: f64 = 48.0;
+/// `COMPACT_W` and `NOTCH_H` in src/core/layout.ts, by way of `anchor::METRICS`.
+const REST_W: f64 = anchor::METRICS.rest.w;
+const REST_H: f64 = anchor::METRICS.rest.h;
 
 /// Where the island was put: one of the six spots, or anywhere at all.
 ///
-/// Holding the resting island for two seconds unsticks it, and where it lands
-/// is kept as a fraction of the display's work area rather than as pixels —
-/// the same pair on another display is the same place, so the island reappears
-/// where it was put on whichever screen the cursor is on.
+/// Where it is dropped is kept as a fraction of the display's work area rather
+/// than as pixels — the same pair on another display is the same place, so the
+/// island reappears where it was put on whichever screen the cursor is on.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Placement {
     Preset(Edge, Align),
@@ -136,99 +110,15 @@ pub enum Placement {
 /// through `parse_position`, which already lands on the default when it does
 /// not recognise what it was given.
 pub fn parse_placement(position: &str) -> Placement {
-    if let Some(rest) = position.strip_prefix(FREE_PREFIX) {
-        if let Some((a, b)) = rest.split_once(',') {
-            if let (Ok(fx), Ok(fy)) = (a.trim().parse::<f64>(), b.trim().parse::<f64>()) {
-                if fx.is_finite() && fy.is_finite() {
-                    return Placement::Free { fx: fx.clamp(0.0, 1.0), fy: fy.clamp(0.0, 1.0) };
-                }
-            }
-        }
+    if let Some(p) = anchor::parse_free(position) {
+        return Placement::Free { fx: p.fx, fy: p.fy };
     }
+    // TODO(dock placement): a dock — `left:0.42` — parses (`anchor::parse_dock`),
+    // but nothing here can stand the island against a side as a tab yet. Until
+    // something can, it goes where an older build puts one: `parse_position`
+    // reads it as the bottom right corner, which is a place rather than nowhere.
     let (edge, align) = parse_position(position);
     Placement::Preset(edge, align)
-}
-
-/// Writes a dropped point the way `parse_placement` reads it.
-pub fn format_free(fx: f64, fy: f64) -> String {
-    let r = |n: f64| (n.clamp(0.0, 1.0) * 10_000.0).round() / 10_000.0;
-    format!("{FREE_PREFIX}{},{}", r(fx), r(fy))
-}
-
-/// Window origin and island offsets for a dropped point, in logical pixels
-/// relative to the work area.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct FreeGeometry {
-    pub win_x: f64,
-    pub win_y: f64,
-    pub off_x: f64,
-    pub off_y: f64,
-    /// Which of the island's own edges is pinned: `Top` grows down, `Bottom` up.
-    pub grow: Edge,
-}
-
-/// Mirrors `freeGeometry` in src/core/anchor.ts, which has the long version of
-/// why. The two have to land on the same pixel: this places the window, that
-/// draws the island inside it, and the rect handed back decides click-through.
-pub fn free_geometry(fx: f64, fy: f64, area_w: f64, area_h: f64) -> FreeGeometry {
-    let cx = (fx * area_w).clamp(REST_W / 2.0, (area_w - REST_W / 2.0).max(REST_W / 2.0));
-    let cy = (fy * area_h).clamp(REST_H / 2.0, (area_h - REST_H / 2.0).max(REST_H / 2.0));
-    let grow = if cy < area_h / 2.0 { Edge::Top } else { Edge::Bottom };
-    let edge_y = if grow == Edge::Top { cy - REST_H / 2.0 } else { cy + REST_H / 2.0 };
-    let win_x = fit_window(cx - PANEL_W / 2.0, area_w, PANEL_W);
-    let raw_y = if grow == Edge::Top { edge_y } else { edge_y - PANEL_H };
-    let win_y = fit_window(raw_y, area_h, PANEL_H);
-    FreeGeometry { win_x, win_y, off_x: cx - win_x, off_y: edge_y - win_y, grow }
-}
-
-/// A window larger than the display pins to the near corner rather than drifting.
-fn fit_window(v: f64, area: f64, size: f64) -> f64 {
-    if size >= area {
-        0.0
-    } else {
-        v.clamp(0.0, area - size)
-    }
-}
-
-/// The preset a drop lands on, or None to keep it free. Mirrors `nearestPreset`
-/// in src/core/anchor.ts: both axes have to agree, because snapping on the edge
-/// alone would quietly take away free placement along that edge.
-pub fn nearest_preset(fx: f64, fy: f64, area_w: f64, area_h: f64) -> Option<String> {
-    let edge = match hug_of(fy, area_h)? {
-        Edge::Top => "top",
-        Edge::Bottom => "bottom",
-    };
-    let x = fx * area_w;
-    let align = if x - REST_W / 2.0 <= MAGNET {
-        "left"
-    } else if area_w - (x + REST_W / 2.0) <= MAGNET {
-        "right"
-    } else if (x - area_w / 2.0).abs() <= MAGNET {
-        "centre"
-    } else {
-        return None;
-    };
-    Some(format!("{edge}-{align}"))
-}
-
-/// What a drop at `cx`, `cy` — the island's resting centre in work-area logical
-/// pixels — is stored as: one of the six names when it lands on one, else a point.
-pub fn position_for_drop(cx: f64, cy: f64, area_w: f64, area_h: f64) -> String {
-    let fx = if area_w > 0.0 { cx / area_w } else { 0.5 };
-    let fy = if area_h > 0.0 { cy / area_h } else { 0.5 };
-    nearest_preset(fx, fy, area_w, area_h).unwrap_or_else(|| format_free(fx, fy))
-}
-
-/// The screen edge a dropped point is near enough to hug, or None out in the open.
-pub fn hug_of(fy: f64, area_h: f64) -> Option<Edge> {
-    let y = fy * area_h;
-    if y - REST_H / 2.0 <= MAGNET {
-        Some(Edge::Top)
-    } else if area_h - (y + REST_H / 2.0) <= MAGNET {
-        Some(Edge::Bottom)
-    } else {
-        None
-    }
 }
 
 #[derive(Serialize, Clone)]
@@ -633,7 +523,8 @@ pub fn resting_bar(screen: &ScreenInfo, position: &str) -> RestingBar {
             top: screen.work_height - BOTTOM_GAP - REST_H,
         },
         Placement::Free { fx, fy } => {
-            let g = free_geometry(fx, fy, screen.work_width, screen.work_height);
+            let (aw, ah) = (screen.work_width, screen.work_height);
+            let g = anchor::free_geometry(fx, fy, aw, ah, &anchor::METRICS);
             let top = g.win_y + if g.grow == Edge::Top { g.off_y } else { g.off_y - REST_H };
             RestingBar::Free { top, bottom: top + REST_H, grows_down: g.grow == Edge::Top }
         }
@@ -746,13 +637,15 @@ pub fn apply_geometry(
             (x, y, pw, ph, lw, lh)
         }
         Placement::Free { fx, fy } => {
-            // A floating island takes the work area whichever half it is in. It
-            // is not pressed into a bezel, so there is nothing to be gained by
-            // covering the taskbar and a row of pixels to lose if it does — and
-            // a drop near enough an edge to want the bezel became a preset.
+            // A floating island takes the work area whichever half it is in,
+            // and one dropped near its top or bottom is pressed flush against
+            // that edge of it (`anchor::free_geometry`). Not over the taskbar:
+            // there is nothing to be gained by covering it and a row of pixels
+            // to lose if it does — and a drop near enough a corner or the
+            // middle of an edge to want the bezel itself became that preset.
             let a = m.work_area();
             let (aw, ah) = (a.size.width as f64 / scale, a.size.height as f64 / scale);
-            let g = free_geometry(fx, fy, aw, ah);
+            let g = anchor::free_geometry(fx, fy, aw, ah, &anchor::METRICS);
 
             // Folding away depends on whether there is an edge to fold into.
             //
@@ -764,7 +657,7 @@ pub fn apply_geometry(
             // and pick up. `Fold::Bar` is that same pill asked for on purpose.
             // The page decides the same way, in `foldFor`.
             let cx = g.win_x + g.off_x;
-            let hugging = hug_of(fy, ah);
+            let hugging = anchor::hug(fy, ah, &anchor::METRICS);
             let (lw, lh, lx, ly) = match (fold, hugging) {
                 (Fold::Panel, _) => (PANEL_W, PANEL_H, g.win_x, g.win_y),
                 (Fold::Strip, Some(edge)) => {
@@ -927,16 +820,19 @@ pub fn finish_drag(app: &AppHandle) {
         return;
     };
 
-    let a = m.work_area();
+    // The drop in the monitor's own logical pixels, from its top-left — the
+    // space `anchor::drop_position` works in, with the work area inside it.
     let m_scale = m.scale_factor();
-    let area_w = a.size.width as f64 / m_scale;
-    let area_h = a.size.height as f64 / m_scale;
-    let position = position_for_drop(
-        (cx - a.position.x as f64) / m_scale,
-        (cy - a.position.y as f64) / m_scale,
-        area_w,
-        area_h,
-    );
+    let (mp, ms, a) = (m.position(), m.size(), m.work_area());
+    let screen = Size { w: ms.width as f64 / m_scale, h: ms.height as f64 / m_scale };
+    let work = Rect {
+        x: (a.position.x - mp.x) as f64 / m_scale,
+        y: (a.position.y - mp.y) as f64 / m_scale,
+        w: a.size.width as f64 / m_scale,
+        h: a.size.height as f64 / m_scale,
+    };
+    let at = Point { x: (cx - mp.x as f64) / m_scale, y: (cy - mp.y as f64) / m_scale };
+    let position = stored_drop(at, screen, work);
 
     // Read before the write lock, never inside it: resolving the preference
     // goes back out to the monitor list, and this mutex is held all over.
@@ -963,6 +859,27 @@ pub fn finish_drag(app: &AppHandle) {
     // must not be left polling at 60 Hz for the rest of the session.
     shared.gate.settle(collapsed);
     let _ = app.emit("settings-changed", settings);
+}
+
+/// What a drop at `at` is stored as, in the logical pixels of the display it
+/// landed on: `screen` is that display's size and `work` its work area, both
+/// from its top-left.
+///
+/// The point is the island's resting centre where it was let go, and it is both
+/// of the points `anchor::drop_position` asks for: the island is carried by the
+/// spot it was picked up at, so what the zones light up for and where the
+/// centre was carried to are one point.
+fn stored_drop(at: Point, screen: Size, work: Rect) -> String {
+    let position = anchor::drop_position(at, at, screen, work, &anchor::METRICS, &anchor::RULES_PC);
+    // TODO(dock placement): let go along a side, the island is meant to dock
+    // there — but `parse_placement` cannot place a dock yet and would send it
+    // to the bottom right corner, a jump nobody asked for. Until it can, the
+    // island stays where it was let go, as the point the drop would have been
+    // anywhere else, exactly as it did before there were docks.
+    if anchor::is_dock(&position) {
+        return anchor::free_position(at, work);
+    }
+    position
 }
 
 /// Whether the display the island was dropped on is the one `screen` already
@@ -1282,21 +1199,26 @@ pub fn set_ignore_cursor(app: &AppHandle, ignore: bool) {
 mod tests {
     use super::*;
 
-    /// The third port of the anchor arithmetic.
-    ///
-    /// Swift and TypeScript are checked against each other by
-    /// scripts/test-island-anchor.sh; this holds the same table so Rust cannot
-    /// be the one that drifts. Where it does, the window goes one place and the
-    /// page draws the island in another — an island that is not where it looks.
-    mod anchor {
+    // The anchor arithmetic itself — the six spots, a dropped point, a dock —
+    // is tested in anchor.rs, against the table the Swift suite writes. What is
+    // left here is what this file adds to it.
+
+    /// What a drop is stored as on a PC: `anchor::drop_position`, less the
+    /// docks nothing here can place yet.
+    mod dropping {
         use super::*;
 
-        /// A 1080p screen with a 40 px taskbar, the same as the Swift suite.
-        const AREA_W: f64 = 1920.0;
-        const AREA_H: f64 = 1040.0;
+        /// A 1080p screen with a 40 px taskbar along the bottom, the same as
+        /// the Swift suite's.
+        const SCREEN: Size = Size { w: 1920.0, h: 1080.0 };
+        const WORK: Rect = Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1040.0 };
+
+        fn drop_at(x: f64, y: f64) -> String {
+            stored_drop(Point { x, y }, SCREEN, WORK)
+        }
 
         #[test]
-        fn the_six_corners_still_snap() {
+        fn the_six_spots_still_snap() {
             for (x, y, want) in [
                 (150.0, 16.0, "top-left"),
                 (960.0, 16.0, "top-centre"),
@@ -1305,49 +1227,59 @@ mod tests {
                 (960.0, 1024.0, "bottom-centre"),
                 (1770.0, 1024.0, "bottom-right"),
             ] {
-                assert_eq!(position_for_drop(x, y, AREA_W, AREA_H), want);
+                assert_eq!(drop_at(x, y), want);
             }
         }
 
+        /// The thing the zones must not do: an island let go along an edge but
+        /// nowhere near a spot is still free, or free placement along that
+        /// edge would have been quietly taken away.
         #[test]
-        fn the_open_field_stays_where_it_was_dropped() {
-            assert_eq!(position_for_drop(700.0, 500.0, AREA_W, AREA_H), "free:0.3646,0.4808");
-            assert_eq!(position_for_drop(1200.0, 900.0, AREA_W, AREA_H), "free:0.625,0.8654");
+        fn the_open_field_and_the_edges_between_the_spots_stay_free() {
+            assert_eq!(drop_at(700.0, 500.0), "free:0.3646,0.4808");
+            assert_eq!(drop_at(600.0, 16.0), "free:0.3125,0.0154");
         }
 
-        /// The thing the magnet must not do: snapping on the edge alone would
-        /// quietly take away free placement along that edge.
+        /// TODO(dock placement): `left:0.5` once a dock can be placed.
         #[test]
-        fn an_edge_alone_does_not_snap() {
-            let p = position_for_drop(600.0, 16.0, AREA_W, AREA_H);
-            assert_eq!(p, "free:0.3125,0.0154");
-            assert_eq!(hug_of(0.0154, AREA_H), Some(Edge::Top));
+        fn let_go_against_a_side_it_stays_where_it_was_let_go() {
+            assert_eq!(drop_at(4.0, 520.0), "free:0.0021,0.5");
+            assert!(matches!(parse_placement(&drop_at(4.0, 520.0)), Placement::Free { .. }));
+            assert_eq!(drop_at(1915.0, 100.0), "free:0.9974,0.0962");
         }
 
+        /// One written by a build that can place it, read by one that cannot.
         #[test]
-        fn a_point_from_a_newer_build_falls_back_rather_than_vanishing() {
+        fn a_dock_lands_in_the_corner_an_older_build_puts_it_in() {
+            assert_eq!(parse_placement("left:0.4"), Placement::Preset(Edge::Bottom, Align::Right));
             assert_eq!(parse_placement("free:banana"), Placement::Preset(Edge::Bottom, Align::Right));
             assert_eq!(parse_placement("free:2,-1"), Placement::Free { fx: 1.0, fy: 0.0 });
         }
 
+        /// Hugging means touching: square corners a few pixels short of the
+        /// edge read as a mistake, so the resting bar Settings keeps clear of
+        /// is flush against it too.
         #[test]
-        fn the_island_grows_away_from_the_half_it_was_dropped_in() {
-            let high = free_geometry(0.5, 0.25, AREA_W, AREA_H);
-            assert_eq!(high.grow, Edge::Top);
-            assert_eq!(high.win_x, (1920.0 - PANEL_W) / 2.0);
-            assert_eq!(high.win_x + high.off_x, 960.0);
-
-            let low = free_geometry(0.5, 0.75, AREA_W, AREA_H);
-            assert_eq!(low.grow, Edge::Bottom);
-            assert_eq!(low.win_y + low.off_y - REST_H / 2.0, 0.75 * AREA_H);
-        }
-
-        /// A window pinned at the edge of the work area, never hanging off it.
-        #[test]
-        fn the_window_never_leaves_the_work_area() {
-            assert_eq!(free_geometry(0.02, 0.5, AREA_W, AREA_H).win_x, 0.0);
-            let right = free_geometry(0.98, 0.5, AREA_W, AREA_H);
-            assert_eq!(right.win_x, AREA_W - PANEL_W);
+        fn a_free_island_near_the_top_rests_flush_against_it() {
+            let screen = ScreenInfo {
+                x: 0.0,
+                y: 0.0,
+                width: SCREEN.w,
+                height: SCREEN.h,
+                scale: 1.0,
+                work_x: 0.0,
+                work_y: 0.0,
+                work_width: WORK.w,
+                work_height: WORK.h,
+            };
+            assert_eq!(
+                resting_bar(&screen, "free:0.4,0.02"),
+                RestingBar::Free { top: 0.0, bottom: REST_H, grows_down: true },
+            );
+            assert_eq!(
+                resting_bar(&screen, "free:0.7,0.985"),
+                RestingBar::Free { top: WORK.h - REST_H, bottom: WORK.h, grows_down: false },
+            );
         }
     }
 
