@@ -158,6 +158,12 @@ final class IslandWindowController: NSWindowController {
     /// returns the rect untouched, so AppKit never pulled her back either.
     func move(to screen: NSScreen) {
         guard let panel = window as? IslandPanel else { return }
+        // In the hand, the panel goes where the pointer goes. A display plugged
+        // in or a Space switched mid-carry would otherwise put it back at its
+        // spot while the hand goes on carrying an island no longer under it.
+        // The carry reads the displays afresh every frame, and `land` measures
+        // and places it on whichever one it is let go over.
+        guard !grab.isCarrying else { return }
         let id = IslandDisplays.runtimeID(for: screen)
         let key = IslandDisplays.key(for: screen)
         let geometry = measure(screen)
@@ -269,7 +275,6 @@ final class IslandWindowController: NSWindowController {
     /// Places the panel again after a position changed — in Settings, or on
     /// the map there.
     func reposition() {
-        guard !grab.isCarrying else { return }
         guard let screen = window?.screen ?? NSScreen.main else { return }
         move(to: screen)
     }
@@ -335,6 +340,7 @@ final class IslandWindowController: NSWindowController {
         let centre = state.mode == .expanded || state.islandPlacement.form == .tab
             ? underHand
             : CGPoint(x: resting.midX, y: panel.frame.height - resting.midY)
+        let wasHidden = state.mode == .hidden
 
         withAnimation(IslandMotion.open) {
             var p = state.islandPlacement
@@ -356,7 +362,9 @@ final class IslandWindowController: NSWindowController {
         fsm.cancelTimers()
 
         if let screen = screenUnder(mouse) { showZones(on: screen, mouse: mouse) }
-        if !silentNextReveal { SoundEngine.shared.play("peek") }
+        // Out of hiding, the reveal has peeked already — or stayed quiet, as
+        // `silentNextReveal` asked, and spent the flag doing it.
+        if !wasHidden && !silentNextReveal { SoundEngine.shared.play("peek") }
         NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.happy)
     }
 
@@ -516,8 +524,8 @@ final class IslandWindowController: NSWindowController {
         }
     }
 
-    /// A carry that cannot finish — the island switched off, the displays
-    /// changed under it: it goes back where it was.
+    /// A carry that cannot finish — the island switched off under it: it goes
+    /// back where it was. A display change does not end one (`move(to:)`).
     private func abandonCarry() {
         guard grab.isCarrying else { return }
         grab.cancel()
