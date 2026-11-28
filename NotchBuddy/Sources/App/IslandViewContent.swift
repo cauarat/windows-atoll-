@@ -2743,7 +2743,9 @@ struct MessagesListView: View {
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 3) {
                             ForEach(waiting) { message in
-                                MessageRow(message: message) { open(message) }
+                                MessageRow(message: message,
+                                           onTap: { open(message) },
+                                           onClear: { inbox.markRead(message.id) })
                             }
                         }
                     }
@@ -2811,12 +2813,17 @@ struct MessagesListView: View {
 
 /// One waiting message: who, where from, how long ago, and the first line of
 /// what they said. The whole row is the target — a message is one thing to
-/// answer, not a title with a button beside it.
+/// answer, not a title with a button beside it. The one exception is the
+/// mark at its right edge, for a message dealt with without answering it
+/// here: answered in the app itself, or in person.
 struct MessageRow: View {
     let message: InboxMessage
     let onTap: () -> Void
+    /// Done with it: marks it read, which takes it off the list.
+    let onClear: () -> Void
 
     @State private var hovering = false
+    @State private var hoveringClear = false
 
     private var accent: Color { Color(hex: message.source.accentHex) }
 
@@ -2843,6 +2850,19 @@ struct MessageRow: View {
                     .font(.system(size: 10))
                     .foregroundColor(Color(hex: "#6B7079"))
                     .fixedSize()
+                // The attachment chip's own mark, at the row's edge so the
+                // column lines up whatever the time beside it says. A target
+                // wider than the mark, on a row this short.
+                Button(action: onClear) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundColor(Color(hex: hoveringClear ? "#F5F6F8" : "#6B7079"))
+                        .frame(width: 16, height: 14)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hoveringClear = $0 }
+                .help("Mark as read")
             }
             Text(message.body)
                 .font(.system(size: 10.5))

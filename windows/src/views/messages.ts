@@ -24,8 +24,13 @@ import {
 import type { MessageSource } from "../core/bridge";
 import { t } from "../core/i18n";
 
-/** One waiting message: who, where from, how long ago, and their first line. */
-function row(message: InboxMessage, onOpen: () => void): HTMLElement {
+/**
+ * One waiting message: who, where from, how long ago, and their first line.
+ * The one thing on it that is not the row's own target is the mark at its
+ * right edge, for a message dealt with without answering it here: answered
+ * in the app itself, or in person. Marks it read, which takes it off the list.
+ */
+function row(message: InboxMessage, onOpen: () => void, onClear: () => void): HTMLElement {
   const accent = SOURCE_COLOR[message.source];
   const where = message.channel
     ? `in ${message.channel}`
@@ -38,6 +43,17 @@ function row(message: InboxMessage, onOpen: () => void): HTMLElement {
     h("b", { text: message.sender || SOURCE_LABEL[message.source] }),
     h("span", { class: "msg-where", text: where }),
     h("span", { class: "msg-age", text: timeAgo(message.timestampMs) }),
+    // The attachment chip's own mark, at the row's edge so the column lines
+    // up whatever the time beside it says. Its click must not open the row.
+    h(
+      "button",
+      {
+        class: "msg-clear",
+        title: t("Mark as read"),
+        onclick: (e: Event) => { e.stopPropagation(); onClear(); },
+      },
+      svg(ICONS.xmark, 8),
+    ),
   );
 
   const el = h(
@@ -138,10 +154,14 @@ export function buildMessages(actions: ViewActions): ViewHost {
       }
       for (const message of waiting) {
         list.append(
-          row(message, () => {
-            State.selectMessage(message.id);
-            actions.setView("message");
-          }),
+          row(
+            message,
+            () => {
+              State.selectMessage(message.id);
+              actions.setView("message");
+            },
+            () => State.dismissMessage(message.id),
+          ),
         );
       }
     },

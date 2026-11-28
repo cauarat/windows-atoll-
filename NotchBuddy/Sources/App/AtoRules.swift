@@ -478,6 +478,74 @@ enum AtoRules {
         return .keep
     }
 
+    /// Whether an update says what was waiting here for a conversation is
+    /// done with: the customer has been answered — by you from the console,
+    /// or by a colleague — or the conversation was closed or archived. The
+    /// console shows the same by taking it out of Pendentes and unbolding it
+    /// in Minha caixa; here the card folds away, the way WhatsApp's own
+    /// notification goes once the chat has been dealt with.
+    ///
+    /// Not the bot, the AI or the system speaking: an out-of-hours auto-reply
+    /// leaves the customer waiting for a person exactly as before. And not a
+    /// reassignment on its own: a followed conversation is still followed
+    /// when a colleague takes it, and its message is still unanswered.
+    static func settles(_ update: AtoConversationUpdate) -> Bool {
+        if let status = update.statusType.flatMap(AtoStatusType.init(rawValue:)),
+           status == .closed || status == .archived {
+            return true
+        }
+        return update.lastMessageSenderType == AtoSenderType.agent.rawValue
+    }
+
+    // MARK: Read in the console
+
+    /// How often to ask whether what is waiting here has since been read in
+    /// the console, while something is. Opening a conversation there is
+    /// `POST /Conversations/{id}/read`, which stamps `LastReadOnUtc` on your
+    /// agent state — and nothing on the hub says so, which is why the
+    /// console's own unread badge polls too, at a minute.
+    static let readPollInterval: TimeInterval = 30
+
+    /// At most this many conversations asked about at once: the inbox holds
+    /// fifty messages, and the filter is one clause per conversation.
+    static let readPollLimit = 25
+
+    /// The console's query for when you last read each of these
+    /// conversations — its `ConversationAgentStates`, one row per agent per
+    /// conversation, the entity its "unread" chip filters on. Nil when there
+    /// is nothing to ask. Every agent id you have, one per workspace: a
+    /// message does not say which workspace it came from.
+    static func readStateQuery(agentIDs: [String], conversationIDs: [String]) -> [URLQueryItem]? {
+        guard !agentIDs.isEmpty, !conversationIDs.isEmpty else { return nil }
+        let agents = agentIDs.map { "AgentId eq \($0)" }.joined(separator: " or ")
+        let conversations = conversationIDs.map { "ConversationId eq \($0)" }.joined(separator: " or ")
+        return [
+            URLQueryItem(name: "$filter",
+                         value: "(\(agents)) and (\(conversations)) and LastReadOnUtc ne null"),
+            URLQueryItem(name: "$select", value: "ConversationId,LastReadOnUtc"),
+            URLQueryItem(name: "$top", value: "100"),
+        ]
+    }
+
+    /// When each conversation was last read, off a page of agent states, by
+    /// lowercased id. A row without a time is a conversation never opened and
+    /// is left out; of several rows for one conversation — one per workspace
+    /// you are an agent in — the latest read wins.
+    static func readStates(inPage data: Data) -> [String: Date] {
+        struct Row: Decodable { let ConversationId: String?; let LastReadOnUtc: String? }
+        struct Page: Decodable { let value: [Row] }
+        guard let page = try? JSONDecoder().decode(Page.self, from: data) else { return [:] }
+        var states: [String: Date] = [:]
+        for row in page.value {
+            guard let id = row.ConversationId?.lowercased(), !id.isEmpty,
+                  let read = date(row.LastReadOnUtc)
+            else { continue }
+            if let known = states[id], known >= read { continue }
+            states[id] = read
+        }
+        return states
+    }
+
     /// Whether it is worth asking Ato who answered this conversation last.
     ///
     /// Your reply is seen on the hub only while Notchy is running. One sent

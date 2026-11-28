@@ -43,6 +43,7 @@ use crate::log;
 use crate::message_proto::{
     ato_conversation_link, ato_display_name, ato_hub_url, ato_memberships, ato_message_id,
     ato_engagement, ato_needs_answerer_lookup, ato_normalized_email, ato_password_digest, ato_should_notify, backoff_delay, clock_jitter,
+    ato_read_states, ato_read_states_url, ato_settles,
     ato_storage_object_id, jwt_expiry_secs, mime_for, percent_encode, signalr_records,
     ato_apply_transcribed, ato_is_attachment_preview, ato_latest_customer_message_url,
     ato_files, ato_object_url, ato_storage_object_url, ato_tenant_id, ato_voice_note, AtoAudio,
@@ -238,6 +239,69 @@ pub async fn send_reply(
         set_engaged(&conversation_id, true);
     }
     sent
+}
+
+// ── Read in the console ──────────────────────────────────────────────────────
+
+/// When you last read a conversation in the console, for the island.
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadState {
+    pub conversation_id: String,
+    pub last_read_ms: i64,
+}
+
+/// Said once per session: a query the service refuses would otherwise write
+/// the same line every half minute.
+static READ_STATES_REFUSED: AtomicBool = AtomicBool::new(false);
+
+/// At most this many conversations asked about at once — the island holds
+/// fifty messages, and the filter is one clause per conversation.
+const READ_STATES_LIMIT: usize = 25;
+
+/// When you last read each of these conversations in the console: opening one
+/// there stamps `LastReadOnUtc` on your agent state, and nothing on the hub
+/// says so. The island asks every so often while something from Ato is
+/// waiting, and clears what was read after it arrived — the way the console's
+/// own unread badge goes. Empty when not signed in, or when Ato did not answer.
+pub async fn read_states(conversation_ids: Vec<String>) -> Result<Vec<ReadState>, String> {
+    let agent_ids: Vec<String> = SESSION
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_ref().map(|s| s.memberships.iter().map(|m| m.agent_id.clone()).collect()))
+        .unwrap_or_default();
+    // Ids go into an OData filter: only a GUID's characters, and only so many.
+    let ids: Vec<String> = conversation_ids
+        .into_iter()
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        .take(READ_STATES_LIMIT)
+        .collect();
+    let Some(url) = ato_read_states_url(&agent_ids, &ids) else { return Ok(Vec::new()) };
+    let Some(token) = usable_token() else { return Ok(Vec::new()) };
+
+    let response = get(&token, &url).await.map_err(|error| error.text)?;
+    if response.status().as_u16() != 200 {
+        if !READ_STATES_REFUSED.swap(true, Ordering::SeqCst) {
+            log::line(format!("ato: read states answered {}", response.status().as_u16()));
+        }
+        return Ok(Vec::new());
+    }
+    let page = response.json::<Value>().await.map_err(|error| error.to_string())?;
+    // Of several rows for one conversation — one per workspace you are an
+    // agent in — the latest read wins.
+    let mut latest: HashMap<String, i64> = HashMap::new();
+    for (conversation_id, read_at) in ato_read_states(&page) {
+        let Some(ms) = iso8601_millis(&read_at) else { continue };
+        let entry = latest.entry(conversation_id).or_insert(ms);
+        if ms > *entry {
+            *entry = ms;
+        }
+    }
+    Ok(latest
+        .into_iter()
+        .map(|(conversation_id, last_read_ms)| ReadState { conversation_id, last_read_ms })
+        .collect())
 }
 
 // ── Conversations you are answering ──────────────────────────────────────────
@@ -650,6 +714,13 @@ fn handle_update(app: &AppHandle, session: &Session, token: &str, argument: &Val
         if let Ok(mut checked) = ANSWERER_CHECKED.lock() {
             checked.remove(&key);
         }
+    }
+    // Answered from the console — by you or a colleague — or closed: what was
+    // waiting on the island for this conversation is done with, the way the
+    // console unbolds it. Before the rule below, which drops an agent's
+    // message without looking at it.
+    if ato_settles(&update) {
+        messages::emit_settled(app, messages::ATO, &update.conversation_id);
     }
     let engaged: std::collections::HashSet<String> = ENGAGED
         .lock()
