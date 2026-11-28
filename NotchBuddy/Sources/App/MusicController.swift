@@ -136,7 +136,7 @@ final class MusicController: ObservableObject {
         if christmas.isActive, state.isPlaying,
            !state.bundleIdentifier.isEmpty, !ChristmasMusicPlayer.isOwn(state.bundleIdentifier),
            Date().timeIntervalSince(christmas.activatedAt) > 3 {
-            christmas.yield()
+            christmas.yield(to: state.bundleIdentifier)
         }
         if christmas.isActive { return applyChristmas() }
         if showingChristmas {
@@ -146,8 +146,9 @@ final class MusicController: ObservableObject {
             lastArtworkData = nil
             artwork = nil
         }
-        // Notchy's own page, if MediaRemote ever does report it, is not
-        // somebody else's song.
+        // Notchy's own claim on Now Playing — the Christmas music holds it
+        // while it is the music, and MediaRemote reports it under Notchy's
+        // bundle — is not somebody else's song.
         if ChristmasMusicPlayer.isOwn(state.bundleIdentifier) { return clearState() }
 
         let wasPlaying = AppState.shared.musicPlaying
