@@ -78,6 +78,8 @@ import com.cauarati.notchy.app.Notifications
 import com.cauarati.notchy.core.ApprovalSheetPlan
 import com.cauarati.notchy.core.HomeText
 import com.cauarati.notchy.core.Nav
+import com.cauarati.notchy.core.OverlayHelp
+import com.cauarati.notchy.core.Spacing
 import com.cauarati.notchy.core.Pills
 import com.cauarati.notchy.core.Screen
 import com.cauarati.notchy.core.SecureScreens
@@ -117,6 +119,7 @@ import com.cauarati.notchy.ui.LaunchSheet
 import com.cauarati.notchy.ui.ServicesPanel
 import com.cauarati.notchy.ui.UsagePanel
 import com.cauarati.notchy.ui.RecapPanel
+import com.cauarati.notchy.ui.RestrictedSettingsHelp
 import com.cauarati.notchy.ui.WardrobeScreen
 import com.cauarati.notchy.ui.HeroCard
 import com.cauarati.notchy.ui.RecentPanel
@@ -258,12 +261,13 @@ class MainActivity : ComponentActivity() {
     /**
      * The pill over other apps needs a one-time system permission. The choice is saved first: even if
      * Android recreates the app while the user is in Settings, it is remembered, and the pill works as
-     * soon as the permission is there.
+     * soon as the permission is there. Installed from a file on Android 15, the switch there is greyed out: tapping it once is what
+     * lets Android offer "Allow restricted settings" in App info, so this screen still opens first, and the steps wait under the switch.
      */
     private fun setOverlay(on: Boolean) {
         model.useOverlay(on)
         if (on && !model.overlayPermitted()) {
-            model.message = getString(R.string.msg_overlay_permission)
+            if (model.overlayHelp != OverlayHelp.Kind.RESTRICTED) model.message = getString(R.string.msg_overlay_permission)
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
     }
@@ -461,8 +465,17 @@ private fun Home(
         if (model.services.isNotEmpty()) item { Box(Modifier.padding(horizontal = Gutter)) { ServicesPanel(model.services) } }
         item { Box(Modifier.padding(horizontal = Gutter)) { RecentPanel(model.decisions, onHistory) } }
 
-        // Only when the switch is on but Android still refuses: the one thing Home must say about it.
-        if (model.overlayWished && !model.overlayPermission) item { Box(Modifier.padding(horizontal = Gutter)) { OverlayHint(onOverlay) } }
+        // Only when the switch is on but Android still refuses: the one thing Home must say about it. Installed from a file on
+        // Android 15, the plain hint would send the user back to a greyed-out switch, so the way through restricted settings shows instead.
+        when (model.overlayHelp) {
+            OverlayHelp.Kind.ALLOW -> item { Box(Modifier.padding(horizontal = Gutter)) { OverlayHint(onOverlay) } }
+            OverlayHelp.Kind.RESTRICTED -> item {
+                Box(Modifier.padding(horizontal = Gutter)) {
+                    Panel { RestrictedSettingsHelp(onDisplayOverApps = { onOverlay(true) }, modifier = Modifier.padding(Spacing.INSIDE.dp)) }
+                }
+            }
+            OverlayHelp.Kind.NONE -> {}
+        }
         item { Spacer(Modifier.height(Gutter)) }
     }
     // After the list, so it draws over it.
