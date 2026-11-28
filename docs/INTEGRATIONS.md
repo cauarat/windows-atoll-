@@ -284,6 +284,23 @@ Le hub `SupportHub` diffuse tout l'espace de travail, et une file appartient à 
 
 Par défaut, seules **Minha caixa** et **Menções** sont cochées : ce qui est à vous, pas à votre équipe. Les cartes de mention et de Reclame AQUI n'ont pas de champ de réponse (une réponse partirait au client) ; Open ouvre la conversation dans la console. Les clés sont les mêmes sur les deux plateformes : `atoNotifyMine`, `atoNotifyPending`, `atoNotifyMentions`, `atoNotifyReclameAqui`, `atoNotifyFollowing` (Defaults sur le Mac, `settings.json` sous Windows). La règle est dans `AtoRules.views(of:…)` et `ato_views`, testées par `scripts/test-ato-rules.sh` et `cargo test`.
 
+### Une notification se range d'elle-même
+
+Une carte est une chose à régler, et on la règle souvent ailleurs que dans Notchy : dans la console d'Ato, dans l'app Mattermost, au téléphone. Deux façons de la ranger sans y répondre ici :
+
+- **La croix au bout de chaque ligne de la liste.** Marque le message lu et le retire de la liste (`MessageRow` sur le Mac, `views/messages.ts` sous Windows ; `MessageInbox.markRead(id)` / `State.dismissMessage`). Pour une réponse faite de vive voix, ou une notification dont on n'a plus besoin.
+- **Notchy le voit tout seul**, comme la notification de WhatsApp disparaît une fois la conversation traitée :
+
+| Source | Ce qui range la carte | D'où Notchy le sait |
+|---|---|---|
+| Ato | vous — ou un collègue — avez répondu au client depuis la console ; ou la conversation a été fermée ou archivée | `onConversationUpdated` dont `lastMessageSenderType` est un agent (2), ou `statusType` fermé/archivé (4, 5). Pas le bot, l'IA ni le système : une réponse automatique hors horaires laisse le client en attente. Pas non plus une simple réattribution. Règle `AtoRules.settles` / `ato_settles`, testée. |
+| Ato | vous avez **ouvert** la conversation dans la console sans encore répondre | le hub ne le dit pas. La console fait `POST /Conversations/{id}/read` à l'ouverture, qui tamponne `LastReadOnUtc` sur votre `ConversationAgentState` — l'entité que son propre filtre « non lues » interroge (`AgentStates/any(s: s/AgentId eq … and s/UnreadCount gt 0)`), et dont son badge de non-lues fait lui-même le tour toutes les minutes. Notchy demande `OData/ConversationAgentStates?$filter=(AgentId eq …) and (ConversationId eq … or …) and LastReadOnUtc ne null&$select=ConversationId,LastReadOnUtc` toutes les 30 s, **seulement tant qu'un message d'Ato attend** (25 conversations au plus par question), et range ce qui a été lu après son arrivée. Mac : `AtoClient.clearWhatWasRead` ; Windows : `island/messages.ts` → commande `ato_read_states`. |
+| Mattermost | vous avez répondu depuis l'app ou un autre appareil | votre propre `posted` sur le canal, qui arrive sur la même socket |
+| Mattermost | vous avez ouvert le canal sur un autre appareil | `channel_viewed` (`data.channel_id`), ou `multiple_channels_viewed` (`data.channel_times`) sur les serveurs récents |
+| WhatsApp | — | rien encore : le pont ne lit pas l'état « lu » des conversations |
+
+Dans tous les cas la carte se range par `MessageInbox.markRead(conversation:from:through:)` (Mac) et `State.markConversationRead` (Windows) : tout ce qui attend de cette conversation, et seulement ce qui est arrivé avant l'heure de lecture quand le service la donne. Les cartes de mention et de Reclame AQUI n'ont pas de conversation à laquelle répondre et ne sont pas concernées : la croix, ou Open.
+
 ## 6quater. Agenda (le panneau commercial d'Actuar)
 
 Un onglet de l'île avec les réunions du jour de la personne connectée, lues dans l'Agenda du panneau commercial (`dash-comercial.pages.dev/agenda`, Onboarding et Backoffice), et un rappel qui ouvre l'île avant chacune.

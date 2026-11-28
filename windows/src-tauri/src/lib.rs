@@ -955,6 +955,13 @@ async fn ato_voice_note(storage_file_id: String) -> Result<tauri::ipc::Response,
     ato::voice_note_bytes(storage_file_id).await.map(tauri::ipc::Response::new)
 }
 
+/// When you last read each of these Ato conversations in the console, for the
+/// island to clear what has since been read there.
+#[tauri::command]
+async fn ato_read_states(conversation_ids: Vec<String>) -> Result<Vec<ato::ReadState>, String> {
+    ato::read_states(conversation_ids).await
+}
+
 /// A received Mattermost photo, as raw bytes the card makes a blob of: the
 /// server's preview, or the file itself when it made none. A picture written
 /// into the message (`remote_url`) comes through the server's image route
@@ -1627,6 +1634,7 @@ pub fn run() {
             mattermost_send_reply,
             ato_send_reply,
             ato_voice_note,
+            ato_read_states,
             mattermost_photo,
             mattermost_open_photo,
             copy_message_text,

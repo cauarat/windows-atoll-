@@ -491,6 +491,7 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "There is nowhere to reply to this one.": { "es": "No hay dónde responder a este.", "pt-BR": "Não há para onde responder a este." },
   "This source can't take files.": { "es": "Esta fuente no acepta archivos.", "pt-BR": "Esta fonte não aceita arquivos." },
   "Attach to your reply": { "es": "Adjuntar a tu respuesta", "pt-BR": "Anexar à sua resposta" },
+  "Mark as read": { "es": "Marcar como leído", "pt-BR": "Marcar como lido" },
   "Nothing waiting.": { "es": "Nada esperando.", "pt-BR": "Nada esperando." },
   "No reply channel": { "es": "Sin canal de respuesta", "pt-BR": "Sem canal de resposta" },
   "Sending…": { "es": "Enviando…", "pt-BR": "Enviando…" },

@@ -116,6 +116,7 @@ final class AtoClient: ObservableObject {
     private var pingTask: Task<Void, Never>?
     private var openDeadlineTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
+    private var readPollTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
 
     private var attempt = 0
@@ -226,6 +227,7 @@ final class AtoClient: ObservableObject {
         pingTask?.cancel(); pingTask = nil
         openDeadlineTask?.cancel(); openDeadlineTask = nil
         refreshTask?.cancel(); refreshTask = nil
+        readPollTask?.cancel(); readPollTask = nil
         sessionTask?.cancel(); sessionTask = nil
         socket?.disconnect(); socket = nil
     }
@@ -323,6 +325,7 @@ final class AtoClient: ObservableObject {
             attempt = 0
             state = .connected(username: username)
             startPinging(generation: gen)
+            startReadPolling(generation: gen)
             logMessages("ato: connected, \(memberships.count) workspace(s)")
 
         case .invocation(let target, let payload):
@@ -461,6 +464,15 @@ final class AtoClient: ObservableObject {
         // earlier "not yours" answer for this conversation is stale.
         if update.lastMessageSenderType == AtoSenderType.agent.rawValue {
             answererChecked.remove(key)
+        }
+
+        // Answered from the console — by you or a colleague — or closed: what
+        // was waiting here for this conversation is done with, the way the
+        // console unbolds it. Before the rule below, which drops an agent's
+        // message without looking at it.
+        if AtoRules.settles(update) {
+            let cleared = MessageInbox.shared.markRead(conversation: update.conversationId, from: .ato)
+            if cleared > 0 { logMessages("ato: answered or closed in the console, \(cleared) cleared") }
         }
 
         let chosen = AtoSettings.notifyViews
@@ -634,6 +646,63 @@ final class AtoClient: ObservableObject {
         else { return nil }
         UserDefaults.standard.set(tenant, forKey: Self.tenantKey)
         return tenant
+    }
+
+    // MARK: - Read in the console
+
+    /// Asks, every so often while something from Ato is waiting here, whether
+    /// it has since been read in the console: opening a conversation there
+    /// stamps `LastReadOnUtc` on your agent state, and nothing on the hub
+    /// says so. Read after it arrived means read, and the card folds away as
+    /// the console's unread badge does. Costs nothing while nothing is
+    /// waiting: the request is only made when there is something to ask.
+    private func startReadPolling(generation gen: Int) {
+        readPollTask?.cancel()
+        readPollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(AtoRules.readPollInterval))
+                guard !Task.isCancelled, let self, gen == self.generation, !self.isStopping else { return }
+                await self.clearWhatWasRead()
+            }
+        }
+    }
+
+    /// Said once per session: a query the service refuses would otherwise
+    /// write the same line every half minute.
+    private var readStatesRefused = false
+
+    private func clearWhatWasRead() async {
+        var conversations: [String] = []
+        for message in MessageInbox.shared.unread(from: .ato) {
+            guard let id = message.conversationID, !id.isEmpty, !conversations.contains(id) else { continue }
+            conversations.append(id)
+            if conversations.count == AtoRules.readPollLimit { break }
+        }
+        guard let query = AtoRules.readStateQuery(agentIDs: memberships.map(\.AgentId),
+                                                  conversationIDs: conversations)
+        else { return }
+
+        var components = URLComponents(
+            url: AtoEndpoints.supportService.appendingPathComponent("OData/ConversationAgentStates"),
+            resolvingAgainstBaseURL: false
+        )!
+        components.queryItems = query
+        guard let url = components.url,
+              let answer = try? await send(url: url, method: "GET", token: AtoTokenStore.shared.token)
+        else { return }
+        guard answer.1.statusCode == 200 else {
+            if !readStatesRefused {
+                readStatesRefused = true
+                logMessages("ato: read states answered \(answer.1.statusCode)")
+            }
+            return
+        }
+
+        var cleared = 0
+        for (conversation, readAt) in AtoRules.readStates(inPage: answer.0) {
+            cleared += MessageInbox.shared.markRead(conversation: conversation, from: .ato, through: readAt)
+        }
+        if cleared > 0 { logMessages("ato: read in the console, \(cleared) cleared") }
     }
 
     // MARK: - Conversations you are answering

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.33 — November 28, 2026
+
+Notchy goes where you put it: anywhere on any screen, or against a side as a tab. And you choose which screens it lives on.
+
+- **Drag it anywhere.** Open the island, hold the middle of its top edge and move it. The spots it can snap to light up as you carry it. Let go anywhere else and it stays there.
+- **Dock it to a side.** Let go against the left or right edge and it stands up as a tab, with a handle to slide it along.
+- **Each screen keeps its own spot.**
+- **Choose the screens.** In *Settings → Dynamic Island → Behavior → Where Notchy sits*, pick one of four:
+  - follow the pointer;
+  - every display, with a resting copy on each that brings Notchy over in one click;
+  - the main display;
+  - the ones you tick on a map of your screens.
+- **On Windows, Notchy now follows your pointer** to the screen it is on, as on the Mac. To keep it on one screen, choose *Main display* there. The two-second hold is gone: just press and move.
+- On Linux, a carried island stays on its screen. The map in Settings moves it to another.
+- **On the Mac,** *Follow the pointer* is back. Top left and top right sit just under the menu bar, clear of the Apple menu and your icons.
+
 ## 0.1.32 — November 28, 2026
 
 Notchy's Christmas music starts at half volume, and on the Mac it no longer wakes up whatever you were listening to before.
