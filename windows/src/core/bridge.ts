@@ -385,6 +385,13 @@ export const Bridge = {
   atoVoiceNote: (storageFileId: string) =>
     callOrThrow<ArrayBuffer>("ato_voice_note", { storageFileId }),
   /**
+   * When you last read each of these conversations in the console — asked
+   * every so often while something from Ato is waiting, because nothing on
+   * the hub says. Empty when Ato is not signed in or did not answer.
+   */
+  atoReadStates: async (conversationIds: string[]): Promise<AtoReadState[]> =>
+    (await call<AtoReadState[]>("ato_read_states", { conversationIds })) ?? [],
+  /**
    * A received Mattermost photo, as raw bytes — the server's preview, or the
    * file itself when it made none. Rust holds the session; the card makes a
    * blob of what comes back.
@@ -679,6 +686,22 @@ export interface MessageUpdate {
   files?: MessageFile[] | null;
 }
 
+/**
+ * The "message-settled" event — `messages::MessageSettled`: a conversation
+ * answered or read somewhere other than Notchy, so what is waiting here from
+ * it is done with. The island marks those read.
+ */
+export interface MessageSettled {
+  source: MessageSource;
+  conversationId: string;
+}
+
+/** One answer of `ato_read_states`: when you last read a conversation in the console. */
+export interface AtoReadState {
+  conversationId: string;
+  lastReadMs: number;
+}
+
 /** The "message-status" event — `messages::ConnectionStatus`. */
 export interface ConnectionStatus {
   source: MessageSource;
@@ -710,6 +733,7 @@ export type BridgeEvent =
   | { name: "message"; payload: MessageEvent }
   | { name: "message-status"; payload: ConnectionStatus }
   | { name: "message-updated"; payload: MessageUpdate }
+  | { name: "message-settled"; payload: MessageSettled }
   | { name: "update-state"; payload: UpdateState }
   | { name: "screen-changed"; payload: ScreenInfo }
   /** The displays themselves changed: plugged, unplugged, moved, rescaled. */

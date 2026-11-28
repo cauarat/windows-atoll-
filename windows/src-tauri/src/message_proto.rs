@@ -707,6 +707,63 @@ pub fn ato_engagement(update: &AtoUpdate, memberships: &[AtoMembership]) -> AtoE
     AtoEngagement::Keep
 }
 
+/// Whether an update says what was waiting here for a conversation is done
+/// with: the customer has been answered — by you from the console, or by a
+/// colleague — or the conversation was closed or archived. The console shows
+/// the same by taking it out of Pendentes and unbolding it in Minha caixa.
+///
+/// Not the bot, the AI or the system speaking: an out-of-hours auto-reply
+/// leaves the customer waiting for a person exactly as before. And not a
+/// reassignment on its own: a followed conversation is still followed when a
+/// colleague takes it, and its message is still unanswered.
+/// `AtoRules.settles` on the Mac.
+pub fn ato_settles(update: &AtoUpdate) -> bool {
+    matches!(update.status_type, Some(ATO_STATUS_CLOSED) | Some(ATO_STATUS_ARCHIVED))
+        || update.last_message_sender_type == Some(ATO_SENDER_AGENT)
+}
+
+/// The console's query for when you last read each of these conversations —
+/// its `ConversationAgentStates`, one row per agent per conversation, the
+/// entity its "unread" chip filters on. None when there is nothing to ask.
+/// Every agent id you have, one per workspace: a message does not say which
+/// workspace it came from. `AtoRules.readStateQuery` on the Mac.
+pub fn ato_read_states_url(agent_ids: &[String], conversation_ids: &[String]) -> Option<String> {
+    if agent_ids.is_empty() || conversation_ids.is_empty() {
+        return None;
+    }
+    let agents = agent_ids.iter().map(|id| format!("AgentId eq {id}")).collect::<Vec<_>>().join(" or ");
+    let conversations = conversation_ids
+        .iter()
+        .map(|id| format!("ConversationId eq {id}"))
+        .collect::<Vec<_>>()
+        .join(" or ");
+    Some(format!(
+        "{ATO_SUPPORT_SERVICE}/OData/ConversationAgentStates?$filter={}&$select=ConversationId,LastReadOnUtc&$top=100",
+        percent_encode(&format!("({agents}) and ({conversations}) and LastReadOnUtc ne null")),
+    ))
+}
+
+/// Every row of a page of agent states that says when: lowercased
+/// conversation id and the time as the service wrote it. A row without a
+/// time is a conversation never opened and is left out. Several rows for one
+/// conversation — one per workspace you are an agent in — all come back; the
+/// caller, which can read the dates, keeps the latest.
+/// `AtoRules.readStates(inPage:)` on the Mac.
+pub fn ato_read_states(page: &Value) -> Vec<(String, String)> {
+    page.get("value")
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    let id = row.get("ConversationId")?.as_str()?.trim().to_lowercase();
+                    let read = row.get("LastReadOnUtc")?.as_str()?.trim().to_string();
+                    (!id.is_empty() && !read.is_empty()).then_some((id, read))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Whether it is worth asking Ato who answered this conversation last.
 ///
 /// Your reply is seen on the hub only while Notchy is running; one sent before
@@ -1712,6 +1769,38 @@ mod tests {
     }
 
     #[test]
+    fn ato_read_states_are_the_consoles_agent_states() {
+        let me = vec![ME.to_string()];
+        let url = ato_read_states_url(&me, &["c1".to_string(), "c2".to_string()]).expect("a query");
+        assert_eq!(
+            url,
+            format!(
+                "https://supportservice-api.prd.o.actuar.cloud/OData/ConversationAgentStates?$filter=\
+                 %28AgentId%20eq%20{ME}%29%20and%20%28ConversationId%20eq%20c1%20or%20ConversationId%20eq%20c2%29\
+                 %20and%20LastReadOnUtc%20ne%20null&$select=ConversationId,LastReadOnUtc&$top=100"
+            )
+        );
+        assert!(ato_read_states_url(&me, &[]).is_none(), "nothing waiting, nothing asked");
+        assert!(ato_read_states_url(&[], &["c1".to_string()]).is_none(), "nor without knowing who you are");
+
+        let page = json!({ "value": [
+            { "ConversationId": "C1", "LastReadOnUtc": "2026-11-15T19:40:00Z" },
+            { "ConversationId": "c2", "LastReadOnUtc": null },
+            { "ConversationId": "c1", "LastReadOnUtc": "2026-11-15T19:35:00.1234567Z" },
+            { "LastReadOnUtc": "2026-11-15T19:35:00Z" }
+        ]});
+        assert_eq!(
+            ato_read_states(&page),
+            vec![
+                ("c1".to_string(), "2026-11-15T19:40:00Z".to_string()),
+                ("c1".to_string(), "2026-11-15T19:35:00.1234567Z".to_string()),
+            ],
+            "a never-opened conversation is left out, ids come lowercased"
+        );
+        assert!(ato_read_states(&json!("nope")).is_empty(), "a page that is not one reads as nothing");
+    }
+
+    #[test]
     fn every_file_on_an_ato_message_is_kept_for_copy() {
         let page = json!({ "value": [{ "MessageId": "m2", "Attachments": [
             { "FileName": "boleto.pdf", "ContentType": "application/pdf", "SizeBytes": 80213,
@@ -2058,6 +2147,15 @@ mod tests {
         assert_eq!(ato_engagement(&update(1, Some(COLLEAGUE), None, 1), &m), AtoEngagement::Release);
         assert_eq!(ato_engagement(&update(4, None, None, 1), &m), AtoEngagement::Release);
         assert_eq!(ato_engagement(&update(1, None, Some(OTHER_QUEUE), 1), &m), AtoEngagement::Keep);
+
+        assert!(ato_settles(&mine), "your reply from the console settles what was waiting");
+        assert!(ato_settles(&theirs), "so does a colleague's");
+        assert!(ato_settles(&update(4, None, None, 1)), "and closing the conversation");
+        assert!(ato_settles(&update(5, None, None, 1)), "or archiving it");
+        assert!(!ato_settles(&update(1, None, None, 3)), "not the bot answering");
+        assert!(!ato_settles(&update(1, None, None, 4)), "nor the AI");
+        assert!(!ato_settles(&update(1, None, None, 1)), "nor the customer writing again");
+        assert!(!ato_settles(&update(1, Some(COLLEAGUE), None, 1)), "nor a colleague merely being assigned");
 
         let none = std::collections::HashSet::new();
         let ask = |u: &AtoUpdate, e: &std::collections::HashSet<String>, c: &std::collections::HashSet<String>| {

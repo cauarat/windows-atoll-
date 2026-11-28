@@ -411,6 +411,41 @@ enum AtoRulesTests {
         check("a profile without one names none",
               AtoRules.tenantID(fromProfile: Data(#"{"TenantId":""}"#.utf8)) ?? "nil", "nil")
 
+        print("Ato — answered or read somewhere else")
+        func settles(_ u: AtoConversationUpdate) -> String { AtoRules.settles(u) ? "done" : "waiting" }
+        check("your reply from the console settles what was waiting",
+              settles(frame(sender: 2, senderId: me)), "done")
+        check("so does a colleague's", settles(frame(sender: 2, senderId: colleague)), "done")
+        check("and closing the conversation", settles(frame(status: 4)), "done")
+        check("or archiving it", settles(frame(status: 5)), "done")
+        check("not the bot answering", settles(frame(sender: 3)), "waiting")
+        check("nor the AI", settles(frame(sender: 4)), "waiting")
+        check("nor the customer writing again", settles(frame()), "waiting")
+        check("nor a colleague merely being assigned", settles(frame(assigned: colleague)), "waiting")
+        let readQuery = AtoRules.readStateQuery(agentIDs: [me], conversationIDs: ["c1", "c2"])
+        check("the read query is the console's agent-state one, for every conversation at once",
+              readQuery?.first { $0.name == "$filter" }?.value ?? "nil",
+              "(AgentId eq \(me)) and (ConversationId eq c1 or ConversationId eq c2) and LastReadOnUtc ne null")
+        check("asking only for when",
+              readQuery?.first { $0.name == "$select" }?.value ?? "nil", "ConversationId,LastReadOnUtc")
+        check("nothing waiting, nothing asked",
+              AtoRules.readStateQuery(agentIDs: [me], conversationIDs: []) == nil ? "nil" : "query", "nil")
+        check("nor without knowing who you are",
+              AtoRules.readStateQuery(agentIDs: [], conversationIDs: ["c1"]) == nil ? "nil" : "query", "nil")
+        let statesPage = Data(#"""
+        {"value":[{"ConversationId":"C1","LastReadOnUtc":"2026-11-15T19:40:00Z"},
+                  {"ConversationId":"c2","LastReadOnUtc":null},
+                  {"ConversationId":"c1","LastReadOnUtc":"2026-11-15T19:35:00.1234567Z"},
+                  {"LastReadOnUtc":"2026-11-15T19:35:00Z"}]}
+        """#.utf8)
+        let states = AtoRules.readStates(inPage: statesPage)
+        check("a never-opened conversation is left out, ids compare lowercased",
+              states.keys.sorted().joined(separator: ","), "c1")
+        check("of several rows the latest read wins",
+              states["c1"].map { ISO8601DateFormatter().string(from: $0) } ?? "nil", "2026-11-15T19:40:00Z")
+        check("a page that is not one reads as nothing",
+              AtoRules.readStates(inPage: Data("nope".utf8)).isEmpty ? "empty" : "rows", "empty")
+
         print("Ato — SignalR records")
         check("a frame splits on the record separator",
               SignalRConnection.records(in: "{}\u{1E}{\"type\":6}\u{1E}").joined(separator: "|"),
