@@ -36,7 +36,10 @@ pub struct Placed {
 /// both in its own logical px, from its own top-left — whose top-left is at
 /// `origin` in physical px, at `scale`.
 pub fn place(position: &str, screen: Size, work: Rect, origin: (f64, f64), scale: f64) -> Placed {
-    let m = &anchor::METRICS;
+    // The tab the page is drawing, as tall as what it holds (tab.rs): a copy
+    // is the live island's footprint, so it grows with it.
+    let metrics = anchor::METRICS.with_tab(crate::tab::live());
+    let m = &metrics;
     let rest = anchor::resting_rect(position, screen, work, m, &anchor::RULES_PC);
     let frame = (
         (origin.0 + rest.x * scale).round() as i32,
@@ -83,13 +86,14 @@ mod tests {
     #[test]
     fn a_docked_copy_is_the_tab_against_its_side() {
         let p = at("left:0.5");
-        // The tab's top is half a tab above the middle of the work area.
-        assert_eq!(p.frame, (0, 520 - 44, 32, 88));
-        assert_eq!(p.spot, Spot::Side { side: Side::Left, y: 476.0 });
+        // The tab's top is half a tab above the middle of the work area: the
+        // default tab, Mochi and the "+", is 56 × 152.
+        assert_eq!(p.frame, (0, 520 - 76, 56, 152));
+        assert_eq!(p.spot, Spot::Side { side: Side::Left, y: 444.0 });
         let p = at("right:0.5");
-        assert_eq!(p.frame, (1920 - 32, 476, 32, 88));
+        assert_eq!(p.frame, (1920 - 56, 444, 56, 152));
         // Near the bottom it stops where the live tab stops.
-        assert_eq!(at("left:1").frame, (0, 1040 - 88, 32, 88));
+        assert_eq!(at("left:1").frame, (0, 1040 - 152, 56, 152));
     }
 
     /// Dropped out in the open, it is the bar centred where it was put: the
@@ -115,7 +119,7 @@ mod tests {
         // work area, and not its place on the screen.
         let work = Rect { x: 0.0, y: 48.0, w: 1280.0, h: 672.0 };
         let p = place("left:0.5", screen, work, (1920.0, 0.0), 2.0);
-        assert_eq!(p.spot, Spot::Side { side: Side::Left, y: 336.0 - 44.0 });
-        assert_eq!(p.frame.1, ((48.0 + 336.0 - 44.0) * 2.0) as i32);
+        assert_eq!(p.spot, Spot::Side { side: Side::Left, y: 336.0 - 76.0 });
+        assert_eq!(p.frame.1, ((48.0 + 336.0 - 76.0) * 2.0) as i32);
     }
 }
