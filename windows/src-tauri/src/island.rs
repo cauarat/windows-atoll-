@@ -41,10 +41,11 @@ pub const STRIP_H: f64 = 6.0;
 /// wake strip it is drawn — black against the bezel — so it is the window too.
 pub const DOCK_STRIP_W: f64 = 4.0;
 
-/// How far a docked tab's handle reaches: past the tab's inner side, and under
-/// it — `HANDLE_REACH` in core/grab.ts, and 8 more for the arc's round cap.
-const HANDLE_SLOP: f64 = 4.0;
-const HANDLE_BAND: f64 = 20.0 + 8.0;
+/// How far a docked tab's handle reaches under it — `HANDLE_REACH` in
+/// core/grab.ts and `tab::HANDLE_REACH`, which the arc's ink stays inside; it
+/// never leaves the tab's width, so nothing is kept past its inner side.
+const HANDLE_SLOP: f64 = 0.0;
+const HANDLE_BAND: f64 = crate::tab::HANDLE_REACH;
 
 /// The window a docked island rests in: the tab and its handle. The twin of
 /// `dockRestSize` in core/fold.ts, which draws inside it.

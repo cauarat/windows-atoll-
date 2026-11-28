@@ -29,6 +29,7 @@ mod replicas;
 mod secrets;
 mod settings;
 mod shortcut;
+mod tab;
 mod tray;
 mod update;
 mod volume;

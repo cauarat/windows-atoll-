@@ -83,12 +83,13 @@ export function drawModeFor(mode: IslandMode, hug: Edge | null, docked = false):
 }
 
 /**
- * How far a docked tab's handle reaches past its inner side, and under it —
- * `HANDLE_REACH` in core/grab.ts and 8 for the arc's round cap. island.rs sizes
- * the window a docked island rests in by the same two (`DOCK_REST_W`/`_H`).
+ * How far a docked tab's handle reaches under it — `HANDLE_REACH` in
+ * core/grab.ts, which the arc's ink stays inside; it never leaves the tab's
+ * width, so nothing is kept past its inner side. island.rs sizes the window a
+ * docked island rests in by the same two (`DOCK_REST_W`/`_H`).
  */
-export const HANDLE_SLOP = 4;
-export const HANDLE_BAND = 20 + 8;
+export const HANDLE_SLOP = 0;
+export const HANDLE_BAND = 24;
 
 /** The window a docked island rests in, for a tab this size: the tab and its handle. */
 export function dockRestSize(tab: { w: number; h: number }): { w: number; h: number } {

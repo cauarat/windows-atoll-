@@ -128,14 +128,20 @@ export const WAKE_STRIP_H = 6;
 export const DOCK_STRIP_W = 4;
 
 /**
- * The docked tab: the resting bar stood on its end, as thick as the bar is tall
- * and long enough for Mochi and the bar's right-hand side — `tabSize(NOTCH_H)`
- * in core/anchor.ts, written out because this file imports nothing at run time
- * (the parity suites load it on its own). island.rs's `DOCK_REST_*` and the
- * tab `METRICS` carries are the same 32 × 88.
+ * The docked tab: 56 wide, and as tall as the column of 34 px slots it holds
+ * between its two 37 px shoulders — `tabHeight` in core/tab.ts, written out
+ * because this file imports nothing at run time (the parity suites load it on
+ * its own); tests/island-tab.ts holds the two to each other. `TAB_H` is the
+ * tab with nothing pinned, Mochi and the "+", which `DEFAULT_TAB` in
+ * core/anchor.ts and `tab::DEFAULT_TAB` in Rust repeat.
  */
-export const TAB_W = Math.max(32, NOTCH_H);
-export const TAB_H = 2 * TAB_W + 24;
+export const TAB_W = 56;
+export const DEFAULT_TAB_SLOTS = 2;
+export function tabHeight(slots: number): number {
+  const n = Math.min(Math.max(slots, 1), 12);
+  return 47 + 54 * (n - 1) + 14 + 37;
+}
+export const TAB_H = tabHeight(DEFAULT_TAB_SLOTS);
 
 /**
  * The resting island laid out — `IslandRestingLayout`: a bar lying along an
@@ -446,12 +452,13 @@ export function botPosition(
   form: Form = "bar",
 ): BotPlacement {
   const view = layoutTwin(rawView, home, player);
-  // Stood up as a docked tab: Mochi near its top, and nowhere at all in the
-  // strip a hidden tab folds into — there is no room for him there.
+  // Stood up as a docked tab: Mochi in the tab's first slot, a 34 px disc 47
+  // down its midline (`slotCenter(0)` and `DISC` in core/tab.ts, written out
+  // for the same reason as `tabHeight`), and nowhere at all in the strip a
+  // hidden tab folds into — there is no room for him there.
   if (form === "tab" && mode !== "expanded") {
-    const resting = restingLayout(TAB_W, TAB_H);
-    if (mode === "hidden") return { cx: DOCK_STRIP_W / 2, cy: TAB_H / 2, diameter: 0, opacity: 0 };
-    return { cx: resting.botCenter.x, cy: resting.botCenter.y, diameter: resting.botDiameter, opacity: 1 };
+    if (mode === "hidden") return { cx: DOCK_STRIP_W / 2, cy: islandH / 2, diameter: 0, opacity: 0 };
+    return { cx: TAB_W / 2, cy: 47, diameter: 34, opacity: 1 };
   }
   switch (mode) {
     case "hidden":

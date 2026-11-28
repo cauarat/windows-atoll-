@@ -57,7 +57,7 @@ console.log("\nThe island's sizes and the platforms' rules");
 for (const [, name, restW, restH, panelW, panelH, tabW, tabH] of rows.filter((r) => r[0] === "metrics")) {
   const m = metricsFor(Number(restW), Number(restH), Number(panelW), Number(panelH));
   metrics.set(name, m);
-  same(`${num(m.tabW)} × ${num(m.tabH)}`, `${tabW} × ${tabH}`, `${name}: the tab is the bar stood on its end`);
+  same(`${num(m.tabW)} × ${num(m.tabH)}`, `${tabW} × ${tabH}`, `${name}: the tab is Mochi and the +, 56 × 152`);
 }
 
 const OURS: Record<string, Rules> = { pc: RULES_PC, mac: RULES_MAC };

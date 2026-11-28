@@ -429,12 +429,12 @@ console.log("\nDocked, it rests as a tab and folds into a strip along its side")
   const p = new Page(SIDE, true);
   eq(p.fold, "bar", "resting, the window is the tab and its handle");
   eq(p.draws, "compact", "with the tab drawn in it");
-  eq(p.size.w, METRICS.tabW, "as thick as the bar is tall");
+  eq(p.size.w, METRICS.tabW, "56 wide, a disc and its margins");
   eq(p.size.h, METRICS.tabH, "and as long as the tab the zones and Rust measure");
   ok(p.mochi.shown, "Mochi on it");
-  eq(p.mochi.diameter, 20, "at the bar's size");
+  eq(p.mochi.diameter, 34, "a slot's disc");
   eq(p.mochi.cx, METRICS.tabW / 2, "across the middle of the tab");
-  eq(p.mochi.cy, METRICS.tabW / 2 + 6, "and near its top, as IslandRestingLayout puts him");
+  eq(p.mochi.cy, 47, "in the first slot, as IslandTabLayout puts him");
 }
 {
   const p = new Page(SIDE, false);
