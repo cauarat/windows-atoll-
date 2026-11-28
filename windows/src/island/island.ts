@@ -96,6 +96,15 @@ const RING_MARKS: Record<string, string> = {
 const WAKE_DWELL_MS = 220;
 
 /**
+ * How long after a landing a leave is not taken at its word. The window
+ * shrinking from the carry's surface to the island under a hand that has not
+ * moved can say the pointer left, and a stale cursor report from the surface
+ * can say it is somewhere else; either would end the quiet after the drop
+ * (`HoverGate`) with the hand still on the island, which then opens under it.
+ */
+const LANDING_SETTLE_MS = 500;
+
+/**
  * The views an open card cannot be carried from: the greeting, and the drop,
  * which is not a card with a header to hold — `canGrab` on the Mac. A screen
  * holds itself open, which rules it out on its own.
@@ -260,6 +269,8 @@ export class Island {
    * left it once — opening there would undo the drop the moment it happened.
    */
   private hoverGate = new HoverGate();
+  /** When the window was last handed back after a carry — `LANDING_SETTLE_MS`. */
+  private landedAt = -Infinity;
   /** From the lift until the island has landed. See `lift`. */
   private carry: Carry | null = null;
   /** Asked Rust for the surface, and not answered yet. */
@@ -2248,7 +2259,7 @@ export class Island {
     const r = this.islandRect();
     const under = c.pointer.x >= r.x - ENTER_MARGIN && c.pointer.x <= r.x + r.w + ENTER_MARGIN
       && c.pointer.y >= r.y - ENTER_MARGIN && c.pointer.y <= r.y + r.h + ENTER_MARGIN;
-    if (!under) this.hoverGate.allows(false);
+    if (!under) this.hoverGate.hovering(false);
     const done = () => {
       if (this.carry !== c) return;
       // The window first, then what is drawn inside it — the order the
@@ -2256,6 +2267,7 @@ export class Island {
       this.collapsed = collapsed;
       this.windowFold = fold;
       this.dropCarry();
+      this.landedAt = performance.now();
       // Nothing touched the hide countdown while it was carried.
       if (!this.fsm.alwaysVisible) this.fsm.mouseLeft();
       // A card that arrived mid-carry waited for it to land.
@@ -2395,7 +2407,7 @@ export class Island {
     // this element is not. In the hand, nothing is a hover.
     if (!this.collapsed || this.carry) return;
     // Just put down under this pointer: shut until it has left once.
-    if (!this.hoverGate.allows(true)) return;
+    if (!this.hoverGate.hovering(true)) return;
     Sound.resume();
     if (State.mode === "expanded") return;
     // At the top the island is in a dead corner of the screen, so a touch of it
@@ -2417,6 +2429,11 @@ export class Island {
         this.fsm.mouseEntered();
       }
     }, WAKE_DWELL_MS);
+  }
+
+  /** The window was handed back from a carry a moment ago: `LANDING_SETTLE_MS`. */
+  private justLanded(): boolean {
+    return performance.now() - this.landedAt < LANDING_SETTLE_MS;
   }
 
   private clearWakeDwell() {
@@ -2446,7 +2463,7 @@ export class Island {
       el.addEventListener("mouseleave", () => {
         this.clearWakeDwell();
         // Left once: a hand that just put the island down may open it again.
-        if (this.collapsed && !this.carry) this.hoverGate.allows(false);
+        if (this.collapsed && !this.carry && !this.justLanded()) this.hoverGate.hovering(false);
       });
     }
 
@@ -2554,7 +2571,7 @@ export class Island {
     //
     // Just put down, it stays shut under the hand that put it there until
     // that hand has left it once (`HoverGate`).
-    const hovering = this.hoverGate.allows(inIsland);
+    const hovering = this.hoverGate.hovering(inIsland || (this.hoverGate.quiet && this.justLanded()));
     if (hovering && !this.wasHovering && !this.collapsed) {
       if (this.fsm.state === "coucou") this.greeting.hover();
       // The pointer is here: whatever countdown was running is off, and the

@@ -51,12 +51,14 @@ check(g.release(), "none", "cancelled, a release is nothing");
 console.log("\nIslandGrab — after the drop");
 
 const gate = new HoverGate();
-check(gate.allows(true), true, "normally the pointer opens it");
+check(gate.hovering(true), true, "normally the pointer on it is over it");
+check(gate.hovering(false), false, "…and a pointer elsewhere is not");
 gate.afterDrop();
-check(gate.allows(true), false, "just dropped, the hand on it does not open it");
-check(gate.allows(true), false, "…however long it stays");
-check(gate.allows(false), false, "leaving does not open it either");
-check(gate.allows(true), true, "coming back does");
+check(gate.hovering(true), false, "just dropped, the hand on it does not open it");
+check(gate.hovering(true), false, "…however long it stays");
+check(gate.hovering(false), false, "leaving does not open it either");
+check(gate.hovering(true), true, "coming back does");
+check(gate.hovering(false), false, "and leaving again is a leave");
 
 console.log(failures === 0 ? "\nAll good." : `\n${failures} failed.`);
 process.exit(failures === 0 ? 0 : 1);

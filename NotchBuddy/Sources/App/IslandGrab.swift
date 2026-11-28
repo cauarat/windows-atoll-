@@ -100,9 +100,14 @@ enum IslandGrab {
 
         mutating func afterDrop() { quiet = true }
 
-        /// Whether a pointer that is — or is not — over the island may open it.
-        mutating func allows(inside: Bool) -> Bool {
-            guard quiet else { return true }
+        /// Whether the pointer counts as over the island: where it is, unless
+        /// the island was just put down under it. Asked every frame, inside or
+        /// not, because a frame outside is what ends the quiet. It answers the
+        /// hover itself, not a permission to AND with one: the first cut
+        /// answered "may it open?" with a yes wherever the pointer was, and
+        /// the island took every pointer, anywhere, for one on it.
+        mutating func hovering(inside: Bool) -> Bool {
+            guard quiet else { return inside }
             if !inside { quiet = false }
             return false
         }

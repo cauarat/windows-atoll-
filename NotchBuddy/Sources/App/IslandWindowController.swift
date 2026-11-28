@@ -930,7 +930,7 @@ final class IslandWindowController: NSWindowController {
 
         // Just put down, it stays shut under the hand that put it there until
         // that hand has left it once.
-        let hovering = hoverGate.allows(
+        let hovering = hoverGate.hovering(
             inside: inIsland || (state.mode == .expanded && justReshaped && pointerStill))
 
         // Click-through covers the buttons in every mode, open or not.

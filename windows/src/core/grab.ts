@@ -137,9 +137,15 @@ export class HoverGate {
     this.isQuiet = true;
   }
 
-  /** Whether a pointer that is — or is not — over the island may open it. */
-  allows(inside: boolean): boolean {
-    if (!this.isQuiet) return true;
+  /**
+   * Whether the pointer counts as over the island: where it is, unless the
+   * island was just put down under it. Asked every frame, inside or not,
+   * because a frame outside is what ends the quiet — `hovering(inside:)` on
+   * the Mac, which once answered "may it open?" with a yes wherever the
+   * pointer was.
+   */
+  hovering(inside: boolean): boolean {
+    if (!this.isQuiet) return inside;
     if (!inside) this.isQuiet = false;
     return false;
   }
