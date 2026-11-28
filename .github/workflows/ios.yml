@@ -55,7 +55,10 @@ jobs:
       - name: Version
         id: version
         working-directory: ios
-        run: echo "version=$(sed -nE 's/^ *MARKETING_VERSION: "([^"]+)".*/\1/p' project.yml)" >> "$GITHUB_OUTPUT"
+        # A block scalar, never a plain one: the `: ` in the pattern makes a plain scalar a mapping key,
+        # the file stops parsing, and GitHub fails a job-less run on every push to every branch.
+        run: |
+          echo "version=$(sed -nE 's/^ *MARKETING_VERSION: "([^"]+)".*/\1/p' project.yml)" >> "$GITHUB_OUTPUT"
 
       - name: The tag matches the version
         if: startsWith(github.ref, 'refs/tags/ios-v')
