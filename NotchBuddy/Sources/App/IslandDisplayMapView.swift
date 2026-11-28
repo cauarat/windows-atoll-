@@ -20,7 +20,6 @@ struct IslandDisplayMapView: View {
 
     /// The map's height at most; it is as wide as the window lets it be.
     private static let maxHeight: CGFloat = 170
-    private static let labelRoom: CGFloat = 18
 
     /// One attached display, measured the way the island measures it.
     private struct Tile {
@@ -72,7 +71,7 @@ struct IslandDisplayMapView: View {
             }
             .coordinateSpace(name: "map")
         }
-        .frame(height: Self.maxHeight + Self.labelRoom)
+        .frame(height: Self.maxHeight)
         .onReceive(NotificationCenter.default.publisher(
             for: NSApplication.didChangeScreenParametersNotification)) { _ in generation += 1 }
     }
@@ -113,6 +112,18 @@ struct IslandDisplayMapView: View {
                                       lineWidth: dragging || (custom && shown) ? 2 : 1))
                 .frame(width: rect.width, height: rect.height)
 
+            // Its name, inside it and under everything else on it. Hung below
+            // the tile, a display stacked over another put its name on the one
+            // underneath, where that one's island then sat on it.
+            Text(verbatim: tile.label)
+                .font(.system(size: 10))
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: max(rect.width - 8, 1))
+                .position(x: rect.width / 2, y: rect.height / 2)
+                .allowsHitTesting(false)
+
             // The zones, while the little island is over this display.
             if dragging, let drag {
                 let local = CGPoint(x: (drag.at.x - rect.minX) / scale, y: (drag.at.y - rect.minY) / scale)
@@ -136,13 +147,6 @@ struct IslandDisplayMapView: View {
                         .onChanged { value in drag = (tile.key, value.location) }
                         .onEnded { value in onDrop(value.location) })
             }
-
-            Text(verbatim: tile.label)
-                .font(.system(size: 10))
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-                .frame(width: max(rect.width, 60))
-                .position(x: rect.width / 2, y: rect.height + Self.labelRoom / 2 + 1)
         }
         .frame(width: rect.width, height: rect.height, alignment: .topLeading)
         .contentShape(Rectangle())
