@@ -75,7 +75,9 @@ areas_of() {
     NotchBuddy/Sources/App/IslandTypes.swift|NotchBuddy/Sources/App/IslandScreenGeometry.swift) a="$a iphone" ;;
     NotchBuddy/Sources/App/HomeContent.swift|NotchBuddy/Sources/App/MessageSource.swift) a="$a iphone" ;;
     NotchBuddy/Sources/App/ChatSparkleIcon.swift|NotchBuddy/Sources/App/ChatMarkdown*.swift|NotchBuddy/Sources/App/SafeWebURL.swift) a="$a iphone" ;;
-    NotchBuddy/Sources/App/PhoneLink/PhoneLinkProtocol.swift) a="$a iphone" ;;
+    NotchBuddy/Sources/App/AtoBot.swift|NotchBuddy/Sources/App/AtoBotView.swift|NotchBuddy/Sources/App/*Logo.swift) a="$a iphone" ;;
+    NotchBuddy/Sources/App/AgendaRules.swift) a="$a iphone" ;;
+    NotchBuddy/Sources/App/PhoneLink/PhoneLinkProtocol.swift|NotchBuddy/Sources/App/PhoneLink/PhoneLinkServices.swift) a="$a iphone" ;;
     NotchBuddy/Resources/sounds/*|NotchBuddy/Resources/Localizations/*) a="$a iphone" ;;
   esac
 

@@ -28,6 +28,15 @@ final class Recorder: PhoneLinkHost, @unchecked Sendable {
     var answers: [(String, [[String]])] = []
     func decide(requestId: String, allow: Bool) { decisions.append((requestId, allow)) }
     func answer(requestId: String, picks: [[String]]) { answers.append((requestId, picks)) }
+    var media: [(String, Double?)] = []
+    var reads: [String] = []
+    var replies: [(String, String)] = []
+    func media(action: String, time: Double?) { media.append((action, time)) }
+    func markRead(id: String) { reads.append(id) }
+    func reply(messageId: String, text: String, reply: @escaping @Sendable (String?) -> Void) {
+        replies.append((messageId, text))
+        reply(nil)
+    }
 }
 
 /// A fake phone: collects the lines the hub sends it.
@@ -62,6 +71,7 @@ enum PhoneLinkTests {
         let P = PhoneLinkProtocol.self
         fingerprints(P); pairing(P); discovery(P); local(P); text(P)
         framing(); incoming(); admission(); identity(); hub(); questions(); caps(); usage()
+        islandCards(); islandCommands()
         if failures > 0 { print("\(failures) FAILED"); exit(1) }
         print("PhoneLink tests: all passed")
     }
@@ -546,5 +556,130 @@ enum PhoneLinkTests {
         let late = Phone()
         hub.subscribe(caps: PhoneLinkCaps(usage: true), now: 0, send: late.send)
         check(late.types().contains("usage"), "late phone gets usage")
+    }
+
+    // MARK: The island's other cards (PhoneLinkServices.swift)
+
+    static func islandCards() {
+        let S = PhoneLinkServices.self
+        check(PhoneLinkCaps(chat: true, nowPlaying: true, inbox: true, replies: true, agenda: true).offered
+              == ["chat", "nowPlaying", "inbox", "replies", "agenda"], "Notchy's caps come after the Rust ones")
+        check(PhoneLinkCaps(inbox: true).home && !PhoneLinkCaps(details: true, chat: true).home, "home rides with the cards")
+
+        // Now playing: only to phones with the cap; a playing track is one line, a seek is another.
+        let hub = PhoneLinkHub(host: Recorder())
+        let with = Phone(), without = Phone()
+        hub.subscribe(caps: PhoneLinkCaps(nowPlaying: true), now: 0, send: with.send)
+        hub.subscribe(caps: PhoneLinkCaps(details: true), now: 0, send: without.send)
+        let song = PhoneNowPlayingIn(app: "com.spotify.client", appName: "Spotify", title: "Marimush\nlive", artist: "Someone",
+                                     playing: true, position: 10, duration: 200, at: 1_000_000)
+        hub.publishNowPlaying(song)
+        let np = with.last("nowPlaying")
+        check(np?["title"] as? String == "Marimush live", "title on one line")
+        check(np?["playing"] as? Bool == true && np?["position"] as? Double == 10 && np?["at"] as? Int == 1_000_000, "position anchored")
+        check(!without.types().contains("nowPlaying"), "no cap, no player")
+        var later = song; later.position = 15; later.at = 1_005_000
+        hub.publishNowPlaying(later)
+        check(with.types().filter { $0 == "nowPlaying" }.count == 1, "playing on is not resent")
+        var seeked = later; seeked.position = 120
+        hub.publishNowPlaying(seeked)
+        check(with.types().filter { $0 == "nowPlaying" }.count == 2, "a seek is resent")
+        var paused = seeked; paused.playing = false
+        hub.publishNowPlaying(paused)
+        check(with.last("nowPlaying")?["playing"] as? Bool == false, "pause is sent")
+        hub.publishNowPlaying(nil)
+        check(with.lines.last == "{\"type\":\"nowPlaying\"}", "nothing loaded: a bare line")
+        hub.publishNowPlaying(nil)
+        check(with.lines.last == "{\"type\":\"nowPlaying\"}" && with.types().filter { $0 == "nowPlaying" }.count == 4, "and only once")
+
+        // Artwork: once per cover, never too large, before the player line a late phone gets.
+        let jpeg = Data(repeating: 0xFF, count: 2000)
+        hub.publishArtwork(jpeg)
+        hub.publishArtwork(jpeg)
+        check(with.types().filter { $0 == "artwork" }.count == 1, "a cover is sent once")
+        check(with.last("artwork")?["id"] as? String == S.artworkId(jpeg), "the id is the cover's hash")
+        hub.publishArtwork(Data(repeating: 1, count: S.maxArtworkBytes + 1))
+        check(with.types().filter { $0 == "artwork" }.count == 1, "an oversized cover is not sent")
+        hub.publishNowPlaying(song)
+        let late = Phone()
+        hub.subscribe(caps: PhoneLinkCaps(nowPlaying: true), now: 0, send: late.send)
+        check(late.types() == ["sessions", "artwork", "nowPlaying"], "a late phone gets the cover, then the player")
+
+        // Inbox: the newest of each source always included, texts cut, the line under its budget.
+        let ihub = PhoneLinkHub(host: Recorder())
+        let reader = Phone(), deaf = Phone()
+        ihub.subscribe(caps: PhoneLinkCaps(inbox: true), now: 0, send: reader.send)
+        ihub.subscribe(caps: PhoneLinkCaps(nowPlaying: true), now: 0, send: deaf.send)
+        var messages = (0..<60).map { n in
+            PhoneMessageIn(id: "mm\(n)", source: "mattermost", kind: "channel", sender: "Ana", channel: "geral",
+                           text: String(repeating: "texto ", count: 400), at: UInt64(2_000_000 + n), read: n % 2 == 0, canReply: true)
+        }
+        messages.append(PhoneMessageIn(id: "ato-1", source: "ato", kind: "directMessage", sender: "Cliente\u{0007}",
+                                       text: "Olá\nTudo bem?", at: 1_000, read: false, photo: true, canReply: true))
+        messages.append(PhoneMessageIn(id: "", source: "ato", kind: "x", sender: "", text: "", at: 5, read: false, canReply: false))
+        messages.append(PhoneMessageIn(id: "z", source: "slack", kind: "generic", sender: "", text: "", at: 6, read: false, canReply: false))
+        ihub.publishInbox(PhoneInboxIn(messages: messages, sources: ["mattermost", "ato", "music"]))
+        let inbox = reader.last("inbox")
+        let list = inbox?["messages"] as? [[String: Any]] ?? []
+        check(list.filter { $0["source"] as? String == "mattermost" }.count == S.maxMessagesPerSource, "newest 15 per source")
+        check(list.first?["id"] as? String == "mm59", "newest first")
+        let ato = list.first { $0["source"] as? String == "ato" }
+        check(ato?["text"] as? String == "Olá\nTudo bem?" && ato?["sender"] as? String == "Cliente" && ato?["photo"] as? Bool == true,
+              "an old Ato message is kept, line breaks kept, control characters dropped")
+        check(!list.contains { ($0["id"] as? String) == "" || $0["source"] as? String == "slack" }, "invalid messages dropped")
+        check(inbox?["sources"] as? [String] == ["mattermost", "ato"], "only message sources")
+        check((inbox?["unread"] as? [String: Int])?["ato"] == 1, "unread counted per source")
+        check((reader.lines.last?.utf8.count ?? .max) <= S.inboxLineBudget, "inbox under its budget")
+        check(!deaf.types().contains("inbox"), "no cap, no messages")
+        let n = reader.lines.count
+        ihub.publishInbox(PhoneInboxIn(messages: messages, sources: ["mattermost", "ato"]))
+        check(reader.lines.count == n, "the same inbox is sent once")
+
+        // Agenda and home.
+        let ahub = PhoneLinkHub(host: Recorder())
+        let cal = Phone()
+        ahub.subscribe(caps: PhoneLinkCaps(agenda: true), now: 0, send: cal.send)
+        ahub.publishAgenda(PhoneAgendaIn(status: "ready", meetings: [
+            PhoneMeetingIn(id: "b", department: "backoffice", stage: "s2", start: 3_000, end: 4_000, title: "Academia B"),
+            PhoneMeetingIn(id: "a", department: "onboarding", stage: "s1", start: 1_000, end: 2_000, title: "Academia A",
+                           publicId: "GM3941", attempt: 2),
+            PhoneMeetingIn(id: "bad", department: "onboarding", stage: "s1", start: 5_000, end: 1_000, title: "Backwards"),
+        ], updatedAt: 9))
+        let meetings = cal.last("agenda")?["meetings"] as? [[String: Any]] ?? []
+        check(meetings.map { $0["id"] as? String } == ["a", "b"], "sorted by start, impossible ones dropped")
+        check(meetings.first?["publicId"] as? String == "GM3941" && meetings.first?["attempt"] as? Int == 2, "case code and attempt")
+        ahub.publishAgenda(nil)
+        check(cal.last("agenda")?["status"] as? String == "off", "Agenda off")
+        ahub.publishHome(PhoneHomeIn(content: "claudeCode", focus: "integration_music", showsPlayer: true, source: nil))
+        check(cal.last("home")?["showsPlayer"] as? Bool == true && cal.last("home")?["focus"] as? String == "integration_music", "home")
+        ahub.publishHome(PhoneHomeIn(content: "ato", focus: nil, showsPlayer: false, source: "telegram"))
+        check(cal.last("home")?["source"] == nil, "only message sources on Home")
+        let plain = Phone()
+        ahub.subscribe(caps: PhoneLinkCaps(details: true), now: 0, send: plain.send)
+        check(plain.types() == ["sessions"], "a phone without the cards hears nothing of them")
+    }
+
+    static func islandCommands() {
+        check(PhoneLinkIncoming.parse(Data(#"{"type":"media","action":"seek","time":42.5}"#.utf8)) == .media(action: "seek", time: 42.5), "media parses")
+        check(PhoneLinkIncoming.parse(Data(#"{"type":"media"}"#.utf8)) == .other(type: "media"), "media without an action")
+        check(PhoneLinkIncoming.parse(Data(#"{"type":"markRead","id":"abc"}"#.utf8)) == .markRead(id: "abc"), "markRead parses")
+        check(PhoneLinkIncoming.parse(Data(#"{"type":"reply","id":"m1","replyId":"r-1","text":"oi"}"#.utf8))
+              == .reply(id: "m1", replyId: "r-1", text: "oi"), "reply parses")
+        check(PhoneLinkIncoming.parse(Data(#"{"type":"reply","id":"m1","replyId":"bad id","text":"oi"}"#.utf8)) == .other(type: "reply"),
+              "a reply id is the chat's shape")
+
+        let host = Recorder()
+        let hub = PhoneLinkHub(host: host)
+        hub.media(action: "toggle", time: nil)
+        hub.media(action: "seek", time: -5)
+        hub.media(action: "skip", time: 9999)
+        hub.media(action: "seek", time: nil)
+        hub.media(action: "shutdown", time: nil)
+        check(host.media.map(\.0) == ["toggle", "seek", "skip"], "only known actions, with a time where one is needed")
+        check(host.media[1].1 == 0 && host.media[2].1 == 600, "times clamped")
+        hub.markRead(id: "ok")
+        hub.markRead(id: "bad\nid")
+        check(host.reads == ["ok"], "a message id has no control characters")
+        check(PhoneLinkServices.replyErrorLine(replyId: "r", reason: "nonsense").contains("\"failed\""), "unknown reasons become failed")
     }
 }

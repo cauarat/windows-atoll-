@@ -26,6 +26,7 @@ struct MainView: View {
     }()
     @State private var showSettings = false
     @State private var sheetSession: SessionInfo?
+    @State private var messageSource: MessageSource?
     @AppStorage("phoneSounds") private var sounds = true
     @AppStorage(PhoneIslandPlace.key) private var place: PhoneIslandPlace = .top
     /// How tall the island's header and card came out, measured, so the list starts right next to it
@@ -69,6 +70,7 @@ struct MainView: View {
         }
         .sheet(isPresented: $showSettings) { SettingsSheet().environmentObject(store) }
         .sheet(item: $sheetSession) { s in SessionSheet(pillId: s.pillId).environmentObject(store) }
+        .sheet(item: $messageSource) { source in MessageListSheet(source: source) }
         .sheet(isPresented: Binding(get: { store.diff != nil }, set: { if !$0 { store.closeDiff() } })) {
             DiffSheet().environmentObject(store)
         }
@@ -270,10 +272,62 @@ struct MainView: View {
         .buttonStyle(.plain)
     }
 
+    /// What the island's Home holds on the computer, when nothing waits for an answer: the player, a message,
+    /// or the pill in focus. The computer decides (`home`); the phone draws the same card.
+    private enum Hero: Equatable {
+        case player
+        case message(InboxItem)
+        case pill
+    }
+
+    private var hero: Hero {
+        guard store.approval == nil, store.question == nil, store.isConnected else { return .pill }
+        if store.hasPlayer, store.home.showsPlayer, store.nowPlaying != nil { return .player }
+        if store.hasInbox, let source = store.home.source, let item = store.inbox.last(from: source) { return .message(item) }
+        return .pill
+    }
+
+    /// The player in the list, when it is not already on top.
+    @ViewBuilder private var nowPlayingBelow: some View {
+        if store.hasPlayer, store.nowPlaying != nil, hero != .player {
+            SectionHeader(title: String(localized: "Now Playing"))
+            PlayerCard()
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .background(CardBackground(wash: nil))
+        }
+    }
+
     @ViewBuilder private var islandBody: some View {
         let focus = store.sessions.first { $0.pillId == store.focusedPillId }
         let botState: BotState = store.approval != nil ? .approval : store.question != nil ? .question
             : store.isConnected ? (focus?.state ?? .idle) : .sleeping
+        switch hero {
+        case .player:
+            // As on the island: the player fills Home, Mochi listens along on the cover.
+            PlayerCard()
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .padding(.bottom, 8)
+                .transition(.opacity)
+        case .message(let item):
+            HStack(alignment: .center, spacing: 0) {
+                // Ato speaks as Ato; the others as a Mochi in their pill's colour.
+                SizedMochi(state: item.read ? .idle : .question, color: item.source == .ato ? nil : item.source.pillColor,
+                           character: MochiCharacter(), diameter: 62, ato: item.source == .ato)
+                    .frame(width: 104)
+                HomeMessageCard(item: item) { messageSource = item.source }
+                    .padding(.trailing, 14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .transition(.opacity)
+            }
+            .padding(.vertical, 6)
+            .padding(.bottom, 8)
+        case .pill:
+            pillBody(focus: focus, botState: botState)
+        }
+    }
+
+    @ViewBuilder private func pillBody(focus: SessionInfo?, botState: BotState) -> some View {
         HStack(alignment: .center, spacing: 0) {
             SizedMochi(state: botState, color: botColor(focus), character: focus?.character ?? MochiCharacter(), diameter: 62,
                        cheer: lifts)
@@ -315,7 +369,12 @@ struct MainView: View {
     private func list(_ geo: GeometryProxy) -> some View {
         VStack(spacing: 10) {
             if place == .top { islandGap }
-            if tab == .home { agents }
+            if tab == .home {
+                agents
+                nowPlayingBelow
+                MessagesSection { messageSource = $0 }
+                AgendaSection()
+            }
             if place == .bottom { islandGap }
         }
         .padding(.horizontal, 12)

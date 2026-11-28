@@ -113,9 +113,45 @@ reconnect and learn. All off by default.
 | `answers` | Let the phone answer Claude Code's questions | `question` / `answer` |
 | `chat` | Let the phone chat with my AI providers | chat with the providers set up in Settings → Chat |
 | `character` | none: what Mochi wears says nothing about your work | `character: {accessory, eye, shape, festive}` per session, the Mac's stored raw values (Notchy addition) |
+| `nowPlaying` | Show what is playing on the phone, and let it play, pause and skip | `nowPlaying`, `artwork`; the phone may send `media` (Notchy addition) |
+| `inbox` | Show my messages on the phone | `inbox`; the phone may send `markRead` (Notchy addition) |
+| `replies` | Let the phone reply to my messages (needs `inbox`) | the phone may send `reply`, answered `replyDone` / `replyError` (Notchy addition) |
+| `agenda` | Show today's Agenda on the phone | `agenda` (Notchy addition) |
 
 The Mac never offers `usage`, `services`, `recap`, `launch` or `prefs` (Coucou capabilities the Android app
 still understands).
+
+## The island's other cards (caps `nowPlaying`, `inbox`, `replies`, `agenda`)
+
+Everything the island shows besides the agents, so a phone draws the same thing: the player, the
+messages from Ato, Mattermost and WhatsApp, today's Agenda, and what Home holds. The Mac side is
+`PhoneLinkServices.swift` (the lines, tested by `scripts/test-phone-link.sh`); the iPhone side is
+`ios/Notchy/Link/IslandCards.swift`. Each line replaces the previous one of its type and is sent again
+only when something in it changed; a phone that connects gets the current one of each.
+
+| Direction | `type` | fields | cap |
+|---|---|---|---|
+| computer → phone | `nowPlaying` | `app` (bundle id), `appName`, `title`, `artist`, `album`, `playing`, `position` and `duration` (seconds), `rate`, `at` (ms), `artworkId`, `skipBack`, `skipForward`; a bare line when nothing is loaded | `nowPlaying` |
+| computer → phone | `artwork` | `id` (16 hex of the cover's SHA-256), `jpeg` (base64, at most 36 KiB before encoding, 300 px on its long side) | `nowPlaying` |
+| phone → computer | `media` | `action`: `toggle`, `next`, `previous`, `seek` (to `time` seconds) or `skip` (by `time` seconds, ±600); 30 per 10 s | `nowPlaying` |
+| computer → phone | `inbox` | `unread` per source, `sources` (the island's message pills, in order), `messages[]`: `{id, source, kind, sender, channel, text, at, read, audio, photo, files, canReply}`, newest first, the newest 15 of each source and 40 at most | `inbox` |
+| phone → computer | `markRead` | `id`; 60 per 10 s | `inbox` |
+| phone → computer | `reply` | `id` (the message), `replyId` (1–64 of `[A-Za-z0-9_-]`, made by the phone), `text` (≤ 2000); 12 per minute | `replies` |
+| computer → phone | `replyDone` / `replyError` | `replyId`; `reason` one of `off rate empty too_long gone no_conversation failed` | `replies` |
+| computer → phone | `agenda` | `status` (`off signedOut loading ready noPanelAccess failed`), `meetings[]`: `{id, department, stage, start, end, title, publicId, attempt, attemptState, meetingState}`, `updatedAt` | `agenda` |
+| computer → phone | `home` | `content` (the island's Home choice), `focus` (the pill in focus), `showsPlayer`, `source` (whose last message Home shows) | any of the three above |
+
+- **The player is not a stream.** `position` is where the track was at `at`; the phone moves its own
+  scrubber at `rate` while `playing`. The computer sends the line again only when the track, its
+  state or its cover changes, or when the position is more than 1.5 s from where the phone reckons
+  it (a seek). The cover goes in its own `artwork` line, before the `nowPlaying` that names it.
+- **Home is the computer's decision.** `home` carries `AppState.homeShowsPlayer` and the source of
+  `MessageInbox.homeMessage` (or of the message pill in focus), so the phone draws the card the
+  island draws without a rule of its own.
+- **Messages.** A message's text is what the island's row and card show (a voice message is its
+  transcript, a photo says so). Never a link, a file or a photo's pixels. `markRead` and `reply` go
+  through `MessageInbox`, the island's own path: a reply is sent by the computer exactly as its reply
+  box sends one, and marks the message read. No attachments from a phone.
 
 ## Chat (cap `chat`)
 

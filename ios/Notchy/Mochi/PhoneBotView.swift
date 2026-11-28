@@ -17,8 +17,13 @@ struct PhoneBotView: View {
     var paused = false
     /// Each change is a happy emote, as the Mac's island gives one when it is taken up to be carried.
     var cheer = 0
+    /// Ato's own mascot in Mochi's place, moved by the same engine, as the island draws the Ato pill.
+    var ato = false
+    /// Dancing along, as the island's Mochi does while music plays.
+    var dancing = false
 
     @StateObject private var engine = BotEngine()
+    @StateObject private var atoDriver = AtoBotDriver(lively: true)
     @State private var look: CGPoint = .zero
     @State private var greeted = false
 
@@ -33,10 +38,17 @@ struct PhoneBotView: View {
                 engine.particleOverhang = particleOverhang
                 engine.bodyColor = color.flatMap(cgColorFromHex)
                 engine.character = character
+                engine.setDancing(dancing)
                 engine.update(dt: dt)
                 var ctx = context
                 engine.applyDance(&ctx, size: size)
-                if mini {
+                if ato {
+                    // BotCanvasView's Ato branch: the orb reacts as this engine does.
+                    let frame = atoDriver.frame(now: now, state: AtoState(state), reaction: AtoReaction.from(engine))
+                    AtoBotView.draw(frame, in: ctx, size: size, overhang: mini ? 0 : particleOverhang,
+                                    festive: engine.character.festive, time: now)
+                    if !mini { engine.drawParticlesOnly(context: ctx, size: size) }
+                } else if mini {
                     engine.draw(context: ctx, size: size)
                 } else {
                     engine.drawHandsBehind(context: ctx, size: size)
@@ -122,6 +134,8 @@ struct SizedMochi: View {
     var glow = true
     var interactive = true
     var cheer = 0
+    var ato = false
+    var dancing = false
 
     var body: some View {
         let canvas = diameter / 0.6
@@ -129,7 +143,7 @@ struct SizedMochi: View {
         ZStack {
             if glow { BotGlow(state: state, diameter: diameter) }
             PhoneBotView(state: state, color: color, character: character, particleOverhang: overhang, interactive: interactive,
-                         cheer: cheer)
+                         cheer: cheer, ato: ato, dancing: dancing)
                 .frame(width: canvas, height: canvas + overhang)
                 .offset(y: -overhang / 2)
         }
@@ -143,9 +157,11 @@ struct MiniMochi: View {
     var color: String?
     var character: MochiCharacter
     var size: CGFloat = 30
+    var ato = false
+    var dancing = false
 
     var body: some View {
-        PhoneBotView(state: state, color: color, character: character, mini: true, interactive: false)
+        PhoneBotView(state: state, color: color, character: character, mini: true, interactive: false, ato: ato, dancing: dancing)
             .frame(width: size, height: size)
     }
 }

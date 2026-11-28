@@ -35,6 +35,19 @@ final class PhoneStore: ObservableObject {
     @Published private(set) var chat: [ChatEntry] = []
     @Published private(set) var chatRunningId: String?
 
+    // The island's other cards: the player, the messages, the Agenda, and what Home shows on the computer.
+    @Published private(set) var nowPlaying: NowPlayingInfo?
+    @Published private(set) var artwork: UIImage?
+    @Published private(set) var inbox = InboxInfo()
+    @Published private(set) var agenda = AgendaInfo()
+    @Published private(set) var home = HomeInfo()
+    /// The reply on its way to the computer, by the id the phone gave it.
+    @Published private(set) var replyInFlight: String?
+    /// The last reply the computer sent, by the same id: the box that sent it empties.
+    @Published private(set) var lastReplySent: String?
+    /// The last covers received, by id: the `artwork` line comes before the `nowPlaying` line that names it.
+    private var covers: [(id: String, image: UIImage)] = []
+
     struct DiffState: Equatable {
         var pillId: String
         var fileId: Int
@@ -229,6 +242,29 @@ final class PhoneStore: ObservableObject {
             if chatRunningId == id { chatRunningId = nil }
             guard reason != "canceled" else { return }
             chat.append(ChatEntry(id: id + "-error", role: .error, text: Self.chatErrorText(reason) ?? message))
+        case .nowPlaying(let info):
+            nowPlaying = info
+            artwork = info?.artworkId.flatMap { id in covers.first { $0.id == id }?.image }
+        case .artwork(let id, let jpeg):
+            guard let image = UIImage(data: jpeg) else { return }
+            covers = Array(([(id: id, image: image)] + covers.filter { $0.id != id }).prefix(2))
+            if nowPlaying?.artworkId == id { artwork = image }
+        case .inbox(let info):
+            inbox = info
+        case .agenda(let info):
+            agenda = info
+        case .home(let info):
+            home = info
+        case .replyDone(let id):
+            guard replyInFlight == id else { return }
+            replyInFlight = nil
+            lastReplySent = id
+            SoundEngine.shared.play("send")
+            show(String(localized: "Reply sent."))
+        case .replyError(let id, let reason):
+            guard replyInFlight == id else { return }
+            replyInFlight = nil
+            show(Self.replyErrorText(reason))
         case .error, .pong, .other:
             break
         }
@@ -257,6 +293,13 @@ final class PhoneStore: ObservableObject {
         chatRunningId = nil
         lastStates = [:]
         focusedPillId = nil
+        nowPlaying = nil
+        artwork = nil
+        covers = []
+        inbox = InboxInfo()
+        agenda = AgendaInfo()
+        home = HomeInfo()
+        replyInFlight = nil
         status = .idle
     }
 
@@ -380,6 +423,65 @@ final class PhoneStore: ObservableObject {
         }
     }
 
+    // MARK: The island's other cards
+
+    var hasPlayer: Bool { caps.contains(PhoneLinkServices.capNowPlaying) }
+    var hasInbox: Bool { caps.contains(PhoneLinkServices.capInbox) }
+    var canReply: Bool { caps.contains(PhoneLinkServices.capReplies) }
+    var hasAgenda: Bool { caps.contains(PhoneLinkServices.capAgenda) }
+
+    /// The island's player buttons: `toggle`, `next`, `previous`, `seek` to `time`, `skip` by `time` seconds.
+    /// The phone moves its own player at once; the computer's next line puts it right.
+    func media(_ action: String, time: Double? = nil) {
+        guard hasPlayer else { return }
+        var line: [String: Any] = ["type": "media", "action": action]
+        if let time { line["time"] = time }
+        client.send(line)
+        guard var n = nowPlaying else { return }
+        let now = Date()
+        switch action {
+        case "toggle":
+            n.position = n.elapsed(at: now); n.at = now; n.playing.toggle()
+        case "seek":
+            if let time { n.position = max(0, time); n.at = now }
+        case "skip":
+            if let time { n.position = max(0, n.elapsed(at: now) + time); n.at = now }
+        default:
+            return
+        }
+        nowPlaying = n
+    }
+
+    /// Read on the phone: read on the computer too, as the xmark on the island's row does.
+    func markRead(_ item: InboxItem) {
+        guard hasInbox, !item.read else { return }
+        client.send(["type": "markRead", "id": item.id])
+        guard let i = inbox.messages.firstIndex(where: { $0.id == item.id && $0.source == item.source }) else { return }
+        inbox.messages[i].read = true
+        inbox.unread[item.source] = max(0, (inbox.unread[item.source] ?? 1) - 1)
+    }
+
+    /// A reply, sent by the computer as its island's reply box sends one. False when it cannot go now.
+    func reply(to item: InboxItem, text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canReply, item.canReply, !trimmed.isEmpty, replyInFlight == nil else { return false }
+        let id = "r" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(20).lowercased()
+        replyInFlight = id
+        client.send(["type": "reply", "id": item.id, "replyId": id,
+                     "text": String(trimmed.prefix(PhoneLinkServices.maxReplyChars))])
+        return true
+    }
+
+    static func replyErrorText(_ reason: String) -> String {
+        switch reason {
+        case "off": return String(localized: "Replying from the phone is turned off on your computer.")
+        case "rate": return String(localized: "That's a lot of replies. Try again in a minute.")
+        case "too_long": return String(localized: "That reply is too long.")
+        case "gone", "no_conversation": return String(localized: "There is nowhere to reply to this one.")
+        default: return String(localized: "Your computer could not send the reply.")
+        }
+    }
+
     // MARK: Toast
 
     func show(_ text: String) {
@@ -416,9 +518,9 @@ enum BackgroundGrace {
 // MARK: - Screenshots without a computer (Debug builds only)
 
 #if DEBUG
-/// `NOTCHY_DEMO=sessions|approval|question|finished` fills the store with a made-up picture, for
-/// looking at the screens in the simulator (`chat` opens the chat tab on it, in MainView). Never in a
-/// Release build; nothing of it is sent anywhere.
+/// `NOTCHY_DEMO=sessions|approval|question|finished|player|ato|cards` fills the store with a made-up
+/// picture, for looking at the screens in the simulator (`chat` opens the chat tab on it, in MainView).
+/// Never in a Release build; nothing of it is sent anywhere.
 enum DemoSeed {
     @MainActor static func applyIfAsked() {
         let env = ProcessInfo.processInfo.environment
@@ -505,6 +607,43 @@ extension PhoneStore {
                     AskedOption(label: "Both together", description: ""),
                 ], multiSelect: false),
             ])
+        }
+        if ["player", "ato", "cards"].contains(mode) {
+            // The island's other cards: `player` puts the player on top, `ato` an Ato message, `cards` neither.
+            caps.formUnion([PhoneLinkServices.capNowPlaying, PhoneLinkServices.capInbox, PhoneLinkServices.capReplies,
+                            PhoneLinkServices.capAgenda])
+            nowPlaying = NowPlayingInfo(["title": "Marimush", "artist": "Demo Artist", "appName": "Spotify", "playing": true,
+                                         "position": 47, "duration": 214, "rate": 1, "at": now.timeIntervalSince1970 * 1000,
+                                         "skipBack": 15, "skipForward": 15])
+            func message(_ id: String, _ source: String, _ sender: String, _ channel: String?, _ text: String,
+                         _ ago: Double, read: Bool = false, kind: String = "directMessage") -> [String: Any] {
+                var m: [String: Any] = ["id": id, "source": source, "kind": kind, "sender": sender, "text": text,
+                                        "at": (now.timeIntervalSince1970 - ago) * 1000, "read": read, "canReply": true]
+                if let channel { m["channel"] = channel }
+                return m
+            }
+            inbox = InboxInfo(["sources": ["mattermost", "ato"], "unread": ["ato": 2, "mattermost": 1],
+                               "messages": [
+                                message("a1", "ato", "Academia Fit", nil, "Oi! O app não está abrindo o check-in hoje, conseguem ver?", 120),
+                                message("m1", "mattermost", "Ana", "suporte", "Alguém pode revisar o PR do link do celular?", 600, kind: "channel"),
+                                message("a2", "ato", "Studio Move", nil, "Obrigada pelo retorno 🙏", 3600),
+                                message("m2", "mattermost", "Bruno", nil, "Fechado, até amanhã", 7200, read: true),
+                               ]])
+            let start = Calendar.current.date(bySettingHour: 14, minute: 0, second: 0, of: now) ?? now
+            func meeting(_ id: String, _ dept: String, _ stage: String, _ offset: Double, _ title: String, _ code: String?) -> [String: Any] {
+                var m: [String: Any] = ["id": id, "department": dept, "stage": stage,
+                                        "start": (start.timeIntervalSince1970 + offset) * 1000,
+                                        "end": (start.timeIntervalSince1970 + offset + 3600) * 1000,
+                                        "title": title, "attempt": 1, "attemptState": "confirmed", "meetingState": "scheduled"]
+                if let code { m["publicId"] = code }
+                return m
+            }
+            agenda = AgendaInfo(["status": "ready", "updatedAt": now.timeIntervalSince1970 * 1000, "meetings": [
+                meeting("x1", "onboarding", "connection", 0, "Academia Fit", "GM3941"),
+                meeting("x2", "backoffice", "contact", 7200, "Studio Move", nil),
+            ]])
+            home = HomeInfo(content: mode == "player" ? .automatic : .claudeCode, focus: mode == "ato" ? "integration_ato" : nil,
+                            showsPlayer: mode == "player", source: mode == "ato" ? .ato : nil)
         }
         if mode == "chat" {
             chatModels = [ChatModel(id: "anthropic/claude-sonnet-5-5", provider: "anthropic", label: "Anthropic · claude-sonnet-5-5")]

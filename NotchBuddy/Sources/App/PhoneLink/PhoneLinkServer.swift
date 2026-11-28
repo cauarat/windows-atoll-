@@ -28,6 +28,11 @@ protocol PhoneLinkFeatures: AnyObject, Sendable {
     func usage() -> Bool
     func diffs() -> Bool
     func chat() -> Bool
+    /// The island's other cards (PhoneLinkServices.swift).
+    func nowPlaying() -> Bool
+    func inbox() -> Bool
+    func replies() -> Bool
+    func agenda() -> Bool
 }
 
 /// Where a chat message from a phone goes, and how its answer comes back (cap `chat`).
@@ -339,6 +344,16 @@ final class PhoneLinkConnection: @unchecked Sendable {
             if offered.diffs { getDiff(pillId: pillId, fileId: fileId) }
         case .chatModels, .chatSend, .chatCancel, .chatReset:
             if offered.chat, let chat = server.chatRef { chat.handle(message, from: chatPeer) }
+        case .media(let action, let time):
+            if offered.nowPlaying, Self.allow(&mediaAsks, PhoneLinkServices.maxMediaCommands, in: PhoneLinkServices.mediaWindow) {
+                server.hubRef.media(action: action, time: time)
+            }
+        case .markRead(let id):
+            if offered.inbox, Self.allow(&readAsks, PhoneLinkServices.maxMarkReads, in: PhoneLinkServices.markReadWindow) {
+                server.hubRef.markRead(id: id)
+            }
+        case .reply(let id, let replyId, let text):
+            reply(id: id, replyId: replyId, text: text)
         case .bye:
             cancel()
             return false
@@ -364,6 +379,44 @@ final class PhoneLinkConnection: @unchecked Sendable {
             self?.queue.async { [weak self] in
                 guard let self, !self.ended, self.offered.diffs else { return }
                 for line in PhoneLinkHub.diffLines(pillId: pillId, fileId: fileId, diff: diff) { self.sendLine(line) }
+            }
+        }
+    }
+
+    /// When this phone last pressed a player button, read a message, sent a reply: for the rate limits.
+    private var mediaAsks: [Date] = []
+    private var readAsks: [Date] = []
+    private var replyAsks: [Date] = []
+
+    /// A sliding window: true, and counted, when one more is allowed.
+    private static func allow(_ asks: inout [Date], _ max: Int, in window: TimeInterval) -> Bool {
+        let now = Date()
+        asks.removeAll { now.timeIntervalSince($0) > window }
+        guard asks.count < max else { return false }
+        asks.append(now)
+        return true
+    }
+
+    /// A reply typed on the phone (cap `replies`): checked here, sent by the island, and answered to this phone
+    /// only, with `replyDone` or `replyError`.
+    private func reply(id: String, replyId: String, text: String) {
+        let S = PhoneLinkServices.self
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let refusal: String?
+        if !offered.replies { refusal = "off" }
+        else if trimmed.isEmpty { refusal = "empty" }
+        else if PhoneLinkProtocol.length(trimmed) > S.maxReplyChars { refusal = "too_long" }
+        else if !S.isMessageId(id) { refusal = "gone" }
+        else if !Self.allow(&replyAsks, S.maxReplies, in: S.replyWindow) { refusal = "rate" }
+        else { refusal = nil }
+        if let refusal {
+            sendLine(S.replyErrorLine(replyId: replyId, reason: refusal))
+            return
+        }
+        server.hubRef.reply(messageId: id, text: trimmed) { [weak self] reason in
+            self?.queue.async { [weak self] in
+                guard let self, !self.ended else { return }
+                self.sendLine(reason.map { S.replyErrorLine(replyId: replyId, reason: $0) } ?? S.replyDoneLine(replyId: replyId))
             }
         }
     }
@@ -400,7 +453,13 @@ final class PhoneLinkConnection: @unchecked Sendable {
                                  usage: asked.contains("usage") && features.usage(),
                                  diffs: asked.contains("diffs") && features.diffs(),
                                  character: asked.contains("character"),
-                                 chat: asked.contains("chat") && features.chat() && server.chatRef != nil)
+                                 chat: asked.contains("chat") && features.chat() && server.chatRef != nil,
+                                 nowPlaying: asked.contains(PhoneLinkServices.capNowPlaying) && features.nowPlaying(),
+                                 inbox: asked.contains(PhoneLinkServices.capInbox) && features.inbox(),
+                                 // Answering needs the messages to answer.
+                                 replies: asked.contains(PhoneLinkServices.capReplies) && asked.contains(PhoneLinkServices.capInbox)
+                                     && features.inbox() && features.replies(),
+                                 agenda: asked.contains(PhoneLinkServices.capAgenda) && features.agenda())
         offered = caps
         var welcome: [String: Any] = ["type": "welcome", "v": PhoneLinkProtocol.version, "desktop": server.computerName, "os": "macos"]
         if !caps.offered.isEmpty { welcome["caps"] = caps.offered }

@@ -261,23 +261,6 @@ extension AtoState {
         case .sleeping:                       self = .sleep
         }
     }
-
-    /// The pill's state, unless Ato itself is not reachable — then it is
-    /// offline, whatever the pill says, and still thinking while it connects.
-    ///
-    /// `presence` is what the mascot is being shown as (`PillPresence`). Once
-    /// that says offline, Ato stays offline through the retries too: the
-    /// client alternates "failed" and "connecting" while it backs off, and an
-    /// Ato that thought about it every few seconds said nothing useful.
-    @MainActor
-    static func current(_ state: BotState, presence: PillPresence = .awake) -> AtoState {
-        if presence == .offline { return .offline }
-        switch AtoClient.shared.state {
-        case .connected:              return AtoState(state)
-        case .connecting:             return .thinking
-        case .disconnected, .failed:  return .offline
-        }
-    }
 }
 
 // MARK: - Reacting like a Mochi

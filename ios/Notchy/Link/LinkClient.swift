@@ -25,7 +25,9 @@ final class LinkClient: @unchecked Sendable {
     }
 
     /// The optional features this app understands; the computer offers the ones its user switched on.
-    static let caps = ["details", "answers", "diffs", "character", "chat"]
+    static let caps = ["details", "answers", "diffs", "character", "chat",
+                       PhoneLinkServices.capNowPlaying, PhoneLinkServices.capInbox,
+                       PhoneLinkServices.capReplies, PhoneLinkServices.capAgenda]
 
     var onMessage: (@Sendable (ServerMessage) -> Void)?
     var onStatus: (@Sendable (Status) -> Void)?
