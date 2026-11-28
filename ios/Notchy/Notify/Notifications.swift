@@ -37,7 +37,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     private var inFront: Bool { UIApplication.shared.applicationState == .active }
 
     func approval(_ request: ApprovalRequest, agent: String, computer: String) {
-        guard !inFront else { return }
+        guard !inFront else { SpikeLog.shared.log("notify", "skipped: the app is in front"); return }
         let content = UNMutableNotificationContent()
         content.title = String(localized: "\(agent) needs permission")
         content.subtitle = computer
@@ -51,7 +51,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func question(_ request: QuestionRequest, agent: String, computer: String) {
-        guard !inFront else { return }
+        guard !inFront else { SpikeLog.shared.log("notify", "skipped: the app is in front"); return }
         let content = UNMutableNotificationContent()
         content.title = String(localized: "\(agent) is asking")
         content.subtitle = computer
@@ -84,7 +84,11 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func post(id: String, _ content: UNMutableNotificationContent) {
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+        let title = content.title
+        SpikeLog.shared.log("notify", "posting '\(title)' \(id.prefix(12)) · app \(SpikeMonitor.appState())")
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { error in
+            SpikeLog.shared.log("notify", "posted '\(title)'\(error.map { " FAILED \($0.localizedDescription)" } ?? " ok")")
+        }
     }
 
     // MARK: UNUserNotificationCenterDelegate

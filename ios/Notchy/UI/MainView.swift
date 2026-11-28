@@ -35,12 +35,16 @@ struct MainView: View {
                         if tab == .home { agents }
                     }
                     .padding(.horizontal, 12)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 110)
                 }
                 .scrollDisabled(tab == .chat)
                 .refreshable { store.retry() }
 
                 island(geo)
+
+                if tab == .home {
+                    VStack { Spacer(); SpikeStrip() }
+                }
 
                 if let toast = store.toast {
                     Text(verbatim: toast)

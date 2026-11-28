@@ -88,6 +88,11 @@ targets:
         buildPhase: resources
     dependencies:
       - target: NotchyWidgets
+    # PiP spike: does an App Group sign with a free Apple ID (step 6's widgets need one)?
+    entitlements:
+      path: Notchy/Notchy.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.cauarati.NotchyPhone]
     info:
       path: Notchy/Info.plist
       properties:
@@ -105,6 +110,11 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
         NSSupportsLiveActivities: true
+        # PiP spike (throwaway branch): PiP needs the audio background mode; file sharing shows the
+        # spike's log in Files → On My iPhone → Notchy.
+        UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         NSCameraUsageDescription: "To scan the pairing code your computer shows. Nothing is recorded or sent."
         NSFaceIDUsageDescription: "To make sure it is you before your computer runs a command you allowed."
         NSLocalNetworkUsageDescription: "To reach Notchy on your computer, over your own network. Nothing goes anywhere else."
@@ -151,6 +161,10 @@ targets:
         group: Mochi (from the Mac)
       - path: ../NotchBuddy/Resources/Localizations
         buildPhase: resources
+    entitlements:
+      path: Widgets/NotchyWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.cauarati.NotchyPhone]
     info:
       path: Widgets/Info.plist
       properties:

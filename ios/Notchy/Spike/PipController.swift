@@ -1,0 +1,438 @@
+import AVFoundation
+import AVKit
+import CoreMedia
+import SwiftUI
+import UIKit
+
+// MARK: - PiP spike: Mochi in a Picture in Picture window (throwaway branch, never merged)
+//
+// Two ways to fill the window, switchable from the spike panel, so one install tests both:
+//
+// - **Video call** (`ContentSource(activeVideoCallSourceView:contentViewController:)`): the window
+//   hosts a live SwiftUI view, the island's Mochi and ticker, drawn by this process at the chosen
+//   frame rate. Apple's header says this source is for active video calls only — an App Review risk.
+// - **Sample buffers** (`ContentSource(sampleBufferDisplayLayer:playbackDelegate:)`): the window plays
+//   frames this app renders from BotEngine with ImageRenderer and enqueues as live video.
+//
+// Either one needs the audio background mode and an active `.playback` session; `.mixWithOthers`
+// keeps the user's music playing. AVKit's delegate protocols are not main-actor annotated, so every
+// callback here is `nonisolated` and hops to the main queue itself (a main-actor closure called from
+// elsewhere would trap: see CLAUDE.md).
+
+@MainActor
+final class PipController: NSObject, ObservableObject {
+    static let shared = PipController()
+
+    enum Mode: String, CaseIterable, Identifiable {
+        case videoCall
+        case sampleBuffer
+        var id: String { rawValue }
+        var label: String { self == .videoCall ? "Video call view" : "Sample buffers" }
+    }
+
+    @Published var mode: Mode { didSet { guard mode != oldValue else { return }; save(); log("mode", mode.rawValue); rebuild() } }
+    @Published var fps: Double { didSet { guard fps != oldValue else { return }; save(); log("fps", "\(Int(fps))"); if mode == .sampleBuffer { startFrames() } } }
+    @Published var autoStart: Bool {
+        didSet { save(); pip?.canStartPictureInPictureAutomaticallyFromInline = autoStart; log("autoStart", "\(autoStart)") }
+    }
+    @Published var mixWithOthers: Bool { didSet { guard mixWithOthers != oldValue else { return }; save(); configureAudio() } }
+    @Published var silentAudio: Bool { didSet { guard silentAudio != oldValue else { return }; save(); updateSilentAudio() } }
+    /// 0 = off; otherwise minutes per step of the 30 → 5 → 1 fps ladder that starts with the window.
+    @Published var ladderMinutes: Int { didSet { save() } }
+
+    @Published private(set) var possible = false
+    @Published private(set) var active = false
+    @Published private(set) var suspended = false
+    @Published private(set) var lastEvent = ""
+
+    let supported = AVPictureInPictureController.isPictureInPictureSupported()
+    let displayLayer = AVSampleBufferDisplayLayer()
+
+    private var pip: AVPictureInPictureController?
+    private var kvo: [NSKeyValueObservation] = []
+    private weak var source: PipSourceUIView?
+    private var callVC: AVPictureInPictureVideoCallViewController?
+    private var frameTimer: DispatchSourceTimer?
+    private let engine = BotEngine()
+    private var engineState: BotState?
+    private var pool: CVPixelBufferPool?
+    private var poolSize = (0, 0)
+    private var frameCount = 0
+    private var silentPlayer: AVAudioPlayer?
+    private var ladderTask: Task<Void, Never>?
+    private let playback = SpikePlaybackDelegate()
+
+    /// The window's shape: wide like the island. The video call view asks for it with
+    /// `preferredContentSize`; the sample buffers carry it in their pixel size.
+    static let design = CGSize(width: 320, height: 136)
+    static let pixelScale: CGFloat = 2
+
+    private override init() {
+        let d = UserDefaults.standard
+        mode = Mode(rawValue: d.string(forKey: "spike.mode") ?? "") ?? .videoCall
+        fps = d.object(forKey: "spike.fps") as? Double ?? 30
+        autoStart = d.object(forKey: "spike.autoStart") as? Bool ?? true
+        mixWithOthers = d.object(forKey: "spike.mix") as? Bool ?? true
+        silentAudio = d.object(forKey: "spike.silent") as? Bool ?? false
+        ladderMinutes = d.object(forKey: "spike.ladder") as? Int ?? 0
+        super.init()
+        displayLayer.videoGravity = .resizeAspect
+        displayLayer.backgroundColor = UIColor.black.cgColor
+    }
+
+    var summary: String {
+        "\(mode.rawValue) \(Int(fps))fps \(active ? "ACTIVE" : "off")\(suspended ? " SUSPENDED" : "")\(possible ? "" : " not-possible")"
+            + "\(silentAudio ? " +silent" : "")"
+    }
+
+    func takeFrameCount() -> Int {
+        defer { frameCount = 0 }
+        return frameCount
+    }
+
+    // MARK: Building the controller
+
+    func attach(_ view: PipSourceUIView) {
+        guard source !== view else { return }
+        source = view
+        rebuild()
+        if silentAudio { updateSilentAudio() }
+    }
+
+    func rebuild() {
+        guard let source, source.window != nil else { return }
+        if let pip, pip.isPictureInPictureActive { pip.stopPictureInPicture() }
+        kvo.removeAll()
+        pip?.delegate = nil
+        pip = nil
+        callVC = nil
+        ladderTask?.cancel()
+        configureAudio()
+        displayLayer.removeFromSuperlayer()
+
+        let content: AVPictureInPictureController.ContentSource
+        switch mode {
+        case .videoCall:
+            stopFrames()
+            let vc = AVPictureInPictureVideoCallViewController()
+            vc.preferredContentSize = Self.design
+            let host = UIHostingController(rootView: PipRoot())
+            host.view.backgroundColor = .black
+            host.view.frame = vc.view.bounds
+            host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            vc.addChild(host)
+            vc.view.addSubview(host.view)
+            host.didMove(toParent: vc)
+            callVC = vc
+            content = AVPictureInPictureController.ContentSource(activeVideoCallSourceView: source, contentViewController: vc)
+        case .sampleBuffer:
+            displayLayer.frame = source.bounds
+            source.layer.addSublayer(displayLayer)
+            content = AVPictureInPictureController.ContentSource(sampleBufferDisplayLayer: displayLayer, playbackDelegate: playback)
+            startFrames()
+        }
+        // Where PiP is not supported (the simulator says so) the initializer returns nil although Swift
+        // imports it as non-optional; touching that object traps. Check the raw pointer first.
+        guard supported else {
+            log("build", "PiP is not supported on this device: no controller")
+            return
+        }
+        let controller = AVPictureInPictureController(contentSource: content)
+        guard unsafeBitCast(controller, to: UnsafeRawPointer?.self) != nil else {
+            log("build", "AVPictureInPictureController(contentSource:) returned nil for \(mode.rawValue)")
+            return
+        }
+        controller.delegate = self
+        controller.canStartPictureInPictureAutomaticallyFromInline = autoStart
+        controller.requiresLinearPlayback = true
+        pip = controller
+        kvo = Self.observe(controller)
+        log("build", "\(mode.rawValue) · autoStart \(autoStart) · source \(Int(source.bounds.width))×\(Int(source.bounds.height)) · supported \(supported)")
+    }
+
+    func start() {
+        guard let pip else {
+            log("start", "no controller: the source view is not on screen")
+            return
+        }
+        log("start", "asked · possible \(pip.isPictureInPicturePossible)")
+        configureAudio()
+        pip.startPictureInPicture()
+    }
+
+    func stop() {
+        log("stop", "asked")
+        pip?.stopPictureInPicture()
+    }
+
+    // MARK: Audio
+
+    private func configureAudio() {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .default, options: mixWithOthers ? [.mixWithOthers] : [])
+            try session.setActive(true)
+            log("audio", "playback\(mixWithOthers ? " +mixWithOthers" : "") active · other audio playing \(session.isOtherAudioPlaying)")
+        } catch {
+            log("audio", "session failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// The classic way to keep an iPhone app running: play silence, forever. A variant to compare
+    /// against the window alone, not a plan (App Review refuses it: guideline 2.5.4).
+    private func updateSilentAudio() {
+        if silentAudio {
+            if silentPlayer == nil, let player = try? AVAudioPlayer(data: Self.silentWAV()) {
+                player.numberOfLoops = -1
+                silentPlayer = player
+            }
+            configureAudio()
+            silentPlayer?.play()
+            log("audio", "silent loop ON (playing \(silentPlayer?.isPlaying ?? false))")
+        } else {
+            silentPlayer?.stop()
+            log("audio", "silent loop off")
+        }
+    }
+
+    /// One second of 8 kHz, 16-bit mono silence, as a WAV file.
+    static func silentWAV() -> Data {
+        let rate: UInt32 = 8000, samples = 8000
+        var d = Data()
+        func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        d.append(contentsOf: Array("RIFF".utf8)); u32(UInt32(36 + samples * 2))
+        d.append(contentsOf: Array("WAVE".utf8))
+        d.append(contentsOf: Array("fmt ".utf8)); u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16)
+        d.append(contentsOf: Array("data".utf8)); u32(UInt32(samples * 2))
+        d.append(Data(count: samples * 2))
+        return d
+    }
+
+    // MARK: The fps ladder (30 → 5 → 1), for the battery runs
+
+    private func startLadder() {
+        ladderTask?.cancel()
+        guard ladderMinutes > 0 else { return }
+        let minutes = ladderMinutes
+        ladderTask = Task { @MainActor in
+            for step in [30.0, 5.0, 1.0] {
+                guard !Task.isCancelled else { return }
+                PipController.shared.fps = step
+                SpikeLog.shared.log("ladder", "fps \(Int(step)) for \(minutes) min · battery \(SpikeMonitor.battery())")
+                try? await Task.sleep(for: .seconds(minutes * 60))
+            }
+            guard !Task.isCancelled else { return }
+            SpikeLog.shared.log("ladder", "done, staying at 1 fps · battery \(SpikeMonitor.battery())")
+        }
+    }
+
+    // MARK: Sample buffers
+
+    private func startFrames() {
+        frameTimer?.cancel()
+        frameTimer = nil
+        guard mode == .sampleBuffer else { return }
+        let interval = 1.0 / max(1, fps)
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now(), repeating: interval, leeway: .milliseconds(max(1, Int(interval * 100))))
+        timer.setEventHandler { MainActor.assumeIsolated { PipController.shared.renderFrame() } }
+        timer.resume()
+        frameTimer = timer
+    }
+
+    private func stopFrames() {
+        frameTimer?.cancel()
+        frameTimer = nil
+    }
+
+    private func renderFrame() {
+        let model = PipModel.current()
+        if model.state != engineState {
+            engine.setState(model.state, force: engineState == nil)
+            engineState = model.state
+        }
+        engine.bodyColor = model.color.flatMap(cgColorFromHex)
+        engine.character = model.character
+        engine.particleOverhang = PipMochiGeometry.overhang
+        // The island's pace: it steps 0.05 a frame whatever the frame rate (BotCanvasView).
+        engine.update(dt: 0.05)
+        let engine = self.engine
+        let view = PipCard(model: model, fps: fps) { PipEngineMochi(engine: engine) }
+            .frame(width: Self.design.width, height: Self.design.height)
+            .environment(\.colorScheme, .dark)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = Self.pixelScale
+        renderer.isOpaque = true
+        guard let image = renderer.cgImage, let buffer = sampleBuffer(from: image) else { return }
+        let output = displayLayer.sampleBufferRenderer
+        if output.status == .failed {
+            log("layer", "renderer failed: \(output.error.map { "\(($0 as NSError).domain) \(($0 as NSError).code)" } ?? "?"), flushing")
+            output.flush()
+        }
+        output.enqueue(buffer)
+        frameCount += 1
+    }
+
+    private func sampleBuffer(from image: CGImage) -> CMSampleBuffer? {
+        let w = image.width, h = image.height
+        if pool == nil || poolSize != (w, h) {
+            let attributes: [CFString: Any] = [
+                kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey: w,
+                kCVPixelBufferHeightKey: h,
+                kCVPixelBufferIOSurfacePropertiesKey: [:] as [String: Any],
+                kCVPixelBufferCGImageCompatibilityKey: true,
+                kCVPixelBufferCGBitmapContextCompatibilityKey: true,
+            ]
+            var created: CVPixelBufferPool?
+            CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &created)
+            pool = created
+            poolSize = (w, h)
+        }
+        guard let pool else { return nil }
+        var pixels: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pixels) == kCVReturnSuccess, let pixels else { return nil }
+        CVPixelBufferLockBaseAddress(pixels, [])
+        let context = CGContext(data: CVPixelBufferGetBaseAddress(pixels), width: w, height: h, bitsPerComponent: 8,
+                                bytesPerRow: CVPixelBufferGetBytesPerRow(pixels), space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        context?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        CVPixelBufferUnlockBaseAddress(pixels, [])
+        guard context != nil else { return nil }
+
+        var format: CMVideoFormatDescription?
+        CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixels, formatDescriptionOut: &format)
+        guard let format else { return nil }
+        var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: CMTimeScale(max(1, fps))),
+                                        presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
+                                        decodeTimeStamp: .invalid)
+        var sample: CMSampleBuffer?
+        CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixels, formatDescription: format,
+                                                 sampleTiming: &timing, sampleBufferOut: &sample)
+        guard let sample else { return nil }
+        if let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true), CFArrayGetCount(attachments) > 0 {
+            let dict = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
+            CFDictionarySetValue(dict, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
+                                 Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
+        }
+        return sample
+    }
+
+    // MARK: State from AVKit
+
+    nonisolated private static func observe(_ controller: AVPictureInPictureController) -> [NSKeyValueObservation] {
+        [
+            controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { _, change in report("possible", change.newValue) },
+            controller.observe(\.isPictureInPictureActive, options: [.new]) { _, change in report("active", change.newValue) },
+            controller.observe(\.isPictureInPictureSuspended, options: [.new]) { _, change in report("suspended", change.newValue) },
+        ]
+    }
+
+    nonisolated private static func report(_ key: String, _ value: Bool?) {
+        let v = value ?? false
+        DispatchQueue.main.async { MainActor.assumeIsolated { PipController.shared.changed(key, v) } }
+    }
+
+    private func changed(_ key: String, _ value: Bool) {
+        switch key {
+        case "possible": possible = value
+        case "active": active = value
+        case "suspended": suspended = value
+        default: break
+        }
+        log("kvo", "\(key) = \(value) · app \(SpikeMonitor.appState())")
+    }
+
+    nonisolated fileprivate static func event(_ text: String) {
+        SpikeLog.shared.log("pip", text)
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                let me = PipController.shared
+                me.lastEvent = text
+                if text == "didStart" { me.startLadder() }
+                if text == "didStop" { me.ladderTask?.cancel() }
+            }
+        }
+    }
+
+    private func save() {
+        let d = UserDefaults.standard
+        d.set(mode.rawValue, forKey: "spike.mode")
+        d.set(fps, forKey: "spike.fps")
+        d.set(autoStart, forKey: "spike.autoStart")
+        d.set(mixWithOthers, forKey: "spike.mix")
+        d.set(silentAudio, forKey: "spike.silent")
+        d.set(ladderMinutes, forKey: "spike.ladder")
+    }
+
+    private func log(_ category: String, _ message: String) { SpikeLog.shared.log("pip." + category, message) }
+}
+
+extension PipController: AVPictureInPictureControllerDelegate {
+    nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) { Self.event("willStart") }
+    nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) { Self.event("didStart") }
+    nonisolated func pictureInPictureController(_ controller: AVPictureInPictureController,
+                                                failedToStartPictureInPictureWithError error: any Error) {
+        let e = error as NSError
+        Self.event("failedToStart \(e.domain) \(e.code) \(e.localizedDescription)")
+    }
+    nonisolated func pictureInPictureControllerWillStopPictureInPicture(_ controller: AVPictureInPictureController) { Self.event("willStop") }
+    nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) { Self.event("didStop") }
+    nonisolated func pictureInPictureController(_ controller: AVPictureInPictureController,
+                                                restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        Self.event("restoreUI")
+        completionHandler(true)
+    }
+}
+
+/// Live content, always playing, nothing to seek: the PiP window shows no scrubber.
+final class SpikePlaybackDelegate: NSObject, AVPictureInPictureSampleBufferPlaybackDelegate, @unchecked Sendable {
+    func pictureInPictureController(_ controller: AVPictureInPictureController, setPlaying playing: Bool) {
+        SpikeLog.shared.log("pip", "setPlaying \(playing) (the user pressed play/pause)")
+    }
+
+    func pictureInPictureControllerTimeRangeForPlayback(_ controller: AVPictureInPictureController) -> CMTimeRange {
+        CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
+    }
+
+    func pictureInPictureControllerIsPlaybackPaused(_ controller: AVPictureInPictureController) -> Bool { false }
+
+    func pictureInPictureController(_ controller: AVPictureInPictureController, didTransitionToRenderSize newRenderSize: CMVideoDimensions) {
+        SpikeLog.shared.log("pip", "renderSize \(newRenderSize.width)×\(newRenderSize.height)")
+    }
+
+    func pictureInPictureController(_ controller: AVPictureInPictureController, skipByInterval skipInterval: CMTime,
+                                    completion completionHandler: @escaping () -> Void) {
+        completionHandler()
+    }
+
+    func pictureInPictureControllerShouldProhibitBackgroundAudioPlayback(_ controller: AVPictureInPictureController) -> Bool { false }
+}
+
+// MARK: - The view PiP starts from
+
+/// The inline view the window grows out of and goes back to. AVKit watches its frame and visibility to
+/// decide whether to start by itself when the app leaves the screen; in sample-buffer mode it holds the
+/// display layer.
+final class PipSourceUIView: UIView {
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { PipController.shared.attach(self) }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for sub in layer.sublayers ?? [] where sub is AVSampleBufferDisplayLayer { sub.frame = bounds }
+    }
+}
+
+struct PipSourceRepresentable: UIViewRepresentable {
+    func makeUIView(context: Context) -> PipSourceUIView {
+        let v = PipSourceUIView()
+        v.backgroundColor = .clear
+        return v
+    }
+
+    func updateUIView(_ uiView: PipSourceUIView, context: Context) {}
+}

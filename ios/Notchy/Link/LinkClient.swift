@@ -107,6 +107,7 @@ final class LinkClient: @unchecked Sendable {
         authenticated = false
         reader = PhoneLinkLineReader()
         onStatus?(.connecting)
+        SpikeLog.shared.log("link", "connect \(host):\(port) (failures \(failures))")
 
         let parameters = NWParameters(tls: Self.pinnedTLS(fingerprint: computer.fingerprint, queue: queue), tcp: {
             let tcp = NWProtocolTCP.Options()
@@ -121,6 +122,7 @@ final class LinkClient: @unchecked Sendable {
             switch state {
             case .ready:
                 self.connectTimeout?.cancel()
+                SpikeLog.shared.log("link", "tls ready, hello")
                 self.hello()
                 self.receive(nw, gen: gen)
             case .waiting(let error):
@@ -222,6 +224,7 @@ final class LinkClient: @unchecked Sendable {
     private func failed(_ reason: String, gen: Int) {
         guard gen == generation else { return }
         let wasUp = authenticated
+        SpikeLog.shared.log("link", "failed: \(reason) (was up \(wasUp), failures \(failures + 1))")
         candidate = nil
         teardown()
         guard running else { return }
@@ -260,7 +263,11 @@ final class LinkClient: @unchecked Sendable {
         pingTimer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 20, repeating: 20, leeway: .seconds(5))
-        timer.setEventHandler { [weak self] in self?.sendNow(["type": "ping"]) }
+        timer.setEventHandler { [weak self] in
+            self?.sendNow(["type": "ping"])
+            SpikeLog.shared.log("link", "ping")
+            Task { @MainActor in SpikeMonitor.shared.pinged() }
+        }
         timer.resume()
         pingTimer = timer
     }

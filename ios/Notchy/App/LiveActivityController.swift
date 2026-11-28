@@ -19,7 +19,10 @@ final class LiveActivityController {
     private var enabled: Bool { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
 
     func update(sessions: [SessionInfo], approval: ApprovalRequest?, question: QuestionRequest?) {
-        guard enabled, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard enabled, ActivityAuthorizationInfo().areActivitiesEnabled else {
+            SpikeLog.shared.log("LA", "off (setting \(enabled), system \(ActivityAuthorizationInfo().areActivitiesEnabled))")
+            return
+        }
         let busy = sessions.filter { $0.state != .idle && $0.state != .sleeping }
         let lead = approval.flatMap { a in sessions.first { $0.pillId == a.pillId } }
             ?? question.flatMap { q in sessions.first { $0.pillId == q.pillId } }
@@ -44,18 +47,32 @@ final class LiveActivityController {
         guard state != last else { return }
         last = state
         let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(15 * 60))
+        let summary = "\(state.state) '\(state.detail.prefix(40))' \(state.stepIndex + 1)/\(state.stepCount) · app \(SpikeMonitor.appState())"
         if let activity, activity.activityState == .active {
             let id = activity.id
+            SpikeLog.shared.log("LA", "update → \(summary)")
             Task.detached {
-                for a in Activity<MochiActivityAttributes>.activities where a.id == id { await a.update(content) }
+                for a in Activity<MochiActivityAttributes>.activities where a.id == id {
+                    await a.update(content)
+                    SpikeLog.shared.log("LA", "updated (\(a.activityState))")
+                }
             }
         } else if lead.state != .finished || waiting {
             let attributes = MochiActivityAttributes(computer: PhoneStore.shared.computerName)
-            activity = try? Activity.request(attributes: attributes, content: content, pushType: nil)
+            do {
+                activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
+                SpikeLog.shared.log("LA", "requested → \(summary)")
+            } catch {
+                activity = nil
+                SpikeLog.shared.log("LA", "request FAILED: \(error.localizedDescription) · \(summary)")
+            }
+        } else {
+            SpikeLog.shared.log("LA", "no activity (state \(activity.map { "\($0.activityState)" } ?? "none")) · \(summary)")
         }
     }
 
     func end() {
+        SpikeLog.shared.log("LA", "end")
         last = nil
         activity = nil
         // Every one of ours, including one left from a run of the app that was killed.

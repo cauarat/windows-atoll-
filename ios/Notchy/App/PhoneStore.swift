@@ -130,6 +130,7 @@ final class PhoneStore: ObservableObject {
     // MARK: Scene
 
     func scenePhase(_ phase: ScenePhase) {
+        SpikeLog.shared.log("scene", "\(phase) · PiP \(PipController.shared.summary)")
         switch phase {
         case .active:
             client.retryNow()
@@ -147,6 +148,7 @@ final class PhoneStore: ObservableObject {
 
     private func statusChanged(_ new: LinkClient.Status) {
         status = new
+        SpikeMonitor.shared.link(new)
         switch new {
         case .connected:
             break
@@ -162,6 +164,7 @@ final class PhoneStore: ObservableObject {
         #if DEBUG
         defer { DemoSeed.observe(message) }
         #endif
+        Self.spikeLog(message)
         switch message {
         case .welcome(_, _, _, let offered):
             caps = offered
@@ -229,7 +232,33 @@ final class PhoneStore: ObservableObject {
             if chatRunningId == id { chatRunningId = nil }
             guard reason != "canceled" else { return }
             chat.append(ChatEntry(id: id + "-error", role: .error, text: Self.chatErrorText(reason) ?? message))
-        case .error, .pong, .other:
+        case .pong:
+            SpikeMonitor.shared.pong()
+        case .error, .other:
+            break
+        }
+    }
+
+    /// PiP spike: what arrived, and whether the app was in front for it.
+    private static func spikeLog(_ message: ServerMessage) {
+        let app = SpikeMonitor.appState()
+        switch message {
+        case .sessions(let list):
+            let text = list.map { "\($0.agent)=\($0.state.rawValue) \($0.stepIndex + 1)/\($0.stepCount) '\($0.statusText.prefix(28))'" }
+            SpikeLog.shared.log("recv", "sessions [\(text.joined(separator: ", "))] · app \(app)")
+        case .approval(let r):
+            SpikeLog.shared.log("recv", "APPROVAL \(r.fingerprint.prefix(8)) \(r.tool) '\(r.command.prefix(40))' · app \(app)")
+        case .approvalResolved(let fp):
+            SpikeLog.shared.log("recv", "resolved \(fp.prefix(8)) · app \(app)")
+        case .question(let q):
+            SpikeLog.shared.log("recv", "QUESTION \(q.fingerprint.prefix(8)) · app \(app)")
+        case .welcome:
+            SpikeLog.shared.log("recv", "welcome · app \(app)")
+        case .pong:
+            SpikeLog.shared.log("recv", "pong · app \(app)")
+        case .error(let code, _):
+            SpikeLog.shared.log("recv", "error \(code) · app \(app)")
+        default:
             break
         }
     }
@@ -402,8 +431,10 @@ enum BackgroundGrace {
     static func begin() {
         guard task == .invalid else { return }
         task = UIApplication.shared.beginBackgroundTask(withName: "Notchy link") {
+            SpikeLog.shared.log("grace", "background task EXPIRED · PiP \(PipController.shared.summary)")
             end()
         }
+        SpikeLog.shared.log("grace", "background task begun · \(Int(min(UIApplication.shared.backgroundTimeRemaining, 99_999))) s left")
     }
 
     static func end() {

@@ -13,6 +13,8 @@ struct NotchyPhoneApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(store)
+                .environmentObject(PipController.shared)
+                .environmentObject(SpikeMonitor.shared)
                 .preferredColorScheme(.dark)
                 .onOpenURL { store.handle(url: $0) }
         }
@@ -24,6 +26,7 @@ final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         MainActor.assumeIsolated {
+            SpikeMonitor.shared.start()
             Notifications.shared.setUp()
             _ = SoundEngine.shared
             #if DEBUG

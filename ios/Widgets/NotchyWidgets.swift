@@ -8,6 +8,7 @@ import WidgetKit
 struct NotchyWidgets: WidgetBundle {
     var body: some Widget {
         MochiLiveActivity()
+        SpikeGroupWidget()
     }
 }
 
