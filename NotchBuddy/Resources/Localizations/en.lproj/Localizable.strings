@@ -32,7 +32,6 @@
 "Hide after" = "Hide after";
 "s without movement" = "s without movement";
 "Never" = "Never";
-"Displays" = "Displays";
 "Notch height" = "Notch height";
 "Notch display height" = "Notch display height";
 "Non-notch display height" = "Non-notch display height";
@@ -195,11 +194,8 @@
 "The number is drawn on the button. 5, 10, 15, 30, 45, 60, 75 and 90 get the system's own numbered dial; any other value is written onto a plain one." = "The number is drawn on the button. 5, 10, 15, 30, 45, 60, 75 and 90 get the system's own numbered dial; any other value is written onto a plain one.";
 "What it shows by itself" = "What it shows by itself";
 "Home, auto-close and how long it waits before it decides you have gone — these still live under General for now." = "Home, auto-close and how long it waits before it decides you have gone — these still live under General for now.";
-"Where it sits" = "Where it sits";
 "Where you dropped it" = "Where you dropped it";
-"Hold the resting island for two seconds and it comes unstuck: it follows the pointer, across displays, until you let go. Drop it near an edge and it settles into that corner." = "Hold the resting island for two seconds and it comes unstuck: it follows the pointer, across displays, until you let go. Drop it near an edge and it settles into that corner.";
 "Opening" = "Opening";
-"Which display the island lives on, how tall it rests and the shortcut that calls it still live under General for now." = "Which display the island lives on, how tall it rests and the shortcut that calls it still live under General for now.";
 "No buttons yet." = "No buttons yet.";
 "%lld s" = "%lld s";
 "  for %@" = "  for %@";
@@ -388,17 +384,14 @@
 "website, or a path to an application" = "website, or a path to an application";
 "empty opens the web page" = "empty opens the web page";
 "Main display" = "Main display";
-"Display under the cursor" = "Display under the cursor";
 "Skip back" = "Skip back";
 "Skip forward" = "Skip forward";
 "Always visible" = "Always visible";
 "Home shows" = "Home shows";
-"Island sits at" = "Island sits at";
 "Launch at startup" = "Launch at startup";
 "Launch at Windows startup" = "Launch at Windows startup";
 "Startup: %@" = "Startup: %@";
 "Mochi speaks this language everywhere: the island, Settings, the icon by the clock and the notifications. Following the system means Spanish or Portuguese if your computer is set to one of them, and English otherwise." = "Mochi speaks this language everywhere: the island, Settings, the icon by the clock and the notifications. Following the system means Spanish or Portuguese if your computer is set to one of them, and English otherwise.";
-"Mochi rests on the main display, or on whichever display your pointer is on." = "Mochi rests on the main display, or on whichever display your pointer is on.";
 "The number is drawn on the button." = "The number is drawn on the button.";
 "Turn the Mattermost pill on for Notchy to connect. Credentials are kept in the Windows Credential Manager." = "Turn the Mattermost pill on for Notchy to connect. Credentials are kept in the Windows Credential Manager.";
 "Mochi and the little ones stop appearing, and every card closes the gap it was leaving for a face. Nothing else changes: the player, your messages, the timer, the pills and the agents all carry on. He still rides the compact bar, and still comes out to catch a file you drop on the island." = "Mochi and the little ones stop appearing, and every card closes the gap it was leaving for a face. Nothing else changes: the player, your messages, the timer, the pills and the agents all carry on. He still rides the compact bar, and still comes out to catch a file you drop on the island.";

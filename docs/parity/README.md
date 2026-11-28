@@ -69,11 +69,20 @@ The island can be carried anywhere on any display, docked to a side as a tab, an
   - A display change mid-carry. Windows ends the carry and puts the island back if a display is added, removed, moved or rescaled while it is in the hand: the surface is one display's window, sized at the lift. A taskbar sliding out only redraws the zones. The Mac carries on, reading the displays every frame.
   - A docked tab's handle is cut short at the bottom of the work area rather than hung over the taskbar, whose clicks (the clock, Start) the window there would take.
   - The zones are CSS approximations of `IslandDropZonesView`: its shadow, radius 6, is a 12 px drop-shadow; the 1.5 and 2.5 px strokes are inset box-shadows, because Chromium rounds borders to whole pixels; the corners are circular, not SwiftUI's continuous curve.
+  - Resting copies (`IslandReplica.swift` ↔ `replicas.rs`, `src/replica/`) are a webview each, so they are made to cost less:
+    - The copy on the live island's display is kept, hidden and drawing nothing, rather than closed and made again on the display it left, as the Mac does. Otherwise every crossing of the pointer would start a WebView2.
+    - Mochi in a copy draws at 20 frames a second at most, and at none once nothing of it is on screen. The Mac's draws at the display's rate.
+    - A copy does not turn into the mailbox while a file is dropped on the live island. The Mac's copies share its state, so theirs do.
+  - A folded-away island (with Never off) retracts to nothing against a PC's edge, so its copy draws nothing and takes no click; on the Mac the footprint stays clickable. A dropped bar stays a bar, and a docked copy keeps its 4 px strip and the click on its whole footprint, as on the Mac.
+  - The zones of a carry are drawn over a copy. On the Mac a copy covers the zone at its own spot, because the zones' panel sits a level lower.
+  - The map in Settings arranges the displays in physical pixels, as Windows' own display settings do, so a display at 150 % looks larger than one at 100 % of the same logical size. The Mac arranges them in points.
+  - The map's way in from the keyboard: Enter or Space on a display opens its menu (ticks it, in Custom), and the menu key or Shift+F10 opens the menu anywhere. A screen reader hears the name, the spot and whether it is ticked. On the Mac it is VoiceOver's actions.
+  - The drag hint is the Mac's sentence, "the notch, on a MacBook" included: a PC wording would be a string of its own.
 - **Platform-forced, Linux:**
   - There is no cursor outside the island's own surface (Wayland), so "Follow the pointer" cannot follow it: the island stays on the output it is on, the main one at launch.
-  - A carry stays on the output it began on, for the same reason. Settings' map of the displays moves it to another.
+  - A carry stays on the output it began on, for the same reason. Settings' map of the displays moves it to another, and so does a click on a resting copy, in Every display and Custom.
   - A display is keyed by GDK's name for its output, twins numbered left to right as the Mac numbers displays that share a ColorSync UUID: tao gives nothing steadier. Windows keys one by its monitor's device path, which outlives a reboot.
-  - GNOME has no layer-shell, so there the island is an ordinary window and the window manager decides where it goes: a spot, a dock and a carry all depend on it honouring the position asked for.
+  - GNOME has no layer-shell, so there the island is an ordinary window and the window manager decides where it goes: a spot, a dock and a carry all depend on it honouring the position asked for. Resting copies are ordinary windows there too.
 
 ## Phases
 

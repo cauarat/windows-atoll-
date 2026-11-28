@@ -32,7 +32,6 @@
 "Hide after" = "Ocultar após";
 "s without movement" = "s sem movimento";
 "Never" = "Nunca";
-"Displays" = "Telas";
 "Notch height" = "Altura do notch";
 "Notch display height" = "Altura com notch";
 "Non-notch display height" = "Altura sem notch";
@@ -195,11 +194,8 @@
 "The number is drawn on the button. 5, 10, 15, 30, 45, 60, 75 and 90 get the system's own numbered dial; any other value is written onto a plain one." = "O número é desenhado no botão. 5, 10, 15, 30, 45, 60, 75 e 90 usam o ícone numerado do próprio sistema; qualquer outro valor é escrito sobre um liso.";
 "What it shows by itself" = "O que ela mostra sozinha";
 "Home, auto-close and how long it waits before it decides you have gone — these still live under General for now." = "Início, o fechamento automático e quanto ela espera antes de concluir que você saiu — por enquanto isso continua em Geral.";
-"Where it sits" = "Onde ela fica";
 "Where you dropped it" = "Onde você soltou";
-"Hold the resting island for two seconds and it comes unstuck: it follows the pointer, across displays, until you let go. Drop it near an edge and it settles into that corner." = "Segure a ilha em repouso por dois segundos e ela descola: passa a seguir o ponteiro, de tela em tela, até você soltar. Solte perto de uma borda e ela se acomoda naquele canto.";
 "Opening" = "Abertura";
-"Which display the island lives on, how tall it rests and the shortcut that calls it still live under General for now." = "Em qual tela a ilha vive, que altura ela tem em repouso e o atalho que a chama continuam por enquanto em Geral.";
 "No buttons yet." = "Nenhum botão ainda.";
 "%lld s" = "%lld s";
 "  for %@" = "  para %@";
@@ -388,17 +384,14 @@
 "website, or a path to an application" = "site, ou um caminho para um aplicativo";
 "empty opens the web page" = "vazio abre a página web";
 "Main display" = "Tela principal";
-"Display under the cursor" = "A tela sob o cursor";
 "Skip back" = "Pular para trás";
 "Skip forward" = "Pular para a frente";
 "Always visible" = "Sempre visível";
 "Home shows" = "Início mostra";
-"Island sits at" = "A ilha fica em";
 "Launch at startup" = "Abrir ao iniciar";
 "Launch at Windows startup" = "Abrir ao iniciar o Windows";
 "Startup: %@" = "Inicialização: %@";
 "Mochi speaks this language everywhere: the island, Settings, the icon by the clock and the notifications. Following the system means Spanish or Portuguese if your computer is set to one of them, and English otherwise." = "O Mochi fala esta língua em todo lugar: na ilha, nas configurações, no ícone perto do relógio e nas notificações. Seguir o sistema quer dizer espanhol ou português se o seu computador estiver em um deles, e inglês em qualquer outro caso.";
-"Mochi rests on the main display, or on whichever display your pointer is on." = "O Mochi descansa na tela principal, ou naquela onde está o seu ponteiro.";
 "The number is drawn on the button." = "O número é desenhado no botão.";
 "Turn the Mattermost pill on for Notchy to connect. Credentials are kept in the Windows Credential Manager." = "Ligue a pastilha do Mattermost para o Notchy conectar. As credenciais ficam no Gerenciador de Credenciais do Windows.";
 "Mochi and the little ones stop appearing, and every card closes the gap it was leaving for a face. Nothing else changes: the player, your messages, the timer, the pills and the agents all carry on. He still rides the compact bar, and still comes out to catch a file you drop on the island." = "O Mochi e os pequenos param de aparecer, e cada card fecha o espaço que deixava para um rosto. Nada mais muda: o player, suas mensagens, o timer, as pastilhas e os agentes continuam. Ele ainda anda na barra compacta, e ainda sai para pegar um arquivo que você solta na ilha.";

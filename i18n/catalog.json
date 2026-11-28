@@ -135,10 +135,6 @@
     "pt-BR": "Nunca"
   },
   "// General — displays": "",
-  "Displays": {
-    "es": "Pantallas",
-    "pt-BR": "Telas"
-  },
   "Notch height": {
     "es": "Altura del notch",
     "pt-BR": "Altura do notch"
@@ -795,25 +791,13 @@
     "es": "Inicio, el cierre automático y cuánto espera antes de dar por hecho que te has ido — por ahora siguen en General.",
     "pt-BR": "Início, o fechamento automático e quanto ela espera antes de concluir que você saiu — por enquanto isso continua em Geral."
   },
-  "Where it sits": {
-    "es": "Dónde se coloca",
-    "pt-BR": "Onde ela fica"
-  },
   "Where you dropped it": {
     "es": "Donde la soltaste",
     "pt-BR": "Onde você soltou"
   },
-  "Hold the resting island for two seconds and it comes unstuck: it follows the pointer, across displays, until you let go. Drop it near an edge and it settles into that corner.": {
-    "es": "Mantén pulsada la isla en reposo dos segundos y se despega: sigue al puntero, de pantalla en pantalla, hasta que la sueltes. Suéltala cerca de un borde y se acomoda en esa esquina.",
-    "pt-BR": "Segure a ilha em repouso por dois segundos e ela descola: passa a seguir o ponteiro, de tela em tela, até você soltar. Solte perto de uma borda e ela se acomoda naquele canto."
-  },
   "Opening": {
     "es": "Apertura",
     "pt-BR": "Abertura"
-  },
-  "Which display the island lives on, how tall it rests and the shortcut that calls it still live under General for now.": {
-    "es": "En qué pantalla vive la isla, qué altura tiene en reposo y el atajo que la llama siguen por ahora en General.",
-    "pt-BR": "Em qual tela a ilha vive, que altura ela tem em repouso e o atalho que a chama continuam por enquanto em Geral."
   },
   "No buttons yet.": {
     "es": "Todavía no hay botones.",
@@ -1576,10 +1560,6 @@
     "es": "Pantalla principal",
     "pt-BR": "Tela principal"
   },
-  "Display under the cursor": {
-    "es": "La pantalla bajo el cursor",
-    "pt-BR": "A tela sob o cursor"
-  },
   "Skip back": {
     "es": "Saltar atrás",
     "pt-BR": "Pular para trás"
@@ -1596,10 +1576,6 @@
     "es": "Inicio muestra",
     "pt-BR": "Início mostra"
   },
-  "Island sits at": {
-    "es": "La isla se coloca en",
-    "pt-BR": "A ilha fica em"
-  },
   "Launch at startup": {
     "es": "Abrir al iniciar",
     "pt-BR": "Abrir ao iniciar"
@@ -1615,10 +1591,6 @@
   "Mochi speaks this language everywhere: the island, Settings, the icon by the clock and the notifications. Following the system means Spanish or Portuguese if your computer is set to one of them, and English otherwise.": {
     "es": "Mochi habla este idioma en todas partes: la isla, los ajustes, el icono junto al reloj y las notificaciones. Seguir al sistema significa español o portugués si tu equipo está en uno de ellos, e inglés en cualquier otro caso.",
     "pt-BR": "O Mochi fala esta língua em todo lugar: na ilha, nas configurações, no ícone perto do relógio e nas notificações. Seguir o sistema quer dizer espanhol ou português se o seu computador estiver em um deles, e inglês em qualquer outro caso."
-  },
-  "Mochi rests on the main display, or on whichever display your pointer is on.": {
-    "es": "Mochi descansa en la pantalla principal, o en aquella donde esté tu puntero.",
-    "pt-BR": "O Mochi descansa na tela principal, ou naquela onde está o seu ponteiro."
   },
   "The number is drawn on the button.": {
     "es": "El número se dibuja en el botón.",
