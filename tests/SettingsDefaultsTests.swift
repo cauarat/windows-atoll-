@@ -52,6 +52,11 @@ enum SettingsDefaultsTests {
         "skipForwardSeconds":   .number(Double(SettingsDefaults.skipSeconds)),
         "islandSnow":           .bool(SettingsDefaults.islandSnow),
         "christmasMusic":       .bool(SettingsDefaults.christmasMusic),
+        // The docked tab's list of pinned buttons is a list, which the fixture
+        // cannot hold; it starts empty on both sides, and IslandTabLayoutTests
+        // reads the Mac's.
+        "tabShowsAllCharacters": .bool(SettingsDefaults.tabShowsAllCharacters),
+        "tabCharacter":         .text(SettingsDefaults.tabCharacter),
         "homeContent":          .text(HomeContent.defaultChoice.rawValue),
         // What AppState reads for a fresh install: no mode stored, nothing
         // ticked — the same call, with what a new install has.

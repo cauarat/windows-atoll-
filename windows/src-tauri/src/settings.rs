@@ -196,6 +196,18 @@ pub struct Settings {
     /// the music whenever it is clicked. Rust only carries it.
     #[serde(default = "default_christmas_music")]
     pub christmas_music: bool,
+    /// The docked tab, one slot per character rather than Mochi alone —
+    /// `AppState.tabShowsAllCharacters`. Rust only carries it.
+    #[serde(default)]
+    pub tab_shows_all_characters: bool,
+    /// Which character the docked tab wears: "automatic" for the focused
+    /// task's, or a pill id — `AppState.tabCharacter`. Rust only carries it.
+    #[serde(default = "default_tab_character")]
+    pub tab_character: String,
+    /// What is pinned to the docked tab, in order, in the ring's vocabulary —
+    /// `AppState.tabPinned`. Rust only carries it.
+    #[serde(default)]
+    pub tab_pinned: Vec<String>,
     /// The Agenda tab: today's meetings from Actuar's commercial panel, and a
     /// heads-up before each. Off by default — it is an Actuar tool, and most
     /// people have no panel to read. Rust only carries these four; the island
@@ -342,6 +354,10 @@ fn default_island_snow() -> bool {
 
 fn default_christmas_music() -> bool {
     true
+}
+
+fn default_tab_character() -> String {
+    "automatic".to_string()
 }
 
 fn default_agenda_lead_minutes() -> u32 {
@@ -503,6 +519,9 @@ impl Default for Settings {
             message_full_body: false,
             island_snow: true,
             christmas_music: true,
+            tab_shows_all_characters: false,
+            tab_character: default_tab_character(),
+            tab_pinned: Vec::new(),
             agenda_enabled: false,
             agenda_lead_minutes: default_agenda_lead_minutes(),
             agenda_notify_onboarding: true,

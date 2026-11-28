@@ -54,6 +54,17 @@ enum SettingsDefaults {
     static let islandSnow = true
     static let christmasMusic = true
 
+    // MARK: The docked tab
+
+    /// What is pinned to a tab docked against a side of the screen: nothing,
+    /// so it rests as Mochi and the "+". Pill ids and `IslandEdgeAction` raw
+    /// values, the ring's vocabulary.
+    static let tabPinned: [String] = []
+    /// Every character on the tab, one slot each, or Mochi alone.
+    static let tabShowsAllCharacters = false
+    /// Which character the tab wears: the focused task's, as the bar does.
+    static let tabCharacter = "automatic"
+
     // MARK: The Settings window
 
     static let settingsWindowSize = CGSize(width: 720, height: 560)

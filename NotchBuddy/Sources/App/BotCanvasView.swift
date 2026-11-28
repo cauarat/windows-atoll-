@@ -180,7 +180,8 @@ struct BotCanvasView: View {
                                              home: state.homeContent,
                                                                     large: state.largeIslandSize,
                                              bodyOverflow: state.messageBodyOverflow,
-                                             form: state.islandPlacement.form)
+                                             form: state.islandPlacement.form,
+                                             tabSlots: state.tabSlots.count)
         let (botCx, _, _, _) = botPosition(mode: state.mode, view: state.view,
                                             islandW: islandW, islandH: islandH,
                                             uploadProgress: state.uploadProgress,
@@ -200,7 +201,8 @@ struct BotCanvasView: View {
                                              home: state.homeContent,
                                                                     large: state.largeIslandSize,
                                              bodyOverflow: state.messageBodyOverflow,
-                                             form: state.islandPlacement.form)
+                                             form: state.islandPlacement.form,
+                                             tabSlots: state.tabSlots.count)
         let actualH: CGFloat = (state.mode == .expanded && state.view == .prompt)
             ? min(300, 240 + CGFloat(state.chatHistory.count) * 40)
             : islandH
