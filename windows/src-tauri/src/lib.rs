@@ -29,6 +29,7 @@ mod replicas;
 mod secrets;
 mod settings;
 mod shortcut;
+mod tab;
 mod tray;
 mod update;
 mod volume;
@@ -570,7 +571,14 @@ fn autostart_error(status: State<AutostartStatus>) -> Option<String> {
 /// folds away. Both are small enough that the poll parks, which is what makes
 /// a resting Mochi cost what a hidden one used to.
 #[tauri::command]
-fn set_collapsed(app: AppHandle, shared: State<Shared>, collapsed: bool) {
+fn set_collapsed(app: AppHandle, shared: State<Shared>, collapsed: bool, tab_slots: Option<usize>) {
+    // How tall the docked tab stands: the dock windows and the resting copies
+    // are sized from it, so a tab that grew is placed again, copies included.
+    if let Some(n) = tab_slots {
+        if tab::set_live_slots(n) {
+            replicas::request(&app);
+        }
+    }
     shared.gate.collapsed.store(collapsed, Ordering::Relaxed);
     // Parked under the first-run welcome: the island is hidden, and whatever
     // the page asks for meanwhile — a fold at boot, a card opening for a timer
@@ -945,6 +953,13 @@ async fn ato_send_reply(
 #[tauri::command]
 async fn ato_voice_note(storage_file_id: String) -> Result<tauri::ipc::Response, String> {
     ato::voice_note_bytes(storage_file_id).await.map(tauri::ipc::Response::new)
+}
+
+/// When you last read each of these Ato conversations in the console, for the
+/// island to clear what has since been read there.
+#[tauri::command]
+async fn ato_read_states(conversation_ids: Vec<String>) -> Result<Vec<ato::ReadState>, String> {
+    ato::read_states(conversation_ids).await
 }
 
 /// A received Mattermost photo, as raw bytes the card makes a blob of: the
@@ -1619,6 +1634,7 @@ pub fn run() {
             mattermost_send_reply,
             ato_send_reply,
             ato_voice_note,
+            ato_read_states,
             mattermost_photo,
             mattermost_open_photo,
             copy_message_text,

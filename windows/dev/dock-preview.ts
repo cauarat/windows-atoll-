@@ -22,11 +22,14 @@
 import "../src/style.css";
 import { Island } from "../src/island/island";
 import { State } from "../src/core/state";
-import { PANEL_H, PANEL_W, TAB_H, TAB_W, DOCK_STRIP_W } from "../src/core/layout";
+import { PANEL_H, PANEL_W, TAB_W, DOCK_STRIP_W, tabHeight } from "../src/core/layout";
 import { dockRestSize } from "../src/core/fold";
 import { FocusTimer } from "../src/core/timer";
 
-const DOCK_REST = dockRestSize({ w: TAB_W, h: TAB_H });
+/** The window a tab with this many slots rests in. */
+const dockRest = (slots: number) => dockRestSize({ w: TAB_W, h: tabHeight(slots) });
+/** The tab with nothing pinned: Mochi and the "+". */
+const DOCK_REST = dockRest(2);
 
 interface Case {
   label: string;
@@ -38,14 +41,26 @@ interface Case {
 }
 
 const CASES: Case[] = [
-  { label: "Docked left, at rest: Mochi on top, the faces under him, the handle under the tab",
+  { label: "Docked left, at rest: Mochi on top, the + under him, the handle curling to the bezel",
     q: "dock=left&mode=rest", w: DOCK_REST.w, h: DOCK_REST.h, zoom: 3 },
   { label: "Docked right, at rest", q: "dock=right&mode=rest", w: DOCK_REST.w, h: DOCK_REST.h, zoom: 3 },
   { label: "Docked left, hidden: the strip on the edge", q: "dock=left&mode=hidden",
-    w: DOCK_STRIP_W, h: TAB_H, zoom: 3 },
-  { label: "Docked right, hidden", q: "dock=right&mode=hidden", w: DOCK_STRIP_W, h: TAB_H, zoom: 3 },
-  { label: "Docked left, a focus timer running on the tab", q: "dock=left&mode=rest&timer=1",
-    w: DOCK_REST.w, h: DOCK_REST.h, zoom: 3 },
+    w: DOCK_STRIP_W, h: tabHeight(2), zoom: 3 },
+  { label: "Docked right, hidden", q: "dock=right&mode=hidden", w: DOCK_STRIP_W, h: tabHeight(2), zoom: 3 },
+  { label: "Docked left, a focus timer running: the clock takes the slot under Mochi",
+    q: "dock=left&mode=rest&timer=1", w: dockRest(3).w, h: dockRest(3).h, zoom: 3 },
+  { label: "Docked left, three pinned buttons: the ring's discs, in order, then the +",
+    q: "dock=left&mode=rest&pinned=integration_mattermost,settings,hydration",
+    w: dockRest(5).w, h: dockRest(5).h, zoom: 3 },
+  { label: "Docked right, three pinned buttons, one under the pointer",
+    q: "dock=right&mode=rest&pinned=integration_mattermost,settings,hydration&hover=2",
+    w: dockRest(5).w, h: dockRest(5).h, zoom: 3 },
+  { label: "Docked left, every character: one slot each before what is pinned",
+    q: "dock=left&mode=rest&all=1&pinned=settings", w: dockRest(7).w, h: dockRest(7).h, zoom: 3 },
+  { label: "Docked left, wearing Mattermost's character in Mochi's slot",
+    q: "dock=left&mode=rest&character=integration_mattermost", w: DOCK_REST.w, h: DOCK_REST.h, zoom: 3 },
+  { label: "Docked right, the + clicked: the picker beside the tab, in the panel it needs",
+    q: "dock=right&mode=rest&pinned=integration_mattermost&picker=1", w: PANEL_W, h: PANEL_H, zoom: 0.8 },
   { label: "Docked left, open: the card out of the edge, centred on the tab, the ring off the bezel",
     q: "dock=left&mode=open", w: PANEL_W, h: PANEL_H, zoom: 0.8 },
   { label: "Docked right, open", q: "dock=right&mode=open", w: PANEL_W, h: PANEL_H, zoom: 0.8 },
@@ -139,6 +154,10 @@ async function one() {
       { action: "agenda", side: "bottom" },
     ],
     agendaEnabled: true,
+    // The docked tab's column.
+    tabPinned: (params.get("pinned") ?? "").split(",").filter((s) => s.length > 0),
+    tabShowsAllCharacters: params.get("all") === "1",
+    tabCharacter: params.get("character") ?? "automatic",
   };
 
   const root = document.getElementById("root")!;
@@ -161,6 +180,28 @@ async function one() {
   }
   // The fold's own wait, and the window it asks for.
   await sleep(900);
+
+  // A press on the "+": the picker opens beside the tab. The press goes to the
+  // island as a pointer's would, so the release is the click `tabClick` answers.
+  if (params.get("picker") === "1" || params.has("hover")) {
+    const isl = document.getElementById("island")!;
+    const pointer = (type: string, x: number, y: number) =>
+      new PointerEvent(type, { button: 0, buttons: 1, pointerId: 1, bubbles: true,
+                               clientX: x, clientY: y, screenX: x, screenY: y });
+    const slot = params.has("hover")
+      ? document.querySelectorAll(".tab-slot")[Number(params.get("hover"))]
+      : document.querySelector('.tab-slot[data-kind="add"]');
+    if (slot) {
+      const r = slot.getBoundingClientRect();
+      const at = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      island.onCursor(at.x, at.y);
+      if (params.get("picker") === "1") {
+        isl.dispatchEvent(pointer("pointerdown", at.x, at.y));
+        window.dispatchEvent(pointer("pointerup", at.x, at.y));
+        await sleep(600);
+      }
+    }
+  }
 
   if (carry) {
     const isl = document.getElementById("island")!;
@@ -217,6 +258,14 @@ function measure() {
     handle: document.getElementById("dock-handle")?.classList.contains("on")
       ? { box: rect(document.getElementById("dock-handle")),
           arc: document.querySelector("#dock-handle path")?.getAttribute("d") }
+      : null,
+    clip: isl ? getComputedStyle(isl).clipPath : null,
+    slots: [...document.querySelectorAll(".tab-slot")].map((el) => ({
+      kind: (el as HTMLElement).dataset.kind, hover: el.classList.contains("hover"), ...rect(el) })),
+    picker: document.getElementById("tab-picker")?.classList.contains("on")
+      ? { box: rect(document.getElementById("tab-picker")),
+          rows: document.querySelectorAll(".tp-row").length,
+          pinned: [...document.querySelectorAll(".tp-row.pinned .tp-name")].map((el) => el.textContent) }
       : null,
     ring: [...document.querySelectorAll(".ring-btn")].map(rect),
     zones: document.querySelectorAll(".drop-zone").length,

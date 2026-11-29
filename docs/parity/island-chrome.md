@@ -12,7 +12,7 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [ ] **IC-G03** · medium · behaviour · S — 'Always visible' is on by default; the Mac's is off and the bar folds after 180 s — _kept — Windows keeps its always-visible default with bottom-right (owner)_
 - [x] **IC-G05** · medium · extra on windows · S — Extra 'blip' sound on every header tab, gear, clipboard and ring press — _Phase 4_
 - [ ] **IC-G06** · medium · visual · S — Motion: no travel-scaled spring/curve, and view changes that shrink use the close curve — _Phase 4_
-- [ ] **IC-G07** · medium · missing on windows · L — Radial menu and two-button chord are missing — _Phase 7_
+- [ ] **IC-G07** · medium · missing on windows · L — The app ring (radial menu) is missing — _Phase 7_
 - [ ] **IC-G08** · medium · missing on windows · M — No AI Agents panel and no 'agents' ring disc — _Phase 5_
 - [ ] **IC-G09** · medium · behaviour · S — Default ring arrangement differs on a fresh install — _Phase 4_
 - [ ] **IC-G10** · medium · behaviour · S — The ring's timer disc opens the Timer view instead of starting or stopping the timer — _Phase 7_
@@ -70,11 +70,11 @@ IslandContainer is a ZStack(topLeading), back to front:
 - BotPlacement: glow plus BotCanvasView.
 - NotchSiteView, only for .web.
 - CountdownBar.
-- Compact group: CompactTimerBadge, or CompactHydrationCue, or CompactMiniGrid.
+- Compact group: CompactTimerBadge, or CompactHydrationCue, or CompactMiniGrid — or, docked to a side, IslandTabContent: the tab's column (`AppState.tabSlots`, one 34 pt slot each: Mochi, the cue, the other characters, the pinned discs — IslandEdgeDisc, the ring's — and the "+"). The tab's outline is IslandShape with `shoulder` 1 (`IslandTabLayout.outlinePath`); IslandDockHandle draws the arc under it; IslandTabPickerView, the card the "+" opens, is a sibling of the container like the ring. The controller's `tabClick` answers every slot, and hovering a docked tab opens nothing.
 
 Motion lives in IslandMotion: an open spring of 0.34/0.78, a close curve of (.45,0,.2,1) over 0.22 s, and grow/shrink variants scaled by distance travelled.
 
-Separate windows: AgentsPanelController (420x480 floating panel), RadialMenuController (268x268, opened by RadialChordTap, a CGEventTap feeding RadialChordMachine), ClipboardPanel, CloseHotKey (Carbon RegisterEventHotKey) and SoundEngine (a pool of 3 AVAudioPlayers per sound).
+Separate windows: AgentsPanelController (420x480 floating panel), AppRingController (the radial menu's ring of apps: a non-activating panel above the island with a click shield, fed by AppRingInputTap, a CGEventTap on its own thread, through AppRingTriggerMachine), ClipboardPanel, CloseHotKey (Carbon RegisterEventHotKey) and SoundEngine (a pool of 3 AVAudioPlayers per sound).
 
 Header: left Home / Chat / Clipboard; right Agenda? / Hydration / Timer; then gear, speaker and X (dismiss).
 
@@ -95,6 +95,8 @@ island/island.ts merges IslandWindowController and IslandRootView into one class
   - #drop-zones, with #drop-landing (drawn only while the island is carried: the Mac's IslandDropZones panel)
   - #edge-ring (sibling of the island)
   - #dock-handle (the arc under a docked tab: IslandDockHandle)
+  - #tab-slots (the docked tab's column, one 34 px slot per entry: IslandTabContent — island/tabSlots.ts, shared with the resting copies)
+  - #tab-picker (the card the tab's "+" opens: IslandTabPickerView)
   - #island
     - #island-clip: snow, greeting canvas, upload layer, #content (#header, #views), snowfall
     - #bot-glow
@@ -108,6 +110,7 @@ Logic files mostly have one-to-one counterparts:
 - island/fsm.ts ↔ IslandStateMachine. Port, with forceHome/forcePetit/forceHidden instead of openedExternally/collapse/hiddenExternally, and pinned/heldOpen flags instead of closures.
 - core/anchor.ts ↔ IslandAnchor (parity-tested).
 - core/layout.ts ↔ IslandTypes.viewLayouts + islandSize + botPosition.
+- core/tab.ts ↔ IslandTabLayout, held to tests/fixtures/island-tab.tsv with tab.rs; island/tabSlots.ts ↔ IslandTabContent + IslandEdgeDisc (shared with src/replica/); `#tab-picker` in island.ts ↔ IslandTabPickerView; the tab's outline is a `clip-path: path()` (docs/parity/README.md).
 - core/anim.ts ↔ IslandMotion. Spring and Tracked, without the travel variants.
 - core/fold.ts: Windows-only window sizing.
 - core/edgeRing.ts ↔ IslandEdgeLayout + IslandEdgeAction. It adds side mirroring for corners and a different default deal, and has no "agents" action.
@@ -117,7 +120,7 @@ Logic files mostly have one-to-one counterparts:
 - views/views.ts buildHeader ↔ IslandHeader. It has 2 extra tabs (Integrations, Site), kept by the owner; the right-hand order and every glyph are the Mac's (IC-G04, IC-G39).
 
 No Windows counterpart at all for:
-- RadialAction, RadialChord, RadialChordTap, RadialGeometry, RadialMenu
+- RadialAction and the radial menu's app ring (Radial/AppRing*.swift, IC-G07)
 - AgentsPanel and AgentsPanelView
 - IslandDisplays (per-display selection)
 - the IslandScreenGeometry no-notch sizes and height overrides
@@ -173,11 +176,11 @@ No Windows counterpart at all for:
 - **Fix:** Port grow(travel) and shrink(travel) into anim.ts with FULL_TRAVEL=400. In animateGeometry, take a flag for 'mode change' vs 'view change': - Mode shrink: curveTowards(target, (0.22+0.16*t)*1000). - Mode grow: the plain open spring. - View change: springTo with grow(travel) in both directions. Travel is max(|Δw|,|Δh|). Fix the stale comment.
 - **Phase:** Phase 4
 
-### IC-G07 — Radial menu and two-button chord are missing
+### IC-G07 — The app ring (radial menu) is missing
 
-- **Mac:** `NotchBuddy/Sources/App/RadialAction.swift:9-99; RadialChord.swift:45-155 (window 60 ms, slop 6 pt; only the right-down is delayed); RadialChordTap.swift:58-222; RadialGeometry.swift:12-62 (outer 110, inner 34, shadowPad 24, 2-8 wedges, wedge 0 straight up, clockwise, centre clamped inset 122); RadialMenu.swift:25-156 (52 pt discs #15171B/#2A2D33 hovered, stroke white 8%/#3B9EFF 80%, icon 17 pt medium #B0B5BE/#F5F6F8/#5A5F68 unavailable, scale 1.12 spring 0.2/0.7, shadow black 50% r6 y2, dead zone 51 pt #0E0F11 92% with 9 pt #8E939C title; 'peek' on open, 'blip' on commit, Escape closes); AppState.swift:85-89 (off by default)` — An opt-in setting. Pressing left and right together (within 60 ms and 6 pt) opens a wheel of 6 default wedges at the pointer: Open Notchy, Clipboard, Play/Pause, Next, Focus timer, Settings. Flicking and releasing runs the wedge; releasing in the dead zone keeps the wheel up for clicking.
+- **Mac:** `NotchBuddy/Sources/App/Radial/` — rebuilt on 2026-11-28 as a Beckon-style ring of apps: middle button / ⌥Space / side button, direction-based aim from the press point, Dock-style magnification, Finder at 12 o'clock and Trash, Notchy and Dock folders anchored counter-clockwise from it, a Notchy slot that fans out its `RadialAction`s, keyboard and context menu, three looks. The rules are pure (`AppRingCatalog`, `AppRingGeometry`, `AppRingItems`, `AppRingTrigger`, `AppRingNavigator`) and `tests/fixtures/app-ring/gesture.json` holds the gesture scenarios the port must pass. The left+right chord is gone.
 - **Windows:** `none` — No equivalent.
-- **Fix:** Port RadialChordMachine to Rust, and reuse tests/RadialChordTests.swift's cases as Rust tests. Run a WH_MOUSE_LL hook on its own thread with a message loop: - Swallow the right-down for 60 ms; re-post it with SendInput if no left press follows, and tag re-posted events through dwExtraInfo. - Synthesize a left-up when the chord was left-first. - Reset whenever GetAsyncKeyState disagrees with the machine. Show a 268x268 transparent topmost tool window centred on the clamped pointer and draw the wheel in TS with the exact values above. Poll the cursor and buttons at 60 Hz while it is open, and handle Escape through the same LL keyboard hook as G15. Off by default, like the Mac; not possible on Wayland.
+- **Fix:** the Tauri port in the plan of 2026-11-28: a `WH_MOUSE_LL` hook (no keyboard hook), X11 passive grabs, the GlobalShortcuts portal on Wayland, a pre-built `app-ring` window, pure twins of the tables in `windows/src/core/appRing/` compared with `--dump`, and the Rust gesture machine run against the same JSON fixtures.
 - **Phase:** Phase 7
 
 ### IC-G08 — No AI Agents panel and no 'agents' ring disc
@@ -466,7 +469,7 @@ Found with IC-G39.
 - botPosition: dump (cx,cy,d,opacity) for every mode × view × several island heights, including hidden on notch and no-notch, and compare with layout.ts botPosition.
 - PillOpen: run tests/PillOpenTests.swift's cases against core/pillOpen.ts (opensTarget, opensTargetAt with POINTER_SLOP 6, pillTarget). The TS file is a port with no test of its own.
 - IslandDisplays.chosen/active rules (empty = all, nothing matching = all, cursor display else first), against a TS/Rust port if G18 adds a per-display selection.
-- RadialChordMachine and RadialGeometry: reuse tests/RadialChordTests.swift's input/output table for a Rust port (wedge(dx,dy,count), angle(of:), centre clamping, minWedges/maxWedges).
+- AppRingTriggerMachine and AppRingGeometry: run tests/fixtures/app-ring/gesture.json (the scenarios tests/AppRingTests.swift runs) against the Rust port, and compare `scripts/test-app-ring.sh --dump catalog` and `--dump geometry` (tiers, radius, slot angles, aim, wave scale, fan arcs, screen clamp) with the TS and Rust twins.
 - CountdownBar constants (white 0.35, 2 px, radius 2, max 160, window min(10, 0.6×(autoClose+0.34))) against countdownWidth in island.ts.
 - SoundEngine name list (28) against SOUND_NAMES in sound.ts, plus a table of island event → sound name on each side (open/close/peek/lift/drop/hover/love/slap/annoyed/question/approval/blip). Would catch G05, G22, G23 and G24.
 - CloseHotKey.isAllowed and the default (⌃⌥X) against acceleratorFrom and default_close_shortcut, documenting the intended platform mapping (⌘→Win? ⌃→Ctrl, ⌥→Alt).

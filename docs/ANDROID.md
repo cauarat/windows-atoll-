@@ -65,6 +65,15 @@ Each extra (questions, details, file changes, chat, plan usage) has its own swit
 **No notifications**
 - Allow notifications for Notchy in Android's settings. Do Not Disturb hides them unless Notchy is allowed through.
 
+**Mochi over other apps stays off: the switch in "Display over other apps" is greyed out**
+- From Android 15, an app installed from an APK file, like the one on the Releases page, cannot get "Display over other apps"
+  until you allow restricted settings for it. Notchy then shows these steps under **Show Mochi over other apps** and on Home:
+  1. In **Display over other apps**, open **Notchy for Android**, tap its greyed-out switch once and close Android's message.
+  2. Open Notchy's **App info**, tap **⋮**, then **Allow restricted settings**. If Android asks, confirm with your screen lock.
+     The item only appears after step 1.
+  3. Go back to **Display over other apps** and turn the switch on.
+- The same steps work whenever that switch is greyed out, however Notchy was installed.
+
 **Nothing to approve**
 - Claude Code must be in a mode that asks for permission. In auto or bypass mode it never asks, so nothing reaches the phone.
 

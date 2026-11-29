@@ -13,6 +13,12 @@ account, no server and no iCloud in between.
 <img src="../ios/screenshots/question.png" width="180" alt="Claude's question with its choices">
 <img src="../ios/screenshots/chat.png" width="180" alt="Chatting with Mochi">
 </p>
+<p align="center">
+<img src="../ios/screenshots/sessions-bottom.png" width="180" alt="The island at the bottom of the screen, the agents standing on it">
+<img src="../ios/screenshots/approval-bottom.png" width="180" alt="A command waiting, with the island at the bottom">
+<img src="../ios/screenshots/question-bottom.png" width="180" alt="Claude's question, with the island at the bottom">
+<img src="../ios/screenshots/chat-bottom.png" width="180" alt="Chatting with Mochi, the island grown up from the bottom">
+</p>
 
 ## What you need
 
@@ -69,12 +75,26 @@ Optional switches on the Mac, in the same box: session details (every step), the
 
 | | |
 |---|---|
-| **Follow every session** | The island at the top of the screen shows the session in focus with its live ticker; every agent is listed under it with its own Mochi, in its pill's colour and character |
+| **Follow every session** | The island, at the top of the screen or the bottom, shows the session in focus with its live ticker; every agent is listed next to it with its own Mochi, in its pill's colour and character |
+| **Put it at the top or the bottom** | At the top it hangs from the Dynamic Island; at the bottom it is within reach of your thumb. Carry it there, or choose in Settings → Where Notchy sits (see below) |
 | **Allow or Deny** | The island turns amber with the command. Deny goes at once; Allow asks for Face ID first. A command longer than the phone can show can only be denied from the phone |
 | **Answer Claude** | Its question and choices show in the island; your answer asks for Face ID first |
 | **Read the diffs** | Open a session, tap a file |
 | **Chat with Mochi** | The chat tab, with the provider and model set up on your Mac. Your keys never leave the Mac |
-| **Mochi on the Lock Screen** | While an agent works and Notchy is open, Mochi goes to the Lock Screen and the Dynamic Island (Settings → Mochi on the Lock Screen) |
+| **Mochi on the Lock Screen** | While an agent works and Notchy is open, Mochi goes to the Lock Screen and the Dynamic Island (Settings → Where Notchy sits → Mochi on the Lock Screen) |
+
+### Top or bottom
+
+<p align="center">
+<img src="../ios/screenshots/carry.png" width="720" alt="The island held by its top edge, carried down the screen, the bottom place lighting up, and the island landing there">
+</p>
+
+The island starts at the top. To move it, press and hold the empty middle of its top edge, between the tabs
+and the buttons, until it lifts, then drag it up or down. The two places light up as on the Mac; let go on
+one and the island lands there, or let go between them and it goes back. **Settings → Where Notchy sits**
+does the same with a Top / Bottom switch, which is the way with VoiceOver. At the bottom the island covers
+the home indicator, the agents stand on it, the chat grows up from it, and it sits on the keyboard while
+you type.
 
 ## The honest limit: the iPhone in your pocket
 
@@ -111,4 +131,7 @@ the Mac's own Mochi sources from `NotchBuddy/Sources/App` (BotEngine, MochiShape
 character is the island's line for line; `ios/Shared/MacShims.swift` supplies the few AppKit names they
 expect. The link protocol is in [PHONE_LINK.md](PHONE_LINK.md).
 
-For screenshots without a computer, a Debug build reads `NOTCHY_DEMO=sessions|approval|question|finished|chat`.
+For screenshots without a computer, a Debug build reads `NOTCHY_DEMO=sessions|approval|question|finished|chat`,
+and `NOTCHY_ISLAND_POSITION=top-centre|bottom-centre` for where the island sits (kept afterwards, as a drag
+would keep it). In the Simulator: `SIMCTL_CHILD_NOTCHY_DEMO=approval SIMCTL_CHILD_NOTCHY_ISLAND_POSITION=bottom-centre
+xcrun simctl launch booted com.cauarati.NotchyPhone`.

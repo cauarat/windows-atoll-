@@ -215,6 +215,13 @@
     <string name="link_approval">Revisar solicitud</string>
     <string name="overlay_missing">Permite «mostrar sobre otras apps» para que se pueda ver la isla.</string>
     <string name="overlay_allow">Permitir</string>
+    <string name="overlay_restricted_title">Primero permite los ajustes restringidos</string>
+    <string name="overlay_restricted_body">Notchy se instaló desde un archivo, así que Android deja su interruptor de Mostrar sobre otras apps en gris hasta que permitas los ajustes restringidos.</string>
+    <string name="overlay_restricted_step_1">En Mostrar sobre otras apps, abre Notchy para Android, toca una vez su interruptor en gris y cierra el mensaje de Android.</string>
+    <string name="overlay_restricted_step_2">Abre Información de la app, toca ⋮ y luego Permitir ajustes restringidos (o Permitir configuración restringida).</string>
+    <string name="overlay_restricted_step_3">Vuelve a Mostrar sobre otras apps y activa el interruptor de Notchy para Android.</string>
+    <string name="overlay_app_info">Información de la app</string>
+    <string name="overlay_display_over_apps">Mostrar sobre otras apps</string>
     <string name="settings_section_computer">Ordenador</string>
     <string name="settings_section_sound">Sonido</string>
     <string name="channel_link">Conexión</string>

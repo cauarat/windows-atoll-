@@ -97,30 +97,6 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(showAgentsPanel, forKey: "showAgentsPanel") }
     }
 
-    /// The wheel on the mouse: both buttons together opens it.
-    @Published var radialEnabled: Bool = false {
-        didSet {
-            UserDefaults.standard.set(radialEnabled, forKey: "radialEnabled")
-            if radialEnabled { RadialChordTap.shared.start() }
-            else { RadialChordTap.shared.stop() }
-        }
-    }
-
-    /// Set when the tap could not be created. The permission was refused or
-    /// taken away; trust this over `AXIsProcessTrusted`, which lags a revoke.
-    @Published var radialTapFailed: Bool = false
-
-    /// The wedges, in order. Unknown names are dropped on load, so removing an
-    /// action in a later version cannot leave a wheel that will not open.
-    @Published var radialSlots: [String] = RadialAction.defaults.map(\.rawValue) {
-        didSet {
-            if let d = try? JSONEncoder().encode(radialSlots) {
-                UserDefaults.standard.set(d, forKey: "radialSlots")
-            }
-        }
-    }
-
-    var radialActions: [RadialAction] { radialSlots.compactMap(RadialAction.init(rawValue:)) }
 
     /// How big a `.large` view gets. `nil` takes the designed size.
     @Published var largeIslandWidth: CGFloat? = nil {
@@ -691,6 +667,60 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(hideCharacters, forKey: "hideCharacters") }
     }
 
+    // MARK: – The docked tab
+
+    /// What is pinned to the docked tab, in order: pill ids and
+    /// `IslandEdgeAction` raw values, the ring's vocabulary.
+    @Published var tabPinned: [String] = SettingsDefaults.tabPinned {
+        didSet {
+            if let data = try? JSONEncoder().encode(tabPinned) {
+                UserDefaults.standard.set(data, forKey: "tabPinned")
+            }
+        }
+    }
+
+    /// Every character on the tab, one slot each, rather than Mochi alone.
+    @Published var tabShowsAllCharacters: Bool = SettingsDefaults.tabShowsAllCharacters {
+        didSet { UserDefaults.standard.set(tabShowsAllCharacters, forKey: "tabShowsAllCharacters") }
+    }
+
+    /// Which character the tab wears: `tabCharacterAutomatic` for the focused
+    /// task's, as the bar does, or a pill id — a stable contract value, like
+    /// the keys of `pillCharacters`.
+    @Published var tabCharacter: String = SettingsDefaults.tabCharacter {
+        didSet { UserDefaults.standard.set(tabCharacter, forKey: "tabCharacter") }
+    }
+    static let tabCharacterAutomatic = SettingsDefaults.tabCharacter
+
+    /// The card the "+" opens, while it is up. Never stored.
+    @Published var tabPickerOpen = false
+    /// The slot under the pointer on a resting tab, for its hover.
+    @Published var tabHoverSlot: Int? = nil
+
+    /// The tab's column, top to bottom — what `IslandTabContent` draws and
+    /// the controller hit-tests, from one list, so the two cannot disagree.
+    var tabSlots: [IslandTabLayout.Slot] {
+        let known = tabPinned.filter {
+            PillCatalog.definition(for: $0) != nil || IslandEdgeAction(rawValue: $0)?.isAvailable == true
+        }
+        let wearer = tabCharacter == Self.tabCharacterAutomatic ? focusTask?.id : tabCharacter
+        let characters = tabShowsAllCharacters && !hideCharacters
+            ? tasks.map(\.id).filter { $0 != wearer } : []
+        let cue = FocusTimer.shared.isActive
+            || (HydrationStore.shared.enabled && HydrationStore.shared.awaiting)
+        return IslandTabLayout.slots(pinned: known, characters: characters, cue: cue)
+    }
+
+    /// The task a tab slot draws a character for: the loaded one, or a stand-in
+    /// built from the catalogue, so a pill that is switched off still has a
+    /// face and a colour.
+    func tabTask(for pillId: String) -> AgentTask {
+        if let task = tasks.first(where: { $0.id == pillId }) { return task }
+        let def = PillCatalog.definition(for: pillId)
+        return AgentTask(id: pillId, name: def?.name ?? pillId, color: def?.color ?? "#8E939C",
+                         state: .idle, steps: [], source: def?.source ?? .claudeCode, isIntegration: true)
+    }
+
     /// Snow on the island's floor, from 15 November to 6 January.
     ///
     /// On unless somebody turns it off: it is a season, and a season nobody has
@@ -1009,12 +1039,13 @@ final class AppState: ObservableObject {
             defaultCharacter = MochiCharacter(storage: v)
         }
         hideCharacters = ud.bool(forKey: "hideCharacters")
+        if let d = ud.data(forKey: "tabPinned"),
+           let a = try? JSONDecoder().decode([String].self, from: d) { tabPinned = a }
+        if let v = ud.object(forKey: "tabShowsAllCharacters") as? Bool { tabShowsAllCharacters = v }
+        if let v = ud.string(forKey: "tabCharacter") { tabCharacter = v }
         if let v = ud.object(forKey: "islandSnow") as? Bool { islandSnow = v }
         if let v = ud.object(forKey: "christmasMusic") as? Bool { christmasMusic = v }
         showAgentsPanel = ud.bool(forKey: "showAgentsPanel")
-        radialEnabled = ud.bool(forKey: "radialEnabled")
-        if let d = ud.data(forKey: "radialSlots"),
-           let a = try? JSONDecoder().decode([String].self, from: d) { radialSlots = a }
         // A size stored under an older build can sit outside the range the
         // slider now offers. Clamp on the way in, so the number in Settings and
         // the size the island actually takes never disagree.
@@ -1194,6 +1225,12 @@ final class AppState: ObservableObject {
             let live = saved.filter { catalogIds.contains($0.action)
                                    || IslandEdgeAction(rawValue: $0.action) != nil }
             if live.count != saved.count { islandEdgeButtons = live }
+        }
+        // And off the docked tab, for the same reason.
+        let livePinned = tabPinned.filter { catalogIds.contains($0) || IslandEdgeAction(rawValue: $0) != nil }
+        if livePinned.count != tabPinned.count { tabPinned = livePinned }
+        if tabCharacter != Self.tabCharacterAutomatic && !catalogIds.contains(tabCharacter) {
+            tabCharacter = Self.tabCharacterAutomatic
         }
         // The always-loaded pill never sits in `activeIntegrations`: it would
         // spend one of the four slots on something the user cannot turn off.

@@ -1,0 +1,407 @@
+import AppKit
+import SwiftUI
+
+/// Something in a fan: an action of the Notchy slot, or an app behind "+n".
+struct AppRingFanItem: Identifiable, Equatable {
+    let id: String
+    /// An action's English title (translated where drawn), or an app's name.
+    let title: String
+    let translatable: Bool
+    let symbol: String?
+    let icon: NSImage?
+    let available: Bool
+    let action: RadialAction?
+    let item: AppRingItem?
+}
+
+/// What the ring panel draws. Changed only while the ring is open.
+@MainActor @Observable
+final class AppRingModel {
+    var composition = AppRingComposition.empty
+    var geometry = AppRingGeometry(slotCount: AppRingCatalog.tiers[0])
+    var icons: [String: NSImage] = [:]
+    /// The ring's centre in the panel's own coordinates (y down).
+    var center: CGPoint = .zero
+    var target: Int?
+    var fanSlot: Int?
+    var fanItems: [AppRingFanItem] = []
+    var fanTarget: Int?
+    /// An English key, translated where drawn. Empty: no hint.
+    var hint = ""
+    var filter = ""
+    var look: AppRingLook = .glass
+    var dark = true
+    var accent: Color = .accentColor
+    var reduceMotion = false
+    var shown = false
+
+    func scale(ofSlot i: Int) -> CGFloat {
+        if fanSlot != nil { return i == fanSlot ? AppRingCatalog.fanAnchorScale : 1 }
+        return geometry.scale(ofSlot: i, target: target)
+    }
+
+    var label: (text: String, translatable: Bool)? {
+        if let f = fanSlot, f < composition.slots.count {
+            if let t = fanTarget, t < fanItems.count { return (fanItems[t].title, fanItems[t].translatable) }
+            if let item = composition.slots[f] { return (item.title, false) }
+        }
+        if let t = target, t < composition.slots.count, let item = composition.slots[t] {
+            return (item.title, false)
+        }
+        return nil
+    }
+}
+
+/// The whole panel: an almost-transparent shield, so a click anywhere on the
+/// screen lands here rather than in the app underneath, and the ring on it.
+struct AppRingRootView: View {
+    let model: AppRingModel
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black.opacity(0.001)
+            AppRingBody(model: model)
+                .frame(width: model.geometry.reach * 2, height: model.geometry.reach * 2)
+                .position(model.center)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+struct AppRingBody: View {
+    let model: AppRingModel
+
+    private var reach: CGFloat { model.geometry.reach }
+
+    var body: some View {
+        let g = model.geometry
+        ZStack {
+            AppRingBackground(look: model.look, inner: g.inner, outer: g.outer,
+                              dark: model.dark, accent: model.accent)
+                .frame(width: reach * 2, height: reach * 2)
+
+            if let sep = g.separatorAngle(endCount: model.composition.endCount) {
+                Capsule()
+                    .fill(model.dark ? Color.white.opacity(0.3) : Color.black.opacity(0.22))
+                    .frame(width: 1.5, height: 40)
+                    .rotationEffect(.radians(sep))
+                    .position(point(AppRingGeometry.offset(angle: sep, distance: g.radius)))
+            }
+
+            if let t = model.target, model.fanSlot == nil, model.look != .outline {
+                Circle()
+                    .fill(RadialGradient(colors: [model.accent.opacity(0.5), model.accent.opacity(0)],
+                                         center: .center, startRadius: 0, endRadius: 39 * model.scale(ofSlot: t)))
+                    .frame(width: 78 * model.scale(ofSlot: t), height: 78 * model.scale(ofSlot: t))
+                    .position(point(g.center(ofSlot: t, scale: model.scale(ofSlot: t))))
+            }
+            if let t = model.target ?? model.fanSlot {
+                Circle()
+                    .fill(model.accent)
+                    .frame(width: 6, height: 6)
+                    .shadow(color: model.accent.opacity(0.9), radius: 4)
+                    .position(point(g.marker(ofSlot: t)))
+            }
+
+            ForEach(Array(model.composition.slots.enumerated()), id: \.offset) { i, slot in
+                if let item = slot {
+                    if item.isRunning {
+                        Circle()
+                            .fill(dotColor(front: item.isFrontmost))
+                            .frame(width: 4, height: 4)
+                            .position(point(g.runningDot(ofSlot: i)))
+                    }
+                    AppRingSlotView(item: item, icon: model.icons[item.id], dark: model.dark,
+                                    outlined: model.look == .outline && model.target == i,
+                                    accent: model.accent,
+                                    dimmed: dimmed(item))
+                        .scaleEffect(model.scale(ofSlot: i))
+                        .position(point(g.center(ofSlot: i, scale: model.scale(ofSlot: i))))
+                        .zIndex(model.target == i ? 2 : 1)
+                }
+            }
+
+            if let f = model.fanSlot {
+                let size = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
+                let spots = g.fanArc(anchor: g.angle(ofSlot: f), count: model.fanItems.count, item: size)
+                ForEach(Array(model.fanItems.enumerated()), id: \.element.id) { k, fan in
+                    AppRingFanView(item: fan, dark: model.dark, accent: model.accent,
+                                   focused: model.fanTarget == k)
+                        .scaleEffect(model.fanTarget == k ? AppRingCatalog.fanAnchorScale : 1)
+                        .position(point(spots[k]))
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+            }
+
+            AppRingCentre(model: model)
+                .position(x: reach, y: reach)
+        }
+        .scaleEffect(model.shown || model.reduceMotion ? 1 : AppRingCatalog.openScaleFrom)
+        .opacity(model.shown ? 1 : 0)
+        .animation(model.reduceMotion ? .easeOut(duration: AppRingCatalog.closeDuration)
+                   : .spring(response: AppRingCatalog.openResponse, dampingFraction: AppRingCatalog.openDamping),
+                   value: model.shown)
+        .animation(.spring(response: AppRingCatalog.aimResponse, dampingFraction: AppRingCatalog.aimDamping),
+                   value: model.target)
+        .animation(.spring(response: AppRingCatalog.aimResponse, dampingFraction: AppRingCatalog.aimDamping),
+                   value: model.fanSlot)
+        .animation(.spring(response: AppRingCatalog.aimResponse, dampingFraction: AppRingCatalog.aimDamping),
+                   value: model.fanTarget)
+    }
+
+    private func point(_ v: CGVector) -> CGPoint { CGPoint(x: reach + v.dx, y: reach + v.dy) }
+
+    private func dotColor(front: Bool) -> Color {
+        model.dark ? Color.white.opacity(front ? 0.95 : 0.55) : Color.black.opacity(front ? 0.85 : 0.42)
+    }
+
+    private func dimmed(_ item: AppRingItem) -> Bool {
+        !model.filter.isEmpty && !AppRingNavigator.matches(item.title, model.filter)
+    }
+}
+
+/// One app, folder, Notchy, Trash or "+n".
+struct AppRingSlotView: View {
+    let item: AppRingItem
+    let icon: NSImage?
+    let dark: Bool
+    let outlined: Bool
+    let accent: Color
+    let dimmed: Bool
+
+    var body: some View {
+        ZStack {
+            if item.kind == .more {
+                Circle()
+                    .fill(dark ? Color.white.opacity(0.16) : Color.black.opacity(0.08))
+                    .overlay(Circle().strokeBorder(dark ? Color.white.opacity(0.22) : Color.black.opacity(0.12), lineWidth: 1))
+                    .frame(width: 44, height: 44)
+                Text(verbatim: item.title)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(dark ? .white : Color(hex: "#1D1D1F"))
+            } else if let icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: AppRingCatalog.iconSize, height: AppRingCatalog.iconSize)
+                    .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
+            } else {
+                RoundedRectangle(cornerRadius: 11)
+                    .fill(Color.gray.opacity(0.5))
+                    .frame(width: AppRingCatalog.iconSize, height: AppRingCatalog.iconSize)
+            }
+            if outlined {
+                RoundedRectangle(cornerRadius: 13)
+                    .strokeBorder(accent, lineWidth: 2)
+                    .frame(width: AppRingCatalog.iconSize + 8, height: AppRingCatalog.iconSize + 8)
+            }
+        }
+        .frame(width: AppRingCatalog.iconSize, height: AppRingCatalog.iconSize)
+        .opacity(dimmed ? 0.28 : 1)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: item.title))
+    }
+}
+
+/// An item in a fan.
+struct AppRingFanView: View {
+    let item: AppRingFanItem
+    let dark: Bool
+    let accent: Color
+    let focused: Bool
+
+    var body: some View {
+        ZStack {
+            if let icon = item.icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
+                    .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+            } else {
+                Circle()
+                    .fill(dark ? Color.white.opacity(0.14) : Color.black.opacity(0.06))
+                    .background(Circle().fill(.ultraThinMaterial))
+                    .overlay(Circle().strokeBorder(focused ? accent : (dark ? Color.white.opacity(0.22) : Color.black.opacity(0.12)),
+                                                   lineWidth: focused ? 2 : 1))
+                    .frame(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
+                if let symbol = item.symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundColor(dark ? .white : Color(hex: "#1D1D1F"))
+                }
+            }
+        }
+        .opacity(item.available ? 1 : 0.35)
+        .accessibilityElement()
+        .accessibilityLabel(item.translatable ? Text(loc: item.title) : Text(verbatim: item.title))
+    }
+}
+
+/// The middle: what is typed, the target's name, a hint.
+struct AppRingCentre: View {
+    let model: AppRingModel
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if !model.filter.isEmpty {
+                HStack(spacing: 2) {
+                    Text(verbatim: model.filter)
+                    Rectangle().fill(model.accent).frame(width: 1.5, height: 16)
+                }
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(model.dark ? .white : Color(hex: "#1D1D1F"))
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 10).fill(model.accent.opacity(model.dark ? 0.28 : 0.16)))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(model.accent.opacity(0.6), lineWidth: 1))
+            }
+            if let label = model.label {
+                (label.translatable ? Text(loc: label.text) : Text(verbatim: label.text))
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                    .foregroundColor(model.dark ? .white : Color(hex: "#1D1D1F"))
+                    .padding(.horizontal, 13).padding(.vertical, 6)
+                    .background(Capsule().fill(model.dark ? Color(hex: "#101114").opacity(0.76) : Color.white.opacity(0.88)))
+                    .frame(maxWidth: model.geometry.inner * 2 - 36)
+            }
+            if !model.hint.isEmpty {
+                Text(loc: model.hint)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(model.dark ? Color.white.opacity(0.7) : Color.black.opacity(0.68))
+            }
+            if model.filter.isEmpty && model.label == nil && model.hint.isEmpty {
+                Circle()
+                    .fill(model.dark ? Color.white.opacity(0.6) : Color.black.opacity(0.45))
+                    .frame(width: 5, height: 5)
+            }
+        }
+        .fixedSize()
+    }
+}
+
+// MARK: - The band
+
+/// A ring with a hole: the outer circle one way, the inner the other, so the
+/// middle stays empty whatever the fill rule.
+struct AppRingAnnulus: Shape {
+    var inner: CGFloat
+    var outer: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        var p = Path()
+        p.move(to: CGPoint(x: c.x + outer, y: c.y))
+        p.addArc(center: c, radius: outer, startAngle: .degrees(0), endAngle: .degrees(360), clockwise: false)
+        p.closeSubpath()
+        p.move(to: CGPoint(x: c.x + inner, y: c.y))
+        p.addArc(center: c, radius: inner, startAngle: .degrees(360), endAngle: .degrees(0), clockwise: true)
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// The band itself, in the chosen look: the Dock's Liquid Glass, the frosted
+/// glass the Dock had before it, or a plain outline.
+struct AppRingBackground: View {
+    let look: AppRingLook
+    let inner: CGFloat
+    let outer: CGFloat
+    let dark: Bool
+    let accent: Color
+
+    var body: some View {
+        let shape = AppRingAnnulus(inner: inner, outer: outer)
+        ZStack {
+            // The shadow the band casts, under everything.
+            shape
+                .fill(Color.black.opacity(dark ? 0.32 : 0.16), style: FillStyle(eoFill: true))
+                .frame(width: outer * 2, height: outer * 2)
+                .blur(radius: 16)
+                .offset(y: 10)
+            band
+                .frame(width: outer * 2, height: outer * 2)
+            Circle()
+                .strokeBorder(rim, lineWidth: 1)
+                .frame(width: outer * 2, height: outer * 2)
+            Circle()
+                .stroke(rim, lineWidth: 1)
+                .frame(width: inner * 2, height: inner * 2)
+        }
+    }
+
+    private var rim: Color {
+        switch look {
+        case .outline: return dark ? Color.white.opacity(0.18) : Color.black.opacity(0.14)
+        case .liquidGlass: return dark ? Color.white.opacity(0.22) : Color.white.opacity(0.6)
+        default: return dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10)
+        }
+    }
+
+    @ViewBuilder private var band: some View {
+        let shape = AppRingAnnulus(inner: inner, outer: outer)
+        switch look {
+        case .outline:
+            shape.fill(dark ? Color(hex: "#1C1C1F") : Color(hex: "#F4F4F6"), style: FillStyle(eoFill: true))
+        case .liquidGlass:
+            if #available(macOS 26.0, *) {
+                Color.clear
+                    .glassEffect(.regular.tint(accent.opacity(0.10)), in: shape)
+            } else {
+                frosted
+            }
+        case .glass, .auto:
+            frosted
+        }
+    }
+
+    private var frosted: some View {
+        ZStack {
+            AppRingBlurView(material: dark ? .hudWindow : .popover, inner: inner, outer: outer)
+            AppRingAnnulus(inner: inner, outer: outer)
+                .fill(dark ? Color(hex: "#202126").opacity(0.35) : Color.white.opacity(0.25), style: FillStyle(eoFill: true))
+        }
+    }
+}
+
+/// Behind-window blur cut to the ring: AppKit's own vibrancy, the material
+/// the Dock was made of before Liquid Glass.
+struct AppRingBlurView: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+    let inner: CGFloat
+    let outer: CGFloat
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.blendingMode = .behindWindow
+        // Notchy is never the active app while the ring is up: without this
+        // the blur would draw as the inactive, flat grey.
+        v.state = .active
+        v.material = material
+        v.maskImage = Self.mask(inner: inner, outer: outer)
+        return v
+    }
+
+    func updateNSView(_ v: NSVisualEffectView, context: Context) {
+        v.material = material
+        if v.maskImage?.size != NSSize(width: outer * 2, height: outer * 2) {
+            v.maskImage = Self.mask(inner: inner, outer: outer)
+        }
+    }
+
+    /// Drawn into a bitmap up front rather than with a drawing handler, which
+    /// AppKit may call off the main thread.
+    static func mask(inner: CGFloat, outer: CGFloat) -> NSImage? {
+        let scale: CGFloat = 2
+        let side = Int((outer * 2 * scale).rounded(.up))
+        guard side > 0, let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8,
+                                            bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.scaleBy(x: scale, y: scale)
+        ctx.addEllipse(in: CGRect(x: 0, y: 0, width: outer * 2, height: outer * 2))
+        ctx.addEllipse(in: CGRect(x: outer - inner, y: outer - inner, width: inner * 2, height: inner * 2))
+        ctx.setFillColor(CGColor(gray: 0, alpha: 1))
+        ctx.fillPath(using: .evenOdd)
+        guard let image = ctx.makeImage() else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: outer * 2, height: outer * 2))
+    }
+}

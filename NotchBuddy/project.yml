@@ -116,8 +116,8 @@ targets:
         # to move with every release — left at "1" forever, no installed copy
         # would ever see an update. scripts/release.sh checks both against the
         # tag before it builds.
-        CFBundleVersion: "0.1.33"
-        CFBundleShortVersionString: "0.1.33"
+        CFBundleVersion: "0.1.34"
+        CFBundleShortVersionString: "0.1.34"
         CFBundlePackageType: APPL
         # The three languages the app ships. Declared so the Finder's Languages
         # list and the App Store page agree with what is actually in the bundle;
@@ -127,7 +127,7 @@ targets:
         NSHighResolutionCapable: YES
         NSSupportsAutomaticGraphicsSwitching: YES
         NSAppleEventsUsageDescription: "To jump to your terminal, send mail and control playback."
-        NSAccessibilityUsageDescription: "To read the active window title for context, and to see both mouse buttons at once for the radial menu."
+        NSAccessibilityUsageDescription: "To read the active window title for context, and for the radial menu: to keep the middle click from reaching the app under the pointer, and to bring apps forward."
         NSMicrophoneUsageDescription: "To record a voice message as a reply, from the notch."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

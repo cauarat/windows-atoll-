@@ -26,9 +26,10 @@ check(zone.x >= HEADER_BUTTONS, true, "clear of the tabs on the left");
 check(zone.x + zone.w <= 640 - HEADER_BUTTONS, true, "clear of the icons on the right");
 check(headerZone(300, 185).w, 60, "on a narrow card it shrinks rather than cover a button");
 check(headerZone(200, 185).w, 0, "…and with no room left, there is no zone");
-const handle = handleZone({ w: 32, h: 88 });
-check(handle.y, 88, "a tab's handle is just past its lower end");
-check(handle.w, 40, "…and a little wider than the tab");
+const handle = handleZone({ w: 56, h: 152 });
+check(handle.y, 152, "a tab's handle is just past its lower end");
+check([handle.x, handle.w], [0, 56], "…as wide as the tab");
+check(handle.h, 24, "…and reaches 24 under it");
 
 console.log("\nIslandGrab — when a press becomes a drag");
 

@@ -125,7 +125,7 @@ func installedBundleID(_ bundleID: String) -> String? {
 ///
 /// Unhidden first: an app hidden with ⌘H comes back for neither on its own.
 @MainActor
-private func activate(bundleID: String) {
+func activate(bundleID: String) {
     let running = NSWorkspace.shared.runningApplications
         .first { $0.bundleIdentifier == bundleID }
     running?.unhide()

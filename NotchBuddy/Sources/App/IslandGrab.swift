@@ -26,8 +26,9 @@ enum IslandGrab {
     /// short of them on a narrow card.
     static let headerButtons: CGFloat = 120
 
-    /// How far past a docked tab's lower end its handle can be caught.
-    static let handleReach: CGFloat = 20
+    /// How far past a docked tab's lower end its handle can be caught —
+    /// `IslandTabLayout.handleReach`, the band the window keeps for the arc.
+    static let handleReach: CGFloat = 24
 
     // MARK: – Where a press can pick it up
 
@@ -38,9 +39,10 @@ enum IslandGrab {
         return CGRect(x: (w - zw) / 2, y: 0, width: zw, height: headerHeight)
     }
 
-    /// The handle under a docked tab, island-local: the band just past the tab.
+    /// The handle under a docked tab, island-local: the band just past the
+    /// tab's bottom tip, as wide as the tab — the arc never leaves its width.
     static func handleZone(tab: CGSize) -> CGRect {
-        CGRect(x: -4, y: tab.height, width: tab.width + 8, height: handleReach)
+        CGRect(x: 0, y: tab.height, width: tab.width, height: handleReach)
     }
 
     // MARK: – When a press becomes a drag

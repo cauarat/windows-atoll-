@@ -2,12 +2,30 @@
 
 ## Unreleased
 
-On the Mac, the permissions you give Notchy stay given when it updates.
+The radial menu is rebuilt from scratch: your Dock in a ring around the pointer, opened with the middle mouse button or ⌥Space. And on the Mac, the permissions you give Notchy stay given when it updates.
 
+- **Your apps in a ring, at the pointer.** Press the middle mouse button (or ⌥Space) and the Dock's apps, the other open apps, your Dock folders, Notchy and the Trash appear in a ring around the pointer. Flick toward one and let go — the direction is what counts, not reaching the icon — or click quickly and choose with a second click. Finder is always at 12 o'clock and nothing moves when an app opens or quits, so the same flick always opens the same app.
+- **Looks like the Dock.** Liquid Glass on macOS 26 and later, the frosted glass before it, and a plain outline under Reduce Transparency or Increase Contrast. The app you aim at grows the way Dock icons do, its name shows in the middle, and dots mark the apps that are open.
+- **Notchy's actions in one slot.** Open Notchy, Clipboard, Play/Pause, Next, Focus timer and Settings fan out from the Notchy slot. The wheel's old choices carry over.
+- **Keyboard, menu and more.** ← → walk the ring, typing jumps to an app, right-click an app to show, hide, quit, keep it in the ring or remove it, and pressing twice goes back to the previous app.
+- **Your middle click, where you want it.** Settings → Radial menu lists apps that keep their middle click (a browser opening links in new tabs, say).
+- **It says when Accessibility is gone.** macOS used to forget the permission after an update while System Settings still showed it on, and the menu went quietly dead. Notchy now says so once, in the notch, with the way back, and the ring starts again by itself once the permission is there.
+- The left-and-right-buttons chord is gone: a trackpad could never do it.
 - **One certificate for every Mac build.** Notchy for Mac is now signed with a certificate of its own, the same on every release. macOS ties Accessibility, Automation and the microphone to an app's signature, and until now each release carried a new one: every update quietly took those permissions back, while System Settings went on showing Notchy switched on. Accessibility is the one the radial menu needs.
 - **Once more, then they stay.** Updating from 0.1.33 or earlier, you give them one last time.
 - **Opening it the first time is unchanged.** The certificate is not an Apple Developer ID and Notchy is still not notarized, so a new Mac still asks once: System Settings → Privacy & Security → Open Anyway.
 - **You can check who signed it.** `codesign -d -r- /Applications/Notchy.app` shows the certificate's SHA-1, the same one kept in `scripts/notchy-signing.sha1`.
+
+## 0.1.34 — November 29, 2026
+
+Docked to a side of the screen, Notchy is now a dock: one mascot, the buttons you pin, and a + to add more. And a message you dealt with elsewhere leaves the list by itself.
+
+- **The side tab is a dock.** Against the left or right edge, Notchy is a column of round buttons, with soft shoulders where it meets the screen and a handle that curls the same way. Mochi at the top, a **+** at the bottom.
+- **Pin what you use.** The + lists what can go on the tab: the focus timer, clipboard, agenda, water glass, your AI agents and every pill you have set up, Mattermost, Now Playing and Ato among them. Tick one and it gets a button; a click opens that view. The list is also in *Settings → Dynamic Island → Behavior → Side tab*.
+- **One mascot, or everyone.** The tab wears the character whose agent is at work, or the one you pick in Settings. *Show every character on the tab* gives each running agent a button.
+- **A click, not a hover.** Nothing on the tab opens until you click it. The handle still slides it; a drag still carries it anywhere.
+- **A × on every message** marks it read and takes it off the list without opening it.
+- **Messages you handled elsewhere clear themselves:** answered or closed from the Ato console, by you or a colleague; a Mattermost channel answered or read on another device; a WhatsApp chat read or answered on the phone.
 
 ## 0.1.33 — November 28, 2026
 

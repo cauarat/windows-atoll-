@@ -1,0 +1,97 @@
+const	width	56.00
+const	disc	34.00
+const	gap	20.00
+const	pitch	54.00
+const	ear	17.00
+const	corner	20.00
+const	shoulder	37.00
+const	first	47.00
+const	tail	14.00
+const	plus	10.00
+const	handleRadius	22.00
+const	handleDrop	17.00
+const	handleReach	24.00
+const	handleStroke	4.00
+const	hoverScale	1.08
+const	pickerWidth	220.00
+const	pickerRow	28.00
+const	pickerHeader	24.00
+const	pickerInset	8.00
+const	pickerDivider	9.00
+const	pickerGap	10.00
+count	defaultSlots	2
+count	maxSlots	12
+count	maxCharacters	4
+height	1	98.00
+height	2	152.00
+height	3	206.00
+height	4	260.00
+height	5	314.00
+height	6	368.00
+height	7	422.00
+height	8	476.00
+height	9	530.00
+height	10	584.00
+height	11	638.00
+height	12	692.00
+slot	0	28.00	47.00
+slot	1	28.00	101.00
+slot	2	28.00	155.00
+slot	3	28.00	209.00
+slot	4	28.00	263.00
+slot	5	28.00	317.00
+slot	6	28.00	371.00
+slot	7	28.00	425.00
+slot	8	28.00	479.00
+slot	9	28.00	533.00
+slot	10	28.00	587.00
+slot	11	28.00	641.00
+hit	28.00	47.00	2	0
+hit	28.00	19.90	2	-
+hit	28.00	20.00	2	0
+hit	28.00	73.90	2	0
+hit	28.00	74.00	2	1
+hit	56.00	47.00	2	0
+hit	56.10	47.00	2	-
+hit	-0.10	47.00	2	-
+hit	28.00	5.00	2	-
+hit	28.00	155.00	2	-
+hit	10.00	150.00	5	2
+hit	28.00	263.00	5	4
+hit	28.00	289.90	5	4
+hit	28.00	290.00	5	-
+handle	left	152.00	28.00	169.00	22.00	270.00	180.00	1
+ink	left	152.00	171.00
+outline	left	152.00	17.00	20.00	0.00	0.00	17.00	17.00	36.00	17.00	56.00	37.00	56.00	115.00	36.00	135.00	17.00	135.00	0.00	152.00
+outline	left	152.00	0.00	14.00	0.00	0.00	0.00	0.00	42.00	0.00	56.00	14.00	56.00	138.00	42.00	152.00	0.00	152.00	0.00	152.00
+handle	left	314.00	28.00	331.00	22.00	270.00	180.00	1
+ink	left	314.00	333.00
+outline	left	314.00	17.00	20.00	0.00	0.00	17.00	17.00	36.00	17.00	56.00	37.00	56.00	277.00	36.00	297.00	17.00	297.00	0.00	314.00
+outline	left	314.00	0.00	14.00	0.00	0.00	0.00	0.00	42.00	0.00	56.00	14.00	56.00	300.00	42.00	314.00	0.00	314.00	0.00	314.00
+handle	right	152.00	28.00	169.00	22.00	270.00	360.00	0
+ink	right	152.00	171.00
+outline	right	152.00	17.00	20.00	56.00	0.00	39.00	17.00	20.00	17.00	0.00	37.00	0.00	115.00	20.00	135.00	39.00	135.00	56.00	152.00
+outline	right	152.00	0.00	14.00	56.00	0.00	56.00	0.00	14.00	0.00	0.00	14.00	0.00	138.00	14.00	152.00	56.00	152.00	56.00	152.00
+handle	right	314.00	28.00	331.00	22.00	270.00	360.00	0
+ink	right	314.00	333.00
+outline	right	314.00	17.00	20.00	56.00	0.00	39.00	17.00	20.00	17.00	0.00	37.00	0.00	277.00	20.00	297.00	39.00	297.00	56.00	314.00
+outline	right	314.00	0.00	14.00	56.00	0.00	56.00	0.00	14.00	0.00	0.00	14.00	0.00	300.00	14.00	314.00	56.00	314.00	56.00	314.00
+picker	13	1	220.00	413.00
+picker	7	0	220.00	236.00
+picker	0	0	220.00	40.00
+origin	left	3	-600.00	-300.00	1000.00	900.00	66.00	2.50
+origin	left	3	-600.00	0.00	1000.00	300.00	66.00	0.00
+origin	left	1	-600.00	-100.00	1000.00	460.00	66.00	-100.00
+origin	right	3	-600.00	-300.00	1000.00	900.00	-230.00	2.50
+origin	right	3	-600.00	0.00	1000.00	300.00	-230.00	0.00
+origin	right	1	-600.00	-100.00	1000.00	460.00	-230.00	-100.00
+maxfit	10.00	1
+maxfit	100.00	1
+maxfit	200.00	2
+maxfit	500.00	8
+maxfit	1000.00	12
+slots	-	-	0	mochi,add
+slots	integration_mattermost	x	1	mochi,cue,character:x,pinned:integration_mattermost,add
+slots	-	a,b,c,d,e	0	mochi,character:a,character:b,character:c,character:d,add
+slots	p0,p1,p2,p3,p4,p5,p6,p7,p8,p9,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19	-	0	mochi,pinned:p0,pinned:p1,pinned:p2,pinned:p3,pinned:p4,pinned:p5,pinned:p6,pinned:p7,pinned:p8,pinned:p9,add
+slots	timer,hydration	a,b	1	mochi,cue,character:a,character:b,pinned:timer,pinned:hydration,add

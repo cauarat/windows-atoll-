@@ -33,6 +33,10 @@ enum IslandView: String, CaseIterable {
     /// A view of its own rather than a mode of `.hydration` because it is a
     /// card at the height every notification has, and the tab is not.
     case sip
+    /// "The radial menu needs Accessibility again": a notification card, at
+    /// the height every notification has. Mac only — Windows and Linux have
+    /// no such permission (docs/parity/README.md).
+    case accessibility
     /// The ChatGPT website in the island. Gated out of the App Store build entirely, so a
     /// leak of the feature is a compile error rather than a shipped surprise. Safe to gate:
     /// nothing in the app constructs an IslandView from its raw value.
@@ -286,6 +290,8 @@ enum IslandConst {
         .hydration: ViewLayout(height: 240, botX: 62, botY: nil, botDiameter: 58, agentMode: .none),
         // The reminder is a notification like any other, at their 160.
         .sip:       ViewLayout(height: 160, botX: 62, botY: nil, botDiameter: 56, agentMode: .none),
+        // The Accessibility card is a notification like the reminder, at their 160.
+        .accessibility: ViewLayout(height: 160, botX: 62, botY: nil, botDiameter: 56, agentMode: .none),
         // The site is a screen, not a card: it takes the size the user chose
         // for large views rather than a number written here. Mochi steps out
         // of it — `botDiameter: 0`, the way greeting and media already do.

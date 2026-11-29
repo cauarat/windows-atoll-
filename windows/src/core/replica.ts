@@ -10,9 +10,10 @@
 //
 // Types only from the island's modules, so the copy's page loads none of them.
 
+import type { Slot } from "./tab";
 import { anchorFor, form as formOf, squareEdge, type Bezel, type Edge, type Form, type IslandAnchor } from "./anchor";
 import { drawModeFor } from "./fold";
-import { islandSize, type BotEmoteName, type BotStateName, type IslandMode } from "./layout";
+import { islandSize, type BotEmoteName, type BotStateName, type IslandMode, DEFAULT_TAB_SLOTS } from "./layout";
 import type { TimerKind } from "./timer";
 import type { ConnectionState } from "./bridge";
 import type { AtoState } from "../ato/bot";
@@ -89,10 +90,28 @@ export interface RestingState {
   others: RestingTask[];
   /** Ato's connection, which its mini orb shows. */
   atoConnection: ConnectionState | null;
+  /**
+   * Docked, the column the tab holds — `AppState.tabSlots` — with the task a
+   * character slot draws; empty elsewhere. A copy draws the same column.
+   */
+  tabSlots: RestingSlot[];
+  /** A character chosen for the tab, in Mochi's slot; null for the focused task's. */
+  tabWearer: string | null;
+}
+
+/** One slot of the docked tab, as the copies hear of it. */
+export interface RestingSlot {
+  kind: Slot["kind"];
+  /** The pill or action, for a character or a pinned disc. */
+  id: string | null;
+  /** The character a slot draws: Mochi's chosen one, or another task's. */
+  task: RestingTask | null;
 }
 
 /** What a copy draws before the island has said anything: Mochi, resting. */
 export const QUIET: RestingState = {
+  tabSlots: [],
+  tabWearer: null,
   mode: "compact",
   botState: "idle",
   owner: null,
@@ -128,7 +147,9 @@ export interface ReplicaTarget {
  * And, as the live island does on a PC (`drawModeFor`), a bar dropped out in
  * the open does not retract when hidden: there is no edge to retract into.
  */
-export function replicaTarget(layout: ReplicaLayout, liveMode: IslandMode): ReplicaTarget {
+export function replicaTarget(
+  layout: ReplicaLayout, liveMode: IslandMode, tabSlots = DEFAULT_TAB_SLOTS,
+): ReplicaTarget {
   const anchor = anchorFor(layout.position, layout.work.width, layout.work.height);
   const form = formOf(anchor);
   const square = squareEdge(anchor);
@@ -136,7 +157,7 @@ export function replicaTarget(layout: ReplicaLayout, liveMode: IslandMode): Repl
   if (layout.live) return { anchor, form, square, hug: anchor.hug, mode: "hidden", w: 0, h: 0 };
   const resting: IslandMode = liveMode === "expanded" ? "compact" : liveMode;
   const mode = drawModeFor(resting, anchor.hug, anchor.dock != null);
-  const { w, h } = islandSize(mode, "overview", 0, "automatic", 0, false, false, 0, undefined, form);
+  const { w, h } = islandSize(mode, "overview", 0, "automatic", 0, false, false, 0, undefined, form, tabSlots);
   return { anchor, form, square, hug: anchor.hug, mode, w, h };
 }
 

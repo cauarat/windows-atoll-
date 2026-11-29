@@ -50,6 +50,13 @@ final class IslandWindowController: NSWindowController {
 
     /// Slack around the island that still counts as reaching it.
     private static let enterMargin: CGFloat = 6
+
+    /// How many slots the docked tab was last drawn with, so a tab that grows
+    /// or shrinks moves the panel and the resting copies once.
+    private var lastTabSlots = 0
+    /// The press that closed the picker landed on the "+" itself: its release
+    /// must not open the picker straight back up.
+    private var pickerClosedByPress = false
     /// Slack around an open island that still counts as being on it.
     private static let stayMargin: CGFloat = 20
     private var frameTimer: Timer?
@@ -215,10 +222,16 @@ final class IslandWindowController: NSWindowController {
     /// The resting footprint is the compact bar — what a hand is actually
     /// holding when it carries the island — which on a Mac is the notch plus its
     /// tail, measured per display. Docked, the same bar stands up as a tab.
-    static func metrics(for geometry: IslandScreenGeometry) -> IslandAnchor.Metrics {
+    ///
+    /// The tab is as tall as what it holds, so it is the one being drawn —
+    /// which everything placed from these metrics (the dock's clamp, the side
+    /// strips a drop aims at, a resting copy's panel) then agrees with.
+    static func metrics(for geometry: IslandScreenGeometry,
+                        tabSlots: Int = AppState.shared.tabSlots.count) -> IslandAnchor.Metrics {
         IslandAnchor.Metrics(
             rest: CGSize(width: geometry.width + 160, height: geometry.height),
-            panel: CGSize(width: panelWidth, height: panelHeight))
+            panel: CGSize(width: panelWidth, height: panelHeight),
+            tab: IslandTabLayout.size(slots: tabSlots))
     }
 
     /// The display's size and its work area inside it, y-down from its own
@@ -285,6 +298,80 @@ final class IslandWindowController: NSWindowController {
         return id == currentScreenID
     }
 
+    // MARK: - The docked tab's clicks
+    //
+    // A docked tab is a dock: resting the pointer on it opens nothing, and each
+    // slot answers a click — Mochi with the card, a pinned button with its
+    // view, the "+" with the picker. The press is AppKit's, through the same
+    // monitors that opened the resting island on a click, so a slot takes
+    // exactly the click the island always took.
+
+    /// A click on the resting tab, panel coordinates.
+    private func tabClick(at local: CGPoint) {
+        guard let panel = window as? IslandPanel else { return }
+        if let picker = pickerRectInPanel(), picker.contains(local) { return }
+        let island = panel.currentIslandFrame(nw: notchW, nh: notchH)
+        // Island-local, y-down, like `IslandTabLayout`.
+        let p = CGPoint(x: local.x - island.minX, y: island.maxY - local.y)
+        let slots = state.tabSlots
+        guard let i = IslandTabLayout.slot(at: p, slots: slots.count) else { return }
+        switch slots[i] {
+        case .mochi:
+            openFromTab(.overview)
+        case .cue:
+            if FocusTimer.shared.isActive {
+                openFromTab(.timer)
+            } else {
+                openFromTab(nil)
+                IslandEdgeAction.hydration.perform()
+            }
+        case .character(let id):
+            openFromTab(nil)
+            openPill(id)
+        case .pinned(let action):
+            if let builtIn = IslandEdgeAction(rawValue: action) {
+                // Hydration and the Agenda only set the view, so the island
+                // has to be up first; the rest open panels of their own.
+                if builtIn == .hydration || builtIn == .agenda { openFromTab(nil) }
+                builtIn.perform()
+            } else {
+                // `openPill` sets the view and assumes an open island: the
+                // ring, where it was written, only exists while one is.
+                openFromTab(nil)
+                openPill(action)
+            }
+        case .add:
+            if pickerClosedByPress { return }
+            state.tabPickerOpen.toggle()
+        }
+    }
+
+    /// Opens the island from its tab, as a click on the resting bar does —
+    /// by hand, so leaving folds it back — then shows `view` if one is asked.
+    private func openFromTab(_ view: IslandView?) {
+        guard state.isEnabled, !grab.isCarrying else { return }
+        state.tabPickerOpen = false
+        if fsm.state != .home { fsm.click() }
+        if let view { expand(to: view) }
+    }
+
+    /// The open picker's rectangle in panel coordinates, AppKit y-up — where
+    /// `IslandRootView` draws it, from the same layout.
+    private func pickerRectInPanel() -> CGRect? {
+        guard state.tabPickerOpen, let panel = window as? IslandPanel,
+              let side = state.islandPlacement.anchor.dock?.side,
+              let slot = state.tabSlots.firstIndex(of: .add) else { return nil }
+        let island = panel.currentIslandFrame(nw: notchW, nh: notchH)
+        let size = IslandTabPickerView.size()
+        // The work area, island-local and y-down, as the layout wants it.
+        let within = state.islandPlacement.workInPanel
+            .offsetBy(dx: -island.minX, dy: -(panel.frame.height - island.maxY))
+        let o = IslandTabLayout.pickerOrigin(forSlot: slot, size: size,
+                                             mirrored: side == .right, within: within)
+        return CGRect(x: island.minX + o.x, y: island.maxY - o.y - size.height,
+                      width: size.width, height: size.height)
+    }
+
     // MARK: - Carrying the island
     //
     // Press the middle of an open card's header — the notch, on a MacBook — or
@@ -324,6 +411,7 @@ final class IslandWindowController: NSWindowController {
         // it turned into this instead.
         pendingIslandClick = false
         attachDragStart = nil
+        state.tabPickerOpen = false
         hoverTimer?.cancel()
         botHoverTimer?.cancel()
         botHovering = false
@@ -863,6 +951,19 @@ final class IslandWindowController: NSWindowController {
             return
         }
 
+        // The tab grew or shrank — something pinned, a cue come or gone: the
+        // panel is placed again for its new height, and so are the copies on
+        // the other displays. Not while a card is open, which would move it
+        // out from under the pointer; the fold brings the panel back in step.
+        let tabSlots = state.tabSlots.count
+        if tabSlots != lastTabSlots {
+            lastTabSlots = tabSlots
+            if state.islandPlacement.form == .tab {
+                if state.mode != .expanded, let screen = panel.screen { move(to: screen) }
+                AppDelegate.shared?.replicas.relayout()
+            }
+        }
+
         // Convert mouse to panel-local coords (macOS: origin bottom-left)
         let pf = panel.frame
         let local = CGPoint(x: mouse.x - pf.minX, y: mouse.y - pf.minY)
@@ -939,11 +1040,16 @@ final class IslandWindowController: NSWindowController {
             : hoverRect.union(chromeRect)
         // A docked tab's handle hangs under it, outside the island: it takes the
         // press that pulls the tab along its edge, and opens nothing by hovering.
-        if state.islandPlacement.form == .tab && state.mode == .compact {
+        let tabResting = state.islandPlacement.form == .tab && state.mode == .compact
+        if tabResting {
             let handle = IslandGrab.handleZone(tab: islandRect.size)
             clickRect = clickRect.union(CGRect(x: islandRect.minX + handle.minX,
                                                y: islandRect.maxY - handle.maxY,
                                                width: handle.width, height: handle.height))
+        }
+        // The "+" card hangs beside the tab, outside the island, like the ring.
+        if let picker = pickerRectInPanel() {
+            clickRect = clickRect.union(picker)
         }
         var shouldAcceptMouse = clickRect.contains(local)
             || inAttachDrag || attachDragStart != nil || grab.isActive
@@ -1019,7 +1125,16 @@ final class IslandWindowController: NSWindowController {
             // Whatever was counting down is off: the island stays until the
             // pointer leaves.
             state.holdingUntil = nil
-            fsm.mouseEntered()
+            if state.islandPlacement.form == .tab && state.mode != .expanded {
+                // A docked tab is a dock: resting the pointer on it opens
+                // nothing, and every slot answers a click instead (`tabClick`).
+                // The strip it hides into still wakes to the tab, and the tab
+                // then stays up under the pointer; leaving re-arms the fold.
+                if state.mode == .hidden { fsm.reveal() }
+                fsm.cancelTimers()
+            } else {
+                fsm.mouseEntered()
+            }
         }
         if !hovering && wasHovering {
             // Leaving no longer starts a countdown worth drawing — the island is
@@ -1031,6 +1146,13 @@ final class IslandWindowController: NSWindowController {
         }
         wasHovering  = hovering
         wasInIsland  = inIsland
+
+        // Which slot of a resting tab the pointer is on, for its hover.
+        let hoverSlot: Int? = tabResting && inIsland
+            ? IslandTabLayout.slot(at: CGPoint(x: local.x - islandRect.minX, y: islandRect.maxY - local.y),
+                                   slots: tabSlots)
+            : nil
+        if state.tabHoverSlot != hoverSlot { state.tabHoverSlot = hoverSlot }
 
         // Bot-head hover (love emote)
         let overBot = state.mode == .expanded && state.stateOverride == nil && isBotHit(local)
@@ -1127,6 +1249,8 @@ final class IslandWindowController: NSWindowController {
         guard state.isEnabled || mode == .hidden else { return }
         let prev = state.mode
         guard mode != prev else { return }
+        // The picker is the resting tab's; it goes with the tab.
+        if mode != .compact { state.tabPickerOpen = false }
         let shrinking = modeLevel(mode) < modeLevel(prev)
         withAnimation(IslandMotion.forGrowing(!shrinking)) { state.mode = mode }
         // Nothing keeps a web view alive behind a folded island. After the
@@ -1349,7 +1473,9 @@ final class IslandWindowController: NSWindowController {
             Task { @MainActor in
                 guard let self = self else { return }
                 if event.keyCode == 53 { // Escape
-                    if self.state.viewHoldsIslandOpen {
+                    if self.state.tabPickerOpen {
+                        self.state.tabPickerOpen = false
+                    } else if self.state.viewHoldsIslandOpen {
                         self.closeScreen()
                     } else if self.state.mode == .expanded && !self.state.isPinned {
                         self.collapse()
@@ -1468,6 +1594,17 @@ final class IslandWindowController: NSWindowController {
         }
         #endif
 
+        // The radial menu is on and macOS forgot its Accessibility grant:
+        // say so once, rather than letting the ring go quietly dead.
+        NotificationCenter.default.addObserver(
+            forName: .appRingAccessibilityLost, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                SoundEngine.shared.play("approval")
+                self?.notify(.accessibility)
+            }
+        }
+
         // Collapse requests from views (OK button, etc.)
         NotificationCenter.default.addObserver(forName: .islandCollapse, object: nil, queue: .main) { [weak self] _ in
             self?.collapse()
@@ -1552,6 +1689,15 @@ final class IslandWindowController: NSWindowController {
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             guard let self else { return event }
             MainActor.assumeIsolated {
+                // A press anywhere but on the open picker closes it, as it
+                // would a menu. On the "+" itself the release must not open
+                // it straight back up.
+                if self.state.tabPickerOpen,
+                   !(event.window === self.window
+                     && (self.pickerRectInPanel()?.contains(event.locationInWindow) ?? false)) {
+                    self.state.tabPickerOpen = false
+                    self.pickerClosedByPress = event.window === self.window
+                }
                 // The second click of a pair, wherever it landed. A pill's own
                 // button answers its own clicks, but opening a view resizes
                 // the island and the ring moves with it, so the disc can be
@@ -1637,13 +1783,17 @@ final class IslandWindowController: NSWindowController {
                 } else {
                     self.attachDragStart = nil
                     if hadPendingClick && self.state.mode != .expanded {
-                        if self.fsm.state == .home {
+                        if self.state.islandPlacement.form == .tab && self.state.mode == .compact {
+                            // A dock: the slot under the press answers it.
+                            self.tabClick(at: event.locationInWindow)
+                        } else if self.fsm.state == .home {
                             // FSM already thinks it's open (e.g. the view folded it): just reopen.
                             self.expand(to: self.defaultView())
                         } else {
                             self.fsm.click()   // FSM petit/hidden→home; onTransition calls expand(to:)
                         }
                     }
+                    self.pickerClosedByPress = false
                 }
             }
             return event
@@ -1654,6 +1804,15 @@ final class IslandWindowController: NSWindowController {
                 if self.grab.release() == .drop { self.drop() }
             }
             finishDrag()
+        }
+        // A press anywhere else on the screen closes the picker, as it would
+        // a menu. Global: the panel is click-through there, so the local
+        // monitor above never sees such a press.
+        NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.state.tabPickerOpen else { return }
+                self.state.tabPickerOpen = false
+            }
         }
 
         // Global hotkey to show island
@@ -1957,7 +2116,7 @@ final class IslandWindowController: NSWindowController {
                                                                    attachments: s.replyAttachments.count,
                                                                    notice: s.replyNotice != nil,
                                 bodyOverflow: s.messageBodyOverflow,
-                                form: s.islandPlacement.form)
+                                form: s.islandPlacement.form, tabSlots: s.tabSlots.count)
         // Chat view resizes dynamically — must match IslandContainer.chatPromptHeight
         let islandH: CGFloat
         if s.mode == .expanded && s.view == .prompt {
@@ -2037,7 +2196,7 @@ final class IslandPanel: NSPanel {
                                                              attachments: s.replyAttachments.count,
                                                              notice: s.replyNotice != nil,
                                 bodyOverflow: s.messageBodyOverflow,
-                                form: s.islandPlacement.form)
+                                form: s.islandPlacement.form, tabSlots: s.tabSlots.count)
         let h: CGFloat
         if s.mode == .expanded && s.view == .prompt {
             let base: CGFloat = 240
@@ -2144,15 +2303,16 @@ func islandSize(mode: IslandMode, view: IslandView,
                 attachments: Int = 0,
                 notice: Bool = false,
                 bodyOverflow: CGFloat = 0,
-                form: IslandAnchor.Form = .bar) -> (CGFloat, CGFloat) {
+                form: IslandAnchor.Form = .bar,
+                tabSlots: Int = IslandTabLayout.defaultSlots) -> (CGFloat, CGFloat) {
     switch mode {
-    // Docked against a side, the resting island stands up as a tab, and hides
-    // as a strip along the edge — OpenBot's dock, and the notch's own idea of
-    // folding into the bezel turned on its side.
+    // Docked against a side, the resting island stands up as a tab as tall as
+    // what it holds, and hides as a strip along the edge — OpenBot's dock, and
+    // the notch's own idea of folding into the bezel turned on its side.
     case .hidden where form == .tab:
-        return (4, IslandAnchor.tabSize(barHeight: nh).height)
+        return (4, IslandTabLayout.height(slots: tabSlots))
     case .compact where form == .tab:
-        let tab = IslandAnchor.tabSize(barHeight: nh)
+        let tab = IslandTabLayout.size(slots: tabSlots)
         return (tab.width, tab.height)
     case .hidden:   return (nw, nh)
     case .compact:  return (nw + 160, nh)

@@ -1,6 +1,6 @@
-metrics	pc	288.0	32.0	760.0	700.0	32.0	88.0
-metrics	mac	345.0	32.0	1200.0	820.0	32.0	88.0
-metrics	mac-plain	240.0	24.0	1200.0	820.0	32.0	88.0
+metrics	pc	288.0	32.0	760.0	700.0	56.0	152.0
+metrics	mac	345.0	32.0	1200.0	820.0	56.0	152.0
+metrics	mac-plain	240.0	24.0	1200.0	820.0	56.0	152.0
 rules	pc	left,centre,right	2.0
 rules	mac	centre	0.0
 display	pc-1080	1920.0	1080.0	0.0	0.0	1920.0	1040.0
@@ -21,8 +21,8 @@ zone	pc	pc	pc-1080	top-right	1584.0	0.0	336.0	80.0	1632.0	0.0	288.0	32.0
 zone	pc	pc	pc-1080	bottom-left	0.0	958.0	336.0	122.0	0.0	1006.0	288.0	32.0
 zone	pc	pc	pc-1080	bottom-centre	768.0	958.0	384.0	122.0	816.0	1006.0	288.0	32.0
 zone	pc	pc	pc-1080	bottom-right	1584.0	958.0	336.0	122.0	1632.0	1006.0	288.0	32.0
-zone	pc	pc	pc-1080	dock-left	0.0	80.0	80.0	878.0	0.0	476.0	32.0	88.0
-zone	pc	pc	pc-1080	dock-right	1840.0	80.0	80.0	878.0	1888.0	476.0	32.0	88.0
+zone	pc	pc	pc-1080	dock-left	0.0	80.0	104.0	878.0	0.0	444.0	56.0	152.0
+zone	pc	pc	pc-1080	dock-right	1816.0	80.0	104.0	878.0	1864.0	444.0	56.0	152.0
 case	pc	pc	pc-1080	the very top of the notch	960.0	0.0	960.0	0.0	top-centre	top	centre	top	top	bar	580.0	0.0	816.0	0.0	288.0	32.0	60.0	0.0
 case	pc	pc	pc-1080	top left, under the menu bar	150.0	16.0	150.0	16.0	top-left	top	left	top	top	bar	0.0	0.0	0.0	0.0	288.0	32.0	0.0	0.0
 case	pc	pc	pc-1080	top right	1770.0	16.0	1770.0	16.0	top-right	top	right	top	top	bar	1160.0	0.0	1632.0	0.0	288.0	32.0	120.0	0.0
@@ -32,8 +32,8 @@ case	pc	pc	pc-1080	bottom right	1770.0	1024.0	1770.0	1024.0	bottom-right	bottom	
 case	pc	pc	pc-1080	along the top, off to one side	595.2	20.0	595.2	20.0	free:0.31,0.0192	top	centre	top	top	bar	215.20000000000005	0.0	451.20000000000005	0.0	288.0	32.0	60.0	0.0
 case	pc	pc	pc-1080	the open middle	691.1999999999999	518.4	691.1999999999999	518.4	free:0.36,0.4985	top	centre	-	-	bar	311.19999999999993	340.0	547.1999999999999	502.44000000000005	288.0	32.0	60.0	162.44000000000005
 case	pc	pc	pc-1080	low but not on the edge	1190.4	900.0	1190.4	900.0	free:0.62,0.8654	bottom	centre	-	-	bar	810.4000000000001	216.01599999999996	1046.4	884.016	288.0	32.0	60.0	540.0
-case	pc	pc	pc-1080	hard against the left, halfway down	2.0	540.0	2.0	540.0	left:0.5192	top	left	-	left	tab	0.0	189.96799999999996	0.0	495.96799999999996	32.0	88.0	0.0	270.0
-case	pc	pc	pc-1080	against the right, high up	1914.0	140.0	1914.0	140.0	right:0.1346	top	right	-	right	tab	1160.0	0.0	1888.0	95.98400000000001	32.0	88.0	120.0	59.98400000000001
+case	pc	pc	pc-1080	hard against the left, halfway down	2.0	540.0	2.0	540.0	left:0.5192	top	left	-	left	tab	0.0	189.96799999999996	0.0	463.96799999999996	56.0	152.0	0.0	270.0
+case	pc	pc	pc-1080	against the right, high up	1914.0	140.0	1914.0	140.0	right:0.1346	top	right	-	right	tab	1160.0	0.0	1864.0	63.98400000000001	56.0	152.0	120.0	59.98400000000001
 case	pc	pc	pc-1080	against the right, very low	1914.0	1030.0	1914.0	1030.0	bottom-right	bottom	right	bottom	bottom	bar	1160.0	338.0	1632.0	1006.0	288.0	32.0	120.0	540.0
 case	pc	pc	pc-1080	held by one end, out in the open	960.0	432.0	1080.0	432.0	free:0.5625,0.4154	top	centre	-	-	bar	700.0	340.0	936.0	416.01599999999996	288.0	32.0	60.0	76.01599999999996
 zone	mac	mac	macbook	top-left	0.0	0.0	393.0	117.0	0.0	37.0	345.0	32.0
@@ -42,8 +42,8 @@ zone	mac	mac	macbook	top-right	1119.0	0.0	393.0	117.0	1167.0	37.0	345.0	32.0
 zone	mac	mac	macbook	bottom-left	0.0	902.0	393.0	80.0	0.0	950.0	345.0	32.0
 zone	mac	mac	macbook	bottom-centre	535.5	902.0	441.0	80.0	583.5	950.0	345.0	32.0
 zone	mac	mac	macbook	bottom-right	1119.0	902.0	393.0	80.0	1167.0	950.0	345.0	32.0
-zone	mac	mac	macbook	dock-left	0.0	117.0	80.0	785.0	0.0	465.5	32.0	88.0
-zone	mac	mac	macbook	dock-right	1432.0	117.0	80.0	785.0	1480.0	465.5	32.0	88.0
+zone	mac	mac	macbook	dock-left	0.0	117.0	104.0	785.0	0.0	433.5	56.0	152.0
+zone	mac	mac	macbook	dock-right	1408.0	117.0	104.0	785.0	1456.0	433.5	56.0	152.0
 case	mac	mac	macbook	the very top of the notch	756.0	0.0	756.0	0.0	top-centre	top	centre	top	top	bar	156.0	0.0	583.5	0.0	345.0	32.0	280.0	0.0
 case	mac	mac	macbook	top left, under the menu bar	150.0	53.0	150.0	53.0	top-left	top	left	top	top	bar	0.0	37.0	0.0	37.0	345.0	32.0	0.0	0.0
 case	mac	mac	macbook	top right	1362.0	53.0	1362.0	53.0	top-right	top	right	top	top	bar	312.0	37.0	1167.0	37.0	345.0	32.0	560.0	0.0
@@ -53,8 +53,8 @@ case	mac	mac	macbook	bottom right	1362.0	966.0	1362.0	966.0	bottom-right	bottom	
 case	mac	mac	macbook	along the top, off to one side	468.71999999999997	57.0	468.71999999999997	57.0	free:0.31,0.0212	top	centre	top	top	bar	0.0	37.0	296.21999999999997	37.0	345.0	32.0	148.71999999999997	0.0
 case	mac	mac	macbook	the open middle	544.3199999999999	471.35999999999996	544.3199999999999	471.35999999999996	free:0.36,0.4596	top	centre	-	-	bar	0.0	162.0	371.81999999999994	455.322	345.0	32.0	224.31999999999994	293.322
 case	mac	mac	macbook	low but not on the edge	937.4399999999999	842.0	937.4399999999999	842.0	free:0.62,0.8519	bottom	centre	-	-	bar	312.0	38.04549999999995	764.9399999999999	826.0455	345.0	32.0	305.43999999999994	660.0
-case	mac	mac	macbook	hard against the left, halfway down	2.0	491.0	2.0	491.0	left:0.4804	top	left	-	left	tab	0.0	80.97800000000001	0.0	446.978	32.0	88.0	0.0	330.0
-case	mac	mac	macbook	against the right, high up	1506.0	177.0	1506.0	177.0	right:0.1481	top	right	-	right	tab	312.0	37.0	1480.0	132.9545	32.0	88.0	560.0	59.954499999999996
+case	mac	mac	macbook	hard against the left, halfway down	2.0	491.0	2.0	491.0	left:0.4804	top	left	-	left	tab	0.0	80.97800000000001	0.0	414.978	56.0	152.0	0.0	330.0
+case	mac	mac	macbook	against the right, high up	1506.0	177.0	1506.0	177.0	right:0.1481	top	right	-	right	tab	312.0	37.0	1456.0	100.9545	56.0	152.0	560.0	59.954499999999996
 case	mac	mac	macbook	against the right, very low	1506.0	972.0	1506.0	972.0	bottom-right	bottom	right	bottom	bottom	bar	312.0	162.0	1167.0	950.0	345.0	32.0	560.0	660.0
 case	mac	mac	macbook	held by one end, out in the open	756.0	392.8	876.0	392.8	free:0.5794,0.3765	top	centre	-	-	bar	276.05280000000005	162.0	703.5528	376.7925	345.0	32.0	280.0	214.79250000000002
 zone	mac-plain	mac	external	top-left	0.0	0.0	288.0	97.0	0.0	25.0	240.0	24.0
@@ -63,8 +63,8 @@ zone	mac-plain	mac	external	top-right	1632.0	0.0	288.0	97.0	1680.0	25.0	240.0	24
 zone	mac-plain	mac	external	bottom-left	0.0	938.0	288.0	120.0	0.0	986.0	240.0	24.0
 zone	mac-plain	mac	external	bottom-centre	792.0	938.0	336.0	120.0	840.0	986.0	240.0	24.0
 zone	mac-plain	mac	external	bottom-right	1632.0	938.0	288.0	120.0	1680.0	986.0	240.0	24.0
-zone	mac-plain	mac	external	dock-left	0.0	97.0	80.0	841.0	0.0	473.5	32.0	88.0
-zone	mac-plain	mac	external	dock-right	1840.0	97.0	80.0	841.0	1888.0	473.5	32.0	88.0
+zone	mac-plain	mac	external	dock-left	0.0	97.0	104.0	841.0	0.0	441.5	56.0	152.0
+zone	mac-plain	mac	external	dock-right	1816.0	97.0	104.0	841.0	1864.0	441.5	56.0	152.0
 case	mac-plain	mac	external	the very top of the notch	960.0	0.0	960.0	0.0	top-centre	top	centre	top	top	bar	360.0	0.0	840.0	0.0	240.0	24.0	280.0	0.0
 case	mac-plain	mac	external	top left, under the menu bar	150.0	41.0	150.0	41.0	top-left	top	left	top	top	bar	0.0	25.0	0.0	25.0	240.0	24.0	0.0	0.0
 case	mac-plain	mac	external	top right	1770.0	41.0	1770.0	41.0	top-right	top	right	top	top	bar	720.0	25.0	1680.0	25.0	240.0	24.0	560.0	0.0
@@ -74,7 +74,7 @@ case	mac-plain	mac	external	bottom right	1770.0	994.0	1770.0	994.0	bottom-right	
 case	mac-plain	mac	external	along the top, off to one side	595.2	45.0	595.2	45.0	free:0.31,0.0203	top	centre	top	top	bar	0.0	25.0	475.20000000000005	25.0	240.0	24.0	275.20000000000005	0.0
 case	mac-plain	mac	external	the open middle	691.1999999999999	518.4	691.1999999999999	518.4	free:0.36,0.5009	bottom	centre	-	-	bar	91.19999999999993	25.0	571.1999999999999	506.3865	240.0	24.0	280.0	345.3865
 case	mac-plain	mac	external	low but not on the edge	1190.4	870.0	1190.4	870.0	free:0.62,0.8579	bottom	centre	-	-	bar	590.4000000000001	62.03150000000005	1070.4	858.0315	240.0	24.0	280.0	660.0
-case	mac-plain	mac	external	hard against the left, halfway down	2.0	540.0	2.0	540.0	left:0.5228	top	left	-	left	tab	0.0	129.95800000000008	0.0	495.9580000000001	32.0	88.0	0.0	330.0
-case	mac-plain	mac	external	against the right, high up	1914.0	165.0	1914.0	165.0	right:0.1421	top	right	-	right	tab	720.0	25.0	1888.0	120.9685	32.0	88.0	560.0	59.968500000000006
+case	mac-plain	mac	external	hard against the left, halfway down	2.0	540.0	2.0	540.0	left:0.5228	top	left	-	left	tab	0.0	129.95800000000008	0.0	463.9580000000001	56.0	152.0	0.0	330.0
+case	mac-plain	mac	external	against the right, high up	1914.0	165.0	1914.0	165.0	right:0.1421	top	right	-	right	tab	720.0	25.0	1864.0	88.9685	56.0	152.0	560.0	59.968500000000006
 case	mac-plain	mac	external	against the right, very low	1914.0	1000.0	1914.0	1000.0	bottom-right	bottom	right	bottom	bottom	bar	720.0	190.0	1680.0	986.0	240.0	24.0	560.0	660.0
 case	mac-plain	mac	external	held by one end, out in the open	960.0	432.0	1080.0	432.0	free:0.5625,0.4132	top	centre	-	-	bar	480.0	190.0	960.0	420.002	240.0	24.0	280.0	230.002

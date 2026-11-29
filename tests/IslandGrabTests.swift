@@ -37,9 +37,10 @@ enum IslandGrabTests {
         check("on a narrow card it shrinks rather than cover a button", narrow.width, CGFloat(60))
         check("…and with no room left, there is no zone", G.headerZone(islandWidth: 200, notchWidth: 185).width,
               CGFloat(0))
-        let handle = G.handleZone(tab: CGSize(width: 32, height: 88))
-        check("a tab's handle is just past its lower end", handle.minY, CGFloat(88))
-        check("…and a little wider than the tab", handle.width, CGFloat(40))
+        let handle = G.handleZone(tab: CGSize(width: 56, height: 152))
+        check("a tab's handle is just past its lower end", handle.minY, CGFloat(152))
+        check("…as wide as the tab", (handle.minX, handle.width), (CGFloat(0), CGFloat(56)))
+        check("…and reaches 24 under it", handle.height, CGFloat(24))
 
         print("\nIslandGrab — when a press becomes a drag")
 

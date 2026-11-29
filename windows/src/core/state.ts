@@ -375,6 +375,21 @@ export interface Settings {
    */
   christmasMusic: boolean;
   /**
+   * The docked tab — the island against a side of the screen — one slot per
+   * character rather than Mochi alone (`AppState.tabShowsAllCharacters`).
+   */
+  tabShowsAllCharacters: boolean;
+  /**
+   * Which character the docked tab wears: "automatic" for the focused task's,
+   * as the bar does, or a pill id (`AppState.tabCharacter`).
+   */
+  tabCharacter: string;
+  /**
+   * What is pinned to the docked tab, in order: pill ids and edge-ring action
+   * names, as the ring spells them (`AppState.tabPinned`).
+   */
+  tabPinned: string[];
+  /**
    * The Agenda tab: today's meetings from Actuar's commercial panel, with a
    * heads-up before each. Off unless somebody turns it on.
    */
@@ -459,6 +474,9 @@ export const DEFAULT_SETTINGS: Settings = {
   messageFullBody: false,
   islandSnow: true,
   christmasMusic: true,
+  tabShowsAllCharacters: false,
+  tabCharacter: "automatic",
+  tabPinned: [],
   agendaEnabled: false,
   agendaLeadMinutes: 15,
   agendaNotifyOnboarding: true,
@@ -851,6 +869,24 @@ class AppState {
       )?.id ?? null;
     }
     this.notify();
+  }
+
+  /**
+   * Marks everything from one conversation read — what answering it, or
+   * reading it, somewhere other than Notchy does to the notifications here: a
+   * reply from the Ato console or the Mattermost app, a channel opened on the
+   * phone. Only what arrived at or before `throughMs`, when the service says
+   * when it was read: a message that came after the read is still waiting.
+   * Returns how many were cleared — `MessageInbox.markRead(conversation:)`.
+   */
+  markConversationRead(source: MessageSource, conversationId: string, throughMs?: number): number {
+    const key = conversationId.toLowerCase();
+    const done = this.messages.filter(
+      (m) => m.source === source && !m.read && m.conversationId?.toLowerCase() === key
+        && (throughMs == null || m.timestampMs <= throughMs),
+    );
+    for (const m of done) this.dismissMessage(m.id);
+    return done.length;
   }
 
   setMedia(media: MediaState) {

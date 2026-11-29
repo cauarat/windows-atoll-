@@ -12,6 +12,10 @@
  *    is hidden and unfocused while nobody is looking at it, which is what keeps
  *    it announcing messages and what stops it marking them read.
  *  - Reports whether the page is asking for the QR code or showing the chats.
+ *  - Notices a chat that was read or answered elsewhere — on the phone, in
+ *    WhatsApp's own app — by watching its row in the chat list, and says so,
+ *    so the app can clear what it shows for it. Watching only: nothing is
+ *    clicked or focused, and WhatsApp's idea of what was read is untouched.
  *  - Replies. `__notchy.send(...)` opens the conversation, types the text and
  *    sends it, then attaches each file and sends that.
  *
@@ -35,8 +39,19 @@
       "#side input[role='textbox']",
       "div[contenteditable='true'][data-tab='3']",
     ],
-    chatTitle: ["#pane-side span[title]", "#pane-side [role='gridcell'] span[dir='auto'][title]"],
+    chatTitle: [
+      "#pane-side span[title]",
+      "#pane-side [role='gridcell'] span[dir='auto'][title]",
+      "[role='grid'] span[dir='auto'][title]",
+    ],
     chatRow: ["[role='listitem']", "[role='row']", "div[tabindex='-1']"],
+    // The unread count on a row of the chat list. Its aria-label is localized
+    // ("2 unread messages", "2 mensagens não lidas"), so the span is told
+    // apart by what it says, not by the label's words: see isUnreadCount.
+    unreadBadge: ["[role='gridcell'] span[aria-label]:not([data-icon])", "span[aria-label]:not([data-icon])"],
+    // The tick beside a row's preview when the last message in the chat is
+    // ours: pending, sent, delivered or read.
+    outgoingMark: ["[data-icon^='msg-dblcheck']", "[data-icon^='msg-check']", "[data-icon='msg-time']"],
     openChatTitle: ["#main header span[dir='auto'][title]", "#main header span[title]", "#main header span[dir='auto']"],
     composeBox: [
       "#main footer div[contenteditable='true'][role='textbox']",
@@ -171,14 +186,16 @@
     const opts = options || {};
     const key = newKey();
     keep(key, handle);
+    const chat = String(title == null ? "" : title);
     post({
       type: "message",
       key: key,
-      chat: String(title == null ? "" : title),
+      chat: chat,
       body: String(opts.body == null ? "" : opts.body),
       tag: opts.tag == null ? null : String(opts.tag),
       ts: Date.now(),
     });
+    watchChat(chat);
     return key;
   }
 
@@ -251,6 +268,118 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Read elsewhere. A chat opened on the phone, or in WhatsApp's own app,
+  // loses the unread count on its row in the chat list; a chat answered from
+  // there gets our own message, with its tick, as the row's preview. Either
+  // one is reported as `settled`, with the chat's name as the notification
+  // gave it, and the app clears what it was showing for that chat — the way
+  // WhatsApp's own notification goes once the chat has been dealt with.
+  //
+  // The list is only read. No row is clicked and nothing is focused, so what
+  // WhatsApp thinks was read is exactly what it thought before; the page is
+  // still a background tab as far as it knows.
+  //
+  // A chat is watched from the moment it is announced, and settles only on
+  // evidence: its count has to have been seen before its going means
+  // anything, and its preview has to have been seen without our tick before
+  // the tick means an answer. A selector WhatsApp has since changed, or a
+  // row scrolled out of the list, then clears nothing rather than everything.
+  // ---------------------------------------------------------------------------
+  const watched = new Map();
+  const MAX_WATCHED = 100;
+  let settleTimer = null;
+
+  /// The name as a key: case, spacing and WhatsApp's `~` for someone who is
+  /// not in the contacts all set aside, since the row may show either.
+  function chatKey(name) {
+    return normalize(name).replace(/^~\s*/, "");
+  }
+
+  function watchChat(title) {
+    const key = chatKey(title);
+    // WhatsApp's own "several messages" notification speaks for no chat.
+    if (!key || key === "whatsapp") return;
+    let entry = watched.get(key);
+    if (!entry) {
+      entry = { names: new Set(), armed: false, sawIncoming: false };
+      watched.set(key, entry);
+      while (watched.size > MAX_WATCHED) {
+        watched.delete(watched.keys().next().value);
+      }
+    }
+    // Every spelling the notification used, since the app keys on it as is.
+    entry.names.add(String(title));
+    scheduleSettle();
+  }
+
+  /// A span that is the unread count: it says a number, or its label starts
+  /// with one, whatever the language. The time stamp beside it says "12:34".
+  function isUnreadCount(span) {
+    if (/^\d{1,4}\+?$/.test(normalize(span.textContent))) return true;
+    return /^\d{1,4}\+?(\s|$)/.test(normalize(span.getAttribute("aria-label")));
+  }
+
+  function hasUnreadCount(row) {
+    return findAll("unreadBadge", row).some(isUnreadCount);
+  }
+
+  function rowOf(node) {
+    for (const selector of SELECTORS.chatRow) {
+      const row = node.closest(selector);
+      if (row) return row;
+    }
+    return null;
+  }
+
+  /// The rows of the list by chat key. A row's first titled span is its name;
+  /// the second is the preview, which could say anything, a name included.
+  function rowsByKey(list) {
+    const rows = new Map();
+    for (const title of findAll("chatTitle", list)) {
+      const row = rowOf(title);
+      if (!row || find("chatTitle", row) !== title) continue;
+      const key = chatKey(title.getAttribute("title"));
+      if (key && !rows.has(key)) rows.set(key, row);
+    }
+    return rows;
+  }
+
+  function checkSettled() {
+    settleTimer = null;
+    if (watched.size === 0) return;
+    const list = find("chatList");
+    if (!list) return;
+    const rows = rowsByKey(list);
+    for (const [key, entry] of Array.from(watched.entries())) {
+      const row = rows.get(key) || null;
+      // Not in the list right now — scrolled out of its virtualized rows, or
+      // filtered away. Unknown is not read.
+      if (!row) continue;
+      const answered = find("outgoingMark", row) !== null;
+      if (hasUnreadCount(row)) {
+        entry.armed = true;
+        if (!answered) entry.sawIncoming = true;
+        continue;
+      }
+      const read = entry.armed;
+      const replied = answered && entry.sawIncoming;
+      if (!read && !replied) {
+        if (!answered) entry.sawIncoming = true;
+        continue;
+      }
+      watched.delete(key);
+      for (const name of entry.names) {
+        post({ type: "settled", chat: name });
+      }
+    }
+  }
+
+  function scheduleSettle() {
+    if (watched.size === 0 || settleTimer !== null) return;
+    settleTimer = setTimeout(checkSettled, 500);
+  }
+
+  // ---------------------------------------------------------------------------
   // Signed in or not. Watched rather than polled, and reported on change only.
   // ---------------------------------------------------------------------------
   let lastState = null;
@@ -277,7 +406,10 @@
 
   function watch() {
     const root = document.documentElement || document;
-    new MutationObserver(scheduleState).observe(root, { childList: true, subtree: true });
+    new MutationObserver(function () {
+      scheduleState();
+      scheduleSettle();
+    }).observe(root, { childList: true, subtree: true, characterData: true });
     scheduleState();
   }
 
@@ -362,12 +494,7 @@
       return null;
     }, 8000);
     if (!title) return false;
-    let row = null;
-    for (const selector of SELECTORS.chatRow) {
-      row = title.closest(selector);
-      if (row) break;
-    }
-    press(row || title);
+    press(rowOf(title) || title);
     return true;
   }
 

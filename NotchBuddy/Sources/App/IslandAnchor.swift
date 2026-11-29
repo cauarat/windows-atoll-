@@ -90,7 +90,8 @@ enum IslandAnchor {
     /// `rest` is the resting bar, which is what a drop is aiming with — on a
     /// Mac that is the notch and its tail, which every display measures for
     /// itself, so it is passed in rather than written down. `tab` is the same
-    /// island docked against a side of the screen and standing up.
+    /// island docked against a side of the screen and standing up: as tall as
+    /// what it holds, so the controller passes the tab it is drawing.
     struct Metrics: Equatable, Sendable {
         var rest: CGSize
         var panel: CGSize
@@ -99,19 +100,15 @@ enum IslandAnchor {
         init(rest: CGSize, panel: CGSize, tab: CGSize? = nil) {
             self.rest = rest
             self.panel = panel
-            self.tab = tab ?? IslandAnchor.tabSize(barHeight: rest.height)
+            self.tab = tab ?? IslandAnchor.defaultTab
         }
     }
 
-    /// The docked tab for a resting bar this tall: the bar stood on its end.
-    ///
-    /// As thick as the bar is tall — never under 32, because a tab is something
-    /// a pointer aims at along the edge of the screen — and long enough for
-    /// Mochi at the top and the bar's right-hand side below him.
-    static func tabSize(barHeight h: CGFloat) -> CGSize {
-        let t = max(32, h)
-        return CGSize(width: t, height: 2 * t + 24)
-    }
+    /// The docked tab with nothing pinned to it: Mochi and the "+", which is
+    /// `IslandTabLayout.size(slots: 2)`. Written out because this file is
+    /// compiled on its own by three suites; `tests/IslandTabLayoutTests.swift`
+    /// holds the two to each other.
+    static let defaultTab = CGSize(width: 56, height: 152)
 
     /// Where a dropped island rests: its centre, as a fraction of the work area.
     ///

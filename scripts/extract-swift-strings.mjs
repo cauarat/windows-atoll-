@@ -88,8 +88,9 @@ const callRe = new RegExp(`\\b(?:${CALLS.join("|")})\\(`, "g");
 const labRe = new RegExp(`(?:${LABELLED.join("|")})\\s*`, "g");
 const rows = new Map();
 
-for (const f of readdirSync(SRC).filter((f) => f.endsWith(".swift"))) {
-  if (f === "Localized.swift" || f === "AppLanguage.swift") continue;  // the helpers' own doc comments
+// Recursive: the radial menu lives in Radial/, the phone link in PhoneLink/.
+for (const f of readdirSync(SRC, { recursive: true }).filter((f) => f.endsWith(".swift"))) {
+  if (basename(f) === "Localized.swift" || basename(f) === "AppLanguage.swift") continue;  // the helpers' own doc comments
   if (only && !f.toLowerCase().includes(only.toLowerCase())) continue;
   const s = readFileSync(join(SRC, f), "utf8");
   const take = (arg, swiftUI = true) => {

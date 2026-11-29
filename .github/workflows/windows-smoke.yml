@@ -6,26 +6,34 @@
 # looked at before it reaches a PC.
 #
 # Runs by hand (`gh workflow run "Windows smoke" --ref <branch>`), or on a push
-# to a claude/* branch whose head commit says [smoke]. The screenshots, the
+# to claude/smoke-scratch whose head commit says [smoke]. The screenshots, the
 # window tree and the keyboard's whereabouts at each one, and the app's log
 # come back as the `smoke-shots` artifact: `gh run download <run> -n smoke-shots`.
 name: Windows smoke
 
 on:
   workflow_dispatch:
+  # The scratch branch alone, which is where a [smoke] commit is pushed (a
+  # commit-tree of the branch under test, so the pull request stays clean).
+  # On every claude/** branch this made two skipped runs per push — 94 of the
+  # last 300 runs in the repository were these — and a "skipped" row on every
+  # pull request.
   push:
-    branches: ['claude/**']
+    branches: ['claude/smoke-scratch']
+
+permissions:
+  contents: read
 
 jobs:
   smoke:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[smoke]')
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 50
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -34,7 +42,7 @@ jobs:
       # Restored and saved as two steps, so a run whose screenshots go wrong
       # still leaves the next one a warm build.
       - name: Restore the build cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
@@ -60,7 +68,7 @@ jobs:
 
       - name: Save the build cache
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/.cargo/registry
@@ -658,7 +666,7 @@ jobs:
           Copy-Item (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') $shots -ErrorAction SilentlyContinue
           Get-ChildItem $shots | Format-Table Name, Length
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: smoke-shots

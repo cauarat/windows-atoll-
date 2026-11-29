@@ -35,8 +35,8 @@ A release build (R8 shrinking and obfuscation, resources shrunk, `android.util.L
 `./gradlew assembleRelease`; `lint` depends on it, with a check that no debug log text is left in the APK. Signing keys are never in
 the repository: set `NOTCHY_KEYSTORE_FILE`, `NOTCHY_KEYSTORE_PASSWORD`, `NOTCHY_KEY_ALIAS` (and `NOTCHY_KEY_PASSWORD` if it differs)
 in the environment or in `~/.gradle/gradle.properties`. Without them the release APK is unsigned (it cannot be installed), never signed
-with a debug key. CI (`.github/workflows/android.yml`) builds the debug APK on every pull request and a signed release on an
-`android-v*` tag.
+with a debug key. CI (`.github/workflows/android-build.yml`, run by `ci.yml`) builds the debug APK on every pull request that can
+reach the app, and `android.yml` a signed release on an `android-v*` tag.
 
 Without a computer: open the app and tap *Try the demo*. Or run the pretend computer (fake sessions, a fake approval; a test tool):
 
@@ -58,7 +58,8 @@ it is the computer's phone link.
 - **Requests**: a sheet rises over any screen. Allow needs the fingerprint or screen lock, Deny does not, taps in the first 600 ms are
   ignored, and each request expires after 120 s. Questions from Claude Code can be answered the same way (the computer must allow it).
 - **Island over other apps** (optional, off by default): a black island from the camera cut-out drops while an agent works, shows the
-  result for 10 s and goes back up. Needs Android's "Display over other apps".
+  result for 10 s and goes back up. Needs Android's "Display over other apps". From Android 15 an APK installed from a file gets it
+  only after "Allow restricted settings" in App info; the app then shows the steps (`core/OverlayHelp.kt`).
 - **Chat** (a tab, when the computer offers it), **session details**, **file changes** and **plan usage** are opt-in switches on the
   computer, all off by default; the phone is told only what it asks for and the computer allows.
 - **Pairing**: scan the QR code with the in-app camera (CameraX + zxing, offline) or paste the link; a scan or a `notchy://pair` link

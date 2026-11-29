@@ -1,0 +1,16 @@
+{
+  "about": "A Dock as com.apple.dock stores it, trimmed and anonymised: a file-tile app with a bundle id, one whose label is missing, a spacer, a website, an app with a POSIX path, and two folders. Read by tests/AppRingTests.swift.",
+  "persistent-apps": [
+    { "tile-type": "file-tile", "tile-data": { "bundle-identifier": "com.apple.Safari", "file-label": "Safari", "file-data": { "_CFURLString": "file:///Applications/Safari.app/", "_CFURLStringType": 15 } } },
+    { "tile-type": "file-tile", "tile-data": { "bundle-identifier": "com.example.Editor", "file-data": { "_CFURLString": "file:///Applications/Code%20Editor.app/", "_CFURLStringType": 15 } } },
+    { "tile-type": "spacer-tile", "tile-data": {} },
+    { "tile-type": "url-tile", "tile-data": { "label": "Docs", "url": { "_CFURLString": "https://example.com/", "_CFURLStringType": 15 } } },
+    { "tile-type": "file-tile", "tile-data": { "file-label": "Terminal", "file-data": { "_CFURLString": "/System/Applications/Utilities/Terminal.app", "_CFURLStringType": 0 } } },
+    { "tile-type": "file-tile", "tile-data": { "bundle-identifier": "com.example.NotAnApp", "file-label": "Notes.txt", "file-data": { "_CFURLString": "file:///Users/someone/Notes.txt", "_CFURLStringType": 15 } } }
+  ],
+  "persistent-others": [
+    { "tile-type": "directory-tile", "tile-data": { "file-label": "Downloads", "file-data": { "_CFURLString": "file:///Users/someone/Downloads/", "_CFURLStringType": 15 } } },
+    { "tile-type": "directory-tile", "tile-data": { "file-data": { "_CFURLString": "file:///Users/someone/Projetos%20Novos/", "_CFURLStringType": 15 } } },
+    { "tile-type": "url-tile", "tile-data": { "label": "Site", "url": { "_CFURLString": "https://example.com/", "_CFURLStringType": 15 } } }
+  ]
+}

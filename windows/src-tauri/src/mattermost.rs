@@ -462,6 +462,23 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
     if event == Some("hello") {
         return Incoming::Hello;
     }
+    // A channel you opened on another device: what was waiting on the island
+    // from it is done with, the way its badge goes everywhere else. Older
+    // servers say one channel at a time; newer ones batch them.
+    if event == Some("channel_viewed") || event == Some("multiple_channels_viewed") {
+        let data = frame.get("data");
+        if let Some(channel) = data.and_then(|d| d.get("channel_id")).and_then(Value::as_str) {
+            if !channel.is_empty() {
+                messages::emit_settled(app, messages::MATTERMOST, channel);
+            }
+        }
+        if let Some(times) = data.and_then(|d| d.get("channel_times")).and_then(Value::as_object) {
+            for channel in times.keys().filter(|c| !c.is_empty()) {
+                messages::emit_settled(app, messages::MATTERMOST, channel);
+            }
+        }
+        return Incoming::Ignored;
+    }
     if event != Some("posted") {
         return Incoming::Ignored;
     }
@@ -506,6 +523,13 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
         if message_text.contains(SELF_TEST_MARKER) {
             proto::KIND_DIRECT
         } else {
+            // Your reply, from the app or another device, answers what was
+            // waiting on the island from that channel.
+            if let Some(channel) = post.get("channel_id").and_then(Value::as_str) {
+                if !channel.is_empty() {
+                    messages::emit_settled(app, messages::MATTERMOST, channel);
+                }
+            }
             return Incoming::Ignored;
         }
     } else {

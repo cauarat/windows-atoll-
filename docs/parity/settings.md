@@ -109,7 +109,7 @@ How Windows should be organised to mirror the Mac: split main.ts (2512 lines, on
 
 ### W-04 — Every toggle is a green iOS switch; Mac uses checkboxes (and small accent switches only in Hydration)
 
-- **Mac:** `SettingsView.swift:258,318,341,402,416,440,454,667-668,704,712,1095,1138-1140,1213-1218; IslandSettingsView.swift:80,90,111; RadialSettingsView.swift:12; AgentsSettingsView.swift:14; CharacterSettingsView.swift:319; HydrationSettingsView.swift:32,92-93,160-161,170-171,188` — A Toggle with no style inside a GroupBox renders as a native checkbox: 14x14 rounded square, label 13pt to the RIGHT, ticked state filled with the accent blue and a white check. Only Day streak, Quiet hours and 'Today is hot or I moved more' use .toggleStyle(.switch).controlSize(.small): a small switch with an accent-blue track. Pill rows use a label-hidden checkbox on the trailing edge.
+- **Mac:** `SettingsView.swift:258,318,341,402,416,440,454,667-668,704,712,1095,1138-1140,1213-1218; IslandSettingsView.swift:80,90,111; Radial/AppRingSettingsView.swift:16,29,42,59,70-74; AgentsSettingsView.swift:14; CharacterSettingsView.swift:319; HydrationSettingsView.swift:32,92-93,160-161,170-171,188` — A Toggle with no style inside a GroupBox renders as a native checkbox: 14x14 rounded square, label 13pt to the RIGHT, ticked state filled with the accent blue and a white check. Only Day streak, Quiet hours and 'Today is hot or I moved more' use .toggleStyle(.switch).controlSize(.small): a small switch with an accent-blue track. Pill rows use a label-hidden checkbox on the trailing edge.
 - **Windows:** `windows/src/settings/main.ts:108-116 (toggle), 169-186 (pillToggle); settings.css:161-189` — A 36x20 switch with a green #22c55e track for every boolean, placed to the right of a 132px label column.
 - **Fix:** Add controls.ts macCheckbox(label, on, onChange): <label class=cb><input type=checkbox><span>label</span></label>. Style it 14x14, r3.5, 1px border var(--separator), fill var(--box-fill), checked fill var(--accent), white ✓ glyph, 6px gap, 13px label in var(--label), disabled at 0.4. Use it wherever the Mac has a plain Toggle. Restyle .switch as the macOS small switch (≈26x15, track var(--accent) when on, rgba(128,128,128,.3) when off, white knob with a subtle shadow, no green) and use it only for the 3 Hydration rows.
 - **Phase:** Phase 1
@@ -306,9 +306,9 @@ How Windows should be organised to mirror the Mac: split main.ts (2512 lines, on
 
 ### W-32 — Radial menu pane missing
 
-- **Mac:** `RadialSettingsView.swift:4-121; RadialAction.swift; RadialGeometry.swift:25-26` — GroupBox: checkbox 'Use the radial menu' (default off), hint, permission row (dot #34D399 ok / #F5A524, text, 'Open Settings'), trackpad hint. GroupBox 'What is on the wheel': hint 'Between 2 and 8…', a row per slot (16pt icon, popup of 9 actions, ⌃ ⌄ ⊖ with remove disabled at 2), menu '+ Add' while below 8.
+- **Mac:** `NotchBuddy/Sources/App/Radial/AppRingSettingsView.swift` — the toggle and its Accessibility row; "Open it with" (middle button + the apps that keep their middle click, side button, keyboard shortcut, press twice for the previous app); "On the ring" (Dock apps, other open apps, Dock folders, Trash, Notchy; your apps; hidden from the ring); "In the Notchy slot" (1–9 actions, ⌃ ⌄ ⊖); "Look" (style, accent colour); "Show the ring".
 - **Windows:** `none` — No radial menu exists on Windows.
-- **Fix:** Feature port: a low-level mouse hook (SetWindowsHookEx WH_MOUSE_LL in a Rust thread) detects the left+right chord and suppresses the context menu; a transparent always-on-top wheel window draws the wedges. Windows needs no Accessibility permission, so the permission row becomes a constant 'granted' state or is omitted. Settings pane = a 1:1 port of RadialSettingsView with radialEnabled/radialSlots in settings.rs/state.ts and a RadialAction TS twin, parity-tested.
+- **Fix:** a row-for-row port with the settings in `settings.rs`/`state.ts`. Windows has no Accessibility permission, so its row becomes the trigger-status row (touchpad three-finger tap → middle button on Windows, the portal shortcut on Wayland) — platform-forced.
 - **Phase:** Phase 7
 
 ### W-33 — AI Agents pane missing (and no AI Agents panel at all on Windows)
@@ -548,7 +548,7 @@ An adversarial review of the Phase 1 port, before it merged, compared each pane 
 - AppLanguage raw values and labels vs LANGUAGES/LANGUAGE_LABEL.
 - AgendaRules.leadChoices/defaultLeadMinutes vs the [5,10,15,30,60] literal in main.ts:975.
 - Hydration UI bounds not covered by hydration-parity: goal step 500…4000 ±100, manual target 100…6000 (Windows accepts up to 9999).
-- RadialAction ids, titles, icons, defaults and RadialGeometry min/max wedges (2/8), once a TS twin exists.
+- RadialAction ids, titles, icons and defaults, and AppRingCatalog (`scripts/test-app-ring.sh --dump catalog`: metrics, timings, defaults, 1…9 actions in the Notchy slot), once a TS twin exists.
 - Connection chip strings: Mac 'Connected as %@', 'Connecting…', 'Not connected', 'Waiting for the QR code to be scanned' and the agenda status texts vs CONNECTION_LABEL and the Windows status mapping.
 - Character tile metrics (preview sizes 42/46, name 9.5, colours #16222E/#3B9EFF/#CFE3F7, badge colours) as a small shared constants table.
 - Settings window geometry (720×560, min 640×420) vs lib.rs create_settings_window.

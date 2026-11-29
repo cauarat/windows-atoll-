@@ -48,38 +48,57 @@ private struct RingItem: Identifiable {
     let center: CGPoint
 }
 
-/// One button. A pill's colour and its symbol on the island's own black.
+/// One button: the disc, in a button that opens what it stands for.
 private struct IslandEdgeButtonView: View {
     let action: String
     @ObservedObject var state: AppState
     @State private var hovering = false
+
+    private var builtIn: IslandEdgeAction? { IslandEdgeAction(rawValue: action) }
+
+    var body: some View {
+        Button {
+            if let builtIn { builtIn.perform() } else { openPill(action) }
+        } label: {
+            IslandEdgeDisc(action: action, hovering: hovering)
+        }
+        .buttonStyle(.plain)
+        .help(L(key: IslandEdgeDisc.title(for: action)))
+        .onHover { h in
+            withAnimation(.spring(response: 0.2, dampingFraction: 0.7)) { hovering = h }
+        }
+    }
+}
+
+/// A pill's colour and its symbol on the island's own black: the disc the
+/// ring's buttons are made of, and the docked tab's pinned slots. Draws only;
+/// whoever places it decides what a click does.
+struct IslandEdgeDisc: View {
+    let action: String
+    var hovering: Bool = false
 
     private var pill: PillDefinition? { PillCatalog.definition(for: action) }
     private var builtIn: IslandEdgeAction? { IslandEdgeAction(rawValue: action) }
 
     private var tintHex: String { pill?.color ?? builtIn?.colorHex ?? "#8E939C" }
     private var symbol: String { pill?.icon ?? builtIn?.icon ?? "circle.fill" }
-    private var label: String { pill?.name ?? builtIn?.title ?? action }
+    private var label: String { Self.title(for: action) }
+
+    /// What the button is called: the pill's name, or the action's title.
+    static func title(for action: String) -> String {
+        PillCatalog.definition(for: action)?.name ?? IslandEdgeAction(rawValue: action)?.title ?? action
+    }
 
     var body: some View {
         let tint = Color(hex: tintHex)
-        Button {
-            if let builtIn { builtIn.perform() } else { openPill(action) }
-        } label: {
-            ZStack {
-                Circle().fill(Color(hex: "#0E0F11"))
-                Circle().strokeBorder(tint.opacity(hovering ? 0.75 : 0.22), lineWidth: 1)
-                glyph(tint)
-            }
-            .frame(width: IslandEdgeLayout.diameter, height: IslandEdgeLayout.diameter)
-            .scaleEffect(hovering ? 1.08 : 1)
-            .shadow(color: .black.opacity(0.45), radius: 5, y: 2)
+        ZStack {
+            Circle().fill(Color(hex: "#0E0F11"))
+            Circle().strokeBorder(tint.opacity(hovering ? 0.75 : 0.22), lineWidth: 1)
+            glyph(tint)
         }
-        .buttonStyle(.plain)
-        .help(L(key: label))
-        .onHover { h in
-            withAnimation(.spring(response: 0.2, dampingFraction: 0.7)) { hovering = h }
-        }
+        .frame(width: IslandEdgeLayout.diameter, height: IslandEdgeLayout.diameter)
+        .scaleEffect(hovering ? 1.08 : 1)
+        .shadow(color: .black.opacity(0.45), radius: 5, y: 2)
     }
 
     private var initial: String { String(label.prefix(1)).uppercased() }

@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         setupMenuBarItem()
         setupIsland()
+        // After the island, which shows the ring's Accessibility card.
+        AppRingCoordinator.shared.start()
         #if !APPSTORE
         // Started here, after the island is listening for `.updateOffered`.
         // It used to be created on first use — Settings, or the menu's Check

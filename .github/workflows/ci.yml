@@ -1,0 +1,271 @@
+name: CI
+
+# Everything a change has to pass: on every pull request, whatever its base,
+# and again on notchy once it has merged. One workflow, so one check — "CI
+# result" — says whether all of it passed. That is the check to require in
+# branch protection, and the one auto-merge can wait on.
+#
+#   Changes     which areas the change touches (scripts/ci/changes.sh)
+#   Lint        actionlint on every workflow, shellcheck on the scripts
+#   Mac tests   scripts/run-tests.sh: every Swift suite and its TypeScript twin
+#   Mac build   the Mac app in Release — universal on notchy
+#   Windows     the Windows half of the Rust: cargo test, both crates
+#   Linux       linux-build.yml: tests, the front end, AppImage .deb .rpm
+#   Android     android-build.yml: unit tests, debug build, lint
+#   iPhone      ios-build.yml: the simulator build
+#   CI result   fails if any of the above failed or was cancelled
+#
+# A job whose area did not change is skipped, and a skipped job counts as
+# passed. Nothing is released here: windows.yml, linux.yml, macos-release.yml,
+# android.yml and ios.yml run on their tags, and the last three reuse the very
+# build definitions below, so what a pull request built is what a tag ships.
+#
+# Nothing here can write to the repository, and no secret reaches it: the
+# release workflows alone pass the signing keys, and a build here signs with a
+# throwaway — which is all a pull request from a fork could ever do anyway.
+# Until this file existed, every pull request's Linux build signed with the
+# real updater key, in a job that runs npm, cargo and downloaded AppImage tools.
+#
+# How to add a test suite, read a skipped job or change what runs where:
+# docs/CI.md.
+
+on:
+  pull_request:
+  push:
+    branches: [notchy]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run it made obsolete. On notchy
+# every merge is built to the end: the next release is cut from it, and its
+# caches are the ones every pull request starts from.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      mac: ${{ steps.areas.outputs.mac }}
+      mac_tests: ${{ steps.areas.outputs.mac_tests }}
+      tauri: ${{ steps.areas.outputs.tauri }}
+      android: ${{ steps.areas.outputs.android }}
+      iphone: ${{ steps.areas.outputs.iphone }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A pull request's merge commit and both its parents: enough to diff
+          # it against its base. A push fetches its own base (changes.sh).
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Which areas changed
+        id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            bash scripts/ci/changes.sh --pull-request | tee -a "$GITHUB_OUTPUT"
+          else
+            bash scripts/ci/changes.sh --since "$BEFORE" | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The image has had shellcheck; this only makes sure, since actionlint
+      # without it skips every run: script.
+      - name: shellcheck
+        run: command -v shellcheck || { sudo apt-get update && sudo apt-get install -y shellcheck; }
+
+      - name: Workflows (actionlint, and shellcheck on every run script)
+        run: bash scripts/ci/actionlint.sh
+
+      # Errors only: the warnings that are left are reviewed, not gated.
+      - name: Scripts (shellcheck)
+        run: shellcheck -S error scripts/*.sh scripts/ci/*.sh ios/scripts/*.sh
+
+  mac-tests:
+    name: Mac tests
+    needs: changes
+    if: needs.changes.outputs.mac_tests == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Node 22.6+ for --experimental-strip-types: most suites hold the Swift
+      # to its TypeScript twin, and say so loudly rather than pass without it.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          echo "node $(node --version)"
+
+      # Every scripts/test-*.sh, found rather than listed: a new suite runs
+      # here without touching this file. Three at a time on this runner.
+      - name: Test suites
+        env:
+          TEST_LOG_DIR: ${{ runner.temp }}/test-logs
+        run: bash scripts/run-tests.sh
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-logs
+          path: ${{ runner.temp }}/test-logs
+          retention-days: 7
+
+  mac-build:
+    name: Mac build
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
+    # Named, not macos-latest: an image change moves Xcode under the build,
+    # and it should do that in a commit of its own, not on a Tuesday.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: XcodeGen
+        run: bash scripts/ci/install-xcodegen.sh
+
+      - name: Generate the project
+        working-directory: NotchBuddy
+        run: xcodegen
+
+      # Release, the configuration that ships. A pull request builds the
+      # runner's own architecture, half the work; notchy builds both, as
+      # scripts/package-mac-dmg.sh does for a release. Left to the defaults
+      # this was arm64 only everywhere, so a change that broke the Intel half
+      # would have been found by the tag.
+      - name: Build
+        env:
+          UNIVERSAL: ${{ github.event_name == 'push' }}
+        run: |
+          archs=()
+          if [ "$UNIVERSAL" = true ]; then archs=(ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO); fi
+          xcodebuild \
+            -project NotchBuddy/NotchBuddy.xcodeproj \
+            -scheme NotchBuddy \
+            -configuration Release \
+            -resultBundlePath "$RUNNER_TEMP/NotchBuddy.xcresult" \
+            build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            ${archs[@]+"${archs[@]}"}
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: mac-build-xcresult
+          path: ${{ runner.temp }}/NotchBuddy.xcresult
+          retention-days: 7
+
+  windows:
+    name: Windows
+    needs: changes
+    if: needs.changes.outputs.tauri == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Dependencies only, keyed on Cargo.lock and the compiler, and written by
+      # notchy alone: every pull request reads it, none writes its own. A cache
+      # a pull request saves is one no other pull request can read, and the
+      # Linux builds had filled the repository's 10 GB with copies of one.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: windows -> target
+          shared-key: windows
+          save-if: ${{ github.ref == 'refs/heads/notchy' }}
+
+      # tauri.conf.json bundles the relay, and the build script refuses to run
+      # until the file exists. Tests never read it.
+      - name: Hook placeholder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path target/release | Out-Null
+          New-Item -ItemType File -Force -Path target/release/coucou-hook.exe | Out-Null
+
+      # Both crates. This is the only place before a release that compiles the
+      # cfg(windows) half — the Linux build compiles the other, and a Mac
+      # neither — and until now it left out hook/src/win.rs.
+      - name: cargo test
+        run: cargo test --workspace --locked
+
+  linux:
+    name: Linux
+    needs: changes
+    if: needs.changes.outputs.tauri == 'true'
+    uses: ./.github/workflows/linux-build.yml
+    with:
+      ci: true
+
+  android:
+    name: Android
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    uses: ./.github/workflows/android-build.yml
+    with:
+      ci: true
+
+  iphone:
+    name: iPhone
+    needs: changes
+    if: needs.changes.outputs.iphone == 'true'
+    uses: ./.github/workflows/ios-build.yml
+    with:
+      ci: true
+
+  # The one check to require. `always()`, so it reports even when a job above
+  # failed, was skipped or was cancelled — and a cancelled run is not a pass.
+  ok:
+    name: CI result
+    if: always()
+    needs: [changes, lint, mac-tests, mac-build, windows, linux, android, iphone]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed, or had nothing to check
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key)\t\(.value.result)"' <<<"$NEEDS" > results.tsv
+          {
+            echo "### CI result"
+            echo ""
+            echo "| Job | Result |"
+            echo "|---|---|"
+            awk -F'\t' '{ print "| " $1 " | " $2 " |" }' results.tsv
+          } >> "$GITHUB_STEP_SUMMARY"
+          awk -F'\t' '{ printf "%-10s %s\n", $1, $2 }' results.tsv
+          if grep -qvE $'\t(success|skipped)$' results.tsv; then
+            echo "::error::Not every job passed: see the table in the run summary."
+            exit 1
+          fi
