@@ -417,7 +417,8 @@ enum BackgroundGrace {
 
 #if DEBUG
 /// `NOTCHY_DEMO=sessions|approval|question|finished` fills the store with a made-up picture, for
-/// looking at the screens in the simulator. Never in a Release build; nothing of it is sent anywhere.
+/// looking at the screens in the simulator (`chat` opens the chat tab on it, in MainView). Never in a
+/// Release build; nothing of it is sent anywhere.
 enum DemoSeed {
     @MainActor static func applyIfAsked() {
         let env = ProcessInfo.processInfo.environment
@@ -425,6 +426,11 @@ enum DemoSeed {
         // "Open in Notchy?" and the app's own alert both need a tap nobody can script).
         if let link = env["NOTCHY_PAIR_LINK"], PhoneStore.shared.offer(link: link) {
             PhoneStore.shared.confirmPairing()
+        }
+        // `NOTCHY_ISLAND_POSITION=top-centre|bottom-centre` puts the island there, and keeps it there, as
+        // a drag or Settings would.
+        if let position = env["NOTCHY_ISLAND_POSITION"], PhoneIslandPlace(rawValue: position) != nil {
+            UserDefaults.standard.set(position, forKey: PhoneIslandPlace.key)
         }
         guard let mode = env["NOTCHY_DEMO"] else { return }
         PhoneStore.shared.debugSeed(mode)

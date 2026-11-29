@@ -15,6 +15,8 @@ struct PhoneBotView: View {
     var mini = false
     var interactive = true
     var paused = false
+    /// Each change is a happy emote, as the Mac's island gives one when it is taken up to be carried.
+    var cheer = 0
 
     @StateObject private var engine = BotEngine()
     @State private var look: CGPoint = .zero
@@ -47,6 +49,7 @@ struct PhoneBotView: View {
         .gesture(interactive ? drag : nil)
         .simultaneousGesture(interactive ? TapGesture().onEnded { engine.slap() } : nil)
         .onChange(of: state) { _, new in engine.setState(new) }
+        .onChange(of: cheer) { _, _ in engine.triggerEmote(.happy) }
         .onAppear {
             engine.isMini = mini
             engine.setState(state, force: true)
@@ -118,13 +121,15 @@ struct SizedMochi: View {
     var diameter: CGFloat
     var glow = true
     var interactive = true
+    var cheer = 0
 
     var body: some View {
         let canvas = diameter / 0.6
         let overhang: CGFloat = 40
         ZStack {
             if glow { BotGlow(state: state, diameter: diameter) }
-            PhoneBotView(state: state, color: color, character: character, particleOverhang: overhang, interactive: interactive)
+            PhoneBotView(state: state, color: color, character: character, particleOverhang: overhang, interactive: interactive,
+                         cheer: cheer)
                 .frame(width: canvas, height: canvas + overhang)
                 .offset(y: -overhang / 2)
         }

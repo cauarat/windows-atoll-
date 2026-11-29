@@ -20,10 +20,17 @@ enum IslandPalette {
 }
 
 /// The island's outline: flat across the top where it meets the screen edge, rounded below.
-/// (IslandShape, expanded: convex top corners of radius `topRadius`.)
+/// (IslandShape, expanded: convex top corners of radius `topRadius`.) At the bottom of the screen it is
+/// the same outline the other way up — `cornerRadius: 0, topRadius: 34` — and carried, rounded all round;
+/// the corners morph from one to the other as it moves.
 struct IslandShape: Shape {
     var cornerRadius: CGFloat
     var topRadius: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(cornerRadius, topRadius) }
+        set { cornerRadius = newValue.first; topRadius = newValue.second }
+    }
 
     func path(in rect: CGRect) -> Path {
         let width = rect.width, height = rect.height
