@@ -17,7 +17,9 @@
 
 import { CLOSE_MS, OPEN_DAMPING, OPEN_RESPONSE, Spring, Tracked, clamp } from "../core/anim";
 import { radiusCss } from "../core/anchor";
-import { ROUNDED_CORNER, botPosition, restingLayout, type BotPlacement } from "../core/layout";
+import { DEFAULT_TAB_SLOTS, ROUNDED_CORNER, botPosition, restingLayout, type BotPlacement } from "../core/layout";
+import { outlinePath, slotCenter, type Slot } from "../core/tab";
+import { buildSlots } from "../island/tabSlots";
 import {
   compactContent, replicaOrigin, replicaTarget, showsMochi,
   type CompactContent, type ReplicaLayout, type ReplicaTarget, type RestingState, type RestingTask,
@@ -71,6 +73,9 @@ export class Replica {
   private shown: boolean | null = null;
   private gridKey = "";
   private canvasKey = "";
+  /** The docked tab's column, beside the island like the live one's (island/tabSlots.ts). */
+  private readonly tabSlotsEl: HTMLElement;
+  private tabKey = "";
   private clockText = "";
 
   private running = false;
@@ -83,7 +88,8 @@ export class Replica {
     this.compactTimer = h("div", { id: "compact-timer" });
     this.islandEl = h("div", { id: "island" },
       this.botCanvas, this.miniGrid, this.compactTimer, this.cue.el);
-    root.append(this.islandEl);
+    this.tabSlotsEl = h("div", { id: "tab-slots" });
+    root.append(this.islandEl, this.tabSlotsEl);
   }
 
   /**
@@ -144,7 +150,7 @@ export class Replica {
     const resting = this.resting;
     if (!layout || !resting) return;
     const was = this.target;
-    const t = replicaTarget(layout, resting.mode);
+    const t = replicaTarget(layout, resting.mode, resting.tabSlots.length || DEFAULT_TAB_SLOTS);
     this.target = t;
     this.bot = botPosition(t.mode, "overview", t.h, 0, "automatic", false, t.form);
     const hide = State.settings.hideCharacters;
@@ -222,17 +228,25 @@ export class Replica {
     el.style.height = `${hh}px`;
     // Never more than half a side: a hidden tab is a strip 4 wide (island.ts).
     el.style.borderRadius = radiusCss(t.anchor, Math.min(ROUNDED_CORNER, w / 2, hh / 2));
+    // Resting as a docked tab it is OpenBot's dock, as the live island draws
+    // it: the shouldered outline as a clip, and the column beside it.
+    const tab = t.form === "tab" && t.mode === "compact";
+    el.style.clipPath = tab ? `path("${outlinePath(w, hh, t.square === "right")}")` : "";
+    this.tabSlotsEl.style.left = `${x}px`;
+    this.tabSlotsEl.style.top = `${y}px`;
+    this.syncTabSlots(tab ? resting.tabSlots : [], resting.tabWearer);
 
     // What the bar keeps on its right, where the island's compact bar keeps it
-    // (`applyGeometry`): under Mochi on a tab, 40 in from the end on a bar.
+    // (`applyGeometry`): the cue's slot on a tab, 40 in from the end on a bar.
     const content = this.content;
     const rest = restingLayout(w, hh);
-    const c = rest.contentCenter;
-    this.miniGrid.style.opacity = content === "grid" ? "1" : "0";
+    const cueAt = tab ? resting.tabSlots.findIndex((s) => s.kind === "cue") : -1;
+    const c = cueAt >= 0 ? slotCenter(cueAt) : rest.contentCenter;
+    this.miniGrid.style.opacity = content === "grid" && !tab ? "1" : "0";
     this.miniGrid.style.left = `${c.x - 14.5}px`;
     this.miniGrid.style.top = `${c.y - 14.5}px`;
     this.miniGrid.style.transform = rest.miniGridScale < 1 ? `scale(${rest.miniGridScale})` : "";
-    if (content === "grid") tickMiniBots(dt);
+    if (content === "grid" || tab) tickMiniBots(dt);
 
     const timer = content === "timer" ? resting.timer : null;
     this.compactTimer.style.opacity = timer ? "1" : "0";
@@ -265,8 +279,30 @@ export class Replica {
     this.cue.el.style.left = `${c.x - 6}px`;
     this.cue.el.style.top = `${c.y - 7.2}px`;
 
-    this.botCanvas.style.opacity = this.mochi && this.botSize.value >= 1 ? "1" : "0";
+    // A character chosen for the tab draws in Mochi's slot; Mochi steps aside.
+    const wearsOther = tab && resting.tabWearer != null;
+    this.botCanvas.style.opacity = this.mochi && this.botSize.value >= 1 && !wearsOther ? "1" : "0";
     if (this.mochi) this.drawMochi(dt);
+  }
+
+  /** The column the live island sent, built once per change — the island's `syncTabSlots`. */
+  private syncTabSlots(slots: RestingState["tabSlots"], wearer: string | null) {
+    const key = `${slots.map((s) => `${s.kind}:${s.id ?? ""}`).join("|")}@${wearer ?? ""}@${window.devicePixelRatio || 1}`;
+    if (key === this.tabKey) return;
+    this.tabKey = key;
+    const toSlot = (s: RestingState["tabSlots"][number]): Slot => {
+      switch (s.kind) {
+        case "character": return { kind: "character", id: s.id ?? "" };
+        case "pinned": return { kind: "pinned", id: s.id ?? "" };
+        default: return { kind: s.kind };
+      }
+    };
+    const taskFor = (id: string) => {
+      const spec = slots.find((s) => s.task?.id === id)?.task;
+      return spec ? asTask(spec) : null;
+    };
+    this.tabSlotsEl.replaceChildren(...buildSlots(slots.map(toSlot), wearer, taskFor, []));
+    pruneMiniBots();
   }
 
   /**

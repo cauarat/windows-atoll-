@@ -1,0 +1,144 @@
+// The docked tab's geometry — the TypeScript half of
+// tests/IslandTabLayoutTests.swift. The Swift suite dumps its answers to
+// tests/fixtures/island-tab.tsv and this file asks windows/src/core/tab.ts the
+// same questions, row by row, then holds core/layout.ts and core/anchor.ts to
+// the sizes they repeat.
+//
+// Run by scripts/test-island-tab.sh.
+
+import { readFileSync } from "node:fs";
+import * as tab from "../windows/src/core/tab.ts";
+import { TAB_W, botPosition, tabHeight } from "../windows/src/core/layout.ts";
+import { DEFAULT_TAB } from "../windows/src/core/anchor.ts";
+import { HANDLE_REACH, handleZone } from "../windows/src/core/grab.ts";
+
+const table = process.env.TABLE;
+if (!table) throw new Error("TABLE=tests/fixtures/island-tab.tsv must point at the Swift dump");
+const rows = readFileSync(table, "utf8").split("\n").filter((l) => l.length > 0).map((l) => l.split("\t"));
+
+let failures = 0;
+let counted = 0;
+function check(ok: boolean, what: string) {
+  counted++;
+  if (!ok) { failures++; console.log(`  ✗ ${what}`); }
+}
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+const num = (s: string) => Number(s);
+
+const CONSTS: Record<string, number> = {
+  width: tab.TAB_WIDTH, disc: tab.DISC, gap: tab.GAP, pitch: tab.PITCH, ear: tab.EAR_RADIUS,
+  corner: tab.CORNER_RADIUS, shoulder: tab.SHOULDER, first: tab.FIRST_SLOT, tail: tab.TAIL,
+  plus: tab.PLUS_GLYPH, handleRadius: tab.HANDLE_RADIUS, handleDrop: tab.HANDLE_DROP,
+  handleReach: tab.HANDLE_REACH, handleStroke: tab.HANDLE_STROKE, hoverScale: tab.HOVER_SCALE,
+  pickerWidth: tab.PICKER_WIDTH, pickerRow: tab.PICKER_ROW, pickerHeader: tab.PICKER_HEADER,
+  pickerInset: tab.PICKER_INSET, pickerDivider: tab.PICKER_DIVIDER, pickerGap: tab.PICKER_GAP,
+};
+const COUNTS: Record<string, number> = {
+  defaultSlots: tab.DEFAULT_SLOTS, maxSlots: tab.MAX_SLOTS, maxCharacters: tab.MAX_CHARACTERS,
+};
+
+console.log("IslandTabLayout — tab.ts against the Swift table");
+for (const r of rows) {
+  const [kind] = r;
+  switch (kind) {
+    case "const": {
+      const v = CONSTS[r[1]];
+      check(v !== undefined && near(v, num(r[2])), `${r[1]} is ${r[2]} (got ${v})`);
+      break;
+    }
+    case "count": {
+      const v = COUNTS[r[1]];
+      check(v === num(r[2]), `${r[1]} is ${r[2]} (got ${v})`);
+      break;
+    }
+    case "height":
+      check(near(tab.tabHeight(num(r[1])), num(r[2])), `${r[1]} slots stand ${r[2]} tall (got ${tab.tabHeight(num(r[1]))})`);
+      check(near(tabHeight(num(r[1])), num(r[2])), `layout.ts agrees ${r[1]} slots stand ${r[2]} tall`);
+      break;
+    case "slot": {
+      const c = tab.slotCenter(num(r[1]));
+      check(near(c.x, num(r[2])) && near(c.y, num(r[3])), `slot ${r[1]} is at ${r[2]},${r[3]} (got ${c.x},${c.y})`);
+      break;
+    }
+    case "hit": {
+      const got = tab.slotAt({ x: num(r[1]), y: num(r[2]) }, num(r[3]));
+      const want = r[4] === "-" ? null : num(r[4]);
+      check(got === want, `(${r[1]},${r[2]}) on a ${r[3]}-slot tab is slot ${r[4]} (got ${got})`);
+      break;
+    }
+    case "handle": {
+      const a = tab.handleArc(num(r[2]), r[1] === "right");
+      const ok = near(a.cx, num(r[3])) && near(a.cy, num(r[4])) && near(a.r, num(r[5]))
+        && near(a.startDegrees, num(r[6])) && near(a.endDegrees, num(r[7])) && a.clockwise === (r[8] === "1");
+      check(ok, `${r[1]} handle at ${r[2]}: ${JSON.stringify(a)} vs ${r.slice(3).join(" ")}`);
+      break;
+    }
+    case "ink":
+      check(near(tab.handleInkBottom(num(r[2])), num(r[3])), `${r[1]} handle ink ends at ${r[3]}`);
+      break;
+    case "outline": {
+      const pts = tab.outlinePoints(tab.TAB_WIDTH, num(r[2]), r[1] === "right", num(r[3]), num(r[4]));
+      let ok = pts.length === 8;
+      for (let i = 0; i < 8 && ok; i++) {
+        ok = near(pts[i].x, num(r[5 + 2 * i])) && near(pts[i].y, num(r[6 + 2 * i]));
+      }
+      check(ok, `${r[1]} outline at ${r[2]} (ear ${r[3]}, corner ${r[4]}): ${JSON.stringify(pts)}`);
+      // The SVG path visits the same points: each is spelt out in it, in order.
+      // With no ear the ear's ends are not visited, and with no corner the
+      // corner's are not — a radius-0 arc is skipped, not drawn.
+      const d = tab.outlinePath(tab.TAB_WIDTH, num(r[2]), r[1] === "right", num(r[3]), num(r[4]));
+      const spelt = (p: { x: number; y: number }) => `${Math.round(p.x * 100) / 100} ${Math.round(p.y * 100) / 100}`;
+      const expectedVisits = pts.filter((_, i) => !((num(r[3]) === 0 && (i === 1 || i === 6)) || (num(r[4]) === 0 && (i === 3 || i === 4))));
+      let at = 0, inOrder = true;
+      for (const p of expectedVisits) {
+        const k = d.indexOf(spelt(p), at);
+        if (k < 0) { inOrder = false; break; }
+        at = k + 1;
+      }
+      check(inOrder, `${r[1]} outline path at ${r[2]} visits its turning points in order: ${d}`);
+      break;
+    }
+    case "picker": {
+      const s = tab.pickerSize(num(r[1]), num(r[2]));
+      check(near(s.w, num(r[3])) && near(s.h, num(r[4])), `a picker of ${r[1]} rows, ${r[2]} dividers is ${r[3]}×${r[4]} (got ${s.w}×${s.h})`);
+      break;
+    }
+    case "origin": {
+      const size = tab.pickerSize(13, 1);
+      const p = tab.pickerOrigin(num(r[2]), size, r[1] === "right",
+        { x: num(r[3]), y: num(r[4]), w: num(r[5]), h: num(r[6]) });
+      check(near(p.x, num(r[7])) && near(p.y, num(r[8])), `${r[1]} picker for slot ${r[2]} opens at ${r[7]},${r[8]} (got ${p.x},${p.y})`);
+      break;
+    }
+    case "maxfit":
+      check(tab.maxSlotsFitting(num(r[1])) === num(r[2]), `${r[1]} tall fits ${r[2]} slots (got ${tab.maxSlotsFitting(num(r[1]))})`);
+      break;
+    case "slots": {
+      const pinned = r[1] === "-" ? [] : r[1].split(",");
+      const chars = r[2] === "-" ? [] : r[2].split(",");
+      const got = tab.slotsFor(pinned, chars, r[3] === "1").map(tab.slotKey).join(",");
+      check(got === r[4], `slots(${r[1]}; ${r[2]}; cue ${r[3]}) = ${r[4]} (got ${got})`);
+      break;
+    }
+    default:
+      throw new Error(`the table has a row kind this test does not know: ${kind}`);
+  }
+}
+
+console.log("\nIslandTabLayout — the sizes the other files repeat");
+check(TAB_W === tab.TAB_WIDTH, "layout.ts TAB_W is the tab's width");
+const mochi = botPosition("compact", "overview", tab.tabHeight(2), 0, "automatic", false, "tab");
+check(mochi.cx === tab.slotCenter(0).x && mochi.cy === tab.slotCenter(0).y && mochi.diameter === tab.DISC,
+  "layout.ts puts Mochi in the first slot, a disc wide");
+check(DEFAULT_TAB.w === tab.TAB_WIDTH && near(DEFAULT_TAB.h, tab.tabHeight(tab.DEFAULT_SLOTS)),
+  "anchor.ts DEFAULT_TAB is Mochi and the +");
+check(HANDLE_REACH === tab.HANDLE_REACH, "grab.ts reaches as far under the tab as the handle");
+const zone = handleZone(tab.tabSize(5));
+check(zone.x === 0 && zone.y === 314 && zone.w === 56 && zone.h === 24, "the handle band is the tab's own width");
+check(counted > 0, `the table has rows to check (${counted})`);
+
+if (failures > 0) {
+  console.log(`\n${failures} check(s) failed`);
+  process.exit(1);
+}
+console.log(`\nIsland tab layout (TypeScript): ${counted} checks passed`);

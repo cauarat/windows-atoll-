@@ -197,6 +197,13 @@
 "Where you dropped it" = "Where you dropped it";
 "Opening" = "Opening";
 "No buttons yet." = "No buttons yet.";
+"Side tab" = "Side tab";
+"Docked to a side of the screen, Notchy rests as a tab: Mochi on top, then what is pinned here, then a + that pins more. Resting the pointer on it opens nothing — click Mochi for the card, a button for its view." = "Docked to a side of the screen, Notchy rests as a tab: Mochi on top, then what is pinned here, then a + that pins more. Resting the pointer on it opens nothing — click Mochi for the card, a button for its view.";
+"Show every character on the tab" = "Show every character on the tab";
+"Character on the tab" = "Character on the tab";
+"Automatic" = "Automatic";
+"Nothing pinned yet." = "Nothing pinned yet.";
+"Pin to the tab" = "Pin to the tab";
 "%lld s" = "%lld s";
 "  for %@" = "  for %@";
 "Give each pill its own face. The colour still comes from the pill, so you always know who is talking." = "Give each pill its own face. The colour still comes from the pill, so you always know who is talking.";

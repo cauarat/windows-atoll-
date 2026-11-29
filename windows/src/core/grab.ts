@@ -26,8 +26,11 @@ export const HEADER_HEIGHT = 42;
 /** The header's own buttons reach this far in from each end; the zone stops short of them on a narrow card. */
 export const HEADER_BUTTONS = 120;
 
-/** How far past a docked tab's lower end its handle can be caught. */
-export const HANDLE_REACH = 20;
+/**
+ * How far past a docked tab's lower end its handle can be caught —
+ * `HANDLE_REACH` in core/tab.ts, the band the window keeps for the arc.
+ */
+export const HANDLE_REACH = 24;
 
 export interface Point {
   x: number;
@@ -53,9 +56,12 @@ export function headerZone(islandWidth: number, notchWidth: number): Rect {
   return { x: (islandWidth - zw) / 2, y: 0, w: zw, h: HEADER_HEIGHT };
 }
 
-/** The handle under a docked tab: the band just past the tab. */
+/**
+ * The handle under a docked tab: the band just past the tab's bottom tip, as
+ * wide as the tab — the arc never leaves its width.
+ */
 export function handleZone(tab: { w: number; h: number }): Rect {
-  return { x: -4, y: tab.h, w: tab.w + 8, h: HANDLE_REACH };
+  return { x: 0, y: tab.h, w: tab.w, h: HANDLE_REACH };
 }
 
 // ── When a press becomes a drag ───────────────────────────────────────────────

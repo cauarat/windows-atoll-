@@ -16,6 +16,8 @@
     "skipForwardSeconds": 10,
     "islandSnow": true,
     "christmasMusic": true,
+    "tabShowsAllCharacters": false,
+    "tabCharacter": "automatic",
     "homeContent": "notifications",
     "displayMode": "cursor",
     "autostart": false

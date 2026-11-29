@@ -176,7 +176,7 @@ struct IslandReplicaView: View {
         let mode: IslandMode = state.mode == .expanded ? .compact : state.mode
         let (w, h) = islandSize(mode: mode, view: .overview,
                                 nw: layout.geometry.width, nh: layout.geometry.height,
-                                form: layout.form)
+                                form: layout.form, tabSlots: state.tabSlots.count)
         let W = layout.footprint.width, H = layout.footprint.height
         // Against the bezel the footprint is pressed to.
         let x: CGFloat = layout.form == .tab
@@ -193,9 +193,14 @@ struct IslandReplicaView: View {
         if !(mode == .hidden && layout.inNotch) {
             ZStack(alignment: .topLeading) {
                 IslandShape(width: w, height: h, cornerRadius: IslandConst.roundedCorner,
-                            topRadius: 0, square: layout.square)
+                            topRadius: 0, square: layout.square,
+                            shoulder: layout.form == .tab && mode == .compact ? 1 : 0)
                     .fill(Color.black)
-                if opacity > 0, diameter > 0, !state.hideCharacters || mode == .compact {
+                // A tab wearing a chosen character draws that one in Mochi's
+                // slot below, as the live island does.
+                let wearsOther = layout.form == .tab && mode == .compact
+                    && state.tabCharacter != AppState.tabCharacterAutomatic
+                if opacity > 0, diameter > 0, !state.hideCharacters || mode == .compact, !wearsOther {
                     BotCanvasView(state: state, passive: true)
                         .frame(width: diameter / 0.6, height: diameter / 0.6)
                         .position(x: cx, y: cy)
@@ -203,7 +208,9 @@ struct IslandReplicaView: View {
                 }
                 if mode == .compact {
                     Group {
-                        if FocusTimer.shared.isActive {
+                        if layout.form == .tab {
+                            IslandTabContent(state: state, hydration: hydration, passive: true)
+                        } else if FocusTimer.shared.isActive {
                             CompactTimerBadge()
                                 .frame(maxWidth: resting.isVertical ? w - 4 : nil)
                                 .position(x: resting.isVertical ? resting.contentCenter.x : w - 44,
