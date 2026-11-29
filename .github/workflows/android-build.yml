@@ -1,0 +1,136 @@
+name: Android build
+
+# How Notchy for Android (android/) is built and tested: unit tests, a debug
+# build and lint, and on a release a release APK. Called, never triggered: by
+# ci.yml for every change that can reach it (`ci: true`) and by android.yml for
+# a tag or a dry run, so a pull request runs exactly what a release does.
+#
+# Gradle downloads its plugins and libraries here, so this runs with a
+# read-only token that is not kept on disk; only android.yml's publish job,
+# which runs none of that code, may write to the repository. The release
+# signing key is read only on a release, and only android.yml passes it in: a
+# build without it is left unsigned rather than signed with a debug key.
+
+on:
+  workflow_call:
+    inputs:
+      ci:
+        description: Called by ci.yml. Tests and the debug build only, nothing kept for a release.
+        type: boolean
+        default: false
+    secrets:
+      NOTCHY_KEYSTORE_BASE64:
+        required: false
+      NOTCHY_KEYSTORE_PASSWORD:
+        required: false
+      NOTCHY_KEY_ALIAS:
+        required: false
+      NOTCHY_KEY_PASSWORD:
+        required: false
+    outputs:
+      version:
+        description: versionName in app/build.gradle.kts.
+        value: ${{ jobs.build.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults: { run: { working-directory: android } }
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-node@v7
+        with: { node-version: '22' }
+      # v5, not v6: gradle/actions v6 moved its caching into a proprietary
+      # component, and upgrading is accepting its terms of use — the owner's
+      # call, not a version bump's. setup-gradle writes its cache from the
+      # default branch only, which until ci.yml ran on notchy meant never:
+      # every run began with "Gradle User Home cache not found".
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      - name: Strings are up to date
+        run: node scripts/gen-strings.mjs --check
+
+      - name: No ads, billing or analytics
+        # The app talks to the paired computer and nothing else; none of these may ever be in the build.
+        # ScanScreenTest reads this file and checks the list still names mlkit.
+        run: "! grep -rEi 'admob|play-services|billingclient|firebase|crashlytics|com.google.android.gms|mlkit' app/build.gradle.kts"
+
+      - name: Tests, debug build, lint
+        run: ./gradlew testDebugUnitTest assembleDebug lint --console=plain
+
+      - name: Version
+        id: version
+        run: echo "version=$(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+
+      - name: The tag matches the version
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ "$GITHUB_REF_NAME" != "android-v$VERSION" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match versionName $VERSION in app/build.gradle.kts." >&2
+            exit 1
+          fi
+
+      # The keystore arrives base64-encoded in a secret and lives only in the
+      # runner's temp folder for this one build.
+      - name: Release APK
+        if: (startsWith(github.ref, 'refs/tags/android-v') || github.event_name == 'workflow_dispatch') && !inputs.ci
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NOTCHY_KEYSTORE_BASE64 }}
+          NOTCHY_KEYSTORE_PASSWORD: ${{ secrets.NOTCHY_KEYSTORE_PASSWORD }}
+          NOTCHY_KEY_ALIAS: ${{ secrets.NOTCHY_KEY_ALIAS }}
+          NOTCHY_KEY_PASSWORD: ${{ secrets.NOTCHY_KEY_PASSWORD }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/android-v') }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            ks="$RUNNER_TEMP/notchy-release.jks"
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ks"
+            export NOTCHY_KEYSTORE_FILE="$ks"
+            echo "Signing with the release key."
+          elif [ "$IS_TAG" = "true" ]; then
+            echo "NOTCHY_KEYSTORE_BASE64 is not set. A published APK has to be signed with the release key, or no installed copy can update to it." >&2
+            exit 1
+          else
+            echo "No release key here: the release APK is left unsigned and must not be published."
+          fi
+          ./gradlew assembleRelease --console=plain
+          rm -f "$RUNNER_TEMP/notchy-release.jks"
+          mkdir -p ../release
+          apks=(app/build/outputs/apk/release/*.apk)
+          cp "${apks[0]}" "../release/Notchy-Android-$VERSION.apk"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notchy-android-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        if: (startsWith(github.ref, 'refs/tags/android-v') || github.event_name == 'workflow_dispatch') && !inputs.ci
+        with:
+          name: notchy-android-release
+          path: release/*.apk
+          if-no-files-found: error
+
+      # Lint's and the tests' HTML reports: what a red run is about.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: android-reports
+          path: |
+            android/app/build/reports
+            android/app/build/test-results
+          retention-days: 7

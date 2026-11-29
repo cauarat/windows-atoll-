@@ -37,3 +37,4 @@ bash scripts/test-screen-geometry.sh
 
 - One topic per PR, with a short GIF or screenshot for anything visual.
 - Build must pass with no new warnings.
+- Run `bash scripts/run-tests.sh` first. On the PR, the **CI result** check has to be green; [`docs/CI.md`](docs/CI.md) says what it runs.

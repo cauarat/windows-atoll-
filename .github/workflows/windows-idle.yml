@@ -14,32 +14,40 @@
 # the same tree, not for quoting.
 #
 # Runs by hand (`gh workflow run "Windows idle" --ref <branch>`), or on a push
-# to a claude/* branch whose head commit says [idle]. The tables and the app's
+# to claude/idle-scratch whose head commit says [idle]. The tables and the app's
 # log come back as the `idle-cost` artifact, and the totals in the run summary.
 name: Windows idle
 
 on:
   workflow_dispatch:
+  # The scratch branch alone, which is where a [idle] commit is pushed (a
+  # commit-tree of the branch under test, so the pull request stays clean).
+  # On every claude/** branch this made two skipped runs per push — 94 of the
+  # last 300 runs in the repository were these — and a "skipped" row on every
+  # pull request.
   push:
-    branches: ['claude/**']
+    branches: ['claude/idle-scratch']
+
+permissions:
+  contents: read
 
 jobs:
   idle:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[idle]')
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 60
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: windows/package-lock.json
 
       - name: Restore the build cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
@@ -69,7 +77,7 @@ jobs:
 
       - name: Save the build cache
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             ~/.cargo/registry
@@ -176,7 +184,7 @@ jobs:
           Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value (@('```') + $lines + @('```'))
           $lines
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: idle-cost
