@@ -23,12 +23,15 @@ Windows and Linux: `cd windows && npm install && npm run tauri dev`
 
 ## Tests, and the crash the island hides
 ```
-for s in scripts/test-*.sh; do bash "$s" || break; done   # the whole suite
-bash scripts/check-crashes.sh                             # did the app fall over?
+bash scripts/run-tests.sh        # the whole suite, side by side (-j 1; or words to pick suites)
+bash scripts/check-crashes.sh    # did the app fall over?
 ```
 Each `scripts/test-*.sh` compiles one unit with `swiftc` against its own
-`tests/*Tests.swift`; there is no runner, so the list is the suite and
-`.github/workflows/build.yml` is where a new one gets registered.
+`tests/*Tests.swift`. `scripts/run-tests.sh` finds them all, so a new suite is
+registered nowhere: CI (`.github/workflows/ci.yml`) runs whatever is there. Do
+not add a step per suite to a workflow. `docs/CI.md` says what CI runs for which
+change, how to read a skipped job, and how to dry-run a release workflow;
+`bash scripts/ci/actionlint.sh` before pushing a workflow edit.
 
 `scripts/check-crashes.sh` reads the crash reports macOS writes for Notchy and
 fails only on ones newer than the installed build. Run it before saying a change
