@@ -823,17 +823,13 @@
     "es": "Automático",
     "pt-BR": "Automático"
   },
-  "Pinned buttons show": {
-    "es": "Los botones fijados muestran",
-    "pt-BR": "Os botões fixados mostram"
+  "Icon": {
+    "es": "Icono",
+    "pt-BR": "Ícone"
   },
-  "The app's icon": {
-    "es": "El icono de la app",
-    "pt-BR": "O ícone do app"
-  },
-  "Mochi, in its colours": {
-    "es": "Mochi, con sus colores",
-    "pt-BR": "O Mochi, nas cores dele"
+  "Mascot": {
+    "es": "Mascota",
+    "pt-BR": "Mascote"
   },
   "Nothing pinned yet.": {
     "es": "Todavía no hay nada fijado.",

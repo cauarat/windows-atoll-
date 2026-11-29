@@ -18,7 +18,6 @@
     "christmasMusic": true,
     "tabShowsAllCharacters": false,
     "tabCharacter": "automatic",
-    "tabPinnedLook": "icon",
     "homeContent": "notifications",
     "displayMode": "cursor",
     "autostart": false

@@ -8,6 +8,7 @@
 // "Big screen" (Layout) is not here yet: Windows has no setting for the large
 // island's size, and that group comes with it (docs/parity W-27, Phase 3).
 
+import { tabCanPin, tabHasMascot } from "../../core/tabPins";
 import "./island.css";
 import { t } from "../../core/i18n";
 import {
@@ -569,20 +570,9 @@ function sideTabBox(): HTMLElement {
     },
     { width: 180, ariaLabel: t("Character on the tab") },
   );
-  const look = popup<"icon" | "mochi">(
-    [{ value: "icon", label: t("The app's icon") },
-     { value: "mochi", label: t("Mochi, in its colours") }],
-    settings.tabPinnedLook,
-    (next) => {
-      settings.tabPinnedLook = next;
-      void save();
-    },
-    { width: 180, ariaLabel: t("Pinned buttons show") },
-  );
   subscribe("settings", () => {
     all.set(settings.tabShowsAllCharacters);
     who.set(settings.tabCharacter);
-    look.set(settings.tabPinnedLook);
   });
   return groupBox({ title: t("Side tab"), gap: 10 },
     hint(t("Docked to a side of the screen, Notchy rests as a tab: Mochi on top, then what is pinned "
@@ -590,7 +580,6 @@ function sideTabBox(): HTMLElement {
       + "the card, a button for its view. Drag a button up or down the tab to move it.")),
     all,
     inlineRow(h("span", { text: t("Character on the tab") }), spacer(), who),
-    inlineRow(h("span", { text: t("Pinned buttons show") }), spacer(), look),
     pinnedEditor(),
   );
 }
@@ -631,11 +620,30 @@ function pinnedEditor(): HTMLElement {
     const down = glyph("chevron.down", "down", t("Move down"), () => swap(1));
     const remove = glyph("minus.circle", "remove", t("Remove"), () =>
       store(list.filter((_, i) => i !== index)));
+    // Its icon, or its mascot: the pill's own Mochi, the timer's or the
+    // site's in their colours, the water's glass. Settings, the Agenda and
+    // the Clipboard have no mascot and no choice (IslandTabPinnedEditor).
+    const wears = new Set(settings.tabMascots ?? []);
+    const choice = tabHasMascot(action)
+      ? popup<"icon" | "mascot">(
+        [{ value: "icon", label: t("Icon") }, { value: "mascot", label: t("Mascot") }],
+        wears.has(action) ? "mascot" : "icon",
+        (next) => {
+          const set = new Set(settings.tabMascots ?? []);
+          if (next === "mascot") set.add(action);
+          else set.delete(action);
+          settings.tabMascots = [...set];
+          void save();
+        },
+        { width: 96, ariaLabel: t("Mascot") },
+      )
+      : null;
     const el = inlineRow(
       colorDot(colorOf(action), 10),
       markFor(action),
       h("span", { class: "ip-ring-name", text: name }),
       spacer(),
+      ...(choice ? [choice] : []),
       up, down, remove,
     );
     el.classList.add("ip-ring-row");
@@ -644,8 +652,8 @@ function pinnedEditor(): HTMLElement {
 
   function addMenu(list: string[]): HTMLElement | null {
     const taken = new Set(list);
-    const actions = EDGE_ACTIONS.filter((a) => !taken.has(a.id));
-    const pills = availablePills().filter((p) => !taken.has(p.id));
+    const actions = EDGE_ACTIONS.filter((a) => tabCanPin(a.id) && !taken.has(a.id));
+    const pills = availablePills().filter((p) => tabCanPin(p.id) && !taken.has(p.id));
     if (actions.length === 0 && pills.length === 0) return null;
     const entries: MenuEntry[] = actions.map((a) => ({ label: t(a.title), onSelect: () => store([...list, a.id], { key: "add", row: -1 }) }));
     if (actions.length > 0 && pills.length > 0) entries.push("separator");
@@ -658,7 +666,7 @@ function pinnedEditor(): HTMLElement {
 
   function paint(spot = focusedSpot(editor)): void {
     const list = settings.tabPinned ?? [];
-    const signature = JSON.stringify(list);
+    const signature = JSON.stringify([list, settings.tabMascots ?? []]);
     if (signature === painted) return;
     painted = signature;
     closeMenus();

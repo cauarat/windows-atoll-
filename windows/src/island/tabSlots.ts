@@ -12,6 +12,7 @@
 import { DISC, PLUS_GLYPH, slotCenter, slotKey, type Slot } from "../core/tab";
 import { edgeAction } from "../core/edgeRing";
 import { INTEGRATION_AGENTS, type AgentTask } from "../core/state";
+import { tabHasMascot } from "../core/tabPins";
 import { createMiniBot } from "../mochi/minibots";
 import { h, svg } from "../views/dom";
 import { ICONS } from "../views/icons";
@@ -43,17 +44,17 @@ export function discTitle(action: string, tasks: readonly AgentTask[]): string {
 /** How wide a worn character's body is: the circle a symbol sits on — `IslandEdgeDisc.characterBody`. */
 export const CHARACTER_BODY = 22;
 
-/** What a pinned pill's disc shows — `AppState.tabPinnedLook`. */
-export type PinnedLook = "icon" | "mochi";
-
 /**
  * A pill's colour and its mark on the island's own black — IslandEdgeDisc,
  * the look `.ring-btn` has, in a `div` that takes no click of its own.
- * `character` is the pill's own Mochi to wear in place of the mark, when
- * the tab is set to show them; the ring never passes one.
+ * `character` is a mascot to wear in place of the mark — the pill's own
+ * Mochi in its colour, the timer's or the site's — when Settings says so for
+ * this button; with `water`, a level that makes him a glass of water, the
+ * water button's. The ring never passes one.
  */
 export function buildDisc(
   action: string, tasks: readonly AgentTask[], character: AgentTask | null = null,
+  water: (() => number | null) | null = null,
 ): HTMLElement {
   const task = tasks.find((x) => x.id === action) ?? INTEGRATION_AGENTS.find((x) => x.id === action);
   const built = edgeAction(action);
@@ -65,7 +66,7 @@ export function buildDisc(
   const logo = PILL_LOGOS[action];
   const site = action === "site" && !task;
   const mark = character
-    ? createMiniBot(character, CHARACTER_BODY)
+    ? createMiniBot(character, CHARACTER_BODY, water ? { water } : {})
     : site
       ? siteGlyph(DISC)
       : logo
@@ -102,13 +103,14 @@ export function buildPlus(): HTMLElement {
  * The column's elements, one per slot, each at its slot's place inside a
  * container at the tab's origin. `wearer` is a character chosen for the tab
  * (null for the focused task's, which the island's own Mochi draws); a slot
- * drawing a character asks `taskFor` for it, and so does a pinned pill when
- * `look` has it wear its own. A built-in is not an app and keeps its symbol.
+ * drawing a character asks `taskFor` for it, and so does a pinned button in
+ * `mascots` — the ids wearing their mascot (`tabHasMascot` says who can),
+ * the water's with today's level from `water`.
  */
 export function buildSlots(
   slots: readonly Slot[], wearer: string | null,
   taskFor: (id: string) => AgentTask | null, tasks: readonly AgentTask[],
-  look: PinnedLook = "icon",
+  mascots: ReadonlySet<string> = new Set(), water: () => number = () => 0,
 ): HTMLElement[] {
   return slots.map((slot, i) => {
     const c = slotCenter(i);
@@ -134,8 +136,9 @@ export function buildSlots(
         break;
       }
       case "pinned": {
-        const pill = INTEGRATION_AGENTS.some((p) => p.id === slot.id);
-        el.append(buildDisc(slot.id, tasks, look === "mochi" && pill ? taskFor(slot.id) : null));
+        const wears = mascots.has(slot.id) && tabHasMascot(slot.id);
+        el.append(buildDisc(slot.id, tasks, wears ? taskFor(slot.id) : null,
+          wears && slot.id === "hydration" ? water : null));
         break;
       }
       case "add":

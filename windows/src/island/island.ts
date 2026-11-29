@@ -49,6 +49,7 @@ import {
   type Drag, type Slot,
 } from "../core/tab";
 import { RING_MARKS, buildDisc, buildSlots } from "./tabSlots";
+import { builtInTask, tabCanPin, tabHasMascot } from "../core/tabPins";
 import { ATO_PILL, AtoDriver, atoFestiveFrom, atoStateFor, drawAtoInBotFrame, reactionFrom } from "../ato/view";
 import type { RestingState } from "../core/replica";
 import {
@@ -2032,9 +2033,7 @@ export class Island {
   /** `AppState.tabSlots`: Mochi, the cue, the other characters, what is pinned, the "+". */
   private tabSlots(): Slot[] {
     const s = State.settings;
-    const known = (s.tabPinned ?? []).filter((id) =>
-      INTEGRATION_AGENTS.some((p) => p.id === id)
-      || (edgeAction(id) != null && (id !== "agenda" || s.agendaEnabled)));
+    const known = (s.tabPinned ?? []).filter((id) => tabCanPin(id) && (id !== "agenda" || s.agendaEnabled));
     const wearer = s.tabCharacter === "automatic" ? State.focusTask?.id ?? null : s.tabCharacter;
     const characters = s.tabShowsAllCharacters && !s.hideCharacters
       ? State.tasks.map((x) => x.id).filter((id) => id !== wearer)
@@ -2057,15 +2056,15 @@ export class Island {
     return this.tabResting() && State.settings.tabCharacter !== "automatic";
   }
 
-  /** The task a slot draws a character for: the loaded one, or the catalogue's stand-in. */
+  /** The task a slot draws a character for: the loaded one, the catalogue's stand-in, or a built-in's. */
   private tabTask(id: string): AgentTask | null {
-    return State.tasks.find((x) => x.id === id) ?? INTEGRATION_AGENTS.find((p) => p.id === id) ?? null;
+    return State.tasks.find((x) => x.id === id) ?? INTEGRATION_AGENTS.find((p) => p.id === id) ?? builtInTask(id);
   }
 
   private syncTabSlots(slots: readonly Slot[]) {
     const wearer = State.settings.tabCharacter === "automatic" ? null : State.settings.tabCharacter;
-    const look = State.settings.tabPinnedLook;
-    const key = `${slots.map(slotKey).join("|")}@${wearer ?? ""}@${look}@${window.devicePixelRatio || 1}`;
+    const mascots = new Set(State.settings.tabMascots ?? []);
+    const key = `${slots.map(slotKey).join("|")}@${wearer ?? ""}@${[...mascots].join(",")}@${window.devicePixelRatio || 1}`;
     if (key !== this.tabKey) {
       // The same buttons in another order — a dragged one let go — keep
       // their elements and slide into line, as the Mac's keyed views do;
@@ -2076,7 +2075,8 @@ export class Island {
       const had = this.tabKey;
       this.tabKey = key;
       if (!wasDragging || !this.rearrangeTabSlots(slots, had)) {
-        this.tabSlotsEl.replaceChildren(...buildSlots(slots, wearer, (id) => this.tabTask(id), State.tasks, look));
+        this.tabSlotsEl.replaceChildren(...buildSlots(slots, wearer, (id) => this.tabTask(id), State.tasks,
+          mascots, () => Hydration.level));
         pruneMiniBots();
       }
     }
@@ -2205,13 +2205,13 @@ export class Island {
         ? { id: task.id, color: task.color, state: task.state, emote: task.emote ?? null, miniEye: task.miniEye ?? null }
         : null;
     };
-    const wears = State.settings.tabPinnedLook === "mochi";
+    const mascots = new Set(State.settings.tabMascots ?? []);
     return this.tabSlots().map((slot) => ({
       kind: slot.kind,
       id: "id" in slot ? slot.id : null,
       task: slot.kind === "character" ? spec(slot.id)
         : slot.kind === "mochi" && wearer ? spec(wearer)
-        : slot.kind === "pinned" && wears && INTEGRATION_AGENTS.some((p) => p.id === slot.id) ? spec(slot.id)
+        : slot.kind === "pinned" && mascots.has(slot.id) && tabHasMascot(slot.id) ? spec(slot.id)
         : null,
     }));
   }
@@ -2270,11 +2270,11 @@ export class Island {
 
   /** The rows, in the order the ring's "Add a button" menu offers them. */
   private pickerActions() {
-    return EDGE_ACTIONS.filter((a) => a.id !== "agenda" || State.settings.agendaEnabled);
+    return EDGE_ACTIONS.filter((a) => tabCanPin(a.id) && (a.id !== "agenda" || State.settings.agendaEnabled));
   }
 
   private pickerPills() {
-    return INTEGRATION_AGENTS.filter((p) => p.id !== "integration_music" || State.media != null);
+    return INTEGRATION_AGENTS.filter((p) => tabCanPin(p.id) && (p.id !== "integration_music" || State.media != null));
   }
 
   private pickerSizeNow() {
@@ -3689,7 +3689,8 @@ export class Island {
       atoConnection: State.messageStatus.ato?.state ?? null,
       tabSlots: this.anchorGeom.dock ? this.restingTabSlots() : [],
       tabWearer: State.settings.tabCharacter === "automatic" ? null : State.settings.tabCharacter,
-      tabPinnedLook: State.settings.tabPinnedLook,
+      tabMascots: State.settings.tabMascots ?? [],
+      tabWater: Hydration.level,
     };
     const sent = JSON.stringify(resting);
     if (sent === this.restingSent) return;

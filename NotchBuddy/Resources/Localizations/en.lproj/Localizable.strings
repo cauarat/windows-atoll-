@@ -202,9 +202,8 @@
 "Show every character on the tab" = "Show every character on the tab";
 "Character on the tab" = "Character on the tab";
 "Automatic" = "Automatic";
-"Pinned buttons show" = "Pinned buttons show";
-"The app's icon" = "The app's icon";
-"Mochi, in its colours" = "Mochi, in its colours";
+"Icon" = "Icon";
+"Mascot" = "Mascot";
 "Nothing pinned yet." = "Nothing pinned yet.";
 "Pin to the tab" = "Pin to the tab";
 "%lld s" = "%lld s";

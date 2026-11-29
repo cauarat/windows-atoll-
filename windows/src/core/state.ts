@@ -390,11 +390,10 @@ export interface Settings {
    */
   tabPinned: string[];
   /**
-   * What a pinned pill's button on the docked tab shows: "icon", the app's
-   * own, or "mochi", the pill's character in its colour; the built-ins keep
-   * their symbols (`AppState.tabPinnedLook`).
+   * The pinned buttons that wear their mascot in place of their icon, by id
+   * — chosen per button in Settings (`AppState.tabMascots`).
    */
-  tabPinnedLook: "icon" | "mochi";
+  tabMascots: string[];
   /**
    * The Agenda tab: today's meetings from Actuar's commercial panel, with a
    * heads-up before each. Off unless somebody turns it on.
@@ -483,7 +482,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tabShowsAllCharacters: false,
   tabCharacter: "automatic",
   tabPinned: [],
-  tabPinnedLook: "icon",
+  tabMascots: [],
   agendaEnabled: false,
   agendaLeadMinutes: 15,
   agendaNotifyOnboarding: true,

@@ -64,9 +64,9 @@ enum SettingsDefaults {
     static let tabShowsAllCharacters = false
     /// Which character the tab wears: the focused task's, as the bar does.
     static let tabCharacter = "automatic"
-    /// What a pinned pill's button shows: the app's icon, or "mochi" — the
-    /// pill's own character in its colour. The built-ins keep their symbols.
-    static let tabPinnedLook = "icon"
+    /// The pinned buttons wearing their mascot in place of their icon, by
+    /// id: none to begin with, every button its icon.
+    static let tabMascots: [String] = []
 
     // MARK: The Settings window
 

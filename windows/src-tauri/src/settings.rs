@@ -208,11 +208,10 @@ pub struct Settings {
     /// `AppState.tabPinned`. Rust only carries it.
     #[serde(default)]
     pub tab_pinned: Vec<String>,
-    /// What a pinned pill's button on the docked tab shows: "icon", the app's
-    /// own, or "mochi", the pill's character — `AppState.tabPinnedLook`. Rust
-    /// only carries it.
-    #[serde(default = "default_tab_pinned_look")]
-    pub tab_pinned_look: String,
+    /// The pinned buttons wearing their mascot in place of their icon, by id
+    /// — `AppState.tabMascots`. Rust only carries it.
+    #[serde(default)]
+    pub tab_mascots: Vec<String>,
     /// The Agenda tab: today's meetings from Actuar's commercial panel, and a
     /// heads-up before each. Off by default — it is an Actuar tool, and most
     /// people have no panel to read. Rust only carries these four; the island
@@ -363,10 +362,6 @@ fn default_christmas_music() -> bool {
 
 fn default_tab_character() -> String {
     "automatic".to_string()
-}
-
-fn default_tab_pinned_look() -> String {
-    "icon".to_string()
 }
 
 fn default_agenda_lead_minutes() -> u32 {
@@ -531,7 +526,7 @@ impl Default for Settings {
             tab_shows_all_characters: false,
             tab_character: default_tab_character(),
             tab_pinned: Vec::new(),
-            tab_pinned_look: default_tab_pinned_look(),
+            tab_mascots: Vec::new(),
             agenda_enabled: false,
             agenda_lead_minutes: default_agenda_lead_minutes(),
             agenda_notify_onboarding: true,

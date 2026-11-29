@@ -202,9 +202,8 @@
 "Show every character on the tab" = "Mostrar todos os personagens na aba";
 "Character on the tab" = "Personagem na aba";
 "Automatic" = "Automático";
-"Pinned buttons show" = "Os botões fixados mostram";
-"The app's icon" = "O ícone do app";
-"Mochi, in its colours" = "O Mochi, nas cores dele";
+"Icon" = "Ícone";
+"Mascot" = "Mascote";
 "Nothing pinned yet." = "Nada fixado ainda.";
 "Pin to the tab" = "Fixar na aba";
 "%lld s" = "%lld s";

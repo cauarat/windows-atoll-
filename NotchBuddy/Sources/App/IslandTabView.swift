@@ -71,7 +71,8 @@ struct IslandTabContent: View {
             MiniBotCanvasView(task: state.tabTask(for: id))
                 .frame(width: canvas, height: canvas)
         case .pinned(let action):
-            IslandEdgeDisc(action: action, hovering: hovering, character: pinnedCharacter(action))
+            let mascot = pinnedMascot(action)
+            IslandEdgeDisc(action: action, hovering: hovering, character: mascot?.task, water: mascot?.water)
         case .add:
             ZStack {
                 Circle().fill(Color.white.opacity(hovering ? 0.07 : 0))
@@ -83,12 +84,13 @@ struct IslandTabContent: View {
         }
     }
 
-    /// The pill's own Mochi for a pinned button, when the tab is set to show
-    /// them. A built-in is not an app and keeps its symbol.
-    private func pinnedCharacter(_ action: String) -> AgentTask? {
-        guard state.tabPinnedLook == AppState.tabPinnedLookMochi,
-              PillCatalog.definition(for: action) != nil else { return nil }
-        return state.tabTask(for: action)
+    /// The mascot a pinned button wears, when Settings says so for it: the
+    /// pill's own Mochi in its colour, the timer's or the site's, or — with
+    /// today's level — the water's glass.
+    private func pinnedMascot(_ action: String) -> (task: AgentTask, water: Double?)? {
+        guard state.tabMascots.contains(action), AppState.tabHasMascot(action) else { return nil }
+        let water = action == IslandEdgeAction.hydration.rawValue ? hydration.level : nil
+        return (state.tabTask(for: action), water)
     }
 }
 
@@ -103,8 +105,8 @@ struct IslandTabPickerView: View {
     @State private var hoveringRow: String? = nil
 
     /// The rows, in the order the ring's "Add a button" menu offers them.
-    static var builtIns: [IslandEdgeAction] { IslandEdgeAction.allCases.filter(\.isAvailable) }
-    static var pills: [PillDefinition] { PillCatalog.available }
+    static var builtIns: [IslandEdgeAction] { IslandEdgeAction.allCases.filter { $0.isAvailable && $0.pinsToTab } }
+    static var pills: [PillDefinition] { PillCatalog.available.filter { AppState.tabCanPin($0.id) } }
 
     /// How big the card is for the rows it has today: what the layout places
     /// and the controller's click-through reads.
