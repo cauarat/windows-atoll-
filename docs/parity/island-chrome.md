@@ -74,7 +74,7 @@ IslandContainer is a ZStack(topLeading), back to front:
 
 Motion lives in IslandMotion: an open spring of 0.34/0.78, a close curve of (.45,0,.2,1) over 0.22 s, and grow/shrink variants scaled by distance travelled.
 
-Separate windows: AgentsPanelController (420x480 floating panel), RadialMenuController (268x268, opened by RadialChordTap, a CGEventTap feeding RadialChordMachine), ClipboardPanel, CloseHotKey (Carbon RegisterEventHotKey) and SoundEngine (a pool of 3 AVAudioPlayers per sound).
+Separate windows: AgentsPanelController (420x480 floating panel), AppRingController (the radial menu's ring of apps: a non-activating panel above the island with a click shield, fed by AppRingInputTap, a CGEventTap on its own thread, through AppRingTriggerMachine), ClipboardPanel, CloseHotKey (Carbon RegisterEventHotKey) and SoundEngine (a pool of 3 AVAudioPlayers per sound).
 
 Header: left Home / Chat / Clipboard; right Agenda? / Hydration / Timer; then gear, speaker and X (dismiss).
 
@@ -120,7 +120,7 @@ Logic files mostly have one-to-one counterparts:
 - views/views.ts buildHeader ↔ IslandHeader. It has 2 extra tabs (Integrations, Site), kept by the owner; the right-hand order and every glyph are the Mac's (IC-G04, IC-G39).
 
 No Windows counterpart at all for:
-- RadialAction, RadialChord, RadialChordTap, RadialGeometry, RadialMenu
+- RadialAction and the radial menu's app ring (Radial/AppRing*.swift, IC-G07)
 - AgentsPanel and AgentsPanelView
 - IslandDisplays (per-display selection)
 - the IslandScreenGeometry no-notch sizes and height overrides
@@ -469,7 +469,7 @@ Found with IC-G39.
 - botPosition: dump (cx,cy,d,opacity) for every mode × view × several island heights, including hidden on notch and no-notch, and compare with layout.ts botPosition.
 - PillOpen: run tests/PillOpenTests.swift's cases against core/pillOpen.ts (opensTarget, opensTargetAt with POINTER_SLOP 6, pillTarget). The TS file is a port with no test of its own.
 - IslandDisplays.chosen/active rules (empty = all, nothing matching = all, cursor display else first), against a TS/Rust port if G18 adds a per-display selection.
-- RadialChordMachine and RadialGeometry: reuse tests/RadialChordTests.swift's input/output table for a Rust port (wedge(dx,dy,count), angle(of:), centre clamping, minWedges/maxWedges).
+- AppRingTriggerMachine and AppRingGeometry: run tests/fixtures/app-ring/gesture.json (the scenarios tests/AppRingTests.swift runs) against the Rust port, and compare `scripts/test-app-ring.sh --dump catalog` and `--dump geometry` (tiers, radius, slot angles, aim, wave scale, fan arcs, screen clamp) with the TS and Rust twins.
 - CountdownBar constants (white 0.35, 2 px, radius 2, max 160, window min(10, 0.6×(autoClose+0.34))) against countdownWidth in island.ts.
 - SoundEngine name list (28) against SOUND_NAMES in sound.ts, plus a table of island event → sound name on each side (open/close/peek/lift/drop/hover/love/slap/annoyed/question/approval/blip). Would catch G05, G22, G23 and G24.
 - CloseHotKey.isAllowed and the default (⌃⌥X) against acceleratorFrom and default_close_shortcut, documenting the intended platform mapping (⌘→Win? ⌃→Ctrl, ⌥→Alt).
