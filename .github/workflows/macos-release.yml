@@ -92,6 +92,11 @@ jobs:
           security import "$RUNNER_TEMP/notchy-signing.p12" -k "$KEYCHAIN" \
             -P "$P12_PASSWORD" -f pkcs12 -T /usr/bin/codesign
           rm -f "$RUNNER_TEMP/notchy-signing.p12"
+          # codesign may use the key without asking, since nobody is here to
+          # click Always Allow; and it finds the key at all only in a
+          # keychain on the search list, whatever --keychain says.
+          # scripts/test-signing.sh sets up its throwaway keychain the same
+          # way, so that it tests this.
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
             -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
           security list-keychains -d user | xargs security list-keychains -d user -s "$KEYCHAIN"

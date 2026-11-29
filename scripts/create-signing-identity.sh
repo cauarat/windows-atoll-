@@ -118,6 +118,19 @@ EOF
     || die "security could not import it into $login"
   rm -f "$TMP/identity.p12" "$TMP/cert.pem"
 
+  # In the login keychain, check below makes macOS ask whether codesign may use
+  # the key, and Always Allow is the answer. scripts/test-signing.sh's
+  # throwaway keychain has nobody to answer on a runner, so the test hands
+  # over that keychain's password, and codesign is let in here the way the
+  # release workflow lets it into its own. Never the login keychain this way:
+  # set-key-partition-list rewrites every signing key in the keychain it is
+  # given, and the Always Allow dialog changes this key alone.
+  if [ -n "${NOTCHY_SIGNING_KEYCHAIN:-}" ] && [ -n "${NOTCHY_SIGNING_KEYCHAIN_PASSWORD:-}" ]; then
+    security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+      -k "$NOTCHY_SIGNING_KEYCHAIN_PASSWORD" "$login" >/dev/null \
+      || die "security could not let codesign use the key in $login"
+  fi
+
   # In lower case, as `codesign -d -r-` prints it, so that anyone holding the
   # two side by side sees the same string.
   tr '[:upper:]' '[:lower:]' <<<"$sha" >"$NOTCHY_SIGNING_SHA1_FILE"

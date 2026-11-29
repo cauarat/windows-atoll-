@@ -33,8 +33,12 @@
 # NOTCHY_SIGNING_KEYCHAIN, when set, is the only keychain looked in, the one
 # handed to codesign and the one create-signing-identity.sh makes the
 # certificate in: the release workflow's own temporary keychain, and the
-# throwaway one scripts/test-signing.sh makes. NOTCHY_SIGNING_SHA1_FILE
-# replaces the pinned file, for that test alone.
+# throwaway one scripts/test-signing.sh makes. Both also put it on the
+# keychain search list, and that is not optional: on macOS 26, the runner's,
+# codesign finds no identity in a keychain that is not on it, --keychain or
+# not, while find-identity lists it all the same. NOTCHY_SIGNING_SHA1_FILE
+# replaces the pinned file, and NOTCHY_SIGNING_KEYCHAIN_PASSWORD lets the
+# creator open the key to codesign, for that test alone.
 
 NOTCHY_SIGNING_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 NOTCHY_SIGNING_SHA1_FILE=${NOTCHY_SIGNING_SHA1_FILE:-$NOTCHY_SIGNING_DIR/notchy-signing.sha1}
@@ -109,8 +113,14 @@ notchy_sign() {
   # ${keychain[@]+…} because an empty array is "unbound" to the bash 3.2 that
   # Xcode runs build scripts with, under set -u.
   /usr/bin/codesign --force --deep --timestamp=none --sign "$sha" ${keychain[@]+"${keychain[@]}"} \
-    --entitlements "$NOTCHY_ENTITLEMENTS" "$app" \
-    || { echo "error: codesign failed on $app" >&2; return 1; }
+    --entitlements "$NOTCHY_ENTITLEMENTS" "$app" || {
+    echo "error: codesign failed on $app" >&2
+    # "no identity found" for an identity find-identity has just listed.
+    if [ ${#keychain[@]} -gt 0 ]; then
+      echo "error: if $NOTCHY_SIGNING_KEYCHAIN is not on the keychain search list (security list-keychains -d user), that is why: codesign on macOS 26 looks for the identity there alone" >&2
+    fi
+    return 1
+  }
   /usr/bin/codesign --verify --deep --strict "$app" \
     || { echo "error: the signature on $app does not verify" >&2; return 1; }
 
