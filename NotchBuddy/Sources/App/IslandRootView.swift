@@ -443,26 +443,35 @@ struct IslandContainer: View {
         .onChange(of: state.replyAttachments.count) { _, _ in resizeForAttachments() }
         .onChange(of: state.replyNotice) { _, _ in resizeForAttachments() }
         .onChange(of: state.messageBodyOverflow) { _, _ in resizeForAttachments() }
-        .onAppear {
-            let (w, h) = islandSize(mode: state.mode, view: state.view,
-                                    progress: state.uploadProgress,
-                                    nw: state.notchWidth, nh: state.notchHeight,
-                                    home: state.homeContent, player: state.homeShowsPlayer,
-                                                           large: state.largeIslandSize,
-                                                           attachments: state.replyAttachments.count,
-                                                           notice: state.replyNotice != nil,
-                                bodyOverflow: state.messageBodyOverflow,
-                                form: state.islandPlacement.form,
-                                tabSlots: state.tabSlots.count)
-            islandWidth      = w
-            islandHeight     = state.view == .prompt ? chatPromptHeight : h
-            cornerRadius     = state.mode == .expanded ? IslandConst.expandedCorner : IslandConst.roundedCorner
-            islandTopRadius  = 0
-            tabShoulder      = shoulder(mode: state.mode)
-        }
+        .onAppear { applyInitialGeometry() }
         .onReceive(NotificationCenter.default.publisher(for: .botGreet)) { _ in
             greetNotif.toggle()
         }
+    }
+
+    /// The first frame's size and corners. A method, not the `onAppear`
+    /// closure's body: Swift types a multi-statement closure as one expression,
+    /// and Xcode 26's compiler gave up on this one in Release ("unable to
+    /// type-check this expression in reasonable time") once the shoulder line
+    /// joined it. Statements in a method are checked one at a time.
+    private func applyInitialGeometry() {
+        let (w, h) = islandSize(mode: state.mode, view: state.view,
+                                progress: state.uploadProgress,
+                                nw: state.notchWidth, nh: state.notchHeight,
+                                home: state.homeContent, player: state.homeShowsPlayer,
+                                large: state.largeIslandSize,
+                                attachments: state.replyAttachments.count,
+                                notice: state.replyNotice != nil,
+                                bodyOverflow: state.messageBodyOverflow,
+                                form: state.islandPlacement.form,
+                                tabSlots: state.tabSlots.count)
+        let isPrompt: Bool = state.view == .prompt
+        let isExpanded: Bool = state.mode == .expanded
+        islandWidth      = w
+        islandHeight     = isPrompt ? chatPromptHeight : h
+        cornerRadius     = isExpanded ? IslandConst.expandedCorner : IslandConst.roundedCorner
+        islandTopRadius  = 0
+        tabShoulder      = shoulder(mode: state.mode)
     }
 
     private func modeOrder(_ m: IslandMode) -> Int {
