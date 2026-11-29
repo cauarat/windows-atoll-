@@ -182,6 +182,46 @@ enum IslandTabLayout {
         return p.copy(using: &flip) ?? p
     }
 
+    // MARK: – The ears a bar or a card grows against its bezel
+
+    /// Where a bar or a card meets its bezel it keeps its whole rectangle and
+    /// grows two ears outside it: concave fillets of this radius at its two
+    /// corners on the bezel, so the black flows into the edge instead of
+    /// meeting it square — the prototype's `#island::before/::after`, 14 pt.
+    /// The tab alone wears the dock's shoulders (`outlinePath`) instead.
+    static let bezelEar: CGFloat = 14
+
+    /// The two ears for a rectangle `w` by `h` against `bezel`, as closed
+    /// subpaths outside it, island-local. Built against the top; the others
+    /// are this turned — a reflection for the sides, which a fill does not mind.
+    static func earsPath(width w: CGFloat, height h: CGFloat, bezel: IslandAnchor.Bezel,
+                         ear e: CGFloat = bezelEar) -> CGPath {
+        let p = CGMutablePath()
+        guard e > 0 else { return p }
+        let l = bezel == .top || bezel == .bottom ? w : h
+        // The left ear: the fillet between the bezel, the left edge and the
+        // circle at (-e, e). Angles are CoreGraphics' in a y-down space.
+        p.move(to: CGPoint(x: -e, y: 0))
+        p.addArc(center: CGPoint(x: -e, y: e), radius: e,
+                 startAngle: 3 * .pi / 2, endAngle: 2 * .pi, clockwise: false)
+        p.addLine(to: CGPoint(x: 0, y: 0))
+        p.closeSubpath()
+        // The right ear, the same the other way round.
+        p.move(to: CGPoint(x: l, y: 0))
+        p.addLine(to: CGPoint(x: l, y: e))
+        p.addArc(center: CGPoint(x: l + e, y: e), radius: e,
+                 startAngle: .pi, endAngle: 3 * .pi / 2, clockwise: false)
+        p.closeSubpath()
+        var t: CGAffineTransform
+        switch bezel {
+        case .top:    return p
+        case .bottom: t = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: h)
+        case .left:   t = CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: 0)
+        case .right:  t = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: w, ty: 0)
+        }
+        return p.copy(using: &t) ?? p
+    }
+
     // MARK: – The handle
 
     /// An arc, as `Path.addArc` takes one in a y-down view: `clockwise` walks
@@ -264,5 +304,71 @@ enum IslandTabLayout {
         if out.count > maxSlots - 1 { out = Array(out.prefix(maxSlots - 1)) }
         out.append(.add)
         return out
+    }
+
+    // MARK: – Moving a pinned button along the column
+    //
+    // A dock's buttons are arranged on the dock: press one, drag it up or
+    // down, let go. The pinned buttons are one contiguous run of the column,
+    // after the characters and before the "+", and a button never leaves it.
+
+    /// The run of pinned slots, or nil with fewer than two: one button has
+    /// nowhere to go, so a press on it carries the tab as a press on any
+    /// other slot does.
+    static func pinnedRange(in slots: [Slot]) -> Range<Int>? {
+        var lo: Int? = nil
+        var hi = -1
+        for (i, s) in slots.enumerated() {
+            if case .pinned = s {
+                if lo == nil { lo = i }
+                hi = i
+            }
+        }
+        guard let lo, hi > lo else { return nil }
+        return lo..<(hi + 1)
+    }
+
+    /// A pinned button on the move: the slot it came from, where its centre
+    /// is now (island-local, y down), and the slot it would land in.
+    struct Drag: Equatable, Sendable {
+        var from: Int
+        var y: CGFloat
+        var to: Int
+    }
+
+    /// The slot a dragged button lands in: the one of the run whose centre is
+    /// nearest `y`, never outside it.
+    static func dropIndex(y: CGFloat, pinned run: Range<Int>) -> Int {
+        let first = slotCenter(run.lowerBound).y
+        let i = run.lowerBound + Int(((y - first) / pitch).rounded())
+        return min(max(i, run.lowerBound), run.upperBound - 1)
+    }
+
+    /// Where the dragged button's centre draws: under the pointer, kept
+    /// within half a pitch of the run's ends so it never leaves the column.
+    static func dragY(_ y: CGFloat, pinned run: Range<Int>) -> CGFloat {
+        min(max(y, slotCenter(run.lowerBound).y - pitch / 2), slotCenter(run.upperBound - 1).y + pitch / 2)
+    }
+
+    /// The slot each entry of the column draws in while one is dragged: the
+    /// ones between where it came from and where it would land step aside by
+    /// one, the rest stay. The dragged one answers `to`, but draws at `y`.
+    static func drawnIndex(_ i: Int, drag: Drag) -> Int {
+        if i == drag.from { return drag.to }
+        if drag.from < drag.to && i > drag.from && i <= drag.to { return i - 1 }
+        if drag.to < drag.from && i >= drag.to && i < drag.from { return i + 1 }
+        return i
+    }
+
+    /// The pinned list after the drop. `from` and `to` are slots of the
+    /// column; `run` says where the list starts in it.
+    static func reordered(_ pinned: [String], from: Int, to: Int, run: Range<Int>) -> [String] {
+        let a = from - run.lowerBound
+        let b = to - run.lowerBound
+        guard a != b, pinned.indices.contains(a), pinned.indices.contains(b) else { return pinned }
+        var next = pinned
+        let item = next.remove(at: a)
+        next.insert(item, at: b)
+        return next
     }
 }

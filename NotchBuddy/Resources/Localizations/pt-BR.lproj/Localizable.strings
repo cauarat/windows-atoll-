@@ -198,10 +198,12 @@
 "Opening" = "Abertura";
 "No buttons yet." = "Nenhum botão ainda.";
 "Side tab" = "Aba lateral";
-"Docked to a side of the screen, Notchy rests as a tab: Mochi on top, then what is pinned here, then a + that pins more. Resting the pointer on it opens nothing — click Mochi for the card, a button for its view." = "Encostado a um lado da tela, o Notchy descansa como uma aba: o Mochi no alto, depois o que estiver fixado aqui, depois um + que fixa mais. Pousar o ponteiro nela não abre nada — clique no Mochi para o card, num botão para a vista dele.";
+"Docked to a side of the screen, Notchy rests as a tab: Mochi on top, then what is pinned here, then a + that pins more. Resting the pointer on it opens nothing — click Mochi for the card, a button for its view. Drag a button up or down the tab to move it." = "Encostado a um lado da tela, o Notchy descansa como uma aba: o Mochi no alto, depois o que estiver fixado aqui, depois um + que fixa mais. Pousar o ponteiro nela não abre nada — clique no Mochi para o card, num botão para a vista dele. Arraste um botão para cima ou para baixo na aba para movê-lo.";
 "Show every character on the tab" = "Mostrar todos os personagens na aba";
 "Character on the tab" = "Personagem na aba";
 "Automatic" = "Automático";
+"Icon" = "Ícone";
+"Mascot" = "Mascote";
 "Nothing pinned yet." = "Nada fixado ainda.";
 "Pin to the tab" = "Fixar na aba";
 "%lld s" = "%lld s";

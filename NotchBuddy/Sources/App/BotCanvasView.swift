@@ -220,11 +220,15 @@ struct BotCanvasView: View {
 struct MiniBotCanvasView: View {
     let task: AgentTask
     var isDancing: Bool = false
+    /// A level 0…1 turns him to a glass of water at that height — the tab's
+    /// water button, the one mini bot with a level. Nil for everyone else.
+    var waterLevel: Double? = nil
     @StateObject private var engine: BotEngine
 
-    init(task: AgentTask, isDancing: Bool = false) {
+    init(task: AgentTask, isDancing: Bool = false, waterLevel: Double? = nil) {
         self.task = task
         self.isDancing = isDancing
+        self.waterLevel = waterLevel
         _engine = StateObject(wrappedValue: {
             let e = BotEngine()
             e.isMini = true
@@ -247,6 +251,7 @@ struct MiniBotCanvasView: View {
                 // character chosen in Settings would otherwise not show up until
                 // something else forced one.
                 engine.character = AppState.shared.character(for: task.id)
+                engine.waterLevel = waterLevel.map { CGFloat($0) }
                 engine.update(dt: dt)
                 var ctx = context
                 engine.applyDance(&ctx, size: size)

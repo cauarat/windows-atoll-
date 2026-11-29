@@ -461,12 +461,25 @@ struct IslandTabPinnedEditor: View {
 
     private var unusedActions: [IslandEdgeAction] {
         let taken = Set(pinned)
-        return IslandEdgeAction.allCases.filter { !taken.contains($0.rawValue) }
+        return IslandEdgeAction.allCases.filter { $0.pinsToTab && !taken.contains($0.rawValue) }
     }
 
     private var unused: [PillDefinition] {
         let taken = Set(pinned)
-        return PillCatalog.available.filter { !taken.contains($0.id) }
+        return PillCatalog.available.filter { AppState.tabCanPin($0.id) && !taken.contains($0.id) }
+    }
+
+    /// Whether this button wears its mascot rather than its icon.
+    private func mascot(_ action: String) -> Binding<Bool> {
+        Binding(
+            get: { state.tabMascots.contains(action) },
+            set: { on in
+                if on {
+                    if !state.tabMascots.contains(action) { state.tabMascots.append(action) }
+                } else {
+                    state.tabMascots.removeAll { $0 == action }
+                }
+            })
     }
 
     var body: some View {
@@ -518,6 +531,17 @@ struct IslandTabPinnedEditor: View {
             Text(loc: def?.name ?? act?.title ?? action)
                 .font(.system(size: 12))
             Spacer()
+            // Its icon, or its mascot: the pill's own Mochi, the timer's or
+            // the site's in their colours, the water's glass. Settings, the
+            // Agenda and the Clipboard have no mascot and no choice.
+            if AppState.tabHasMascot(action) {
+                Picker("", selection: mascot(action)) {
+                    Text("Icon").tag(false)
+                    Text("Mascot").tag(true)
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
             Button {
                 move(action, by: -1)
             } label: { Image(systemName: "chevron.up") }

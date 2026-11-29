@@ -58,6 +58,10 @@ final class IslandSnowDriver: ObservableObject {
 
     var width: Double = 0
     var expanded = false
+    /// How far left of the island's edge the layer starts — an ear, when
+    /// the floor runs out onto the ears. The pointer is told from the
+    /// island's edge, so it is moved over by as much.
+    var reach: Double = 0
 
     private var timer: Timer?
     private var interval: TimeInterval = 0
@@ -93,7 +97,8 @@ final class IslandSnowDriver: ObservableObject {
         last = now
 
         let input = IslandSnowInput.shared
-        snow.step(dt: dt, width: width, expanded: expanded, pointer: input.pointer)
+        snow.step(dt: dt, width: width, expanded: expanded,
+                  pointer: input.pointer.map { (x: $0.x + reach, above: $0.above) })
         objectWillChange.send()
 
         if input.near || !snow.isSettled {
@@ -111,6 +116,9 @@ struct IslandSnowLayer: View {
     @ObservedObject var state: AppState
     let width: CGFloat
     let height: CGFloat
+    /// How far left of the island's edge the layer starts: an ear, against
+    /// the bottom bezel, where the floor runs out onto the ears.
+    var reach: CGFloat = 0
 
     @ObservedObject private var input = IslandSnowInput.shared
     @StateObject private var driver = IslandSnowDriver()
@@ -152,11 +160,13 @@ struct IslandSnowLayer: View {
         .onChange(of: input.near) { _, _ in sync() }
         .onChange(of: reduceMotion) { _, _ in sync() }
         .onChange(of: width) { _, _ in driver.width = Double(width) }
+        .onChange(of: reach) { _, _ in driver.reach = Double(reach) }
     }
 
     /// Tell the ticker what the island is doing, and start it or stop it.
     private func sync() {
         driver.width = Double(width)
+        driver.reach = Double(reach)
         driver.expanded = state.mode == .expanded
         if showing && !reduceMotion { driver.wake() } else { driver.stop() }
     }

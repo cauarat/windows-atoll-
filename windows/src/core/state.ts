@@ -390,6 +390,11 @@ export interface Settings {
    */
   tabPinned: string[];
   /**
+   * The pinned buttons that wear their mascot in place of their icon, by id
+   * — chosen per button in Settings (`AppState.tabMascots`).
+   */
+  tabMascots: string[];
+  /**
    * The Agenda tab: today's meetings from Actuar's commercial panel, with a
    * heads-up before each. Off unless somebody turns it on.
    */
@@ -477,6 +482,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tabShowsAllCharacters: false,
   tabCharacter: "automatic",
   tabPinned: [],
+  tabMascots: [],
   agendaEnabled: false,
   agendaLeadMinutes: 15,
   agendaNotifyOnboarding: true,

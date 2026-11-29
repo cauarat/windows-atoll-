@@ -229,12 +229,16 @@ export class Replica {
     // Never more than half a side: a hidden tab is a strip 4 wide (island.ts).
     el.style.borderRadius = radiusCss(t.anchor, Math.min(ROUNDED_CORNER, w / 2, hh / 2));
     // Resting as a docked tab it is OpenBot's dock, as the live island draws
-    // it: the shouldered outline as a clip, and the column beside it.
+    // it: the shouldered outline as a clip, and the column beside it. A bar
+    // against any other bezel grows the ears instead; the hidden strip neither.
     const tab = t.form === "tab" && t.mode === "compact";
     el.style.clipPath = tab ? `path("${outlinePath(w, hh, t.square === "right")}")` : "";
+    if (t.square != null && !tab && t.mode !== "hidden") el.dataset.ears = t.square;
+    else delete el.dataset.ears;
     this.tabSlotsEl.style.left = `${x}px`;
     this.tabSlotsEl.style.top = `${y}px`;
-    this.syncTabSlots(tab ? resting.tabSlots : [], resting.tabWearer);
+    this.tabWater = resting.tabWater;
+    this.syncTabSlots(tab ? resting.tabSlots : [], resting.tabWearer, resting.tabMascots);
 
     // What the bar keeps on its right, where the island's compact bar keeps it
     // (`applyGeometry`): the cue's slot on a tab, 40 in from the end on a bar.
@@ -286,8 +290,11 @@ export class Replica {
   }
 
   /** The column the live island sent, built once per change — the island's `syncTabSlots`. */
-  private syncTabSlots(slots: RestingState["tabSlots"], wearer: string | null) {
-    const key = `${slots.map((s) => `${s.kind}:${s.id ?? ""}`).join("|")}@${wearer ?? ""}@${window.devicePixelRatio || 1}`;
+  /** Today's hydration level, which the water button's glass draws from every frame. */
+  private tabWater = 0;
+
+  private syncTabSlots(slots: RestingState["tabSlots"], wearer: string | null, mascots: readonly string[]) {
+    const key = `${slots.map((s) => `${s.kind}:${s.id ?? ""}`).join("|")}@${wearer ?? ""}@${mascots.join(",")}@${window.devicePixelRatio || 1}`;
     if (key === this.tabKey) return;
     this.tabKey = key;
     const toSlot = (s: RestingState["tabSlots"][number]): Slot => {
@@ -301,7 +308,8 @@ export class Replica {
       const spec = slots.find((s) => s.task?.id === id)?.task;
       return spec ? asTask(spec) : null;
     };
-    this.tabSlotsEl.replaceChildren(...buildSlots(slots.map(toSlot), wearer, taskFor, []));
+    this.tabSlotsEl.replaceChildren(...buildSlots(slots.map(toSlot), wearer, taskFor, [],
+      new Set(mascots), () => this.tabWater));
     pruneMiniBots();
   }
 

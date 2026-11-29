@@ -76,6 +76,13 @@ private struct IslandEdgeButtonView: View {
 struct IslandEdgeDisc: View {
     let action: String
     var hovering: Bool = false
+    /// A mascot to wear in place of the mark: the pill's own Mochi in its
+    /// colour, or the timer's or the site's, when Settings says so for this
+    /// button (`AppState.tabMascots`). The ring never passes one.
+    var character: AgentTask? = nil
+    /// With `character`, a level 0…1 that makes him a glass of water at that
+    /// height: the water button's mascot.
+    var water: Double? = nil
 
     private var pill: PillDefinition? { PillCatalog.definition(for: action) }
     private var builtIn: IslandEdgeAction? { IslandEdgeAction(rawValue: action) }
@@ -110,9 +117,22 @@ struct IslandEdgeDisc: View {
     /// the numbers would not match the sizes.
     private static let logoSide: CGFloat = 16
 
+    /// How wide a worn character's body is: the circle a symbol sits on.
+    private static let characterBody: CGFloat = 22
+
     @ViewBuilder
     private func glyph(_ tint: Color) -> some View {
-        if let logo = pill?.logo {
+        if let character {
+            // The pill's Mochi where its mark would be, drawn the way the
+            // bar's mini grid draws one — the engine fills 60 % of its
+            // canvas, so the canvas is wider than the body — and clipped to
+            // the disc, so a glance over the edge never leaves it.
+            MiniBotCanvasView(task: character, waterLevel: water)
+                .frame(width: Self.characterBody / 0.6, height: Self.characterBody / 0.6)
+                .frame(width: Self.characterBody, height: Self.characterBody)
+                .frame(width: IslandEdgeLayout.diameter, height: IslandEdgeLayout.diameter)
+                .clipShape(Circle())
+        } else if let logo = pill?.logo {
             // No initial underneath: that is a net for a symbol name macOS
             // might not know, and a path always draws. The mark keeps its own
             // colours rather than taking the pill's — it is artwork, not a

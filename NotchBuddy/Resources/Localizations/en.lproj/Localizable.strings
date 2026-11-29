@@ -198,10 +198,12 @@
 "Opening" = "Opening";
 "No buttons yet." = "No buttons yet.";
 "Side tab" = "Side tab";
-"Docked to a side of the screen, Notchy rests as a tab: Mochi on top, then what is pinned here, then a + that pins more. Resting the pointer on it opens nothing — click Mochi for the card, a button for its view." = "Docked to a side of the screen, Notchy rests as a tab: Mochi on top, then what is pinned here, then a + that pins more. Resting the pointer on it opens nothing — click Mochi for the card, a button for its view.";
+"Docked to a side of the screen, Notchy rests as a tab: Mochi on top, then what is pinned here, then a + that pins more. Resting the pointer on it opens nothing — click Mochi for the card, a button for its view. Drag a button up or down the tab to move it." = "Docked to a side of the screen, Notchy rests as a tab: Mochi on top, then what is pinned here, then a + that pins more. Resting the pointer on it opens nothing — click Mochi for the card, a button for its view. Drag a button up or down the tab to move it.";
 "Show every character on the tab" = "Show every character on the tab";
 "Character on the tab" = "Character on the tab";
 "Automatic" = "Automatic";
+"Icon" = "Icon";
+"Mascot" = "Mascot";
 "Nothing pinned yet." = "Nothing pinned yet.";
 "Pin to the tab" = "Pin to the tab";
 "%lld s" = "%lld s";

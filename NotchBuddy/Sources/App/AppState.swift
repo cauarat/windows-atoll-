@@ -692,6 +692,37 @@ final class AppState: ObservableObject {
     }
     static let tabCharacterAutomatic = SettingsDefaults.tabCharacter
 
+    /// The pinned buttons that wear their mascot in place of their icon, by
+    /// id — a pill's own character in its colour, Mochi in the timer's or the
+    /// site's colour, Mochi as a glass of water for Hydration. Chosen per
+    /// button in Settings; the rest show their icon.
+    @Published var tabMascots: [String] = SettingsDefaults.tabMascots {
+        didSet {
+            if let data = try? JSONEncoder().encode(tabMascots) {
+                UserDefaults.standard.set(data, forKey: "tabMascots")
+            }
+        }
+    }
+
+    /// What the tab can hold: every pill but Claude Code, every built-in but
+    /// the agents panel — the owner's call (2026-11-29). Availability is the
+    /// column's own question (`tabSlots`), so a pin to something switched
+    /// off is kept, not dropped.
+    static func tabCanPin(_ id: String) -> Bool {
+        if let a = IslandEdgeAction(rawValue: id) { return a.pinsToTab }
+        return id != PillCatalog.alwaysLoadedID && PillCatalog.definition(for: id) != nil
+    }
+
+    /// Whether a pinned button can wear a mascot: every pill, and the
+    /// built-ins that say so (`IslandEdgeAction.tabMascot`).
+    static func tabHasMascot(_ id: String) -> Bool {
+        if let a = IslandEdgeAction(rawValue: id) { return a.tabMascot }
+        return PillCatalog.definition(for: id) != nil
+    }
+
+    /// A pinned button being dragged along the tab, while it is. Never stored.
+    @Published var tabDrag: IslandTabLayout.Drag? = nil
+
     /// The card the "+" opens, while it is up. Never stored.
     @Published var tabPickerOpen = false
     /// The slot under the pointer on a resting tab, for its hover.
@@ -701,7 +732,7 @@ final class AppState: ObservableObject {
     /// the controller hit-tests, from one list, so the two cannot disagree.
     var tabSlots: [IslandTabLayout.Slot] {
         let known = tabPinned.filter {
-            PillCatalog.definition(for: $0) != nil || IslandEdgeAction(rawValue: $0)?.isAvailable == true
+            Self.tabCanPin($0) && (IslandEdgeAction(rawValue: $0)?.isAvailable ?? true)
         }
         let wearer = tabCharacter == Self.tabCharacterAutomatic ? focusTask?.id : tabCharacter
         let characters = tabShowsAllCharacters && !hideCharacters
@@ -711,11 +742,31 @@ final class AppState: ObservableObject {
         return IslandTabLayout.slots(pinned: known, characters: characters, cue: cue)
     }
 
+    /// A pinned button let go in another slot: the list follows the column.
+    /// What is pinned but not drawn — a built-in switched off — goes to the
+    /// end, where it comes back once it is drawn again.
+    func moveTabPin(from: Int, to: Int) {
+        let slots = tabSlots
+        guard let run = IslandTabLayout.pinnedRange(in: slots) else { return }
+        let shown = slots.compactMap { slot -> String? in
+            if case .pinned(let id) = slot { return id }
+            return nil
+        }
+        let next = IslandTabLayout.reordered(shown, from: from, to: to, run: run)
+        guard next != shown else { return }
+        tabPinned = next + tabPinned.filter { !shown.contains($0) }
+    }
+
     /// The task a tab slot draws a character for: the loaded one, or a stand-in
     /// built from the catalogue, so a pill that is switched off still has a
-    /// face and a colour.
+    /// face and a colour — or from the built-in, for the timer's, the site's
+    /// and the water's mascots, in their colours.
     func tabTask(for pillId: String) -> AgentTask {
         if let task = tasks.first(where: { $0.id == pillId }) { return task }
+        if let a = IslandEdgeAction(rawValue: pillId) {
+            return AgentTask(id: pillId, name: a.title, color: a.colorHex,
+                             state: .idle, steps: [], source: .claudeCode, isIntegration: true)
+        }
         let def = PillCatalog.definition(for: pillId)
         return AgentTask(id: pillId, name: def?.name ?? pillId, color: def?.color ?? "#8E939C",
                          state: .idle, steps: [], source: def?.source ?? .claudeCode, isIntegration: true)
@@ -1043,6 +1094,8 @@ final class AppState: ObservableObject {
            let a = try? JSONDecoder().decode([String].self, from: d) { tabPinned = a }
         if let v = ud.object(forKey: "tabShowsAllCharacters") as? Bool { tabShowsAllCharacters = v }
         if let v = ud.string(forKey: "tabCharacter") { tabCharacter = v }
+        if let d = ud.data(forKey: "tabMascots"),
+           let a = try? JSONDecoder().decode([String].self, from: d) { tabMascots = a }
         if let v = ud.object(forKey: "islandSnow") as? Bool { islandSnow = v }
         if let v = ud.object(forKey: "christmasMusic") as? Bool { christmasMusic = v }
         showAgentsPanel = ud.bool(forKey: "showAgentsPanel")
@@ -1227,8 +1280,12 @@ final class AppState: ObservableObject {
             if live.count != saved.count { islandEdgeButtons = live }
         }
         // And off the docked tab, for the same reason.
-        let livePinned = tabPinned.filter { catalogIds.contains($0) || IslandEdgeAction(rawValue: $0) != nil }
+        let livePinned = tabPinned.filter {
+            (catalogIds.contains($0) || IslandEdgeAction(rawValue: $0) != nil) && Self.tabCanPin($0)
+        }
         if livePinned.count != tabPinned.count { tabPinned = livePinned }
+        let liveMascots = tabMascots.filter { Self.tabHasMascot($0) && Self.tabCanPin($0) }
+        if liveMascots.count != tabMascots.count { tabMascots = liveMascots }
         if tabCharacter != Self.tabCharacterAutomatic && !catalogIds.contains(tabCharacter) {
             tabCharacter = Self.tabCharacterAutomatic
         }
