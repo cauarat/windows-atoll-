@@ -52,9 +52,9 @@ enum SettingsDefaultsTests {
         "skipForwardSeconds":   .number(Double(SettingsDefaults.skipSeconds)),
         "islandSnow":           .bool(SettingsDefaults.islandSnow),
         "christmasMusic":       .bool(SettingsDefaults.christmasMusic),
-        // The docked tab's list of pinned buttons is a list, which the fixture
-        // cannot hold; it starts empty on both sides, and IslandTabLayoutTests
-        // reads the Mac's.
+        // The docked tab's list of pinned buttons, and of the ones wearing
+        // their mascot, are lists, which the fixture cannot hold; both start
+        // empty on both sides, and IslandTabLayoutTests reads the Mac's.
         "tabShowsAllCharacters": .bool(SettingsDefaults.tabShowsAllCharacters),
         "tabCharacter":         .text(SettingsDefaults.tabCharacter),
         "homeContent":          .text(HomeContent.defaultChoice.rawValue),

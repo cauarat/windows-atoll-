@@ -52,6 +52,16 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Whether the docked tab offers it. The agents panel stays off the tab,
+    /// as does the Claude Code pill (`AppState.tabCanPin`) — the owner's call.
+    var pinsToTab: Bool { self != .agents }
+
+    /// Whether, pinned to the tab, it can wear a mascot in place of its
+    /// symbol: Mochi in its colour for the timer and the site, Mochi as a
+    /// glass of water for Hydration. Settings, the Agenda and the Clipboard
+    /// keep their symbols — the owner's call (2026-11-29).
+    var tabMascot: Bool { self == .timer || self == .site || self == .hydration }
+
     /// Whether it is worth offering. An unavailable one still draws rather than
     /// moving everything after it — except the Agenda, which is not drawn at
     /// all while it is off (`AppState.drawnEdgeButtons`), as its header tab was.

@@ -208,6 +208,10 @@ pub struct Settings {
     /// `AppState.tabPinned`. Rust only carries it.
     #[serde(default)]
     pub tab_pinned: Vec<String>,
+    /// The pinned buttons wearing their mascot in place of their icon, by id
+    /// — `AppState.tabMascots`. Rust only carries it.
+    #[serde(default)]
+    pub tab_mascots: Vec<String>,
     /// The Agenda tab: today's meetings from Actuar's commercial panel, and a
     /// heads-up before each. Off by default — it is an Actuar tool, and most
     /// people have no panel to read. Rust only carries these four; the island
@@ -522,6 +526,7 @@ impl Default for Settings {
             tab_shows_all_characters: false,
             tab_character: default_tab_character(),
             tab_pinned: Vec::new(),
+            tab_mascots: Vec::new(),
             agenda_enabled: false,
             agenda_lead_minutes: default_agenda_lead_minutes(),
             agenda_notify_onboarding: true,

@@ -181,7 +181,8 @@ final class BotEngine: ObservableObject {
     /// Hydration: nil for the Mochi everyone knows. A level 0…1 turns the body
     /// to glass and fills it with water to that height.
     ///
-    /// Pushed every frame like `bodyColor`. Mini bots and the mailbox ignore it.
+    /// Pushed every frame like `bodyColor`. The mailbox ignores it; a mini
+    /// bot takes it only from the tab's water button (`MiniBotCanvasView`).
     var waterLevel: CGFloat? = nil
     /// The level as drawn: it eases toward `waterLevel` so a glass poured in
     /// rises instead of jumping.
@@ -195,8 +196,8 @@ final class BotEngine: ObservableObject {
     ///
     /// Whatever colour the character was given: the island's own Mochi carries
     /// a `bodyColor` too once someone picks one in Settings, and he turns to
-    /// glass just the same. Mini bots never have a level pushed to them.
-    private var isGlass: Bool { waterLevel != nil && !isMini && morph < 0.05 }
+    /// glass just the same — the tab's water button, a mini bot, included.
+    private var isGlass: Bool { waterLevel != nil && morph < 0.05 }
 
     /// The face's ink. On glass a dark eye would vanish against the island, so
     /// it turns white — and back to a deep blue once the water has risen past

@@ -126,6 +126,64 @@ export function outlinePath(
   return parts.join(" ");
 }
 
+/**
+ * Where a bar or a card meets its bezel it keeps its whole rectangle and grows
+ * two ears outside it: concave fillets of this radius at its two corners on
+ * the bezel — `IslandTabLayout.bezelEar`, the prototype's own ears. Drawn by
+ * style.css's `#island[data-ears]::before/::after`, whose 14 is this.
+ */
+export const BEZEL_EAR = 14;
+
+/** The bezel an island is pressed against — `IslandAnchor.Bezel`. */
+export type Bezel = "top" | "bottom" | "left" | "right";
+
+/**
+ * The island's outline as an SVG path — IslandShape's: square corners on the
+ * bezel, the others rounded by `r`, and with `ears` the two fillets outside
+ * the rectangle at its corners on the bezel (tab.ts BEZEL_EAR,
+ * `IslandTabLayout.earsPath`). Moved by `dx`, `dy` for a box that is not the
+ * island's own: the snow's, which runs out onto the ears. Subpaths that do
+ * not overlap, so `path(nonzero, …)` is their union. `square` is the bezel
+ * the island is pressed against (anchor.ts `squareEdge`), null in the open.
+ */
+export function islandOutlineD(
+  square: Bezel | null, w: number, h: number, r: number, ears: boolean, dx = 0, dy = 0,
+): string {
+  const n = (v: number) => Math.round(v * 100) / 100;
+  const pt = (x: number, y: number) => `${n(x + dx)} ${n(y + dy)}`;
+  const rr = Math.min(r, w / 2, h / 2);
+  const tl = square === null || square === "bottom" || square === "right" ? rr : 0;
+  const tr = square === null || square === "bottom" || square === "left" ? rr : 0;
+  const br = square === null || square === "top" || square === "left" ? rr : 0;
+  const bl = square === null || square === "top" || square === "right" ? rr : 0;
+  const arc = (rad: number, x: number, y: number) => (rad > 0 ? `A${n(rad)} ${n(rad)} 0 0 1 ${pt(x, y)}` : "");
+  const parts = [
+    `M${pt(tl, 0)}`, `L${pt(w - tr, 0)}`, arc(tr, w, tr),
+    `L${pt(w, h - br)}`, arc(br, w - br, h),
+    `L${pt(bl, h)}`, arc(bl, 0, h - bl),
+    `L${pt(0, tl)}`, arc(tl, tl, 0), "Z",
+  ];
+  if (ears && square !== null) {
+    // Built against the top, then turned: a reflection turns the arcs' sweep,
+    // a rotation (the right side: swapped, then mirrored) does not.
+    const e = BEZEL_EAR;
+    const l = square === "top" || square === "bottom" ? w : h;
+    const turn: (x: number, y: number) => [number, number] = {
+      top: (x: number, y: number): [number, number] => [x, y],
+      bottom: (x: number, y: number): [number, number] => [x, h - y],
+      left: (x: number, y: number): [number, number] => [y, x],
+      right: (x: number, y: number): [number, number] => [w - y, x],
+    }[square];
+    const sweep = square === "bottom" || square === "left" ? 0 : 1;
+    const p = (x: number, y: number) => { const [X, Y] = turn(x, y); return pt(X, Y); };
+    parts.push(
+      `M${p(-e, 0)}`, `A${n(e)} ${n(e)} 0 0 ${sweep} ${p(0, e)}`, `L${p(0, 0)}`, "Z",
+      `M${p(l, 0)}`, `L${p(l, e)}`, `A${n(e)} ${n(e)} 0 0 ${sweep} ${p(l + e, 0)}`, "Z",
+    );
+  }
+  return parts.filter((part) => part.length > 0).join(" ");
+}
+
 /** An arc the way `Path.addArc` takes one in a y-down view: `clockwise` walks the angle down. */
 export interface Arc {
   cx: number;
@@ -209,4 +267,71 @@ export function slotsFor(pinned: string[], characters: string[], cue: boolean): 
   if (out.length > MAX_SLOTS - 1) out = out.slice(0, MAX_SLOTS - 1);
   out.push({ kind: "add" });
   return out;
+}
+
+// ── Moving a pinned button along the column ───────────────────────────────────
+//
+// A dock's buttons are arranged on the dock: press one, drag it up or down,
+// let go. The pinned buttons are one contiguous run of the column, after the
+// characters and before the "+", and a button never leaves it.
+
+/** The run of pinned slots, `hi` exclusive — `IslandTabLayout.pinnedRange`. */
+export interface Run { lo: number; hi: number }
+
+/**
+ * The run of pinned slots, or null with fewer than two: one button has
+ * nowhere to go, so a press on it carries the tab as a press on any other
+ * slot does.
+ */
+export function pinnedRange(slots: readonly Slot[]): Run | null {
+  let lo = -1;
+  let hi = -1;
+  slots.forEach((s, i) => {
+    if (s.kind === "pinned") {
+      if (lo < 0) lo = i;
+      hi = i;
+    }
+  });
+  return lo >= 0 && hi > lo ? { lo, hi: hi + 1 } : null;
+}
+
+/**
+ * A pinned button on the move: the slot it came from, where its centre is
+ * now (island-local, y down), and the slot it would land in.
+ */
+export interface Drag { from: number; y: number; to: number }
+
+/** The slot a dragged button lands in: the one of the run whose centre is nearest `y`, never outside it. */
+export function dropIndex(y: number, run: Run): number {
+  const first = slotCenter(run.lo).y;
+  const i = run.lo + Math.round((y - first) / PITCH);
+  return Math.min(Math.max(i, run.lo), run.hi - 1);
+}
+
+/** Where the dragged button's centre draws: under the pointer, within half a pitch of the run's ends. */
+export function dragY(y: number, run: Run): number {
+  return Math.min(Math.max(y, slotCenter(run.lo).y - PITCH / 2), slotCenter(run.hi - 1).y + PITCH / 2);
+}
+
+/**
+ * The slot each entry of the column draws in while one is dragged: the ones
+ * between where it came from and where it would land step aside by one, the
+ * rest stay. The dragged one answers `to`, but draws at `y`.
+ */
+export function drawnIndex(i: number, drag: Drag): number {
+  if (i === drag.from) return drag.to;
+  if (drag.from < drag.to && i > drag.from && i <= drag.to) return i - 1;
+  if (drag.to < drag.from && i >= drag.to && i < drag.from) return i + 1;
+  return i;
+}
+
+/** The pinned list after the drop. `from` and `to` are slots of the column; `run` says where the list starts in it. */
+export function reordered(pinned: readonly string[], from: number, to: number, run: Run): string[] {
+  const a = from - run.lo;
+  const b = to - run.lo;
+  if (a === b || a < 0 || b < 0 || a >= pinned.length || b >= pinned.length) return [...pinned];
+  const next = [...pinned];
+  const [item] = next.splice(a, 1);
+  next.splice(b, 0, item);
+  return next;
 }

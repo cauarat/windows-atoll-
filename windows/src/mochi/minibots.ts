@@ -14,6 +14,8 @@ interface MiniBot {
   /** Ato wears its own mascot rather than a Mochi in Ato's colour. */
   ato: AtoDriver | null;
   state: BotStateName;
+  /** A level 0…1 that makes him a glass of water, asked every frame — `MiniBotCanvasView(waterLevel:)`. */
+  water: (() => number | null) | null;
   /** Whether it dances, asked every frame — `MiniBotCanvasView(isDancing:)`. */
   dancing: (() => boolean) | null;
 }
@@ -32,7 +34,7 @@ const live = new Map<HTMLCanvasElement, MiniBot>();
 export function createMiniBot(
   task: AgentTask,
   bodySize: number,
-  opts: { dancing?: () => boolean } = {},
+  opts: { dancing?: () => boolean; water?: () => number | null } = {},
 ): HTMLElement {
   const slot = document.createElement("span");
   slot.className = "mini";
@@ -67,6 +69,7 @@ export function createMiniBot(
     canvas, engine, cssSize: engineSize, taskId: task.id, state: task.state,
     ato: task.id === ATO_PILL ? new AtoDriver(false) : null,
     dancing: opts.dancing ?? null,
+    water: opts.water ?? null,
   });
   return slot;
 }
@@ -105,6 +108,7 @@ export function tickMiniBots(dt: number) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, mb.cssSize, mb.cssSize);
     if (mb.dancing) mb.engine.setDancing(mb.dancing());
+    if (mb.water) mb.engine.waterLevel = mb.water();
     mb.engine.update(dt);
     if (mb.ato) {
       // Ato's orb, looking around, blinking and reacting as this engine does.

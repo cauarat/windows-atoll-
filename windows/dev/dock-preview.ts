@@ -55,6 +55,9 @@ const CASES: Case[] = [
   { label: "Docked right, three pinned buttons, one under the pointer",
     q: "dock=right&mode=rest&pinned=integration_mattermost,settings,hydration&hover=2",
     w: dockRest(5).w, h: dockRest(5).h, zoom: 3 },
+  { label: "Docked right, buttons wearing their mascots: Mattermost's Mochi, the timer's, the water's glass; Settings keeps its symbol",
+    q: "dock=right&mode=rest&pinned=integration_mattermost,timer,hydration,settings&mascots=integration_mattermost,timer,hydration",
+    w: dockRest(6).w, h: dockRest(6).h, zoom: 3 },
   { label: "Docked left, every character: one slot each before what is pinned",
     q: "dock=left&mode=rest&all=1&pinned=settings", w: dockRest(7).w, h: dockRest(7).h, zoom: 3 },
   { label: "Docked left, wearing Mattermost's character in Mochi's slot",
@@ -78,7 +81,7 @@ const CASES: Case[] = [
 
 const params = new URLSearchParams(location.search);
 
-if (params.has("dock") || params.has("carry")) void one();
+if (params.has("dock") || params.has("carry") || params.has("pos")) void one();
 else gallery();
 
 function gallery() {
@@ -141,11 +144,14 @@ async function one() {
 
   State.settings = {
     ...State.settings,
-    // Snow falls at random; without it two renders of a case are the same picture.
-    islandSnow: false,
+    // Snow falls at random; without it two renders of a case are the same
+    // picture. `snow=1` asks for it, to see the bank run onto the ears.
+    islandSnow: params.get("snow") === "1",
     // Hidden needs the fold the preference otherwise holds off.
     alwaysVisible: mode !== "hidden",
-    position: dock ? `${dock}:0.5` : "bottom-right",
+    // Against a side as a tab, or — `pos` — anywhere else a bar can rest, to
+    // see its shoulders melt into that bezel.
+    position: dock ? `${dock}:0.5` : params.get("pos") ?? "bottom-right",
     islandEdgeButtons: [
       { action: "integration_mattermost", side: "left" },
       { action: "integration_ato", side: "left" },
@@ -158,6 +164,7 @@ async function one() {
     tabPinned: (params.get("pinned") ?? "").split(",").filter((s) => s.length > 0),
     tabShowsAllCharacters: params.get("all") === "1",
     tabCharacter: params.get("character") ?? "automatic",
+    tabMascots: (params.get("mascots") ?? "").split(",").filter((s) => s.length > 0),
   };
 
   const root = document.getElementById("root")!;

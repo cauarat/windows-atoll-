@@ -15,15 +15,29 @@ struct IslandTabContent: View {
     /// A resting copy on another display: no pointer, so no hover.
     var passive = false
 
+    /// The others sliding into line under a button on the move.
+    private static let stepAside = Animation.spring(response: 0.25, dampingFraction: 0.8)
+
     var body: some View {
         let slots = state.tabSlots
         let disc = IslandTabLayout.disc
+        let drag = state.tabDrag
         ZStack(alignment: .topLeading) {
-            ForEach(Array(slots.enumerated()), id: \.offset) { i, slot in
-                let c = IslandTabLayout.slotCenter(i)
+            // Keyed by the slot, not its place: while a button is dragged the
+            // others step aside, and once it is let go the column is the new
+            // order — each view keeps its button, so only the one in hand
+            // travels, and only to where it was dropped.
+            ForEach(Array(slots.enumerated()), id: \.element.key) { i, slot in
+                let lifted = drag?.from == i
+                let c = IslandTabLayout.slotCenter(drag.map { IslandTabLayout.drawnIndex(i, drag: $0) } ?? i)
                 slotView(slot, index: i)
                     .frame(width: disc, height: disc)
-                    .position(x: c.x, y: c.y)
+                    // The one in hand rides a little large, as a hovered disc
+                    // does, over the others.
+                    .scaleEffect(lifted ? IslandTabLayout.hoverScale : 1)
+                    .zIndex(lifted ? 1 : 0)
+                    .position(x: c.x, y: lifted ? (drag?.y ?? c.y) : c.y)
+                    .animation(lifted ? nil : Self.stepAside, value: drag?.to)
             }
         }
         .frame(width: IslandTabLayout.width, height: IslandTabLayout.height(slots: slots.count),
@@ -33,7 +47,7 @@ struct IslandTabContent: View {
 
     @ViewBuilder
     private func slotView(_ slot: IslandTabLayout.Slot, index i: Int) -> some View {
-        let hovering = !passive && state.tabHoverSlot == i
+        let hovering = !passive && state.tabDrag == nil && state.tabHoverSlot == i
         let canvas = IslandTabLayout.disc / 0.6
         switch slot {
         case .mochi:
@@ -57,7 +71,8 @@ struct IslandTabContent: View {
             MiniBotCanvasView(task: state.tabTask(for: id))
                 .frame(width: canvas, height: canvas)
         case .pinned(let action):
-            IslandEdgeDisc(action: action, hovering: hovering)
+            let mascot = pinnedMascot(action)
+            IslandEdgeDisc(action: action, hovering: hovering, character: mascot?.task, water: mascot?.water)
         case .add:
             ZStack {
                 Circle().fill(Color.white.opacity(hovering ? 0.07 : 0))
@@ -67,6 +82,15 @@ struct IslandTabContent: View {
             }
             .animation(.easeInOut(duration: 0.15), value: hovering)
         }
+    }
+
+    /// The mascot a pinned button wears, when Settings says so for it: the
+    /// pill's own Mochi in its colour, the timer's or the site's, or — with
+    /// today's level — the water's glass.
+    private func pinnedMascot(_ action: String) -> (task: AgentTask, water: Double?)? {
+        guard state.tabMascots.contains(action), AppState.tabHasMascot(action) else { return nil }
+        let water = action == IslandEdgeAction.hydration.rawValue ? hydration.level : nil
+        return (state.tabTask(for: action), water)
     }
 }
 
@@ -81,8 +105,8 @@ struct IslandTabPickerView: View {
     @State private var hoveringRow: String? = nil
 
     /// The rows, in the order the ring's "Add a button" menu offers them.
-    static var builtIns: [IslandEdgeAction] { IslandEdgeAction.allCases.filter(\.isAvailable) }
-    static var pills: [PillDefinition] { PillCatalog.available }
+    static var builtIns: [IslandEdgeAction] { IslandEdgeAction.allCases.filter { $0.isAvailable && $0.pinsToTab } }
+    static var pills: [PillDefinition] { PillCatalog.available.filter { AppState.tabCanPin($0.id) } }
 
     /// How big the card is for the rows it has today: what the layout places
     /// and the controller's click-through reads.

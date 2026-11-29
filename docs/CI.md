@@ -107,9 +107,11 @@ profile, as before.
   and they run no build code.
 - Checkouts keep no credentials (`persist-credentials: false`) wherever npm,
   cargo, Gradle or Xcode run.
-- The signing keys (`TAURI_SIGNING_PRIVATE_KEY…`, `NOTCHY_KEYSTORE_*`) are passed
-  only by the release workflows. CI signs with a throwaway, as a pull request
-  from a fork always had to.
+- The signing keys (`TAURI_SIGNING_PRIVATE_KEY…`, `NOTCHY_KEYSTORE_*`,
+  `NOTCHY_SIGNING_P12…`) are passed only by the release workflows. CI signs
+  with a throwaway, as a pull request from a fork always had to:
+  `scripts/test-signing.sh` makes its own certificate, in a keychain set up
+  the way `macos-release.yml` sets up the real one.
 - Third-party actions are pinned to a commit (`Swatinem/rust-cache`,
   `gradle/actions`); GitHub's own to a major version.
 - `gradle/actions` stays on v5: v6 moved its caching into a proprietary

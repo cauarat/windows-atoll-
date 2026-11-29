@@ -64,6 +64,9 @@ enum SettingsDefaults {
     static let tabShowsAllCharacters = false
     /// Which character the tab wears: the focused task's, as the bar does.
     static let tabCharacter = "automatic"
+    /// The pinned buttons wearing their mascot in place of their icon, by
+    /// id: none to begin with, every button its icon.
+    static let tabMascots: [String] = []
 
     // MARK: The Settings window
 

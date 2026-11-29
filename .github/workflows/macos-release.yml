@@ -5,8 +5,14 @@ name: macOS release
 # Triggered by tags like `mac-v0.1.0`, and by hand for a dry run. The Windows
 # and Linux workflows are untouched: this one only ever builds the Mac app.
 #
-# What it produces is NOT signed with a Developer ID and NOT notarized. A GitHub
-# runner has no certificate and no notarytool profile, and adding them means
+# What it produces is signed with Notchy's own certificate — self-signed, the
+# same one on every Mac build (scripts/signing.sh) — so that macOS keeps the
+# permissions users gave Notchy when an update replaces it. It comes from the
+# NOTCHY_SIGNING_P12 secret, which scripts/create-signing-identity.sh
+# --github-secret sets, and a tag build refuses to publish without it.
+#
+# It is still NOT signed with a Developer ID and NOT notarized. A GitHub runner
+# has no Apple certificate and no notarytool profile, and adding them means
 # putting an Apple identity in this repository's secrets — a decision for the
 # person who owns that identity, not for this file. macOS therefore warns on
 # first open; docs/download.html says so and gives the per-app way through.
@@ -62,7 +68,54 @@ jobs:
       - name: Install XcodeGen
         run: bash scripts/ci/install-xcodegen.sh
 
+      # Into a keychain of this job's own, never the runner's login keychain,
+      # and deleted again by "Delete the signing keychain" whatever happens
+      # in between. Only codesign may use the key, and the certificate has to
+      # be the one this commit pins: a secret holding any other would sign a
+      # release no installed copy recognises.
+      - name: Import the signing certificate
+        env:
+          P12: ${{ secrets.NOTCHY_SIGNING_P12 }}
+          P12_PASSWORD: ${{ secrets.NOTCHY_SIGNING_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$P12" ]; then
+            echo "::warning::No NOTCHY_SIGNING_P12 secret: this build is signed ad-hoc, and a tag build stops at packaging."
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/notchy-signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 32)
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/notchy-signing.p12"
+          security import "$RUNNER_TEMP/notchy-signing.p12" -k "$KEYCHAIN" \
+            -P "$P12_PASSWORD" -f pkcs12 -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/notchy-signing.p12"
+          # codesign may use the key without asking, since nobody is here to
+          # click Always Allow; and it finds the key at all only in a
+          # keychain on the search list, whatever --keychain says.
+          # scripts/test-signing.sh sets up its throwaway keychain the same
+          # way, so that it tests this.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+            -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user | xargs security list-keychains -d user -s "$KEYCHAIN"
+          PINNED=$(tr -d '[:space:]' < scripts/notchy-signing.sha1)
+          IDENTITIES=$(security find-identity -p codesigning "$KEYCHAIN")
+          if ! grep -qi " $PINNED " <<<"$IDENTITIES"; then
+            echo "::error::NOTCHY_SIGNING_P12 does not hold the certificate scripts/notchy-signing.sha1 pins ($PINNED). Run scripts/create-signing-identity.sh --github-secret on the Mac that has it."
+            exit 1
+          fi
+          echo "Signing with Notchy Code Signing ($PINNED)"
+          # signing.sh looks in this keychain alone and hands it to codesign.
+          echo "NOTCHY_SIGNING_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
       - name: Build and package
+        env:
+          # A tag publishes, and an ad-hoc release would be a stranger to
+          # every permission its users gave Notchy: no certificate, no
+          # release. A dry run may still fall back to ad-hoc, and says so.
+          NOTCHY_REQUIRE_IDENTITY: ${{ startsWith(github.ref, 'refs/tags/mac-v') && '1' || '' }}
         run: scripts/package-mac-dmg.sh dist
 
       # Proves the bundle inside the image is whole and self-consistent. This
@@ -75,12 +128,32 @@ jobs:
           DMG=$(ls dist/*.dmg)
           MOUNT=$(hdiutil attach -nobrowse -readonly "$DMG" | tail -1 | awk '{print $NF}')
           codesign --verify --deep --strict "$MOUNT/Notchy.app"
+          # Signed by the certificate this commit pins, not merely signed:
+          # that is what lets an installed copy keep its permissions. Ad-hoc
+          # only on a dry run that had no secret to sign with.
+          REQUIREMENT=$(codesign -d -r- "$MOUNT/Notchy.app" 2>&1 | sed -n 's/^designated => //p')
+          echo "designated requirement: $REQUIREMENT"
+          if [ -n "${NOTCHY_SIGNING_KEYCHAIN:-}" ] || [[ "$GITHUB_REF" == refs/tags/mac-v* ]]; then
+            PINNED=$(tr -d '[:space:]' < scripts/notchy-signing.sha1 | tr 'A-F' 'a-f')
+            if [ "$REQUIREMENT" != "identifier \"com.cauarati.Notchy\" and certificate leaf = H\"$PINNED\"" ]; then
+              echo "::error::The app is not pinned to the Notchy certificate ($PINNED): installed copies would lose their permissions."
+              exit 1
+            fi
+          fi
           # Both, or nothing is published: 0.1.32 went out arm64-only.
           ARCHS=$(lipo -archs "$MOUNT/Notchy.app/Contents/MacOS/Notchy")
           echo "architectures: $ARCHS"
           [[ " $ARCHS " == *" arm64 "* && " $ARCHS " == *" x86_64 "* ]]
           test -L "$MOUNT/Applications"
           hdiutil detach "$MOUNT" -quiet
+
+      # As soon as nothing needs it, and whatever failed before.
+      - name: Delete the signing keychain
+        if: always()
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/notchy-signing.keychain-db"
+          if [ -f "$KEYCHAIN" ]; then security delete-keychain "$KEYCHAIN"; fi
+          rm -f "$RUNNER_TEMP/notchy-signing.p12"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -113,7 +186,12 @@ jobs:
             --title "Notchy for macOS $VERSION" \
             --notes "Requires macOS 15 or later. Universal: Intel and Apple silicon.
 
-          This build is **not signed with an Apple Developer ID and not notarized**, so macOS
+          Signed with Notchy's own certificate, the same on every release, so macOS keeps the
+          permissions you give Notchy — Accessibility, Automation, the microphone — when it
+          updates. Updating from 0.1.34 or earlier, you give them once more; after that,
+          updates keep them.
+
+          It is still **not signed with an Apple Developer ID and not notarized**, so macOS
           refuses the first open. Getting past it is a click, not a command:
 
           1. Open the .dmg and drag **Notchy** into **Applications**.
