@@ -215,6 +215,30 @@ final class MessageInbox: ObservableObject {
         MessageNotifier.shared.withdraw(id)
     }
 
+    /// Marks everything from one conversation read — what answering it, or
+    /// reading it, somewhere other than Notchy does to the notifications
+    /// here: a reply from the Ato console or the Mattermost app, a channel
+    /// opened on the phone. Only what arrived at or before `date`, when the
+    /// service says when it was read: a message that came after the read is
+    /// still waiting.
+    ///
+    /// Returns how many were cleared, so a caller can log when something
+    /// actually happened and stay quiet otherwise.
+    @discardableResult
+    func markRead(conversation conversationID: String, from source: MessageSource,
+                  through date: Date? = nil) -> Int {
+        let key = conversationID.lowercased()
+        let ids = messages.filter { message in
+            guard message.source == source, !message.isRead,
+                  message.conversationID?.lowercased() == key
+            else { return false }
+            guard let date else { return true }
+            return message.timestamp <= date
+        }.map(\.id)
+        for id in ids { markRead(id) }
+        return ids.count
+    }
+
     func messages(from source: MessageSource) -> [InboxMessage] {
         messages.filter { $0.source == source }
     }

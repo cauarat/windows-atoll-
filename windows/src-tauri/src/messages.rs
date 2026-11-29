@@ -84,6 +84,16 @@ pub struct MessageUpdate {
     pub files: Option<Vec<crate::message_proto::MessageFile>>,
 }
 
+/// A conversation answered or read somewhere other than Notchy — from the
+/// console, the app, another device — so what is waiting here from it is done
+/// with. The island marks those read, as `MessageInbox` does on the Mac.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageSettled {
+    pub source: &'static str,
+    pub conversation_id: String,
+}
+
 /// Where a source stands. Drives the dot in settings and the pill's idle card.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -136,6 +146,11 @@ pub fn emit_message(app: &AppHandle, message: MessageEvent) {
 
 pub fn emit_message_update(app: &AppHandle, update: MessageUpdate) {
     let _ = app.emit_to(WINDOW_LABEL, "message-updated", update);
+}
+
+pub fn emit_settled(app: &AppHandle, source: &'static str, conversation_id: &str) {
+    let settled = MessageSettled { source, conversation_id: conversation_id.to_string() };
+    let _ = app.emit_to(WINDOW_LABEL, "message-settled", settled);
 }
 
 /// Both windows that draw a dot for a source hear this.

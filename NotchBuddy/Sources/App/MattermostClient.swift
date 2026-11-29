@@ -482,11 +482,34 @@ final class MattermostClient: ObservableObject {
             return
         }
 
+        // A channel you opened on another device: what was waiting here from
+        // it is done with, the way its badge goes everywhere else. Older
+        // servers say one channel at a time; newer ones batch them.
+        if event.event == "channel_viewed" || event.event == "multiple_channels_viewed" {
+            var channels: [String] = []
+            if let one = event.data?.channel_id, !one.isEmpty { channels.append(one) }
+            channels += (event.data?.channel_times ?? [:]).keys
+            let cleared = channels.reduce(0) {
+                $0 + MessageInbox.shared.markRead(conversation: $1, from: .mattermost)
+            }
+            if cleared > 0 { logMessages("mattermost: channel read elsewhere, \(cleared) cleared") }
+            return
+        }
+
         guard event.event == "posted",
               let payload = event.data,
               let postJSON = payload.post,
               let post = try? decoder.decode(WirePost.self, from: Data(postJSON.utf8))
         else { return }
+
+        // Your own reply, sent from the app or another device, answers what
+        // was waiting here from that channel. `classify` then drops the post,
+        // as it always has.
+        if post.user_id == currentUserID, !post.message.contains(Self.selfTestMarker),
+           let channel = post.channel_id, !channel.isEmpty {
+            let cleared = MessageInbox.shared.markRead(conversation: channel, from: .mattermost)
+            if cleared > 0 { logMessages("mattermost: answered elsewhere, \(cleared) cleared") }
+        }
 
         guard let classified = classify(post: post, data: payload) else { return }
 
@@ -1000,6 +1023,10 @@ struct WireEvent: Decodable {
         let sender_name: String?
         /// Empty for DMs and group DMs.
         let team_id: String?
+        /// `channel_viewed`: the channel read on another device.
+        let channel_id: String?
+        /// `multiple_channels_viewed`: the same, several at once, with when.
+        let channel_times: [String: Int]?
     }
 }
 

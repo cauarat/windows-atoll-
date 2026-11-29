@@ -16,6 +16,12 @@ enum WhatsAppRules {
         case state(PageState)
         case sent(requestID: String?)
         case sendFailed(requestID: String?, reason: String)
+        /// A chat read or answered somewhere other than Notchy — on the
+        /// phone, in WhatsApp's own app: its unread count went from its row
+        /// in the chat list, or our own message became the row's preview.
+        /// `chat` is the name exactly as the notifications for it gave it,
+        /// which is what their `conversationID` holds.
+        case settled(chat: String)
     }
 
     /// One notification the page tried to show.
@@ -64,6 +70,9 @@ enum WhatsAppRules {
         case "sendFailed":
             return .sendFailed(requestID: dict["requestId"] as? String,
                                reason: nonEmpty(dict["reason"] as? String) ?? "unknown")
+        case "settled":
+            guard let chat = nonEmpty(dict["chat"] as? String) else { return nil }
+            return .settled(chat: chat)
         default:
             return nil
         }

@@ -1438,6 +1438,25 @@ body {
   flex: 0 0 auto;
 }
 
+/* Done with it without answering — answered in the app itself, or in person.
+   MessageRow's: an 8 px mark in a 16 × 14 target, dim until hovered. */
+.msg-clear {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 14px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--dim-3);
+  cursor: pointer;
+}
+
+.msg-clear:hover {
+  color: var(--ink);
+}
+
 .msg-body {
   font: 400 10.5px var(--font);
   color: var(--dim);
