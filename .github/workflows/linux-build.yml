@@ -1,0 +1,225 @@
+name: Linux build
+
+# How the Linux app (AppImage, .deb, .rpm) is built and tested, from the same
+# Tauri project as Windows. Called, never triggered: by ci.yml for every change
+# (`ci: true`) and by linux.yml for a release or a dry run. One definition, so
+# a pull request builds exactly what a linux-v* tag ships.
+#
+# Read-only, with a token that is not even kept on disk: npm, cargo and the
+# AppImage tooling (which downloads its own helpers) all run here. Publishing
+# is linux.yml's own job, which runs none of that code. The release key comes
+# only from linux.yml; called by ci.yml there is none, and the build signs
+# with a throwaway.
+
+on:
+  workflow_call:
+    inputs:
+      ci:
+        description: Called by ci.yml. A quicker optimiser, the dependency cache kept on notchy, nothing published.
+        type: boolean
+        default: false
+      publish:
+        description: A release is published from this build, so keep its packages.
+        type: boolean
+        default: false
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+    outputs:
+      version:
+        description: The version in tauri.conf.json.
+        value: ${{ jobs.build.outputs.version }}
+      publish:
+        description: The publish input, passed on to the job that publishes.
+        value: ${{ jobs.build.outputs.publish }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build
+    # The oldest supported Ubuntu: an AppImage only runs on systems whose glibc
+    # is at least as new as the one it was built against.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      publish: ${{ inputs.publish }}
+    defaults:
+      run:
+        working-directory: windows
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # webkit2gtk, gtk-layer-shell and appindicator to build against; patchelf
+      # and the GStreamer plugins for the AppImage, which carries its own
+      # GStreamer so the sounds play (WAV needs wavparse, in -good).
+      - name: Install system libraries
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-layer-shell-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libdbus-1-dev patchelf \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+
+      # A check, not a release: lto = true and codegen-units = 1 in Cargo.toml
+      # are what keep the shipped app small and the hook quick to start, and
+      # they double the build. Set before the cache, whose key includes the
+      # CARGO_* variables, so a check and a release never share one.
+      - name: A quicker optimiser (CI only)
+        if: inputs.ci
+        run: |
+          echo "CARGO_PROFILE_RELEASE_LTO=false" >> "$GITHUB_ENV"
+          echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16" >> "$GITHUB_ENV"
+
+      # Dependencies only, keyed on Cargo.lock, the compiler and the variables
+      # above. Written by ci.yml on notchy alone and read by everything else:
+      # each pull request used to save its own 1.7 GB copy, which no other pull
+      # request is allowed to read, so every one of them compiled 814 crates.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: windows -> target
+          shared-key: linux
+          save-if: ${{ inputs.ci && github.ref == 'refs/heads/notchy' }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Three files carry the version, and they drift silently.
+      - name: Check the tag and every version agree
+        if: startsWith(github.ref, 'refs/tags/linux-v')
+        run: |
+          tag="${GITHUB_REF_NAME#linux-v}"
+          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          pkg=$(node -p "require('./package.json').version")
+          cargo=$(sed -nE 's/^version\s*=\s*"(.+)"/\1/p' Cargo.toml | head -1)
+          echo "tag=$tag tauri.conf=$conf package.json=$pkg Cargo.toml=$cargo"
+          bad=""
+          [ "$tag" = "$conf" ]  || bad="$bad tauri.conf.json says $conf;"
+          [ "$tag" = "$pkg" ]   || bad="$bad package.json says $pkg;"
+          [ "$tag" = "$cargo" ] || bad="$bad Cargo.toml says $cargo;"
+          if [ -n "$bad" ]; then echo "tag says $tag but$bad"; exit 1; fi
+
+      # createUpdaterArtifacts signs the AppImage, so the build needs a key.
+      # A release signs with the real one, which only linux.yml passes in;
+      # anything else signs with a throwaway generated here and keeps one build
+      # path. A tag without the real key is refused: an AppImage signed by the
+      # wrong key is one no installed copy would ever accept.
+      - name: Signing key
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          path="$RUNNER_TEMP/coucou-updater.key"
+          if [ -n "$SIGNING_KEY" ]; then
+            # No trailing newline: the key is one base64 blob with no line
+            # break of its own, and a stray one sends the decoder past the
+            # "==" padding. Same fix as windows.yml.
+            printf '%s' "$SIGNING_KEY" > "$path"
+            echo "Signing with the release key."
+          elif [[ "$GITHUB_REF" == refs/tags/linux-v* ]]; then
+            echo "TAURI_SIGNING_PRIVATE_KEY is not set. A published AppImage has to be signed with the release key or no installed copy can ever update to it." >&2
+            exit 1
+          else
+            npx tauri signer generate -w "$path" -p '' --force
+            echo "No release key here: signing with a throwaway. This build must not be published."
+          fi
+          chmod 600 "$path"
+          {
+            echo "TAURI_SIGNING_PRIVATE_KEY=$path"
+            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$SIGNING_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      # The app bundles target/release/coucou-hook as a resource, and its build
+      # script refuses to run until that file exists. --locked: a Cargo.lock
+      # that no longer matches Cargo.toml fails here instead of being quietly
+      # rewritten on the runner.
+      - name: Test
+        run: |
+          cargo build --release -p coucou-hook --locked
+          cargo test --workspace --locked
+
+      # linuxdeploy is itself an AppImage; runners have no FUSE, so it unpacks
+      # itself instead of mounting.
+      - name: Build and pack
+        id: pack
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          npm run pack
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # The manifest the installed copies fetch. Written on every run, not
+          # only on a tag, so a mistake in the script surfaces here rather than
+          # on the one run that publishes. Only the AppImage is listed: a .deb
+          # or .rpm belongs to apt or dnf and must not be replaced behind them.
+          node scripts/update-manifest.mjs linux-x86_64 \
+            "Notchy-Linux-$version-x86_64.AppImage" "$GITHUB_REF_NAME"
+          cd release
+          sha256sum Notchy-Linux-* > SHA256SUMS
+          ls -la
+          cat SHA256SUMS
+
+      # A manual run only: start the AppImage on a virtual display, wait, and
+      # keep a picture of the screen and what it printed. It fails if the app
+      # has exited by then. Xvfb has no layer-shell, so the island comes up as
+      # an ordinary window, as on GNOME; the point is that it starts.
+      - name: Smoke — start the AppImage on a virtual display
+        if: github.event_name == 'workflow_dispatch' && !inputs.ci
+        working-directory: windows/release
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          VERSION: ${{ steps.pack.outputs.version }}
+        run: |
+          sudo apt-get install -y xvfb imagemagick dbus
+          app="$PWD/Notchy-Linux-$VERSION-x86_64.AppImage"
+          chmod +x "$app"
+          export HOME="$RUNNER_TEMP/smoke-home"
+          mkdir -p "$HOME"
+          # shellcheck disable=SC2016 # $0 and $pid belong to the inner bash
+          xvfb-run -a -s "-screen 0 1440x900x24" bash -c '
+            dbus-run-session -- "$0" > smoke.log 2>&1 &
+            pid=$!
+            sleep 25
+            import -window root smoke.png
+            if kill -0 "$pid" 2>/dev/null; then echo alive > smoke-status; else echo exited > smoke-status; fi
+            kill "$pid" 2>/dev/null || true
+          ' "$app"
+          tail -60 smoke.log || true
+          echo "status: $(cat smoke-status)"
+          grep -q alive smoke-status
+
+      - uses: actions/upload-artifact@v7
+        if: always() && github.event_name == 'workflow_dispatch' && !inputs.ci
+        with:
+          name: Notchy-Linux-smoke
+          path: |
+            windows/release/smoke.png
+            windows/release/smoke.log
+          retention-days: 3
+
+      # Kept only on a manual run or for a release, as on Windows. The repo is
+      # public, so artifacts are downloadable by any signed-in GitHub user;
+      # retention-days: 3 limits exposure.
+      - uses: actions/upload-artifact@v7
+        if: (github.event_name == 'workflow_dispatch' && !inputs.ci) || inputs.publish
+        with:
+          name: Notchy-Linux
+          path: |
+            windows/release/Notchy-Linux-*
+            windows/release/SHA256SUMS
+            windows/release/latest.json
+          retention-days: 3
