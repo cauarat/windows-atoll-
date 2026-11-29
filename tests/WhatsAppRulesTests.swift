@@ -26,6 +26,7 @@ enum WhatsAppRulesTests {
         case .state(let s): return "state \(s.rawValue)"
         case .sent(let id): return "sent \(id ?? "-")"
         case .sendFailed(let id, let reason): return "sendFailed \(id ?? "-") \(reason)"
+        case .settled(let chat): return "settled \(chat)"
         }
     }
 
@@ -56,6 +57,12 @@ enum WhatsAppRulesTests {
               describe(WhatsAppRules.event(from: ["type": "sendFailed", "requestId": "r2",
                                                   "reason": "could not open Maria"])),
               "sendFailed r2 could not open Maria")
+        check("a chat read or answered on the phone, by the name its messages carry",
+              describe(WhatsAppRules.event(from: ["type": "settled", "chat": "~Maria"])), "settled ~Maria")
+        check("one with no chat settles nothing",
+              describe(WhatsAppRules.event(from: ["type": "settled", "chat": " "])), "nil")
+        check("nor one with the chat missing",
+              describe(WhatsAppRules.event(from: ["type": "settled"])), "nil")
         check("something that is not ours",
               describe(WhatsAppRules.event(from: ["hello": "world"])), "nil")
         check("not even a dictionary",

@@ -482,6 +482,7 @@
 "There is nowhere to reply to this one." = "There is nowhere to reply to this one.";
 "This source can't take files." = "This source can't take files.";
 "Attach to your reply" = "Attach to your reply";
+"Mark as read" = "Mark as read";
 "Nothing waiting." = "Nothing waiting.";
 "No reply channel" = "No reply channel";
 "Sending…" = "Sending…";
@@ -1054,6 +1055,7 @@
 "Ask Mochi…" = "Ask Mochi…";
 "Open Notchy to answer" = "Open Notchy to answer";
 "· %lld more busy" = "· %lld more busy";
+"Or press and hold the middle of the island's top edge, then drag it up or down. Let go on a lit spot to snap there." = "Or press and hold the middle of the island's top edge, then drag it up or down. Let go on a lit spot to snap there.";
 "radial menu" = "radial menu";
 "Not now" = "Not now";
 "Show" = "Show";

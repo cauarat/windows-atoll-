@@ -42,6 +42,12 @@ L'island n'est plus fixée au notch : on la prend et on la pose où l'on veut, s
 - Lâchée sur un écran hors du mode : écran principal ou un seul écran choisi → ce nouvel écran devient le choix ; plusieurs écrans choisis → l'écran de départ est remplacé par le nouveau ; suivre le pointeur ou tous les écrans → seule la place est retenue.
 - Réglages → Island → Comportement : les quatre modes, et une **carte des écrans** tels que macOS les range, avec la petite island de chacun à sa place ; on la fait glisser dans un écran (mêmes zones, à l'échelle) ou vers un autre ; en mode personnalisé, un clic coche un écran ; un menu par écran donne toutes les places par leur nom (clavier, VoiceOver).
 
+### Sur le téléphone
+- **iPhone, dans l'app** : deux places, sous les noms du bureau (`phoneIslandPosition` : `top-centre` par défaut, suspendue à la Dynamic Island, ou `bottom-centre`). Ni onglet sur un côté ni place libre. En bas, c'est la même island à l'envers : plate contre le bord bas, coins hauts arrondis (34 pt), elle couvre la barre d'accueil et grandit vers le haut ; l'en-tête reste en haut, comme sur le Mac. Les agents se posent dessus (lus depuis le haut quand ils ne tiennent plus), le toast passe au-dessus, l'onglet Chat grandit vers le haut, et l'island se pose sur le clavier ouvert.
+- **Prise** : appui de 0,3 s sur le milieu vide de l'en-tête (entre les onglets et les icônes), sur l'Accueil seulement ; un tap y reste ce qu'il était. L'island lâche son bord (le bandeau de la barre d'état ou de la barre d'accueil se retire, coins tous arrondis, échelle 0,96) et suit le doigt de haut en bas ; `peek`, émote Content, retour haptique léger.
+- **Zones** : celles du bureau, une par place, la place plus l'aimant de 48 pt, rognée à l'écran (sur un téléphone, une bande de toute la largeur) ; celle sous le doigt passe en `#3B9EFF` avec la silhouette de l'island. Lâchée sur une zone, l'island s'y pose avec le ressort d'ouverture du Mac, son `approve` et un tic haptique ; lâchée entre les deux, elle revient à sa place.
+- Réglages → Where Notchy sits : Haut / Bas (VoiceOver ne peut pas la porter), et Mochi sur l'écran verrouillé.
+
 ## 2. Modes de l'island
 
 | Mode | Largeur | Hauteur | Bonhomme | Agents secondaires |

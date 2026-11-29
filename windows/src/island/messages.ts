@@ -8,7 +8,7 @@
 // compact island.
 
 import {
-  Bridge, onEvent, type ConnectionStatus, type MessageEvent, type MessageUpdate,
+  Bridge, onEvent, type ConnectionStatus, type MessageEvent, type MessageSettled, type MessageUpdate,
 } from "../core/bridge";
 import { Sound } from "../core/sound";
 import { SUPPORTS_ATTACHMENTS } from "../core/attachments";
@@ -21,6 +21,15 @@ import { t } from "../core/i18n";
 
 /** Same 60 s the pollers use before a pill goes quiet again. */
 const CLEAR_AFTER_MS = 60_000;
+
+/**
+ * How often to ask Ato whether what is waiting here has since been read in
+ * the console, while something is — `AtoRules.readPollInterval`. Opening a
+ * conversation there stamps your agent state, and nothing on the hub says.
+ */
+const READ_POLL_MS = 30_000;
+/** At most this many conversations asked about at once — `AtoRules.readPollLimit`. */
+const READ_POLL_LIMIT = 25;
 
 /** What a pill is called when nothing is waiting on it. */
 const DEFAULT_PILL_NAME: Record<string, string> = Object.fromEntries(
@@ -49,6 +58,31 @@ export function registerMessageHandlers(island: Island) {
   void onEvent<ConnectionStatus>("message-status", (status) => {
     State.setMessageStatus(status.source, { state: status.state, detail: status.detail });
   });
+  // Answered from the console or the app, or read there: done with here too,
+  // the way the badge goes everywhere else.
+  void onEvent<MessageSettled>("message-settled", (settled) => {
+    State.markConversationRead(settled.source, settled.conversationId);
+  });
+  window.setInterval(() => void clearWhatWasRead(), READ_POLL_MS);
+}
+
+/**
+ * Asks whether what is waiting from Ato has since been read in the console,
+ * and clears what has. Read after it arrived means read. Costs nothing while
+ * nothing is waiting: the request is only made when there is something to ask.
+ */
+async function clearWhatWasRead() {
+  const conversations: string[] = [];
+  for (const message of State.unreadList("ato")) {
+    const id = message.conversationId;
+    if (!id || conversations.includes(id)) continue;
+    conversations.push(id);
+    if (conversations.length === READ_POLL_LIMIT) break;
+  }
+  if (conversations.length === 0) return;
+  for (const state of await Bridge.atoReadStates(conversations)) {
+    State.markConversationRead("ato", state.conversationId, state.lastReadMs);
+  }
 }
 
 /**

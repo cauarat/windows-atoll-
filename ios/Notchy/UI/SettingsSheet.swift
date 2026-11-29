@@ -2,8 +2,9 @@ import SwiftUI
 
 // MARK: - Settings on the phone
 //
-// Few, because the computer owns the real ones: which computer this is, whether Mochi talks, which
-// notifications come, whether he goes to the Lock Screen, and unpairing.
+// Few, because the computer owns the real ones: which computer this is, where Mochi sits (the top or
+// the bottom of the screen, and the Lock Screen), whether he talks, which notifications come, and
+// unpairing.
 
 struct SettingsSheet: View {
     @EnvironmentObject private var store: PhoneStore
@@ -11,6 +12,7 @@ struct SettingsSheet: View {
     @AppStorage("phoneSounds") private var sounds = true
     @AppStorage("notifyFinished") private var notifyFinished = true
     @AppStorage(LiveActivityController.enabledKey) private var lockScreen = true
+    @AppStorage(PhoneIslandPlace.key) private var place: PhoneIslandPlace = .top
     @State private var confirmUnpair = false
 
     var body: some View {
@@ -39,11 +41,26 @@ struct SettingsSheet: View {
                     Text("Your computer")
                 }
 
+                // Every place can be reached without dragging, as from the desktop's menu per display:
+                // VoiceOver cannot carry the island.
+                Section {
+                    Picker("Where Notchy sits", selection: $place) {
+                        ForEach(PhoneIslandPlace.allCases, id: \.self) { p in
+                            Text(p.label).tag(p)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    Toggle("Mochi on the Lock Screen", isOn: $lockScreen)
+                        .onChange(of: lockScreen) { _, on in if !on { LiveActivityController.shared.end() } }
+                } header: {
+                    Text("Where Notchy sits")
+                } footer: {
+                    Text("Or press and hold the middle of the island's top edge, then drag it up or down. Let go on a lit spot to snap there.")
+                }
+
                 Section {
                     Toggle("Sounds", isOn: $sounds)
                     Toggle("Notify me when an agent finishes", isOn: $notifyFinished)
-                    Toggle("Mochi on the Lock Screen", isOn: $lockScreen)
-                        .onChange(of: lockScreen) { _, on in if !on { LiveActivityController.shared.end() } }
                 } footer: {
                     Text("Permission requests and questions always notify you. With no push server in between, notifications come while Notchy is open or was just put away.")
                 }

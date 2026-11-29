@@ -482,6 +482,7 @@
 "There is nowhere to reply to this one." = "No hay dónde responder a este.";
 "This source can't take files." = "Esta fuente no acepta archivos.";
 "Attach to your reply" = "Adjuntar a tu respuesta";
+"Mark as read" = "Marcar como leído";
 "Nothing waiting." = "Nada esperando.";
 "No reply channel" = "Sin canal de respuesta";
 "Sending…" = "Enviando…";
@@ -1054,6 +1055,7 @@
 "Ask Mochi…" = "Pregúntale a Mochi…";
 "Open Notchy to answer" = "Abre Notchy para responder";
 "· %lld more busy" = "· %lld más ocupados";
+"Or press and hold the middle of the island's top edge, then drag it up or down. Let go on a lit spot to snap there." = "O mantén pulsado el centro del borde superior de la isla y arrástrala hacia arriba o hacia abajo. Suéltala en un lugar iluminado para que encaje ahí.";
 "radial menu" = "menú radial";
 "Not now" = "Ahora no";
 "Show" = "Mostrar";

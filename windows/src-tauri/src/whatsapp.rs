@@ -360,6 +360,9 @@ fn handle(app: &AppHandle, event: WhatsAppEvent) {
             log::line(format!("whatsapp: send failed: {reason}"));
             finish(request_id, Err("WhatsApp did not take the reply".to_string()));
         }
+        // Read or answered on the phone: done with on the island too, the way
+        // the Ato console and the Mattermost app clear their cards.
+        WhatsAppEvent::Settled { chat } => messages::emit_settled(app, messages::WHATSAPP, &chat),
     }
 }
 

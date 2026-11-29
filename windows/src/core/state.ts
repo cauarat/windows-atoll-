@@ -853,6 +853,24 @@ class AppState {
     this.notify();
   }
 
+  /**
+   * Marks everything from one conversation read — what answering it, or
+   * reading it, somewhere other than Notchy does to the notifications here: a
+   * reply from the Ato console or the Mattermost app, a channel opened on the
+   * phone. Only what arrived at or before `throughMs`, when the service says
+   * when it was read: a message that came after the read is still waiting.
+   * Returns how many were cleared — `MessageInbox.markRead(conversation:)`.
+   */
+  markConversationRead(source: MessageSource, conversationId: string, throughMs?: number): number {
+    const key = conversationId.toLowerCase();
+    const done = this.messages.filter(
+      (m) => m.source === source && !m.read && m.conversationId?.toLowerCase() === key
+        && (throughMs == null || m.timestampMs <= throughMs),
+    );
+    for (const m of done) this.dismissMessage(m.id);
+    return done.length;
+  }
+
   setMedia(media: MediaState) {
     this.media = media;
     this.notify();
