@@ -28,29 +28,39 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    # macos-latest, not a pinned macos-15: the app needs a newer Xcode than
-    # that image carries, and pinned is how this workflow failed the only time
-    # it ever ran. build.yml compiles the same Release configuration on
-    # macos-latest and passes, so the two now build on the same thing.
+    # macos-26, the image ci.yml builds the same Release configuration on, so
+    # a tag builds on what every pull request was checked with. Named rather
+    # than macos-latest so an image change arrives as a commit, not on its
+    # own; and not the old macos-15, whose Xcode is too old for the app — that
+    # is how this workflow failed the first time it ran.
     #
     # The deployment target is what decides who can run the result, and that
     # stays at macOS 15 in project.yml. Building on a newer host does not move
     # it.
-    runs-on: macos-latest
+    runs-on: macos-26
+    timeout-minutes: 45
+    # It publishes, at the end. The token is never on disk while Xcode and
+    # Swift Package Manager run (persist-credentials is off): only the steps
+    # that publish are handed GH_TOKEN.
+    permissions:
+      contents: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # package-mac-dmg.sh stamps the branch and commit into Info.plist, so
           # it needs more than the shallow default to describe the tag.
           fetch-depth: 0
+          persist-credentials: false
 
+      # The pinned one (scripts/ci/install-xcodegen.sh says why), on PATH for
+      # package-mac-dmg.sh.
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: bash scripts/ci/install-xcodegen.sh
 
       - name: Build and package
         run: scripts/package-mac-dmg.sh dist
@@ -72,7 +82,7 @@ jobs:
           test -L "$MOUNT/Applications"
           hdiutil detach "$MOUNT" -quiet
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Notchy-macOS-dmg
           path: dist/*.dmg

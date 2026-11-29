@@ -35,8 +35,8 @@ A release build (R8 shrinking and obfuscation, resources shrunk, `android.util.L
 `./gradlew assembleRelease`; `lint` depends on it, with a check that no debug log text is left in the APK. Signing keys are never in
 the repository: set `NOTCHY_KEYSTORE_FILE`, `NOTCHY_KEYSTORE_PASSWORD`, `NOTCHY_KEY_ALIAS` (and `NOTCHY_KEY_PASSWORD` if it differs)
 in the environment or in `~/.gradle/gradle.properties`. Without them the release APK is unsigned (it cannot be installed), never signed
-with a debug key. CI (`.github/workflows/android.yml`) builds the debug APK on every pull request and a signed release on an
-`android-v*` tag.
+with a debug key. CI (`.github/workflows/android-build.yml`, run by `ci.yml`) builds the debug APK on every pull request that can
+reach the app, and `android.yml` a signed release on an `android-v*` tag.
 
 Without a computer: open the app and tap *Try the demo*. Or run the pretend computer (fake sessions, a fake approval; a test tool):
 

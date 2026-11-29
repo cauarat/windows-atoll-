@@ -1,9 +1,11 @@
 name: Linux
 
-# Builds the Linux app (AppImage, .deb, .rpm) from the same Tauri project as
-# Windows. Triggered by tags like `linux-v0.1.0`, by hand, and by pull requests
-# that touch windows/ or this file (build and test only); the macOS and Windows
-# workflows are untouched.
+# Publishes the Linux app (AppImage, .deb, .rpm) for a tag like `linux-v0.1.0`.
+# Run by hand (`gh workflow run Linux --ref <branch>`) it builds the release
+# configuration, starts the AppImage on a virtual display and keeps a
+# screenshot, and publishes nothing. The build itself is linux-build.yml, the
+# one ci.yml runs for every change, so what a pull request built is what is
+# published.
 #
 # Two jobs on purpose. `build` runs npm, cargo and the AppImage tooling (which
 # downloads its own helpers) with a read-only token that is not even kept on
@@ -14,207 +16,33 @@ on:
     tags:
       - 'linux-v*'
   workflow_dispatch:
-  # Build and test only. A pull request never uploads artifacts and never
-  # reaches the publish job (see the two gates below), and a fork's token is
-  # read-only anyway.
-  pull_request:
-    paths:
-      - 'windows/**'
-      - '.github/workflows/linux.yml'
 
 permissions:
   contents: read
 
-# On since 0.1.29, so a linux-v* tag publishes the AppImage, the .deb and the
-# .rpm, and the rolling linux-latest release carries the latest.json that an
-# installed AppImage checks every hour (update.rs). Before that it was off until
-# somebody had tried a build by hand; nobody had, and a manual run now starts
-# the AppImage on a virtual display and keeps a screenshot (the smoke step) as
-# the evidence that it starts at all. Set back to 'false' to stop publishing.
-env:
-  PUBLISH: 'true'
-
 jobs:
   build:
-    # The oldest supported Ubuntu: an AppImage only runs on systems whose glibc
-    # is at least as new as the one it was built against.
-    runs-on: ubuntu-22.04
-    outputs:
-      version: ${{ steps.pack.outputs.version }}
-      publish: ${{ steps.gate.outputs.publish }}
-    defaults:
-      run:
-        working-directory: windows
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      # webkit2gtk, gtk-layer-shell and appindicator to build against; patchelf
-      # and the GStreamer plugins for the AppImage, which carries its own
-      # GStreamer so the sounds play (WAV needs wavparse, in -good).
-      - name: Install system libraries
-        working-directory: .
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev libgtk-layer-shell-dev libayatana-appindicator3-dev \
-            librsvg2-dev libssl-dev libdbus-1-dev patchelf \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: windows/package-lock.json
-
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            windows/target
-          key: linux-cargo-${{ hashFiles('windows/Cargo.lock') }}
-          restore-keys: linux-cargo-
-
-      - name: Install dependencies
-        run: npm ci
-
-      # Same check as the Windows workflow: three files carry the version.
-      - name: Check the tag and every version agree
-        if: startsWith(github.ref, 'refs/tags/linux-v')
-        run: |
-          tag="${GITHUB_REF_NAME#linux-v}"
-          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          pkg=$(node -p "require('./package.json').version")
-          cargo=$(sed -nE 's/^version\s*=\s*"(.+)"/\1/p' Cargo.toml | head -1)
-          echo "tag=$tag tauri.conf=$conf package.json=$pkg Cargo.toml=$cargo"
-          bad=""
-          [ "$tag" = "$conf" ]  || bad="$bad tauri.conf.json says $conf;"
-          [ "$tag" = "$pkg" ]   || bad="$bad package.json says $pkg;"
-          [ "$tag" = "$cargo" ] || bad="$bad Cargo.toml says $cargo;"
-          if [ -n "$bad" ]; then echo "tag says $tag but$bad"; exit 1; fi
-
-      # createUpdaterArtifacts signs the AppImage, so the build needs a key.
-      # A tag signs with the real one; a pull request cannot see secrets at all
-      # from a fork, so it signs with a throwaway generated here and keeps one
-      # build path. A tag without the real key is refused: an AppImage signed by
-      # the wrong key is one no installed copy would ever accept.
-      - name: Signing key
-        env:
-          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          path="$RUNNER_TEMP/coucou-updater.key"
-          if [ -n "$SIGNING_KEY" ]; then
-            # No trailing newline: the key is one base64 blob with no line
-            # break of its own, and a stray one sends the decoder past the
-            # "==" padding. Same fix as windows.yml.
-            printf '%s' "$SIGNING_KEY" > "$path"
-            echo "Signing with the release key."
-          elif [[ "$GITHUB_REF" == refs/tags/linux-v* ]]; then
-            echo "TAURI_SIGNING_PRIVATE_KEY is not set. A published AppImage has to be signed with the release key or no installed copy can ever update to it." >&2
-            exit 1
-          else
-            npx tauri signer generate -w "$path" -p '' --force
-            echo "No release key here: signing with a throwaway. This build must not be published."
-          fi
-          chmod 600 "$path"
-          {
-            echo "TAURI_SIGNING_PRIVATE_KEY=$path"
-            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$SIGNING_KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
-
-      # The app bundles target/release/coucou-hook as a resource, and its build
-      # script refuses to run until that file exists.
-      - name: Test
-        run: |
-          cargo build --release -p coucou-hook
-          cargo test --workspace
-
-      # linuxdeploy is itself an AppImage; runners have no FUSE, so it unpacks
-      # itself instead of mounting.
-      - name: Build and pack
-        id: pack
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: '1'
-        run: |
-          npm run pack
-          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          # The manifest the installed copies fetch. Written on every run, not
-          # only on a tag, so a mistake in the script surfaces here rather than
-          # on the one run that publishes. Only the AppImage is listed: a .deb
-          # or .rpm belongs to apt or dnf and must not be replaced behind them.
-          node scripts/update-manifest.mjs linux-x86_64 \
-            "Notchy-Linux-$version-x86_64.AppImage" "$GITHUB_REF_NAME"
-          cd release
-          sha256sum Notchy-Linux-* > SHA256SUMS
-          ls -la
-          cat SHA256SUMS
-
-      # A manual run only: start the AppImage on a virtual display, wait, and
-      # keep a picture of the screen and what it printed. It fails if the app
-      # has exited by then. Xvfb has no layer-shell, so the island comes up as
-      # an ordinary window, as on GNOME; the point is that it starts.
-      - name: Smoke — start the AppImage on a virtual display
-        if: github.event_name == 'workflow_dispatch'
-        working-directory: windows/release
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: '1'
-          VERSION: ${{ steps.pack.outputs.version }}
-        run: |
-          sudo apt-get install -y xvfb imagemagick dbus
-          app="$PWD/Notchy-Linux-$VERSION-x86_64.AppImage"
-          chmod +x "$app"
-          export HOME="$RUNNER_TEMP/smoke-home"
-          mkdir -p "$HOME"
-          xvfb-run -a -s "-screen 0 1440x900x24" bash -c '
-            dbus-run-session -- "$0" > smoke.log 2>&1 &
-            pid=$!
-            sleep 25
-            import -window root smoke.png
-            if kill -0 "$pid" 2>/dev/null; then echo alive > smoke-status; else echo exited > smoke-status; fi
-            kill "$pid" 2>/dev/null || true
-          ' "$app"
-          tail -60 smoke.log || true
-          echo "status: $(cat smoke-status)"
-          grep -q alive smoke-status
-
-      - uses: actions/upload-artifact@v4
-        if: always() && github.event_name == 'workflow_dispatch'
-        with:
-          name: Notchy-Linux-smoke
-          path: |
-            windows/release/smoke.png
-            windows/release/smoke.log
-          retention-days: 3
-
-      - name: Decide whether to publish
-        id: gate
-        run: echo "publish=${{ github.event_name == 'push' && env.PUBLISH == 'true' && startsWith(github.ref, 'refs/tags/linux-v') }}" >> "$GITHUB_OUTPUT"
-
-      # Upload only on a manual run or when publishing a release, as on Windows.
-      # The repo is public, so artifacts are downloadable by any signed-in GitHub
-      # user; retention-days: 3 limits exposure.
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' || steps.gate.outputs.publish == 'true'
-        with:
-          name: Notchy-Linux
-          path: |
-            windows/release/Notchy-Linux-*
-            windows/release/SHA256SUMS
-            windows/release/latest.json
-          retention-days: 3
+    name: Linux package
+    uses: ./.github/workflows/linux-build.yml
+    with:
+      # Publishing is on since 0.1.29: a linux-v* tag publishes the AppImage,
+      # the .deb and the .rpm, and the rolling linux-latest release carries
+      # the latest.json an installed AppImage checks every hour (update.rs).
+      # A manual run starts the AppImage on a virtual display and keeps a
+      # screenshot (the smoke step) as the evidence that it starts at all.
+      # Make this `false` to stop publishing.
+      publish: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/linux-v') }}
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   publish:
     needs: build
-    # Checked again here, so a pull request can never get this far whatever
-    # the build job reports.
+    # Checked again here, so nothing but a tag can get this far whatever the
+    # build reports.
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/linux-v') && needs.build.outputs.publish == 'true'
     runs-on: ubuntu-22.04
+    timeout-minutes: 15
     permissions:
       contents: write
 
@@ -222,9 +50,9 @@ jobs:
       # For the linux-latest tag below and for pin-latest-release.sh at the
       # end of this job — both from the tagged tree this workflow is itself
       # read from. Nothing the build produced is run here.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: Notchy-Linux
           path: release

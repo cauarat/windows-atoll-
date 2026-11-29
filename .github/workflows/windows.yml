@@ -1,23 +1,19 @@
 name: Windows
 
-# Builds the Windows app and publishes the installer.
-# Triggered by tags like `windows-v0.1.0`; the macOS workflows are untouched.
+# Builds the Windows app and publishes the installer, for a tag like
+# `windows-v0.1.0`. Run by hand (`gh workflow run Windows --ref <branch>`) it
+# builds and packs the same and keeps the packages as artifacts, publishing
+# nothing. Pull requests and notchy are ci.yml's: its Windows job compiles and
+# tests both crates on Windows for every change that reaches them.
 
 on:
   push:
     tags:
       - 'windows-v*'
   workflow_dispatch:
-  # Compile only, no packaging and no publishing — see the `check` job. Without
-  # it nothing on a pull request ever builds the `cfg(windows)` half of the
-  # crate: Linux CI compiles the other half, and a Mac cannot compile either.
-  pull_request:
-    paths:
-      - 'windows/**'
-      - '.github/workflows/windows.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 # Publishing is on. Neither package is code-signed yet, so SmartScreen warns and
 # Smart App Control blocks outright (no override, .zip included). The release
@@ -32,65 +28,38 @@ env:
   PUBLISH: 'true'
 
 jobs:
-  # Does the Windows-only code still compile? `cargo check` and nothing else:
-  # no npm build, no bundler, no signing key, so it finishes in a fraction of
-  # the time the real build takes and runs on every pull request.
-  check:
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: windows/src-tauri
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            windows/target
-          key: windows-check-${{ hashFiles('windows/Cargo.lock') }}
-          restore-keys: windows-check-
-
-      # The build script wants the hook binary beside the app. `cargo check`
-      # never reads it, but tauri-build refuses to run without the path.
-      - name: Hook placeholder
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path ../target/release | Out-Null
-          New-Item -ItemType File -Force -Path ../target/release/coucou-hook.exe | Out-Null
-
-      - run: cargo check --all-targets
-      - run: cargo test
-
   build:
-    # Nothing is packaged for a pull request; `check` above is what runs then.
-    if: github.event_name != 'pull_request'
-    runs-on: windows-latest
+    name: Windows package
+    runs-on: windows-2025
+    timeout-minutes: 60
+    # It publishes, at the end. The token is still never on disk while npm,
+    # cargo and the bundler run: persist-credentials is off, and only the
+    # steps that publish are handed GH_TOKEN.
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: windows
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: windows/package-lock.json
 
-      - name: Cache cargo
-        uses: actions/cache@v4
+      # Read-only here: ci.yml's Windows job writes this cache from notchy,
+      # and the tests below start from it. A cache saved for a tag could only
+      # ever be read by that same tag.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            windows/target
-          key: windows-cargo-${{ hashFiles('windows/Cargo.lock') }}
-          restore-keys: windows-cargo-
+          workspaces: windows -> target
+          shared-key: windows
+          save-if: false
 
       - name: Install dependencies
         run: npm ci
@@ -102,7 +71,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/windows-v')
         shell: pwsh
         run: |
-          $tag  = "${{ github.ref_name }}" -replace '^windows-v', ''
+          $tag  = $env:GITHUB_REF_NAME -replace '^windows-v', ''
           $conf = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
           $pkg  = (Get-Content package.json | ConvertFrom-Json).version
           $cargo = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"(.+)"').Matches[0].Groups[1].Value
@@ -152,8 +121,8 @@ jobs:
       - name: Test
         shell: pwsh
         run: |
-          cargo build --release -p coucou-hook
-          cargo test --workspace
+          cargo build --release -p coucou-hook --locked
+          cargo test --workspace --locked
 
       # `npm run build` (run by tauri as beforeBuildCommand) builds coucou-hook
       # first, which tauri.conf.json then bundles as a resource. `pack` then
@@ -205,14 +174,14 @@ jobs:
       # Artifacts need a signed-in GitHub account to download, so they are a
       # convenience for us, not the download path for users: that is the
       # release below. retention-days: 3 keeps them from piling up.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'workflow_dispatch' || env.PUBLISH == 'true'
         with:
           name: Notchy-Windows-setup
           path: windows/release/Notchy-Windows-${{ steps.pack.outputs.version }}-setup.exe
           retention-days: 3
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'workflow_dispatch' || env.PUBLISH == 'true'
         with:
           name: Notchy-Windows-portable
@@ -261,7 +230,7 @@ jobs:
           # is how windows-v0.1.8 took it on 2026-10-29 with this exact flag.
           # The macOS releases own that slot; the "Pin the Latest badge" step at
           # the end of this job is what actually puts it back.
-          gh release create "${{ github.ref_name }}" `
+          gh release create "$env:GITHUB_REF_NAME" `
             "release/Notchy-Windows-$v-setup.exe" `
             "release/Notchy-Windows-$v-portable.zip" `
             --title "Notchy for Windows $v" `
@@ -279,9 +248,10 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             # The tag has to follow the release, or windows-latest keeps pointing
             # at the first commit it was ever created from and anyone building
-            # from it gets an old tree.
-            git tag -f windows-latest "${{ github.sha }}"
-            git push -f origin windows-latest
+            # from it gets an old tree. Moved through the API, which takes
+            # GH_TOKEN: the checkout keeps no credentials for git to push with.
+            gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/windows-latest" -f sha="$env:GITHUB_SHA" -F force=true | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'could not move the windows-latest tag' }
             gh release edit windows-latest --title "Notchy for Windows (latest)" --notes "Always the newest Windows build — currently $v."
             # Packages first, manifest second, in two calls. --clobber deletes
             # an asset before it uploads the replacement, so an installed copy
@@ -298,6 +268,7 @@ jobs:
               "release/Notchy-Windows-setup.exe" `
               "release/Notchy-Windows-portable.zip" `
               "release/latest.json" `
+              --target "$env:GITHUB_SHA" `
               --title "Notchy for Windows (latest)" `
               --notes "Always the newest Windows build — currently $v." `
               --latest=false
