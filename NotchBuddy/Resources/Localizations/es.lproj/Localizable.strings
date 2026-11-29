@@ -197,6 +197,13 @@
 "Where you dropped it" = "Donde la soltaste";
 "Opening" = "Apertura";
 "No buttons yet." = "Todavía no hay botones.";
+"Side tab" = "Pestaña lateral";
+"Docked to a side of the screen, Notchy rests as a tab: Mochi on top, then what is pinned here, then a + that pins more. Resting the pointer on it opens nothing — click Mochi for the card, a button for its view." = "Acoplado a un lado de la pantalla, Notchy descansa como una pestaña: Mochi arriba, luego lo que se fija aquí, luego un + que fija más. Posar el puntero encima no abre nada: haz clic en Mochi para la tarjeta, en un botón para su vista.";
+"Show every character on the tab" = "Mostrar todos los personajes en la pestaña";
+"Character on the tab" = "Personaje en la pestaña";
+"Automatic" = "Automático";
+"Nothing pinned yet." = "Todavía no hay nada fijado.";
+"Pin to the tab" = "Fijar en la pestaña";
 "%lld s" = "%lld s";
 "  for %@" = "  para %@";
 "Give each pill its own face. The colour still comes from the pill, so you always know who is talking." = "Dale una cara propia a cada píldora. El color sigue viniendo de la píldora, así siempre sabes quién habla.";
@@ -1102,7 +1109,6 @@
 "Click with three fingers" = "Clic con tres dedos";
 "Tap with three fingers" = "Toque con tres dedos";
 "Click or tap with three fingers" = "Clic o toque con tres dedos";
-"Automatic" = "Automático";
 "Liquid Glass" = "Liquid Glass";
 "Glass" = "Vidrio";
 "Outline" = "Contorno";

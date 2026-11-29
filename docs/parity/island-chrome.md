@@ -70,7 +70,7 @@ IslandContainer is a ZStack(topLeading), back to front:
 - BotPlacement: glow plus BotCanvasView.
 - NotchSiteView, only for .web.
 - CountdownBar.
-- Compact group: CompactTimerBadge, or CompactHydrationCue, or CompactMiniGrid.
+- Compact group: CompactTimerBadge, or CompactHydrationCue, or CompactMiniGrid — or, docked to a side, IslandTabContent: the tab's column (`AppState.tabSlots`, one 34 pt slot each: Mochi, the cue, the other characters, the pinned discs — IslandEdgeDisc, the ring's — and the "+"). The tab's outline is IslandShape with `shoulder` 1 (`IslandTabLayout.outlinePath`); IslandDockHandle draws the arc under it; IslandTabPickerView, the card the "+" opens, is a sibling of the container like the ring. The controller's `tabClick` answers every slot, and hovering a docked tab opens nothing.
 
 Motion lives in IslandMotion: an open spring of 0.34/0.78, a close curve of (.45,0,.2,1) over 0.22 s, and grow/shrink variants scaled by distance travelled.
 
@@ -95,6 +95,8 @@ island/island.ts merges IslandWindowController and IslandRootView into one class
   - #drop-zones, with #drop-landing (drawn only while the island is carried: the Mac's IslandDropZones panel)
   - #edge-ring (sibling of the island)
   - #dock-handle (the arc under a docked tab: IslandDockHandle)
+  - #tab-slots (the docked tab's column, one 34 px slot per entry: IslandTabContent — island/tabSlots.ts, shared with the resting copies)
+  - #tab-picker (the card the tab's "+" opens: IslandTabPickerView)
   - #island
     - #island-clip: snow, greeting canvas, upload layer, #content (#header, #views), snowfall
     - #bot-glow
@@ -108,6 +110,7 @@ Logic files mostly have one-to-one counterparts:
 - island/fsm.ts ↔ IslandStateMachine. Port, with forceHome/forcePetit/forceHidden instead of openedExternally/collapse/hiddenExternally, and pinned/heldOpen flags instead of closures.
 - core/anchor.ts ↔ IslandAnchor (parity-tested).
 - core/layout.ts ↔ IslandTypes.viewLayouts + islandSize + botPosition.
+- core/tab.ts ↔ IslandTabLayout, held to tests/fixtures/island-tab.tsv with tab.rs; island/tabSlots.ts ↔ IslandTabContent + IslandEdgeDisc (shared with src/replica/); `#tab-picker` in island.ts ↔ IslandTabPickerView; the tab's outline is a `clip-path: path()` (docs/parity/README.md).
 - core/anim.ts ↔ IslandMotion. Spring and Tracked, without the travel variants.
 - core/fold.ts: Windows-only window sizing.
 - core/edgeRing.ts ↔ IslandEdgeLayout + IslandEdgeAction. It adds side mirroring for corners and a different default deal, and has no "agents" action.

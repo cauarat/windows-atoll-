@@ -64,6 +64,7 @@ import com.cauarati.notchy.app.Mode
 import com.cauarati.notchy.core.HistoryDays
 import com.cauarati.notchy.core.HomeText
 import com.cauarati.notchy.core.MotionChoice
+import com.cauarati.notchy.core.OverlayHelp
 import com.cauarati.notchy.core.QuietHours
 import com.cauarati.notchy.core.ThemeChoice
 import com.cauarati.notchy.core.ThemePolicy
@@ -269,6 +270,11 @@ fun SettingsScreen(model: AppModel, onHistory: () -> Unit, onGallery: () -> Unit
                 }
                 RowDivider()
                 SettingSwitch(stringResource(R.string.overlay_title), stringResource(R.string.overlay_hint), model.overlayOn, onOverlay)
+                // Installed from a file on Android 15: the switch alone cannot work, so the way through restricted settings is right under it.
+                if (model.overlayHelp == OverlayHelp.Kind.RESTRICTED) RestrictedSettingsHelp(
+                    onDisplayOverApps = { onOverlay(true) },
+                    modifier = Modifier.padding(start = Spacing.INSIDE.dp, end = Spacing.INSIDE.dp, bottom = Spacing.INSIDE.dp),
+                )
                 RowDivider()
                 SettingSwitch(stringResource(R.string.overlay_dnd_title), stringResource(R.string.overlay_dnd_hint), s.hideIslandInDnd) {
                     model.updateSettings(s.copy(hideIslandInDnd = it))

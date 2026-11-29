@@ -241,6 +241,35 @@ struct IslandSettingsView: View {
             .padding(6)
         }
 
+        GroupBox("Side tab") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(loc: "Docked to a side of the screen, Notchy rests as a tab: Mochi on top, "
+                     + "then what is pinned here, then a + that pins more. Resting the pointer "
+                     + "on it opens nothing — click Mochi for the card, a button for its view.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Toggle("Show every character on the tab", isOn: $state.tabShowsAllCharacters)
+
+                HStack {
+                    Text("Character on the tab")
+                    Spacer()
+                    Picker("", selection: $state.tabCharacter) {
+                        Text("Automatic").tag(AppState.tabCharacterAutomatic)
+                        ForEach(PillCatalog.available, id: \.id) { def in
+                            Text(loc: def.name).tag(def.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 180)
+                }
+
+                IslandTabPinnedEditor(state: state)
+            }
+            .padding(6)
+        }
+
         GroupBox("Opening") {
             VStack(alignment: .leading, spacing: 8) {
                 Text(loc: "How tall it rests and the shortcut that calls it still live under General for now.")
@@ -419,5 +448,97 @@ struct IslandRingEditor: View {
 
     private func write(_ list: [IslandEdgeButton]) {
         state.islandEdgeButtons = list
+    }
+}
+
+/// Arranging what is pinned to the docked tab: the ring editor's list, without
+/// a side to choose — a tab has one column. The "+" on the tab pins the same
+/// things; this is where they are put in order, or taken off from a distance.
+struct IslandTabPinnedEditor: View {
+    @ObservedObject var state: AppState
+
+    private var pinned: [String] { state.tabPinned }
+
+    private var unusedActions: [IslandEdgeAction] {
+        let taken = Set(pinned)
+        return IslandEdgeAction.allCases.filter { !taken.contains($0.rawValue) }
+    }
+
+    private var unused: [PillDefinition] {
+        let taken = Set(pinned)
+        return PillCatalog.available.filter { !taken.contains($0.id) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if pinned.isEmpty {
+                Text("Nothing pinned yet.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+            ForEach(pinned, id: \.self) { action in
+                row(action)
+            }
+
+            if !unused.isEmpty || !unusedActions.isEmpty {
+                Menu {
+                    ForEach(unusedActions) { a in
+                        Button(a.title) { state.tabPinned.append(a.rawValue) }
+                    }
+                    if !unused.isEmpty && !unusedActions.isEmpty { Divider() }
+                    ForEach(unused, id: \.id) { def in
+                        Button(L(key: def.name)) { state.tabPinned.append(def.id) }
+                    }
+                } label: {
+                    Label("Add a button", systemImage: "plus")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .padding(.top, 2)
+            }
+        }
+    }
+
+    private func row(_ action: String) -> some View {
+        let def = PillCatalog.definition(for: action)
+        let act = IslandEdgeAction(rawValue: action)
+        return HStack(spacing: 8) {
+            Circle()
+                .fill(Color(hex: def?.color ?? act?.colorHex ?? "#8E939C"))
+                .frame(width: 10, height: 10)
+            if let logo = def?.logo {
+                logo.view(side: 13, detail: .simplified)
+                    .frame(width: 16)
+            } else {
+                Image(systemName: def?.icon ?? act?.icon ?? "circle.fill")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .frame(width: 16)
+            }
+            Text(loc: def?.name ?? act?.title ?? action)
+                .font(.system(size: 12))
+            Spacer()
+            Button {
+                move(action, by: -1)
+            } label: { Image(systemName: "chevron.up") }
+                .buttonStyle(.borderless)
+            Button {
+                move(action, by: 1)
+            } label: { Image(systemName: "chevron.down") }
+                .buttonStyle(.borderless)
+            Button {
+                state.tabPinned.removeAll { $0 == action }
+            } label: { Image(systemName: "minus.circle") }
+                .buttonStyle(.borderless)
+        }
+    }
+
+    private func move(_ action: String, by delta: Int) {
+        var list = pinned
+        guard let i = list.firstIndex(of: action) else { return }
+        let to = i + delta
+        guard to >= 0, to < list.count else { return }
+        list.swapAt(i, to)
+        state.tabPinned = list
     }
 }

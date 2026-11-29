@@ -17,6 +17,7 @@ import com.cauarati.notchy.core.DecisionLog
 import com.cauarati.notchy.core.KeyValueStore
 import com.cauarati.notchy.core.IslandPlan
 import com.cauarati.notchy.core.OverlayChoice
+import com.cauarati.notchy.core.OverlayHelp
 import com.cauarati.notchy.core.StatusPolicy
 import com.cauarati.notchy.core.UserSettings
 import com.cauarati.notchy.core.OverlayPolicy
@@ -466,6 +467,19 @@ class AppModel(private val context: Context) : LinkListener {
     val overlayOn: Boolean get() = overlayWished && overlayPermission
 
     fun refreshOverlayPermission() { overlayPermission = overlay.permitted() }
+
+    /**
+     * How Notchy was installed (PackageInstaller.PACKAGE_SOURCE_*), read once; null before Android 13, which cannot say. From Android 15,
+     * an APK opened from a file gets "Display over other apps" only after restricted settings are allowed ([OverlayHelp]).
+     */
+    private val packageSource: Int? by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { context.packageManager.getInstallSourceInfo(context.packageName).packageSource }.getOrNull()
+        } else null
+    }
+
+    /** What Home and Settings say while the switch is on and Android still refuses: nothing, the plain hint, or the restricted settings steps. */
+    val overlayHelp: OverlayHelp.Kind get() = OverlayHelp.kind(overlayWished, overlayPermission, Build.VERSION.SDK_INT, packageSource)
 
     /** The user tapped the switch: remember the choice right now (see [OverlayChoice]). */
     fun useOverlay(on: Boolean) {

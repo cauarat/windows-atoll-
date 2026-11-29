@@ -12,6 +12,17 @@ The radial menu is rebuilt from scratch: your Dock in a ring around the pointer,
 - **It says when Accessibility is gone.** macOS used to forget the permission after an update while System Settings still showed it on, and the menu went quietly dead. Notchy now says so once, in the notch, with the way back, and the ring starts again by itself once the permission is there.
 - The left-and-right-buttons chord is gone: a trackpad could never do it.
 
+## 0.1.34 — November 29, 2026
+
+Docked to a side of the screen, Notchy is now a dock: one mascot, the buttons you pin, and a + to add more. And a message you dealt with elsewhere leaves the list by itself.
+
+- **The side tab is a dock.** Against the left or right edge, Notchy is a column of round buttons, with soft shoulders where it meets the screen and a handle that curls the same way. Mochi at the top, a **+** at the bottom.
+- **Pin what you use.** The + lists what can go on the tab: the focus timer, clipboard, agenda, water glass, your AI agents and every pill you have set up, Mattermost, Now Playing and Ato among them. Tick one and it gets a button; a click opens that view. The list is also in *Settings → Dynamic Island → Behavior → Side tab*.
+- **One mascot, or everyone.** The tab wears the character whose agent is at work, or the one you pick in Settings. *Show every character on the tab* gives each running agent a button.
+- **A click, not a hover.** Nothing on the tab opens until you click it. The handle still slides it; a drag still carries it anywhere.
+- **A × on every message** marks it read and takes it off the list without opening it.
+- **Messages you handled elsewhere clear themselves:** answered or closed from the Ato console, by you or a colleague; a Mattermost channel answered or read on another device; a WhatsApp chat read or answered on the phone.
+
 ## 0.1.33 — November 28, 2026
 
 Notchy goes where you put it: anywhere on any screen, or against a side as a tab. And you choose which screens it lives on.

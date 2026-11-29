@@ -29,6 +29,7 @@ mod replicas;
 mod secrets;
 mod settings;
 mod shortcut;
+mod tab;
 mod tray;
 mod update;
 mod volume;
@@ -570,7 +571,14 @@ fn autostart_error(status: State<AutostartStatus>) -> Option<String> {
 /// folds away. Both are small enough that the poll parks, which is what makes
 /// a resting Mochi cost what a hidden one used to.
 #[tauri::command]
-fn set_collapsed(app: AppHandle, shared: State<Shared>, collapsed: bool) {
+fn set_collapsed(app: AppHandle, shared: State<Shared>, collapsed: bool, tab_slots: Option<usize>) {
+    // How tall the docked tab stands: the dock windows and the resting copies
+    // are sized from it, so a tab that grew is placed again, copies included.
+    if let Some(n) = tab_slots {
+        if tab::set_live_slots(n) {
+            replicas::request(&app);
+        }
+    }
     shared.gate.collapsed.store(collapsed, Ordering::Relaxed);
     // Parked under the first-run welcome: the island is hidden, and whatever
     // the page asks for meanwhile — a fold at boot, a card opening for a timer

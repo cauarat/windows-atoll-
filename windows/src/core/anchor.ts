@@ -170,21 +170,17 @@ export interface Rect {
 }
 
 /**
- * The docked tab for a resting bar this tall: the bar stood on its end.
- *
- * As thick as the bar is tall — never under 32, because a tab is something a
- * pointer aims at along the edge of the screen — and long enough for Mochi at
- * the top and the bar's right-hand side below him.
+ * The docked tab with nothing pinned to it: Mochi and the "+", which is
+ * `tabSize(DEFAULT_SLOTS)` in core/tab.ts. Written out because this file is
+ * compiled on its own by the parity suite; tests/island-tab.ts holds the two
+ * to each other. `IslandAnchor.defaultTab`.
  */
-export function tabSize(barHeight: number): Size {
-  const t = max(32, barHeight);
-  return { w: t, h: 2 * t + 24 };
-}
+export const DEFAULT_TAB: Size = { w: 56, h: 152 };
 
-/** `IslandAnchor.Metrics(rest:panel:tab:)`: the tab follows the bar unless given. */
+/** `IslandAnchor.Metrics(rest:panel:tab:)`: the default tab unless given. */
 export function metricsFor(
   restW: number, restH: number, panelW: number, panelH: number,
-  tab: Size = tabSize(restH),
+  tab: Size = DEFAULT_TAB,
 ): Metrics {
   return { restW, restH, panelW, panelH, tabW: tab.w, tabH: tab.h };
 }

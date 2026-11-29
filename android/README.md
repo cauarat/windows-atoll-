@@ -58,7 +58,8 @@ it is the computer's phone link.
 - **Requests**: a sheet rises over any screen. Allow needs the fingerprint or screen lock, Deny does not, taps in the first 600 ms are
   ignored, and each request expires after 120 s. Questions from Claude Code can be answered the same way (the computer must allow it).
 - **Island over other apps** (optional, off by default): a black island from the camera cut-out drops while an agent works, shows the
-  result for 10 s and goes back up. Needs Android's "Display over other apps".
+  result for 10 s and goes back up. Needs Android's "Display over other apps". From Android 15 an APK installed from a file gets it
+  only after "Allow restricted settings" in App info; the app then shows the steps (`core/OverlayHelp.kt`).
 - **Chat** (a tab, when the computer offers it), **session details**, **file changes** and **plan usage** are opt-in switches on the
   computer, all off by default; the phone is told only what it asks for and the computer allows.
 - **Pairing**: scan the QR code with the in-app camera (CameraX + zxing, offline) or paste the link; a scan or a `notchy://pair` link

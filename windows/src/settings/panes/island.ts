@@ -550,9 +550,123 @@ function whereItSits(): HTMLElement {
   );
 }
 
+/**
+ * The Mac's "Side tab" group: a tab docked to a side of the screen — whether
+ * every character is on it, which one it wears, and what is pinned to it.
+ */
+function sideTabBox(): HTMLElement {
+  const all = checkbox(t("Show every character on the tab"), settings.tabShowsAllCharacters, (on) => {
+    settings.tabShowsAllCharacters = on;
+    void save();
+  });
+  const who = popup<string>(
+    [{ value: "automatic", label: t("Automatic") },
+     ...availablePills().map((p) => ({ value: p.id, label: t(p.name) }))],
+    settings.tabCharacter,
+    (next) => {
+      settings.tabCharacter = next;
+      void save();
+    },
+    { width: 180, ariaLabel: t("Character on the tab") },
+  );
+  subscribe("settings", () => {
+    all.set(settings.tabShowsAllCharacters);
+    who.set(settings.tabCharacter);
+  });
+  return groupBox({ title: t("Side tab"), gap: 10 },
+    hint(t("Docked to a side of the screen, Notchy rests as a tab: Mochi on top, then what is pinned "
+      + "here, then a + that pins more. Resting the pointer on it opens nothing — click Mochi for "
+      + "the card, a button for its view.")),
+    all,
+    inlineRow(h("span", { text: t("Character on the tab") }), spacer(), who),
+    pinnedEditor(),
+  );
+}
+
+/**
+ * Arranging what is pinned to the docked tab: the ring editor's list, without
+ * a side to choose — a tab has one column (IslandTabPinnedEditor).
+ */
+function pinnedEditor(): HTMLElement {
+  const editor = stack(6);
+  editor.classList.add("ip-ring");
+  let painted = "";
+
+  function store(next: string[], spot = focusedSpot(editor)): void {
+    settings.tabPinned = next;
+    void save();
+    paint(spot);
+  }
+
+  function row(list: string[], index: number): HTMLElement {
+    const action = list[index];
+    const name = nameOf(action);
+    const key = (control: string) => `${action}:${control}`;
+    const glyph = (symbolName: string, control: string, text: string, onClick: () => void) => {
+      const b = iconButton(symbolName, onClick);
+      b.setAttribute("aria-label", text);
+      b.dataset.ring = key(control);
+      return b;
+    };
+    const swap = (delta: number) => {
+      const to = index + delta;
+      if (to < 0 || to >= list.length) return;
+      const next = [...list];
+      [next[index], next[to]] = [next[to], next[index]];
+      store(next);
+    };
+    const up = glyph("chevron.up", "up", t("Move up"), () => swap(-1));
+    const down = glyph("chevron.down", "down", t("Move down"), () => swap(1));
+    const remove = glyph("minus.circle", "remove", t("Remove"), () =>
+      store(list.filter((_, i) => i !== index)));
+    const el = inlineRow(
+      colorDot(colorOf(action), 10),
+      markFor(action),
+      h("span", { class: "ip-ring-name", text: name }),
+      spacer(),
+      up, down, remove,
+    );
+    el.classList.add("ip-ring-row");
+    return el;
+  }
+
+  function addMenu(list: string[]): HTMLElement | null {
+    const taken = new Set(list);
+    const actions = EDGE_ACTIONS.filter((a) => !taken.has(a.id));
+    const pills = availablePills().filter((p) => !taken.has(p.id));
+    if (actions.length === 0 && pills.length === 0) return null;
+    const entries: MenuEntry[] = actions.map((a) => ({ label: t(a.title), onSelect: () => store([...list, a.id], { key: "add", row: -1 }) }));
+    if (actions.length > 0 && pills.length > 0) entries.push("separator");
+    for (const p of pills) entries.push({ label: t(p.name), onSelect: () => store([...list, p.id], { key: "add", row: -1 }) });
+    const menu = menuButton(t("Add a button"), entries, { symbol: "plus" });
+    menu.classList.add("ip-add");
+    menu.dataset.ring = "add";
+    return menu;
+  }
+
+  function paint(spot = focusedSpot(editor)): void {
+    const list = settings.tabPinned ?? [];
+    const signature = JSON.stringify(list);
+    if (signature === painted) return;
+    painted = signature;
+    closeMenus();
+    clear(editor);
+    if (list.length === 0) editor.append(hint(t("Nothing pinned yet.")));
+    list.forEach((_, i) => editor.append(row(list, i)));
+    const menu = addMenu(list);
+    if (menu) editor.append(menu);
+    refocus(editor, spot);
+  }
+
+  subscribe("settings", () => paint());
+  paint();
+  return editor;
+}
+
 function behaviorTab(): HTMLElement[] {
   return [
     whereItSits(),
+    sideTabBox(),
     groupBox({ title: t("Opening"), gap: 8 },
       hint(t("How tall it rests and the shortcut that calls it still live under General for now.")),
     ),

@@ -375,6 +375,21 @@ export interface Settings {
    */
   christmasMusic: boolean;
   /**
+   * The docked tab — the island against a side of the screen — one slot per
+   * character rather than Mochi alone (`AppState.tabShowsAllCharacters`).
+   */
+  tabShowsAllCharacters: boolean;
+  /**
+   * Which character the docked tab wears: "automatic" for the focused task's,
+   * as the bar does, or a pill id (`AppState.tabCharacter`).
+   */
+  tabCharacter: string;
+  /**
+   * What is pinned to the docked tab, in order: pill ids and edge-ring action
+   * names, as the ring spells them (`AppState.tabPinned`).
+   */
+  tabPinned: string[];
+  /**
    * The Agenda tab: today's meetings from Actuar's commercial panel, with a
    * heads-up before each. Off unless somebody turns it on.
    */
@@ -459,6 +474,9 @@ export const DEFAULT_SETTINGS: Settings = {
   messageFullBody: false,
   islandSnow: true,
   christmasMusic: true,
+  tabShowsAllCharacters: false,
+  tabCharacter: "automatic",
+  tabPinned: [],
   agendaEnabled: false,
   agendaLeadMinutes: 15,
   agendaNotifyOnboarding: true,

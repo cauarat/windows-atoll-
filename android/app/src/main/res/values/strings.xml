@@ -215,6 +215,13 @@
     <string name="link_approval">Review request</string>
     <string name="overlay_missing">Allow “display over other apps” so the island can show.</string>
     <string name="overlay_allow">Allow</string>
+    <string name="overlay_restricted_title">Allow restricted settings first</string>
+    <string name="overlay_restricted_body">Notchy was installed from a file, so Android keeps its switch in Display over other apps greyed out until you allow restricted settings.</string>
+    <string name="overlay_restricted_step_1">In Display over other apps, open Notchy for Android, tap its greyed-out switch once and close Android\'s message.</string>
+    <string name="overlay_restricted_step_2">Open App info, tap ⋮, then Allow restricted settings.</string>
+    <string name="overlay_restricted_step_3">Go back to Display over other apps and turn on the switch for Notchy for Android.</string>
+    <string name="overlay_app_info">App info</string>
+    <string name="overlay_display_over_apps">Display over other apps</string>
     <string name="settings_section_computer">Computer</string>
     <string name="settings_section_sound">Sound</string>
     <string name="channel_link">Connection</string>

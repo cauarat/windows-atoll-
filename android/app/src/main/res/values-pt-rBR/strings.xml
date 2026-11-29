@@ -215,6 +215,13 @@
     <string name="link_approval">Ver pedido</string>
     <string name="overlay_missing">Permita «exibir sobre outros apps» para a ilha poder aparecer.</string>
     <string name="overlay_allow">Permitir</string>
+    <string name="overlay_restricted_title">Primeiro, permita as configurações restritas</string>
+    <string name="overlay_restricted_body">O Notchy foi instalado a partir de um arquivo, então o Android deixa a opção dele em Sobrepor a outros apps bloqueada, em cinza, até você permitir as configurações restritas.</string>
+    <string name="overlay_restricted_step_1">Em Sobrepor a outros apps, abra Notchy para Android, toque uma vez na opção em cinza e feche a mensagem do Android.</string>
+    <string name="overlay_restricted_step_2">Abra Informações do app, toque em ⋮ e depois em Permitir configurações restritas.</string>
+    <string name="overlay_restricted_step_3">Volte para Sobrepor a outros apps e ative a opção do Notchy para Android.</string>
+    <string name="overlay_app_info">Informações do app</string>
+    <string name="overlay_display_over_apps">Sobrepor a outros apps</string>
     <string name="settings_section_computer">Computador</string>
     <string name="settings_section_sound">Som</string>
     <string name="channel_link">Conexão</string>

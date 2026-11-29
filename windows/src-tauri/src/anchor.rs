@@ -192,21 +192,20 @@ pub struct Metrics {
 }
 
 impl Metrics {
-    /// `IslandAnchor.Metrics(rest:panel:)`: the tab follows the bar.
+    /// `IslandAnchor.Metrics(rest:panel:)`: the default tab, Mochi and the "+".
     pub const fn new(rest: Size, panel: Size) -> Self {
-        Metrics { rest, panel, tab: tab_size(rest.h) }
+        Metrics { rest, panel, tab: DEFAULT_TAB }
+    }
+
+    /// The same, for the tab the page is drawing — as tall as what it holds.
+    pub const fn with_tab(self, tab: Size) -> Self {
+        Metrics { rest: self.rest, panel: self.panel, tab }
     }
 }
 
-/// The docked tab for a resting bar this tall: the bar stood on its end.
-///
-/// As thick as the bar is tall — never under 32, because a tab is something a
-/// pointer aims at along the edge of the screen — and long enough for Mochi at
-/// the top and the bar's right-hand side below him.
-pub const fn tab_size(bar_height: f64) -> Size {
-    let t = max(32.0, bar_height);
-    Size { w: t, h: 2.0 * t + 24.0 }
-}
+/// The docked tab with nothing pinned to it — `tab::DEFAULT_TAB`, which the
+/// tab module's test holds to the Swift table. `IslandAnchor.defaultTab`.
+pub const DEFAULT_TAB: Size = crate::tab::DEFAULT_TAB;
 
 /// The PC island's own numbers — `COMPACT_W`, `NOTCH_H`, `PANEL_W` and
 /// `PANEL_H` in src/core/layout.ts, and `METRICS` in src/core/anchor.ts.
@@ -828,7 +827,7 @@ mod tests {
     }
 
     #[test]
-    fn the_tab_is_the_bar_stood_on_its_end() {
+    fn the_tab_is_the_default_tab() {
         let table = rows("metrics");
         assert!(!table.is_empty());
         for r in table {
@@ -971,8 +970,8 @@ mod tests {
     fn the_pc_island_is_the_one_island_rs_sizes() {
         assert_eq!((METRICS.rest.w, METRICS.rest.h), (288.0, 32.0));
         assert_eq!((METRICS.panel.w, METRICS.panel.h), (760.0, 700.0));
-        assert_eq!(METRICS.tab, tab_size(32.0));
-        assert_eq!((METRICS.tab.w, METRICS.tab.h), (32.0, 88.0));
+        assert_eq!(METRICS.tab, DEFAULT_TAB);
+        assert_eq!((METRICS.tab.w, METRICS.tab.h), (56.0, 152.0));
     }
 
     /// The downgrade path: an older build has no docks, and reads one as the
