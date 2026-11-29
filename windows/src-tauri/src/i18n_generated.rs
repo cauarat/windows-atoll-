@@ -1046,6 +1046,7 @@ pub fn lookup(lang: &str, key: &str) -> Option<&'static str> {
             "Ask Mochi…" => Some("Pregúntale a Mochi…"),
             "Open Notchy to answer" => Some("Abre Notchy para responder"),
             "· %lld more busy" => Some("· %lld más ocupados"),
+            "Or press and hold the middle of the island's top edge, then drag it up or down. Let go on a lit spot to snap there." => Some("O mantén pulsado el centro del borde superior de la isla y arrástrala hacia arriba o hacia abajo. Suéltala en un lugar iluminado para que encaje ahí."),
             _ => None,
         },
         "pt-BR" => match key {
@@ -2085,6 +2086,7 @@ pub fn lookup(lang: &str, key: &str) -> Option<&'static str> {
             "Ask Mochi…" => Some("Pergunte ao Mochi…"),
             "Open Notchy to answer" => Some("Abra o Notchy para responder"),
             "· %lld more busy" => Some("· mais %lld ocupados"),
+            "Or press and hold the middle of the island's top edge, then drag it up or down. Let go on a lit spot to snap there." => Some("Ou toque e mantenha pressionado o meio da borda de cima da ilha e arraste para cima ou para baixo. Solte numa área acesa para encaixar ali."),
             _ => None,
         },
         _ => None,

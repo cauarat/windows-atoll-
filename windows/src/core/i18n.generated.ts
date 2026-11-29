@@ -1057,4 +1057,5 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Ask Mochi…": { "es": "Pregúntale a Mochi…", "pt-BR": "Pergunte ao Mochi…" },
   "Open Notchy to answer": { "es": "Abre Notchy para responder", "pt-BR": "Abra o Notchy para responder" },
   "· %lld more busy": { "es": "· %lld más ocupados", "pt-BR": "· mais %lld ocupados" },
+  "Or press and hold the middle of the island's top edge, then drag it up or down. Let go on a lit spot to snap there.": { "es": "O mantén pulsado el centro del borde superior de la isla y arrástrala hacia arriba o hacia abajo. Suéltala en un lugar iluminado para que encaje ahí.", "pt-BR": "Ou toque e mantenha pressionado o meio da borda de cima da ilha e arraste para cima ou para baixo. Solte numa área acesa para encaixar ali." },
 };
