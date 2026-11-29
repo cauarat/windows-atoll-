@@ -182,6 +182,22 @@ enum IslandTabLayout {
         return p.copy(using: &flip) ?? p
     }
 
+    /// The outline against any bezel: the left dock's, turned. Top and bottom
+    /// are the left and right docks with x and y swapped — a reflection, so
+    /// the arcs keep their shape and only the winding turns, which a fill
+    /// does not mind. `IslandShape` draws every resting island with it.
+    static func outlinePath(width w: CGFloat, height h: CGFloat, bezel: IslandAnchor.Bezel,
+                            ear: CGFloat = earRadius, corner: CGFloat = cornerRadius) -> CGPath {
+        switch bezel {
+        case .left:  return outlinePath(width: w, height: h, mirrored: false, ear: ear, corner: corner)
+        case .right: return outlinePath(width: w, height: h, mirrored: true, ear: ear, corner: corner)
+        case .top, .bottom:
+            let p = outlinePath(width: h, height: w, mirrored: bezel == .bottom, ear: ear, corner: corner)
+            var swap = CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: 0)
+            return p.copy(using: &swap) ?? p
+        }
+    }
+
     // MARK: – The handle
 
     /// An arc, as `Path.addArc` takes one in a y-down view: `clockwise` walks
@@ -264,5 +280,71 @@ enum IslandTabLayout {
         if out.count > maxSlots - 1 { out = Array(out.prefix(maxSlots - 1)) }
         out.append(.add)
         return out
+    }
+
+    // MARK: – Moving a pinned button along the column
+    //
+    // A dock's buttons are arranged on the dock: press one, drag it up or
+    // down, let go. The pinned buttons are one contiguous run of the column,
+    // after the characters and before the "+", and a button never leaves it.
+
+    /// The run of pinned slots, or nil with fewer than two: one button has
+    /// nowhere to go, so a press on it carries the tab as a press on any
+    /// other slot does.
+    static func pinnedRange(in slots: [Slot]) -> Range<Int>? {
+        var lo: Int? = nil
+        var hi = -1
+        for (i, s) in slots.enumerated() {
+            if case .pinned = s {
+                if lo == nil { lo = i }
+                hi = i
+            }
+        }
+        guard let lo, hi > lo else { return nil }
+        return lo..<(hi + 1)
+    }
+
+    /// A pinned button on the move: the slot it came from, where its centre
+    /// is now (island-local, y down), and the slot it would land in.
+    struct Drag: Equatable, Sendable {
+        var from: Int
+        var y: CGFloat
+        var to: Int
+    }
+
+    /// The slot a dragged button lands in: the one of the run whose centre is
+    /// nearest `y`, never outside it.
+    static func dropIndex(y: CGFloat, pinned run: Range<Int>) -> Int {
+        let first = slotCenter(run.lowerBound).y
+        let i = run.lowerBound + Int(((y - first) / pitch).rounded())
+        return min(max(i, run.lowerBound), run.upperBound - 1)
+    }
+
+    /// Where the dragged button's centre draws: under the pointer, kept
+    /// within half a pitch of the run's ends so it never leaves the column.
+    static func dragY(_ y: CGFloat, pinned run: Range<Int>) -> CGFloat {
+        min(max(y, slotCenter(run.lowerBound).y - pitch / 2), slotCenter(run.upperBound - 1).y + pitch / 2)
+    }
+
+    /// The slot each entry of the column draws in while one is dragged: the
+    /// ones between where it came from and where it would land step aside by
+    /// one, the rest stay. The dragged one answers `to`, but draws at `y`.
+    static func drawnIndex(_ i: Int, drag: Drag) -> Int {
+        if i == drag.from { return drag.to }
+        if drag.from < drag.to && i > drag.from && i <= drag.to { return i - 1 }
+        if drag.to < drag.from && i >= drag.to && i < drag.from { return i + 1 }
+        return i
+    }
+
+    /// The pinned list after the drop. `from` and `to` are slots of the
+    /// column; `run` says where the list starts in it.
+    static func reordered(_ pinned: [String], from: Int, to: Int, run: Range<Int>) -> [String] {
+        let a = from - run.lowerBound
+        let b = to - run.lowerBound
+        guard a != b, pinned.indices.contains(a), pinned.indices.contains(b) else { return pinned }
+        var next = pinned
+        let item = next.remove(at: a)
+        next.insert(item, at: b)
+        return next
     }
 }

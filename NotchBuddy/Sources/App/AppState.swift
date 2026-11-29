@@ -716,6 +716,18 @@ final class AppState: ObservableObject {
     }
     static let tabCharacterAutomatic = SettingsDefaults.tabCharacter
 
+    /// What a pinned pill's button shows: `tabPinnedLookIcon`, the app's
+    /// own mark, or `tabPinnedLookMochi`, the pill's character in its colour
+    /// — stable contract values. The built-ins keep their symbols either way.
+    @Published var tabPinnedLook: String = SettingsDefaults.tabPinnedLook {
+        didSet { UserDefaults.standard.set(tabPinnedLook, forKey: "tabPinnedLook") }
+    }
+    static let tabPinnedLookIcon = SettingsDefaults.tabPinnedLook
+    static let tabPinnedLookMochi = "mochi"
+
+    /// A pinned button being dragged along the tab, while it is. Never stored.
+    @Published var tabDrag: IslandTabLayout.Drag? = nil
+
     /// The card the "+" opens, while it is up. Never stored.
     @Published var tabPickerOpen = false
     /// The slot under the pointer on a resting tab, for its hover.
@@ -733,6 +745,21 @@ final class AppState: ObservableObject {
         let cue = FocusTimer.shared.isActive
             || (HydrationStore.shared.enabled && HydrationStore.shared.awaiting)
         return IslandTabLayout.slots(pinned: known, characters: characters, cue: cue)
+    }
+
+    /// A pinned button let go in another slot: the list follows the column.
+    /// What is pinned but not drawn — a built-in switched off — goes to the
+    /// end, where it comes back once it is drawn again.
+    func moveTabPin(from: Int, to: Int) {
+        let slots = tabSlots
+        guard let run = IslandTabLayout.pinnedRange(in: slots) else { return }
+        let shown = slots.compactMap { slot -> String? in
+            if case .pinned(let id) = slot { return id }
+            return nil
+        }
+        let next = IslandTabLayout.reordered(shown, from: from, to: to, run: run)
+        guard next != shown else { return }
+        tabPinned = next + tabPinned.filter { !shown.contains($0) }
     }
 
     /// The task a tab slot draws a character for: the loaded one, or a stand-in
@@ -1067,6 +1094,8 @@ final class AppState: ObservableObject {
            let a = try? JSONDecoder().decode([String].self, from: d) { tabPinned = a }
         if let v = ud.object(forKey: "tabShowsAllCharacters") as? Bool { tabShowsAllCharacters = v }
         if let v = ud.string(forKey: "tabCharacter") { tabCharacter = v }
+        if let v = ud.string(forKey: "tabPinnedLook"),
+           [Self.tabPinnedLookIcon, Self.tabPinnedLookMochi].contains(v) { tabPinnedLook = v }
         if let v = ud.object(forKey: "islandSnow") as? Bool { islandSnow = v }
         if let v = ud.object(forKey: "christmasMusic") as? Bool { christmasMusic = v }
         showAgentsPanel = ud.bool(forKey: "showAgentsPanel")

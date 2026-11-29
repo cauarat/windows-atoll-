@@ -57,6 +57,11 @@ final class IslandWindowController: NSWindowController {
     /// The press that closed the picker landed on the "+" itself: its release
     /// must not open the picker straight back up.
     private var pickerClosedByPress = false
+    /// A press on one of a resting tab's pinned buttons. Dragged, it moves
+    /// the button along the column rather than carrying the tab — the handle,
+    /// Mochi and the "+" carry. The slot, and where the press was (screen
+    /// coordinates, as `grab` keeps them).
+    private var tabPress: (slot: Int, at: CGPoint)? = nil
     /// Slack around an open island that still counts as being on it.
     private static let stayMargin: CGFloat = 20
     private var frameTimer: Timer?
@@ -372,6 +377,70 @@ final class IslandWindowController: NSWindowController {
                       width: size.width, height: size.height)
     }
 
+    // MARK: - Moving a pinned button along the tab
+    //
+    // A dock's buttons are arranged on the dock: press one, drag it up or
+    // down, let go. `IslandTabLayout` says where it lands and who steps aside;
+    // `IslandTabContent` draws it; this wires the press.
+
+    /// The pinned button under a press on a resting tab, when the tab has
+    /// two or more to arrange; nil anywhere else, where the press is a carry.
+    private func movableSlot(at local: CGPoint) -> Int? {
+        guard state.isEnabled, state.islandPlacement.form == .tab, state.mode == .compact,
+              !state.islandPlacement.isCarried, let panel = window as? IslandPanel else { return nil }
+        if let picker = pickerRectInPanel(), picker.contains(local) { return nil }
+        let island = panel.currentIslandFrame(nw: notchW, nh: notchH)
+        let p = CGPoint(x: local.x - island.minX, y: island.maxY - local.y)
+        let slots = state.tabSlots
+        guard let i = IslandTabLayout.slot(at: p, slots: slots.count),
+              case .pinned = slots[i], IslandTabLayout.pinnedRange(in: slots) != nil else { return nil }
+        return i
+    }
+
+    /// Every drag event of such a press: past the threshold the button lifts
+    /// and follows the pointer along the column, the others stepping aside.
+    private func tabDragMoved(_ press: (slot: Int, at: CGPoint)) {
+        guard let panel = window as? IslandPanel,
+              let run = IslandTabLayout.pinnedRange(in: state.tabSlots) else { return }
+        let mouse = simulatedMouse ?? NSEvent.mouseLocation
+        let island = panel.currentIslandFrame(nw: notchW, nh: notchH)
+        // Island-local, y-down, like `IslandTabLayout`.
+        let y = island.maxY - (mouse.y - panel.frame.minY)
+        if state.tabDrag == nil {
+            guard hypot(mouse.x - press.at.x, mouse.y - press.at.y) > IslandGrab.threshold else { return }
+            // The press that would have opened the button's view is spent,
+            // and the tab stays up for as long as the hand is on it.
+            pendingIslandClick = false
+            state.tabPickerOpen = false
+            hoverTimer?.cancel()
+            fsm.cancelTimers()
+        }
+        let next = IslandTabLayout.Drag(from: press.slot,
+                                        y: IslandTabLayout.dragY(y, pinned: run),
+                                        to: IslandTabLayout.dropIndex(y: y, pinned: run))
+        if state.tabDrag != next { state.tabDrag = next }
+    }
+
+    /// The release of such a press. True when it had become a drag, which the
+    /// drop ends; a press that went nowhere is the click it always was, left
+    /// to the caller.
+    @discardableResult
+    private func finishTabDrag() -> Bool {
+        guard tabPress != nil else { return false }
+        tabPress = nil
+        guard let drag = state.tabDrag else { return false }
+        state.tabDrag = nil
+        state.moveTabPin(from: drag.from, to: drag.to)
+        return true
+    }
+
+    /// Whatever the hand was doing to the tab is over: the island changed
+    /// mode, was lifted, or the column changed under it.
+    private func cancelTabDrag() {
+        tabPress = nil
+        if state.tabDrag != nil { state.tabDrag = nil }
+    }
+
     // MARK: - Carrying the island
     //
     // Press the middle of an open card's header — the notch, on a MacBook — or
@@ -412,6 +481,7 @@ final class IslandWindowController: NSWindowController {
         pendingIslandClick = false
         attachDragStart = nil
         state.tabPickerOpen = false
+        cancelTabDrag()
         hoverTimer?.cancel()
         botHoverTimer?.cancel()
         botHovering = false
@@ -958,6 +1028,9 @@ final class IslandWindowController: NSWindowController {
         let tabSlots = state.tabSlots.count
         if tabSlots != lastTabSlots {
             lastTabSlots = tabSlots
+            // A column that changed under a drag — the timer's cue arriving —
+            // has new slot numbers; the drag's are stale, so it is over.
+            cancelTabDrag()
             if state.islandPlacement.form == .tab {
                 if state.mode != .expanded, let screen = panel.screen { move(to: screen) }
                 AppDelegate.shared?.replicas.relayout()
@@ -1031,8 +1104,11 @@ final class IslandWindowController: NSWindowController {
 
         // Just put down, it stays shut under the hand that put it there until
         // that hand has left it once.
+        // A button being dragged along the tab keeps the hand on it however
+        // far the pointer strays; letting go is what can end the hover.
         let hovering = hoverGate.hovering(
-            inside: inIsland || (state.mode == .expanded && justReshaped && pointerStill))
+            inside: inIsland || state.tabDrag != nil
+                || (state.mode == .expanded && justReshaped && pointerStill))
 
         // Click-through covers the buttons in every mode, open or not.
         var clickRect = !state.drawsInNotch && state.mode != .expanded
@@ -1148,7 +1224,7 @@ final class IslandWindowController: NSWindowController {
         wasInIsland  = inIsland
 
         // Which slot of a resting tab the pointer is on, for its hover.
-        let hoverSlot: Int? = tabResting && inIsland
+        let hoverSlot: Int? = tabResting && inIsland && state.tabDrag == nil
             ? IslandTabLayout.slot(at: CGPoint(x: local.x - islandRect.minX, y: islandRect.maxY - local.y),
                                    slots: tabSlots)
             : nil
@@ -1250,7 +1326,10 @@ final class IslandWindowController: NSWindowController {
         let prev = state.mode
         guard mode != prev else { return }
         // The picker is the resting tab's; it goes with the tab.
-        if mode != .compact { state.tabPickerOpen = false }
+        if mode != .compact {
+            state.tabPickerOpen = false
+            cancelTabDrag()
+        }
         let shrinking = modeLevel(mode) < modeLevel(prev)
         withAnimation(IslandMotion.forGrowing(!shrinking)) { state.mode = mode }
         // Nothing keeps a web view alive behind a folded island. After the
@@ -1700,7 +1779,10 @@ final class IslandWindowController: NSWindowController {
                 // the click it always was is only known once it moves or comes
                 // back up. The monitor sees every window of the app, Settings
                 // included, so it has to be ours.
-                if event.window === self.window, self.canGrab(at: event.locationInWindow) {
+                self.tabPress = nil
+                if event.window === self.window, let slot = self.movableSlot(at: event.locationInWindow) {
+                    self.tabPress = (slot, NSEvent.mouseLocation)
+                } else if event.window === self.window, self.canGrab(at: event.locationInWindow) {
                     self.grab.press(at: NSEvent.mouseLocation)
                 }
                 guard self.wasInIsland else { return }
@@ -1721,6 +1803,10 @@ final class IslandWindowController: NSWindowController {
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDragged) { [weak self] event in
             guard let self else { return event }
             MainActor.assumeIsolated {
+                if let press = self.tabPress {
+                    self.tabDragMoved(press)
+                    return
+                }
                 if self.grab.move(to: NSEvent.mouseLocation) == .lift {
                     self.lift()
                     return
@@ -1763,6 +1849,7 @@ final class IslandWindowController: NSWindowController {
                 let hadPendingClick = self.pendingIslandClick
                 let wasDragging     = self.inAttachDrag
                 self.pendingIslandClick = false
+                if self.finishTabDrag() { return }
                 if self.grab.release() == .drop {
                     self.drop()
                     return
@@ -1790,6 +1877,7 @@ final class IslandWindowController: NSWindowController {
         NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
+                if self.finishTabDrag() { return }
                 if self.grab.release() == .drop { self.drop() }
             }
             finishDrag()

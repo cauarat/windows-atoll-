@@ -201,8 +201,12 @@ struct IslandContainer: View {
             // before everything else, so every card, Mochi and the site draw
             // over it — and it takes no clicks.
             // On a tab the floor is the body's bottom edge, above the shoulder.
-            IslandSnowLayer(state: state, width: islandWidth,
-                            height: islandHeight - IslandTabLayout.shoulder * tabShoulder)
+            // On a tab the floor sits above the bottom shoulder, which is the
+            // whole of its end; a bar's shoulders are at its sides, and its
+            // floor runs the whole width between them.
+            let snowLift = state.islandPlacement.form == .tab && state.mode == .compact
+                ? IslandTabLayout.shoulder * tabShoulder : 0
+            IslandSnowLayer(state: state, width: islandWidth, height: islandHeight - snowLift)
                 .clipShape(IslandShape(width: islandWidth, height: islandHeight,
                                        cornerRadius: cornerRadius, topRadius: islandTopRadius,
                         square: square, shoulder: tabShoulder))
@@ -408,7 +412,7 @@ struct IslandContainer: View {
             withAnimation(openSpring) {
                 islandWidth  = w
                 islandHeight = h
-                tabShoulder  = shoulder(mode: state.mode, form: newForm)
+                tabShoulder  = shoulder(mode: state.mode)
             }
         }
         .onChange(of: state.view) { _, newView in
@@ -478,11 +482,13 @@ struct IslandContainer: View {
         switch m { case .hidden: return 0; case .compact: return 1; case .expanded: return 2 }
     }
 
-    /// The shoulders are the resting tab's alone: a carried island is the
-    /// rounded bar in the hand, and the strip and the card are what they were.
-    private func shoulder(mode: IslandMode, form: IslandAnchor.Form? = nil) -> CGFloat {
-        let form = form ?? state.islandPlacement.form
-        return mode == .compact && form == .tab && !state.islandPlacement.isCarried ? 1 : 0
+    /// The shoulders are the island's whenever it rests against a bezel — a
+    /// docked tab, the bar or a card along an edge, the notch itself — and
+    /// not in the hand, where it is the rounded bar, nor hidden, where the
+    /// strip has no room for them.
+    private func shoulder(mode: IslandMode) -> CGFloat {
+        mode != .hidden && !state.islandPlacement.isCarried
+            && state.islandPlacement.squareEdge != nil ? 1 : 0
     }
 }
 
@@ -497,15 +503,15 @@ struct IslandShape: Shape {
     var height: CGFloat
     var cornerRadius: CGFloat   // bottom corners
     var topRadius: CGFloat      // see above
-    /// The bezel the island is pressed against, whose two corners stay square.
-    /// `.top` — the notch — is the shape it has always had, drawn exactly as
-    /// before. The bottom and the sides square theirs and round the other
-    /// three; nil, out in the open, rounds all four.
+    /// The bezel the island is pressed against. With `shoulder` at 0 its two
+    /// corners there stay square and the other two round — `.top`, the notch,
+    /// as the shape it always had; nil, out in the open, rounds all four.
     var square: IslandAnchor.Bezel? = .top
-    /// How far a docked tab's shoulders have grown in, 0…1. At 1 a tab against
-    /// a side is `IslandTabLayout`'s outline — concave ears into the bezel,
-    /// convex corners into the inner side; at 0 it is the rectangle below,
-    /// square against the bezel, so the two spring into each other.
+    /// How far the shoulders have grown in, 0…1. At 1 an island against a
+    /// bezel is `IslandTabLayout`'s outline, OpenBot's dock turned to the
+    /// bezel — concave ears into it at both ends, convex corners into the
+    /// free side; at 0 it is the rectangle below, square against the bezel,
+    /// so the two spring into each other.
     var shoulder: CGFloat = 0
 
     var animatableData: AnimatablePair<AnimatablePair<AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat>, CGFloat>, CGFloat> {
@@ -523,14 +529,16 @@ struct IslandShape: Shape {
         let cr = max(0, cornerRadius)
         var p  = Path()
 
-        // The docked tab, OpenBot's dock: shoulders part-way grown are the
-        // ear scaled and the corner between the rectangle's and the tab's.
-        if shoulder > 0.001, let side = square, side == .left || side == .right {
+        // Against a bezel, OpenBot's dock turned to it. Shoulders part-way
+        // grown are the ear scaled and the corner between the rectangle's and
+        // the shoulder's — the tab's 20, or the card's own where that is larger.
+        if shoulder > 0.001, let bezel = square {
             let s = min(1, shoulder)
+            let target = max(cr, IslandTabLayout.cornerRadius)
             return Path(IslandTabLayout.outlinePath(
-                width: width, height: height, mirrored: side == .right,
+                width: width, height: height, bezel: bezel,
                 ear: IslandTabLayout.earRadius * s,
-                corner: cr + (IslandTabLayout.cornerRadius - cr) * s))
+                corner: cr + (target - cr) * s))
         }
 
         if square != .top {

@@ -265,6 +265,17 @@ struct IslandSettingsView: View {
                     .frame(width: 180)
                 }
 
+                HStack {
+                    Text("Pinned buttons show")
+                    Spacer()
+                    Picker("", selection: $state.tabPinnedLook) {
+                        Text("The app's icon").tag(AppState.tabPinnedLookIcon)
+                        Text("Mochi, in its colours").tag(AppState.tabPinnedLookMochi)
+                    }
+                    .labelsHidden()
+                    .frame(width: 180)
+                }
+
                 IslandTabPinnedEditor(state: state)
             }
             .padding(6)

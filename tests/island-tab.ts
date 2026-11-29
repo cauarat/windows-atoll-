@@ -137,6 +137,48 @@ const zone = handleZone(tab.tabSize(5));
 check(zone.x === 0 && zone.y === 314 && zone.w === 56 && zone.h === 24, "the handle band is the tab's own width");
 check(counted > 0, `the table has rows to check (${counted})`);
 
+console.log("\nThe outline against every bezel");
+check(tab.outlinePathAgainst(56, 152, "left") === tab.outlinePath(56, 152, false), "left is the tab");
+check(tab.outlinePathAgainst(56, 152, "right") === tab.outlinePath(56, 152, true), "right is the mirrored tab");
+const topD = tab.outlinePathAgainst(200, 38, "top");
+check(topD.startsWith("M0 0 A17 17 0 0 1 17 17 L17 19 "), `top: the tip, the ear to (17, 17) and the short straight down to where the corner, 19 on a bar 38 tall, begins (${topD.slice(0, 40)}…)`);
+check(topD.endsWith(" A17 17 0 0 1 200 0 Z"), "top: …and the right ear back to the bezel");
+check(topD.includes(" A19 19 0 0 0 36 38 "), "top: the convex corner, a hair under 20 on a bar 38 tall, turns the other way");
+const bottomD = tab.outlinePathAgainst(200, 38, "bottom");
+check(bottomD.startsWith("M0 38 A17 17 0 0 0 17 21 "), `bottom: the tip at the bottom, the ear rising (${bottomD.slice(0, 40)}…)`);
+check(bottomD.endsWith(" 200 38 Z"), "bottom: …and back along the bezel");
+
+console.log("\nMoving a pinned button along the column");
+// Mochi, the cue, a, b, c, the "+": the run is slots 2, 3 and 4.
+const column = tab.slotsFor(["a", "b", "c"], [], true);
+const r = { lo: 2, hi: 5 };
+const runText = (run: tab.Run | null) => (run ? `${run.lo}..<${run.hi}` : "nil");
+check(runText(tab.pinnedRange(column)) === "2..<5", "three pinned buttons are the run 2..<5");
+check(tab.pinnedRange(tab.slotsFor(["a"], [], false)) === null, "one pinned button is no run at all");
+check(tab.pinnedRange(tab.slotsFor([], [], false)) === null, "nothing pinned is no run either");
+const y2 = tab.slotCenter(2).y;
+check(tab.dropIndex(y2, r) === 2, "at its own centre a button lands where it was");
+check(tab.dropIndex(y2 + 26.9, r) === 2, "just under half a pitch down it is still slot 2");
+check(tab.dropIndex(y2 + 27.1, r) === 3, "…and just over, slot 3");
+check(tab.dropIndex(1000, r) === 4, "it cannot pass the +");
+check(tab.dropIndex(-100, r) === 2, "it cannot pass the cue");
+check(tab.dragY(1000, r) === tab.slotCenter(4).y + 27, "the dragged centre stops half a pitch under the run");
+check(tab.dragY(-100, r) === y2 - 27, "…and half a pitch above it");
+check(tab.dragY(y2 + 40, r) === y2 + 40, "…and is the pointer's in between");
+const down: tab.Drag = { from: 2, y: 0, to: 4 };
+check(tab.drawnIndex(3, down) === 2, "a dragged to the end: b steps up");
+check(tab.drawnIndex(4, down) === 3, "…c steps up");
+check(tab.drawnIndex(2, down) === 4, "…a answers where it would land");
+check(tab.drawnIndex(5, down) === 5, "…the + stays");
+const up: tab.Drag = { from: 4, y: 0, to: 2 };
+check(tab.drawnIndex(2, up) === 3, "c dragged to the top: a steps down");
+check(tab.drawnIndex(3, up) === 4, "…b steps down");
+check(tab.drawnIndex(0, up) === 0, "…Mochi stays");
+check(tab.reordered(["a", "b", "c"], 2, 4, r).join() === "b,c,a", "a dropped at the end");
+check(tab.reordered(["a", "b", "c"], 4, 2, r).join() === "c,a,b", "c dropped at the top");
+check(tab.reordered(["a", "b", "c"], 3, 3, r).join() === "a,b,c", "b dropped where it was");
+check(tab.reordered(["a", "b", "c"], 2, 9, r).join() === "a,b,c", "a drop outside the list changes nothing");
+
 if (failures > 0) {
   console.log(`\n${failures} check(s) failed`);
   process.exit(1);

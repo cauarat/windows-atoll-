@@ -97,6 +97,8 @@ export interface RestingState {
   tabSlots: RestingSlot[];
   /** A character chosen for the tab, in Mochi's slot; null for the focused task's. */
   tabWearer: string | null;
+  /** What a pinned pill's disc shows: its app's icon, or its own Mochi (`AppState.tabPinnedLook`). */
+  tabPinnedLook: "icon" | "mochi";
 }
 
 /** One slot of the docked tab, as the copies hear of it. */
@@ -112,6 +114,7 @@ export interface RestingSlot {
 export const QUIET: RestingState = {
   tabSlots: [],
   tabWearer: null,
+  tabPinnedLook: "icon",
   mode: "compact",
   botState: "idle",
   owner: null,

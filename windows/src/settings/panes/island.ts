@@ -569,16 +569,28 @@ function sideTabBox(): HTMLElement {
     },
     { width: 180, ariaLabel: t("Character on the tab") },
   );
+  const look = popup<"icon" | "mochi">(
+    [{ value: "icon", label: t("The app's icon") },
+     { value: "mochi", label: t("Mochi, in its colours") }],
+    settings.tabPinnedLook,
+    (next) => {
+      settings.tabPinnedLook = next;
+      void save();
+    },
+    { width: 180, ariaLabel: t("Pinned buttons show") },
+  );
   subscribe("settings", () => {
     all.set(settings.tabShowsAllCharacters);
     who.set(settings.tabCharacter);
+    look.set(settings.tabPinnedLook);
   });
   return groupBox({ title: t("Side tab"), gap: 10 },
     hint(t("Docked to a side of the screen, Notchy rests as a tab: Mochi on top, then what is pinned "
       + "here, then a + that pins more. Resting the pointer on it opens nothing — click Mochi for "
-      + "the card, a button for its view.")),
+      + "the card, a button for its view. Drag a button up or down the tab to move it.")),
     all,
     inlineRow(h("span", { text: t("Character on the tab") }), spacer(), who),
+    inlineRow(h("span", { text: t("Pinned buttons show") }), spacer(), look),
     pinnedEditor(),
   );
 }

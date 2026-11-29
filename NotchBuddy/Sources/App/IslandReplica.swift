@@ -192,9 +192,11 @@ struct IslandReplicaView: View {
         // Hidden in a notch, there is nothing to see — and nothing to draw.
         if !(mode == .hidden && layout.inNotch) {
             ZStack(alignment: .topLeading) {
+                // Against its bezel with its shoulders, as the live island
+                // rests; the hidden strip has no room for them.
                 IslandShape(width: w, height: h, cornerRadius: IslandConst.roundedCorner,
                             topRadius: 0, square: layout.square,
-                            shoulder: layout.form == .tab && mode == .compact ? 1 : 0)
+                            shoulder: layout.square != nil && mode != .hidden ? 1 : 0)
                     .fill(Color.black)
                 // A tab wearing a chosen character draws that one in Mochi's
                 // slot below, as the live island does.

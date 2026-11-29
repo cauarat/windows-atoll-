@@ -18,7 +18,7 @@
 import { CLOSE_MS, OPEN_DAMPING, OPEN_RESPONSE, Spring, Tracked, clamp } from "../core/anim";
 import { radiusCss } from "../core/anchor";
 import { DEFAULT_TAB_SLOTS, ROUNDED_CORNER, botPosition, restingLayout, type BotPlacement } from "../core/layout";
-import { outlinePath, slotCenter, type Slot } from "../core/tab";
+import { CORNER_RADIUS, EAR_RADIUS, outlinePathAgainst, slotCenter, type Slot } from "../core/tab";
 import { buildSlots } from "../island/tabSlots";
 import {
   compactContent, replicaOrigin, replicaTarget, showsMochi,
@@ -228,13 +228,17 @@ export class Replica {
     el.style.height = `${hh}px`;
     // Never more than half a side: a hidden tab is a strip 4 wide (island.ts).
     el.style.borderRadius = radiusCss(t.anchor, Math.min(ROUNDED_CORNER, w / 2, hh / 2));
-    // Resting as a docked tab it is OpenBot's dock, as the live island draws
-    // it: the shouldered outline as a clip, and the column beside it.
+    // Against its bezel it melts into it as the live island does — the
+    // shouldered outline as a clip, the hidden strip excepted — and docked
+    // as a tab, the column beside it.
     const tab = t.form === "tab" && t.mode === "compact";
-    el.style.clipPath = tab ? `path("${outlinePath(w, hh, t.square === "right")}")` : "";
+    const r = Math.min(ROUNDED_CORNER, w / 2, hh / 2);
+    el.style.clipPath = t.square != null && t.mode !== "hidden"
+      ? `path("${outlinePathAgainst(w, hh, t.square, EAR_RADIUS, Math.max(r, CORNER_RADIUS))}")`
+      : "";
     this.tabSlotsEl.style.left = `${x}px`;
     this.tabSlotsEl.style.top = `${y}px`;
-    this.syncTabSlots(tab ? resting.tabSlots : [], resting.tabWearer);
+    this.syncTabSlots(tab ? resting.tabSlots : [], resting.tabWearer, resting.tabPinnedLook);
 
     // What the bar keeps on its right, where the island's compact bar keeps it
     // (`applyGeometry`): the cue's slot on a tab, 40 in from the end on a bar.
@@ -286,8 +290,8 @@ export class Replica {
   }
 
   /** The column the live island sent, built once per change — the island's `syncTabSlots`. */
-  private syncTabSlots(slots: RestingState["tabSlots"], wearer: string | null) {
-    const key = `${slots.map((s) => `${s.kind}:${s.id ?? ""}`).join("|")}@${wearer ?? ""}@${window.devicePixelRatio || 1}`;
+  private syncTabSlots(slots: RestingState["tabSlots"], wearer: string | null, look: RestingState["tabPinnedLook"]) {
+    const key = `${slots.map((s) => `${s.kind}:${s.id ?? ""}`).join("|")}@${wearer ?? ""}@${look}@${window.devicePixelRatio || 1}`;
     if (key === this.tabKey) return;
     this.tabKey = key;
     const toSlot = (s: RestingState["tabSlots"][number]): Slot => {
@@ -301,7 +305,7 @@ export class Replica {
       const spec = slots.find((s) => s.task?.id === id)?.task;
       return spec ? asTask(spec) : null;
     };
-    this.tabSlotsEl.replaceChildren(...buildSlots(slots.map(toSlot), wearer, taskFor, []));
+    this.tabSlotsEl.replaceChildren(...buildSlots(slots.map(toSlot), wearer, taskFor, [], look));
     pruneMiniBots();
   }
 

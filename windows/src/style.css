@@ -3220,6 +3220,34 @@ img.np-img {
   transform: scale(1.08);
 }
 
+/* A pinned pill wearing its own Mochi: the mini grid's bot, centred by the
+   disc's flex and clipped to it, where its mark would be. */
+.tab-disc.wears {
+  overflow: hidden;
+}
+
+.tab-disc .mini {
+  position: relative;
+  left: auto;
+  top: auto;
+}
+
+/* A button on the move along the tab (IslandTabContent): the one in hand
+   rides a little large over the others, which slide into line under it. */
+.tab-slot {
+  transition: top 0.25s cubic-bezier(0.3, 1.2, 0.4, 1);
+}
+
+.tab-slot.drag {
+  transition: none;
+  z-index: 1;
+}
+
+.tab-slot.drag .tab-disc {
+  border-color: color-mix(in srgb, var(--tint) 75%, transparent);
+  transform: scale(1.08);
+}
+
 /* The "+": a thin grey plus, no disc; a faint one under the pointer. */
 .tab-plus {
   position: absolute;

@@ -57,6 +57,7 @@ enum SettingsDefaultsTests {
         // reads the Mac's.
         "tabShowsAllCharacters": .bool(SettingsDefaults.tabShowsAllCharacters),
         "tabCharacter":         .text(SettingsDefaults.tabCharacter),
+        "tabPinnedLook":        .text(SettingsDefaults.tabPinnedLook),
         "homeContent":          .text(HomeContent.defaultChoice.rawValue),
         // What AppState reads for a fresh install: no mode stored, nothing
         // ticked — the same call, with what a new install has.

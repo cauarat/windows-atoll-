@@ -15,15 +15,29 @@ struct IslandTabContent: View {
     /// A resting copy on another display: no pointer, so no hover.
     var passive = false
 
+    /// The others sliding into line under a button on the move.
+    private static let stepAside = Animation.spring(response: 0.25, dampingFraction: 0.8)
+
     var body: some View {
         let slots = state.tabSlots
         let disc = IslandTabLayout.disc
+        let drag = state.tabDrag
         ZStack(alignment: .topLeading) {
-            ForEach(Array(slots.enumerated()), id: \.offset) { i, slot in
-                let c = IslandTabLayout.slotCenter(i)
+            // Keyed by the slot, not its place: while a button is dragged the
+            // others step aside, and once it is let go the column is the new
+            // order — each view keeps its button, so only the one in hand
+            // travels, and only to where it was dropped.
+            ForEach(Array(slots.enumerated()), id: \.element.key) { i, slot in
+                let lifted = drag?.from == i
+                let c = IslandTabLayout.slotCenter(drag.map { IslandTabLayout.drawnIndex(i, drag: $0) } ?? i)
                 slotView(slot, index: i)
                     .frame(width: disc, height: disc)
-                    .position(x: c.x, y: c.y)
+                    // The one in hand rides a little large, as a hovered disc
+                    // does, over the others.
+                    .scaleEffect(lifted ? IslandTabLayout.hoverScale : 1)
+                    .zIndex(lifted ? 1 : 0)
+                    .position(x: c.x, y: lifted ? (drag?.y ?? c.y) : c.y)
+                    .animation(lifted ? nil : Self.stepAside, value: drag?.to)
             }
         }
         .frame(width: IslandTabLayout.width, height: IslandTabLayout.height(slots: slots.count),
@@ -33,7 +47,7 @@ struct IslandTabContent: View {
 
     @ViewBuilder
     private func slotView(_ slot: IslandTabLayout.Slot, index i: Int) -> some View {
-        let hovering = !passive && state.tabHoverSlot == i
+        let hovering = !passive && state.tabDrag == nil && state.tabHoverSlot == i
         let canvas = IslandTabLayout.disc / 0.6
         switch slot {
         case .mochi:
@@ -57,7 +71,7 @@ struct IslandTabContent: View {
             MiniBotCanvasView(task: state.tabTask(for: id))
                 .frame(width: canvas, height: canvas)
         case .pinned(let action):
-            IslandEdgeDisc(action: action, hovering: hovering)
+            IslandEdgeDisc(action: action, hovering: hovering, character: pinnedCharacter(action))
         case .add:
             ZStack {
                 Circle().fill(Color.white.opacity(hovering ? 0.07 : 0))
@@ -67,6 +81,14 @@ struct IslandTabContent: View {
             }
             .animation(.easeInOut(duration: 0.15), value: hovering)
         }
+    }
+
+    /// The pill's own Mochi for a pinned button, when the tab is set to show
+    /// them. A built-in is not an app and keeps its symbol.
+    private func pinnedCharacter(_ action: String) -> AgentTask? {
+        guard state.tabPinnedLook == AppState.tabPinnedLookMochi,
+              PillCatalog.definition(for: action) != nil else { return nil }
+        return state.tabTask(for: action)
     }
 }
 

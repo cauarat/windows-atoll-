@@ -105,15 +105,16 @@ export function outlinePoints(
  * and mirrored for a right one: the arcs' sweep flips with the x axis.
  */
 export function outlinePath(
-  w: number, h: number, mirrored: boolean, ear = EAR_RADIUS, corner = CORNER_RADIUS,
+  w: number, h: number, mirrored: boolean, ear = EAR_RADIUS, corner = CORNER_RADIUS, swap = false,
 ): string {
   ear = Math.max(0, Math.min(ear, w / 2, h / 2));
   corner = Math.max(0, Math.min(corner, w / 2, h / 2));
   const [tip, earEnd, straightEnd, cornerEnd, cornerStart, straightStart, earStart, bottom] =
     outlinePoints(w, h, mirrored, ear, corner);
-  const sw = (left: 0 | 1) => (mirrored ? 1 - left : left);
+  // Swapping x and y is a reflection, which turns every arc's sweep.
+  const sw = (left: 0 | 1) => ((mirrored ? 1 - left : left) ^ (swap ? 1 : 0));
   const n = (v: number) => Math.round(v * 100) / 100;
-  const pt = (p: Point) => `${n(p.x)} ${n(p.y)}`;
+  const pt = (p: Point) => (swap ? `${n(p.y)} ${n(p.x)}` : `${n(p.x)} ${n(p.y)}`);
   const parts = [`M${pt(tip)}`];
   if (ear > 0) parts.push(`A${n(ear)} ${n(ear)} 0 0 ${sw(0)} ${pt(earEnd)}`);
   parts.push(`L${pt(straightEnd)}`);
@@ -124,6 +125,26 @@ export function outlinePath(
   if (ear > 0) parts.push(`A${n(ear)} ${n(ear)} 0 0 ${sw(0)} ${pt(bottom)}`);
   parts.push("Z");
   return parts.join(" ");
+}
+
+/** The bezel an island is pressed against — `IslandAnchor.Bezel`. */
+export type Bezel = "top" | "bottom" | "left" | "right";
+
+/**
+ * The outline against any bezel — `IslandTabLayout.outlinePath(bezel:)`: the
+ * left dock's, turned. Top and bottom are the left and right docks with x
+ * and y swapped — a reflection, so the arcs keep their shape and only the
+ * winding turns, which a clip does not mind.
+ */
+export function outlinePathAgainst(
+  w: number, h: number, bezel: Bezel, ear = EAR_RADIUS, corner = CORNER_RADIUS,
+): string {
+  switch (bezel) {
+    case "left": return outlinePath(w, h, false, ear, corner);
+    case "right": return outlinePath(w, h, true, ear, corner);
+    case "top": return outlinePath(h, w, false, ear, corner, true);
+    case "bottom": return outlinePath(h, w, true, ear, corner, true);
+  }
 }
 
 /** An arc the way `Path.addArc` takes one in a y-down view: `clockwise` walks the angle down. */
@@ -209,4 +230,71 @@ export function slotsFor(pinned: string[], characters: string[], cue: boolean): 
   if (out.length > MAX_SLOTS - 1) out = out.slice(0, MAX_SLOTS - 1);
   out.push({ kind: "add" });
   return out;
+}
+
+// ── Moving a pinned button along the column ───────────────────────────────────
+//
+// A dock's buttons are arranged on the dock: press one, drag it up or down,
+// let go. The pinned buttons are one contiguous run of the column, after the
+// characters and before the "+", and a button never leaves it.
+
+/** The run of pinned slots, `hi` exclusive — `IslandTabLayout.pinnedRange`. */
+export interface Run { lo: number; hi: number }
+
+/**
+ * The run of pinned slots, or null with fewer than two: one button has
+ * nowhere to go, so a press on it carries the tab as a press on any other
+ * slot does.
+ */
+export function pinnedRange(slots: readonly Slot[]): Run | null {
+  let lo = -1;
+  let hi = -1;
+  slots.forEach((s, i) => {
+    if (s.kind === "pinned") {
+      if (lo < 0) lo = i;
+      hi = i;
+    }
+  });
+  return lo >= 0 && hi > lo ? { lo, hi: hi + 1 } : null;
+}
+
+/**
+ * A pinned button on the move: the slot it came from, where its centre is
+ * now (island-local, y down), and the slot it would land in.
+ */
+export interface Drag { from: number; y: number; to: number }
+
+/** The slot a dragged button lands in: the one of the run whose centre is nearest `y`, never outside it. */
+export function dropIndex(y: number, run: Run): number {
+  const first = slotCenter(run.lo).y;
+  const i = run.lo + Math.round((y - first) / PITCH);
+  return Math.min(Math.max(i, run.lo), run.hi - 1);
+}
+
+/** Where the dragged button's centre draws: under the pointer, within half a pitch of the run's ends. */
+export function dragY(y: number, run: Run): number {
+  return Math.min(Math.max(y, slotCenter(run.lo).y - PITCH / 2), slotCenter(run.hi - 1).y + PITCH / 2);
+}
+
+/**
+ * The slot each entry of the column draws in while one is dragged: the ones
+ * between where it came from and where it would land step aside by one, the
+ * rest stay. The dragged one answers `to`, but draws at `y`.
+ */
+export function drawnIndex(i: number, drag: Drag): number {
+  if (i === drag.from) return drag.to;
+  if (drag.from < drag.to && i > drag.from && i <= drag.to) return i - 1;
+  if (drag.to < drag.from && i >= drag.to && i < drag.from) return i + 1;
+  return i;
+}
+
+/** The pinned list after the drop. `from` and `to` are slots of the column; `run` says where the list starts in it. */
+export function reordered(pinned: readonly string[], from: number, to: number, run: Run): string[] {
+  const a = from - run.lo;
+  const b = to - run.lo;
+  if (a === b || a < 0 || b < 0 || a >= pinned.length || b >= pinned.length) return [...pinned];
+  const next = [...pinned];
+  const [item] = next.splice(a, 1);
+  next.splice(b, 0, item);
+  return next;
 }
