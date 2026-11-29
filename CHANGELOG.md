@@ -11,8 +11,8 @@ The radial menu is rebuilt from scratch: your Dock in a ring around the pointer,
 - **Your middle click, where you want it.** Settings → Radial menu lists apps that keep their middle click (a browser opening links in new tabs, say).
 - **It says when Accessibility is gone.** macOS used to forget the permission after an update while System Settings still showed it on, and the menu went quietly dead. Notchy now says so once, in the notch, with the way back, and the ring starts again by itself once the permission is there.
 - The left-and-right-buttons chord is gone: a trackpad could never do it.
-- **One certificate for every Mac build.** Notchy for Mac is now signed with a certificate of its own, the same on every release. macOS ties Accessibility, Automation and the microphone to an app's signature, and until now each release carried a new one: every update quietly took those permissions back, while System Settings went on showing Notchy switched on. Accessibility is the one the radial menu needs.
-- **Once more, then they stay.** Updating from 0.1.33 or earlier, you give them one last time.
+- **One certificate for every Mac build.** Notchy for Mac is now signed with a certificate of its own, the same on every release. macOS ties Accessibility, Automation and the microphone to an app's signature, and until now each release carried a new one: that is how an update took those permissions back.
+- **Once more, then they stay.** Updating from 0.1.34 or earlier, you give them one last time.
 - **Opening it the first time is unchanged.** The certificate is not an Apple Developer ID and Notchy is still not notarized, so a new Mac still asks once: System Settings → Privacy & Security → Open Anyway.
 - **You can check who signed it.** `codesign -d -r- /Applications/Notchy.app` shows the certificate's SHA-1, the same one kept in `scripts/notchy-signing.sha1`.
 
