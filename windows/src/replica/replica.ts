@@ -18,7 +18,7 @@
 import { CLOSE_MS, OPEN_DAMPING, OPEN_RESPONSE, Spring, Tracked, clamp } from "../core/anim";
 import { radiusCss } from "../core/anchor";
 import { DEFAULT_TAB_SLOTS, ROUNDED_CORNER, botPosition, restingLayout, type BotPlacement } from "../core/layout";
-import { CORNER_RADIUS, EAR_RADIUS, outlinePathAgainst, slotCenter, type Slot } from "../core/tab";
+import { outlinePath, slotCenter, type Slot } from "../core/tab";
 import { buildSlots } from "../island/tabSlots";
 import {
   compactContent, replicaOrigin, replicaTarget, showsMochi,
@@ -228,14 +228,13 @@ export class Replica {
     el.style.height = `${hh}px`;
     // Never more than half a side: a hidden tab is a strip 4 wide (island.ts).
     el.style.borderRadius = radiusCss(t.anchor, Math.min(ROUNDED_CORNER, w / 2, hh / 2));
-    // Against its bezel it melts into it as the live island does — the
-    // shouldered outline as a clip, the hidden strip excepted — and docked
-    // as a tab, the column beside it.
+    // Resting as a docked tab it is OpenBot's dock, as the live island draws
+    // it: the shouldered outline as a clip, and the column beside it. A bar
+    // against any other bezel grows the ears instead; the hidden strip neither.
     const tab = t.form === "tab" && t.mode === "compact";
-    const r = Math.min(ROUNDED_CORNER, w / 2, hh / 2);
-    el.style.clipPath = t.square != null && t.mode !== "hidden"
-      ? `path("${outlinePathAgainst(w, hh, t.square, EAR_RADIUS, Math.max(r, CORNER_RADIUS))}")`
-      : "";
+    el.style.clipPath = tab ? `path("${outlinePath(w, hh, t.square === "right")}")` : "";
+    if (t.square != null && !tab && t.mode !== "hidden") el.dataset.ears = t.square;
+    else delete el.dataset.ears;
     this.tabSlotsEl.style.left = `${x}px`;
     this.tabSlotsEl.style.top = `${y}px`;
     this.syncTabSlots(tab ? resting.tabSlots : [], resting.tabWearer, resting.tabPinnedLook);

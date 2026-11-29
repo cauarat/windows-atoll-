@@ -28,7 +28,8 @@
 import { SNOW, SnowField, snowFalling, snowFallVisibility, snowVisible } from "./snow";
 
 /** Tall enough for the highest heap and the highest flake above it. */
-const BAND = 28;
+/** The bank's canvas: this many CSS px up from the floor. */
+export const BAND = 28;
 /** The canvas grows in steps this wide, so a spring does not reallocate it on
  *  every frame. What hangs past the island is clipped. */
 const GRAIN = 96;
@@ -46,6 +47,9 @@ export class SnowLayer {
   private dpr = Math.min(2, window.devicePixelRatio || 1);
   private reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
 
+  /** How far left of the island's edge the canvas starts (an ear), and its clip. */
+  private reach = 0;
+  private clip = "";
   private width = 0;
   private height = 0;
   private visible = true;
@@ -105,12 +109,27 @@ export class SnowLayer {
    *  null once it has left the island. */
   setPointer(p: { x: number; above: number } | null) {
     const was = this.touching(this.pointer);
-    this.pointer = p;
+    // Told from the island's edge; the canvas starts `reach` left of it.
+    this.pointer = p ? { x: p.x + this.reach, above: p.above } : null;
     if (this.touching(p) || was) this.wake();
   }
 
-  /** The island's size, on every frame of its spring. */
-  resize(width: number, height: number) {
+  /**
+   * The island's size, on every frame of its spring. `reach` is how far the
+   * floor runs out past each side onto the ears a bar grows against the
+   * bottom bezel; `clip` is the island's outline, ears included, in this
+   * canvas's own box (`islandOutlineD`), so the bank stops where the black does.
+   */
+  resize(width: number, height: number, reach = 0, clip = "") {
+    if (reach !== this.reach) {
+      this.reach = reach;
+      this.el.style.left = `${-reach}px`;
+    }
+    if (clip !== this.clip) {
+      this.clip = clip;
+      this.el.style.clipPath = clip ? `path(nonzero, "${clip}")` : "";
+    }
+    width += 2 * reach;
     if (Math.abs(height - this.height) >= 0.01) {
       const was = this.height;
       this.height = height;

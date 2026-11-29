@@ -105,16 +105,15 @@ export function outlinePoints(
  * and mirrored for a right one: the arcs' sweep flips with the x axis.
  */
 export function outlinePath(
-  w: number, h: number, mirrored: boolean, ear = EAR_RADIUS, corner = CORNER_RADIUS, swap = false,
+  w: number, h: number, mirrored: boolean, ear = EAR_RADIUS, corner = CORNER_RADIUS,
 ): string {
   ear = Math.max(0, Math.min(ear, w / 2, h / 2));
   corner = Math.max(0, Math.min(corner, w / 2, h / 2));
   const [tip, earEnd, straightEnd, cornerEnd, cornerStart, straightStart, earStart, bottom] =
     outlinePoints(w, h, mirrored, ear, corner);
-  // Swapping x and y is a reflection, which turns every arc's sweep.
-  const sw = (left: 0 | 1) => ((mirrored ? 1 - left : left) ^ (swap ? 1 : 0));
+  const sw = (left: 0 | 1) => (mirrored ? 1 - left : left);
   const n = (v: number) => Math.round(v * 100) / 100;
-  const pt = (p: Point) => (swap ? `${n(p.y)} ${n(p.x)}` : `${n(p.x)} ${n(p.y)}`);
+  const pt = (p: Point) => `${n(p.x)} ${n(p.y)}`;
   const parts = [`M${pt(tip)}`];
   if (ear > 0) parts.push(`A${n(ear)} ${n(ear)} 0 0 ${sw(0)} ${pt(earEnd)}`);
   parts.push(`L${pt(straightEnd)}`);
@@ -127,24 +126,62 @@ export function outlinePath(
   return parts.join(" ");
 }
 
+/**
+ * Where a bar or a card meets its bezel it keeps its whole rectangle and grows
+ * two ears outside it: concave fillets of this radius at its two corners on
+ * the bezel — `IslandTabLayout.bezelEar`, the prototype's own ears. Drawn by
+ * style.css's `#island[data-ears]::before/::after`, whose 14 is this.
+ */
+export const BEZEL_EAR = 14;
+
 /** The bezel an island is pressed against — `IslandAnchor.Bezel`. */
 export type Bezel = "top" | "bottom" | "left" | "right";
 
 /**
- * The outline against any bezel — `IslandTabLayout.outlinePath(bezel:)`: the
- * left dock's, turned. Top and bottom are the left and right docks with x
- * and y swapped — a reflection, so the arcs keep their shape and only the
- * winding turns, which a clip does not mind.
+ * The island's outline as an SVG path — IslandShape's: square corners on the
+ * bezel, the others rounded by `r`, and with `ears` the two fillets outside
+ * the rectangle at its corners on the bezel (tab.ts BEZEL_EAR,
+ * `IslandTabLayout.earsPath`). Moved by `dx`, `dy` for a box that is not the
+ * island's own: the snow's, which runs out onto the ears. Subpaths that do
+ * not overlap, so `path(nonzero, …)` is their union. `square` is the bezel
+ * the island is pressed against (anchor.ts `squareEdge`), null in the open.
  */
-export function outlinePathAgainst(
-  w: number, h: number, bezel: Bezel, ear = EAR_RADIUS, corner = CORNER_RADIUS,
+export function islandOutlineD(
+  square: Bezel | null, w: number, h: number, r: number, ears: boolean, dx = 0, dy = 0,
 ): string {
-  switch (bezel) {
-    case "left": return outlinePath(w, h, false, ear, corner);
-    case "right": return outlinePath(w, h, true, ear, corner);
-    case "top": return outlinePath(h, w, false, ear, corner, true);
-    case "bottom": return outlinePath(h, w, true, ear, corner, true);
+  const n = (v: number) => Math.round(v * 100) / 100;
+  const pt = (x: number, y: number) => `${n(x + dx)} ${n(y + dy)}`;
+  const rr = Math.min(r, w / 2, h / 2);
+  const tl = square === null || square === "bottom" || square === "right" ? rr : 0;
+  const tr = square === null || square === "bottom" || square === "left" ? rr : 0;
+  const br = square === null || square === "top" || square === "left" ? rr : 0;
+  const bl = square === null || square === "top" || square === "right" ? rr : 0;
+  const arc = (rad: number, x: number, y: number) => (rad > 0 ? `A${n(rad)} ${n(rad)} 0 0 1 ${pt(x, y)}` : "");
+  const parts = [
+    `M${pt(tl, 0)}`, `L${pt(w - tr, 0)}`, arc(tr, w, tr),
+    `L${pt(w, h - br)}`, arc(br, w - br, h),
+    `L${pt(bl, h)}`, arc(bl, 0, h - bl),
+    `L${pt(0, tl)}`, arc(tl, tl, 0), "Z",
+  ];
+  if (ears && square !== null) {
+    // Built against the top, then turned: a reflection turns the arcs' sweep,
+    // a rotation (the right side: swapped, then mirrored) does not.
+    const e = BEZEL_EAR;
+    const l = square === "top" || square === "bottom" ? w : h;
+    const turn: (x: number, y: number) => [number, number] = {
+      top: (x: number, y: number): [number, number] => [x, y],
+      bottom: (x: number, y: number): [number, number] => [x, h - y],
+      left: (x: number, y: number): [number, number] => [y, x],
+      right: (x: number, y: number): [number, number] => [w - y, x],
+    }[square];
+    const sweep = square === "bottom" || square === "left" ? 0 : 1;
+    const p = (x: number, y: number) => { const [X, Y] = turn(x, y); return pt(X, Y); };
+    parts.push(
+      `M${p(-e, 0)}`, `A${n(e)} ${n(e)} 0 0 ${sweep} ${p(0, e)}`, `L${p(0, 0)}`, "Z",
+      `M${p(l, 0)}`, `L${p(l, e)}`, `A${n(e)} ${n(e)} 0 0 ${sweep} ${p(l + e, 0)}`, "Z",
+    );
   }
+  return parts.filter((part) => part.length > 0).join(" ");
 }
 
 /** An arc the way `Path.addArc` takes one in a y-down view: `clockwise` walks the angle down. */

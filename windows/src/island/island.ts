@@ -44,7 +44,7 @@ import { h, svg, clear, measureBodyHeight } from "../views/dom";
 import { ICONS } from "../views/icons";
 import { PILL_LOGOS, siteGlyph } from "../views/logos";
 import {
-  CORNER_RADIUS, DISC, EAR_RADIUS, dragY, drawnIndex, dropIndex, handleArc, outlinePathAgainst, pickerOrigin, pickerSize,
+  BEZEL_EAR, DISC, dragY, drawnIndex, dropIndex, handleArc, islandOutlineD, outlinePath, pickerOrigin, pickerSize,
   pinnedRange, reordered, slotAt, slotCenter, slotKey, slotsFor, tabHeight as tabHeightFor,
   type Drag, type Slot,
 } from "../core/tab";
@@ -56,7 +56,7 @@ import {
   placedCentres, placedChromeBounds, visible as ringVisible,
   type EdgeButton, type PlacedEdgeButton, EDGE_ACTIONS } from "../core/edgeRing";
 import { IslandStateMachine } from "./fsm";
-import { SnowLayer } from "./snowLayer";
+import { BAND as SNOW_BAND, SnowLayer } from "./snowLayer";
 import { ChristmasMusic } from "./christmasMusic";
 import { isFestiveSeason } from "../mochi/character";
 import { t } from "../core/i18n";
@@ -542,8 +542,6 @@ export class Island {
     this.clipEl = h(
       "div",
       { id: "island-clip" },
-      // First, so everything else in the island draws over it.
-      this.snow.el,
       this.greetingCanvas,
       this.uploadCanvas.el,
       this.contentEl,
@@ -553,6 +551,10 @@ export class Island {
     this.islandEl = h(
       "div",
       { id: "island" },
+      // The snow on the floor: first, so everything else draws over it, and
+      // outside the clip, with a clip of its own, so it can run out onto the
+      // ears a bar grows against the bottom of the screen (`applyGeometry`).
+      this.snow.el,
       this.clipEl,
       this.botGlow,
       this.botCanvas,
@@ -1378,18 +1380,29 @@ export class Island {
     this.islandEl.style.borderRadius = this.carry && this.carry.phase !== "landing"
       ? `${r}px`
       : radiusCss(this.anchorGeom, r);
-    // Against a bezel it melts into it the way OpenBot's dock does —
-    // `IslandShape` with its shoulders grown in: concave ears into the bezel
-    // at both ends, convex corners into the free side — as a clip over the
-    // rectangle. The hidden strip has no room for them and a carried bar is
-    // out in the open, so those two keep the rectangle. The convex corner is
-    // the tab's 20, or the card's own where that is larger.
-    const square = squareEdge(this.anchorGeom);
-    const shouldered = square != null && this.drawMode() !== "hidden" && !this.carry;
+    // Resting as a docked tab it is OpenBot's dock — `IslandShape` with its
+    // shoulders grown in: concave ears into the bezel, convex corners into the
+    // inner side — as a clip over the rectangle, which the strip, a carried
+    // bar and an open card keep.
+    const dock = this.anchorGeom.dock;
+    const shouldered = dock != null && this.tabResting();
     this.islandEl.style.clipPath = shouldered
-      ? `path("${outlinePathAgainst(w, hh, square, EAR_RADIUS, Math.max(r, CORNER_RADIUS))}")`
+      ? `path("${outlinePath(w, hh, dock.side === "right")}")`
       : "";
-    this.snow.resize(w, hh);
+    // Against any other bezel the island keeps its whole rectangle and grows
+    // two ears outside it (`IslandShape.ears`: style.css's `[data-ears]`, the
+    // prototype's own). The hidden strip has no room for them and a carried
+    // bar is out in the open.
+    const square = squareEdge(this.anchorGeom);
+    const eared = square != null && !shouldered && this.drawMode() !== "hidden" && !this.carry;
+    if (eared) this.islandEl.dataset.ears = square;
+    else delete this.islandEl.dataset.ears;
+    // Against the bottom bezel the floor runs out onto the ears, so the snow
+    // reaches the edge of the screen as the black does: the bank is an ear
+    // wider each side, clipped to the island's own outline, ears included.
+    const reach = eared && square === "bottom" ? BEZEL_EAR : 0;
+    this.snow.resize(w, hh, reach,
+      shouldered ? "" : islandOutlineD(square, w, hh, r, eared, reach, SNOW_BAND - hh));
     // These follow the island as it resizes, so they belong here rather than in
     // the state-driven DOM sync. Standing up as a tab, the column of slots goes
     // under Mochi (core/tab.ts) and the cue — the clock or the glass — takes

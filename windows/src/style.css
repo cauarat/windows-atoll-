@@ -80,6 +80,70 @@ body {
   will-change: width, height, left, top;
 }
 
+/* Where a bar or a card meets its bezel, two ears outside its rectangle —
+   IslandShape's `ears`, the prototype's #island::before/::after: concave
+   fillets of 14 px (BEZEL_EAR, core/tab.ts) at the two corners on the bezel,
+   so the black flows into the edge. The tab wears the dock's shoulders
+   instead (its clip-path, island.ts); the hidden strip and a carried bar
+   have none. Each ear is the corner of a 14 px box left outside a circle
+   whose centre is the box's far corner. */
+#island[data-ears]::before,
+#island[data-ears]::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+#island[data-ears="top"]::before {
+  left: -14px;
+  top: 0;
+  background: radial-gradient(circle at 0 100%, transparent 13.5px, #000 14px);
+}
+
+#island[data-ears="top"]::after {
+  right: -14px;
+  top: 0;
+  background: radial-gradient(circle at 100% 100%, transparent 13.5px, #000 14px);
+}
+
+#island[data-ears="bottom"]::before {
+  left: -14px;
+  bottom: 0;
+  background: radial-gradient(circle at 0 0, transparent 13.5px, #000 14px);
+}
+
+#island[data-ears="bottom"]::after {
+  right: -14px;
+  bottom: 0;
+  background: radial-gradient(circle at 100% 0, transparent 13.5px, #000 14px);
+}
+
+#island[data-ears="left"]::before {
+  left: 0;
+  top: -14px;
+  background: radial-gradient(circle at 100% 0, transparent 13.5px, #000 14px);
+}
+
+#island[data-ears="left"]::after {
+  left: 0;
+  bottom: -14px;
+  background: radial-gradient(circle at 100% 100%, transparent 13.5px, #000 14px);
+}
+
+#island[data-ears="right"]::before {
+  right: 0;
+  top: -14px;
+  background: radial-gradient(circle at 0 0, transparent 13.5px, #000 14px);
+}
+
+#island[data-ears="right"]::after {
+  right: 0;
+  bottom: -14px;
+  background: radial-gradient(circle at 0 100%, transparent 13.5px, #000 14px);
+}
+
 /* Carrying the island (island.ts). While Rust turns the window into the
    surface it is carried on, the island is out of sight: for a frame the window
    has moved to the display's corner and the page has not yet followed it. */
@@ -179,8 +243,10 @@ body {
 }
 
 /* Snow on the island's floor, in season (island/snowLayer.ts).
-   The first thing in the clip, so every card and canvas draws over it and the
-   island's rounded corners cut it. Always the bottom edge, wherever the island
+   The first thing in the island, so every card and canvas draws over it, and
+   outside the clip with a clip of its own — the island's outline, ears
+   included — so that against the bottom of the screen the bank runs out onto
+   the ears, as the black does. Always the bottom edge, wherever the island
    sits: against the bottom of the screen that edge is the screen's own floor.
    It takes no pointer events — the island tells it where the pointer is. */
 #island-snow {

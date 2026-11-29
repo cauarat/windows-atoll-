@@ -144,8 +144,9 @@ async function one() {
 
   State.settings = {
     ...State.settings,
-    // Snow falls at random; without it two renders of a case are the same picture.
-    islandSnow: false,
+    // Snow falls at random; without it two renders of a case are the same
+    // picture. `snow=1` asks for it, to see the bank run onto the ears.
+    islandSnow: params.get("snow") === "1",
     // Hidden needs the fold the preference otherwise holds off.
     alwaysVisible: mode !== "hidden",
     // Against a side as a tab, or — `pos` — anywhere else a bar can rest, to

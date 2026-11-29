@@ -69,29 +69,33 @@ enum IslandTabLayoutTests {
         checkSlot("below the last slot's band is nobody's", T.slot(at: CGPoint(x: 28, y: 290), slots: 5), nil)
         checkSlot("a slot the tab does not have is nobody's", T.slot(at: CGPoint(x: 28, y: 155), slots: 2), nil)
 
-        print("\nThe outline against every bezel")
-        for (bezel, w, h) in [(IslandAnchor.Bezel.top, CGFloat(200), CGFloat(38)), (.bottom, 200, 38),
-                              (.left, 56, 152), (.right, 56, 152)] {
-            let path = T.outlinePath(width: w, height: h, bezel: bezel)
-            check("\(bezel): it fills its box", rounded(path.boundingBoxOfPath),
-                  CGRect(x: 0, y: 0, width: w, height: h))
-        }
-        let sides = T.outlinePath(width: 56, height: 152, bezel: .right)
-        let mirrored = T.outlinePath(width: 56, height: 152, mirrored: true)
-        check("right is the mirrored tab", rounded(sides.boundingBoxOfPath), rounded(mirrored.boundingBoxOfPath))
-        check("…hollow where it is hollow", sides.contains(CGPoint(x: 50, y: 6)), mirrored.contains(CGPoint(x: 50, y: 6)))
-        let top = T.outlinePath(width: 200, height: 38, bezel: .top)
-        check("top: the middle of the bar is black", top.contains(CGPoint(x: 100, y: 19)), true)
-        check("top: a point in the left ear's hollow is not", top.contains(CGPoint(x: 6, y: 6)), false)
-        check("top: nor one in the right ear's", top.contains(CGPoint(x: 194, y: 6)), false)
-        check("top: the ear is black against the bezel", top.contains(CGPoint(x: 16, y: 1)), true)
-        check("top: …but only from the fillet in", top.contains(CGPoint(x: 5, y: 1)), false)
-        check("top: the bottom corner is convex", top.contains(CGPoint(x: 2, y: 36)), false)
-        check("top: …and black inside it", top.contains(CGPoint(x: 24, y: 30)), true)
-        let bottom = T.outlinePath(width: 200, height: 38, bezel: .bottom)
-        check("bottom: the ears are at the bottom", bottom.contains(CGPoint(x: 16, y: 37)), true)
-        check("bottom: …with their hollows", bottom.contains(CGPoint(x: 6, y: 32)), false)
-        check("bottom: and the convex corners at the top", bottom.contains(CGPoint(x: 2, y: 2)), false)
+        print("\nThe ears outside a bar or a card against its bezel")
+        check("the ear is the prototype's 14", T.bezelEar, CGFloat(14))
+        let top = T.earsPath(width: 200, height: 38, bezel: .top)
+        check("top: two ears, one each side, as tall as the ear",
+              rounded(top.boundingBoxOfPath), CGRect(x: -14, y: 0, width: 228, height: 14))
+        check("top: the corner of the left ear is black", top.contains(CGPoint(x: -1, y: 1)), true)
+        check("top: the far side of it is hollow", top.contains(CGPoint(x: -10, y: 10)), false)
+        check("top: the right ear likewise", top.contains(CGPoint(x: 201, y: 1)), true)
+        check("top: …hollow away from the corner", top.contains(CGPoint(x: 210, y: 10)), false)
+        check("top: nothing inside the rectangle", top.contains(CGPoint(x: 100, y: 7)), false)
+        let bottom = T.earsPath(width: 200, height: 38, bezel: .bottom)
+        check("bottom: the ears hang at the bottom",
+              rounded(bottom.boundingBoxOfPath), CGRect(x: -14, y: 24, width: 228, height: 14))
+        check("bottom: black at the corner", bottom.contains(CGPoint(x: -1, y: 37)), true)
+        check("bottom: hollow away from it", bottom.contains(CGPoint(x: -10, y: 28)), false)
+        let leftEars = T.earsPath(width: 56, height: 152, bezel: .left)
+        check("left: the ears stand above and below, against the bezel",
+              rounded(leftEars.boundingBoxOfPath), CGRect(x: 0, y: -14, width: 14, height: 180))
+        check("left: black at the top corner", leftEars.contains(CGPoint(x: 1, y: -1)), true)
+        check("left: hollow away from it", leftEars.contains(CGPoint(x: 10, y: -10)), false)
+        check("left: black at the bottom corner", leftEars.contains(CGPoint(x: 1, y: 153)), true)
+        let rightEars = T.earsPath(width: 56, height: 152, bezel: .right)
+        check("right: likewise on the right",
+              rounded(rightEars.boundingBoxOfPath), CGRect(x: 42, y: -14, width: 14, height: 180))
+        check("right: black at the bottom corner", rightEars.contains(CGPoint(x: 55, y: 153)), true)
+        check("right: hollow away from it", rightEars.contains(CGPoint(x: 46, y: 162)), false)
+        check("no ear draws nothing", T.earsPath(width: 200, height: 38, bezel: .top, ear: 0).isEmpty, true)
 
         print("\nMoving a pinned button along the column")
         // Mochi, the cue, a, b, c, the "+": the run is slots 2, 3 and 4.

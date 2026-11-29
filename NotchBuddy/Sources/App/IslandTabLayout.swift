@@ -182,20 +182,44 @@ enum IslandTabLayout {
         return p.copy(using: &flip) ?? p
     }
 
-    /// The outline against any bezel: the left dock's, turned. Top and bottom
-    /// are the left and right docks with x and y swapped — a reflection, so
-    /// the arcs keep their shape and only the winding turns, which a fill
-    /// does not mind. `IslandShape` draws every resting island with it.
-    static func outlinePath(width w: CGFloat, height h: CGFloat, bezel: IslandAnchor.Bezel,
-                            ear: CGFloat = earRadius, corner: CGFloat = cornerRadius) -> CGPath {
+    // MARK: – The ears a bar or a card grows against its bezel
+
+    /// Where a bar or a card meets its bezel it keeps its whole rectangle and
+    /// grows two ears outside it: concave fillets of this radius at its two
+    /// corners on the bezel, so the black flows into the edge instead of
+    /// meeting it square — the prototype's `#island::before/::after`, 14 pt.
+    /// The tab alone wears the dock's shoulders (`outlinePath`) instead.
+    static let bezelEar: CGFloat = 14
+
+    /// The two ears for a rectangle `w` by `h` against `bezel`, as closed
+    /// subpaths outside it, island-local. Built against the top; the others
+    /// are this turned — a reflection for the sides, which a fill does not mind.
+    static func earsPath(width w: CGFloat, height h: CGFloat, bezel: IslandAnchor.Bezel,
+                         ear e: CGFloat = bezelEar) -> CGPath {
+        let p = CGMutablePath()
+        guard e > 0 else { return p }
+        let l = bezel == .top || bezel == .bottom ? w : h
+        // The left ear: the fillet between the bezel, the left edge and the
+        // circle at (-e, e). Angles are CoreGraphics' in a y-down space.
+        p.move(to: CGPoint(x: -e, y: 0))
+        p.addArc(center: CGPoint(x: -e, y: e), radius: e,
+                 startAngle: 3 * .pi / 2, endAngle: 2 * .pi, clockwise: false)
+        p.addLine(to: CGPoint(x: 0, y: 0))
+        p.closeSubpath()
+        // The right ear, the same the other way round.
+        p.move(to: CGPoint(x: l, y: 0))
+        p.addLine(to: CGPoint(x: l, y: e))
+        p.addArc(center: CGPoint(x: l + e, y: e), radius: e,
+                 startAngle: .pi, endAngle: 3 * .pi / 2, clockwise: false)
+        p.closeSubpath()
+        var t: CGAffineTransform
         switch bezel {
-        case .left:  return outlinePath(width: w, height: h, mirrored: false, ear: ear, corner: corner)
-        case .right: return outlinePath(width: w, height: h, mirrored: true, ear: ear, corner: corner)
-        case .top, .bottom:
-            let p = outlinePath(width: h, height: w, mirrored: bezel == .bottom, ear: ear, corner: corner)
-            var swap = CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: 0)
-            return p.copy(using: &swap) ?? p
+        case .top:    return p
+        case .bottom: t = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: h)
+        case .left:   t = CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: 0)
+        case .right:  t = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: w, ty: 0)
         }
+        return p.copy(using: &t) ?? p
     }
 
     // MARK: – The handle

@@ -137,16 +137,8 @@ const zone = handleZone(tab.tabSize(5));
 check(zone.x === 0 && zone.y === 314 && zone.w === 56 && zone.h === 24, "the handle band is the tab's own width");
 check(counted > 0, `the table has rows to check (${counted})`);
 
-console.log("\nThe outline against every bezel");
-check(tab.outlinePathAgainst(56, 152, "left") === tab.outlinePath(56, 152, false), "left is the tab");
-check(tab.outlinePathAgainst(56, 152, "right") === tab.outlinePath(56, 152, true), "right is the mirrored tab");
-const topD = tab.outlinePathAgainst(200, 38, "top");
-check(topD.startsWith("M0 0 A17 17 0 0 1 17 17 L17 19 "), `top: the tip, the ear to (17, 17) and the short straight down to where the corner, 19 on a bar 38 tall, begins (${topD.slice(0, 40)}…)`);
-check(topD.endsWith(" A17 17 0 0 1 200 0 Z"), "top: …and the right ear back to the bezel");
-check(topD.includes(" A19 19 0 0 0 36 38 "), "top: the convex corner, a hair under 20 on a bar 38 tall, turns the other way");
-const bottomD = tab.outlinePathAgainst(200, 38, "bottom");
-check(bottomD.startsWith("M0 38 A17 17 0 0 0 17 21 "), `bottom: the tip at the bottom, the ear rising (${bottomD.slice(0, 40)}…)`);
-check(bottomD.endsWith(" 200 38 Z"), "bottom: …and back along the bezel");
+console.log("\nThe ears outside a bar or a card against its bezel");
+check(tab.BEZEL_EAR === 14, "the ear is the prototype's 14");
 
 console.log("\nMoving a pinned button along the column");
 // Mochi, the cue, a, b, c, the "+": the run is slots 2, 3 and 4.
