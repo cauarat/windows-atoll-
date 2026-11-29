@@ -113,8 +113,10 @@
 		9FA008C065878ED438AE8ADE /* OnboardingWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9879BB3F7936347CDD449D8 /* OnboardingWindow.swift */; };
 		A68934B7DA3E948F8FBBE8CD /* AgentsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DF778203C1F1A329116742C /* AgentsPanel.swift */; };
 		A6E5A29B81D699C1F1967BE1 /* AccessibilityTrust.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09B6C5B2EF8D4CFDB11D919D /* AccessibilityTrust.swift */; };
+		A7BDB10D98ADD5C12D3CD9A5 /* AppRingTouch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2ECC0F23C2257ECD15D2495 /* AppRingTouch.swift */; };
 		A9EA458EBA699F51AB7A7DAD /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 66E40A6CC6E87967D5A709B9 /* Sparkle */; };
 		AAFEEBEC9D1BA678B287837B /* MessageCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6459AF2BA7D977EBEF1AF90 /* MessageCopy.swift */; };
+		AC6C3FBBA62B7F9841063E7F /* AppRingTouchWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AEB7BC2732CEAD2AF83E334 /* AppRingTouchWatcher.swift */; };
 		AD9D78AC3C094BA85582BCC7 /* MattermostTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6427935493EBB6B6D3AA9723 /* MattermostTokenStore.swift */; };
 		AE95BF7A5C7C5A4D1AE6D300 /* MochiFestive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5675B8EC97971005F3C6CAF6 /* MochiFestive.swift */; };
 		B1FBB6CA1FCEED560585008B /* AtoBot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3028191637F13060C9E80C87 /* AtoBot.swift */; };
@@ -242,6 +244,7 @@
 		44AA44C00E60F5EA22361511 /* Hydration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hydration.swift; sourceTree = "<group>"; };
 		455BADA4E6CE21F18DCF79C4 /* AppRingSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingSettingsView.swift; sourceTree = "<group>"; };
 		45EB1EA5932EA8405CE8D939 /* AppRingPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingPreferences.swift; sourceTree = "<group>"; };
+		4AEB7BC2732CEAD2AF83E334 /* AppRingTouchWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingTouchWatcher.swift; sourceTree = "<group>"; };
 		4EABA2B0F4CFB6E9CD3AC46C /* AppRingPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingPreview.swift; sourceTree = "<group>"; };
 		4EF96B784133C8903CCE5018 /* IslandMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandMotion.swift; sourceTree = "<group>"; };
 		4F142FB3952B5F0639383047 /* MusicController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicController.swift; sourceTree = "<group>"; };
@@ -348,6 +351,7 @@
 		EF3B7799ACA6BD43DB577881 /* InboxPhotoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxPhotoView.swift; sourceTree = "<group>"; };
 		F10340C491199DDFA10752AE /* WebChatHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebChatHostView.swift; sourceTree = "<group>"; };
 		F1BD8F3CAA60CF37640759E1 /* NotchBuddyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchBuddyApp.swift; sourceTree = "<group>"; };
+		F2ECC0F23C2257ECD15D2495 /* AppRingTouch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingTouch.swift; sourceTree = "<group>"; };
 		F3375FEADE299FB0B4BB6D68 /* MochiShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MochiShape.swift; sourceTree = "<group>"; };
 		F45B17010202BE463B3EB95A /* VoiceRecordButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceRecordButton.swift; sourceTree = "<group>"; };
 		F4A13AEE6E06F46CEC9D908C /* UserIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserIdentity.swift; sourceTree = "<group>"; };
@@ -409,6 +413,8 @@
 				45EB1EA5932EA8405CE8D939 /* AppRingPreferences.swift */,
 				4EABA2B0F4CFB6E9CD3AC46C /* AppRingPreview.swift */,
 				455BADA4E6CE21F18DCF79C4 /* AppRingSettingsView.swift */,
+				F2ECC0F23C2257ECD15D2495 /* AppRingTouch.swift */,
+				4AEB7BC2732CEAD2AF83E334 /* AppRingTouchWatcher.swift */,
 				2F92DF82A9970D6549B7F671 /* AppRingTrigger.swift */,
 				2E44F5D75C6668F558A839DF /* AppRingView.swift */,
 				8327DAA7A60F889442810401 /* RadialAction.swift */,
@@ -802,6 +808,8 @@
 				C441A3ACC453A320327D5537 /* AppRingPreferences.swift in Sources */,
 				3362F9CAF29FF096A645784D /* AppRingPreview.swift in Sources */,
 				5540EE83599EF6F2E23EBA42 /* AppRingSettingsView.swift in Sources */,
+				A7BDB10D98ADD5C12D3CD9A5 /* AppRingTouch.swift in Sources */,
+				AC6C3FBBA62B7F9841063E7F /* AppRingTouchWatcher.swift in Sources */,
 				BC0127F56B8B048E49112F4A /* AppRingTrigger.swift in Sources */,
 				BDFD7B2BBA536BB7B1CFABBC /* AppRingView.swift in Sources */,
 				1F11EC4E6F604C612A1ADAD1 /* AppState.swift in Sources */,

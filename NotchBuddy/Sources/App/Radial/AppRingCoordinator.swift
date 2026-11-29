@@ -12,9 +12,14 @@ final class AppRingCoordinator: ObservableObject {
     let trust = AccessibilityTrust()
     /// The shortcut was refused by the system: another app holds it.
     @Published private(set) var shortcutTaken = false
+    /// What three fingers do on this Mac, next to macOS's own three-finger
+    /// gestures. Settings reads it to say why a click or a tap is not the ring.
+    @Published private(set) var trackpadPlan = AppRingTrackpadPlan(mode: .off, threeFingerDrag: false,
+                                                                    lookUpOnTap: false, hasTrackpad: false)
 
     private var started = false
     private var masterObserver: AnyCancellable?
+    private var systemSettingsObserver: NSObjectProtocol?
     private var passThroughPIDs: Set<pid_t> = []
 
     private init() {}
@@ -29,6 +34,15 @@ final class AppRingCoordinator: ObservableObject {
             .sink { [weak self] _ in
                 DispatchQueue.main.async { self?.apply() }
             }
+        // Three-finger drag and Look up are switched in System Settings, which
+        // says nothing when they change: read them again when it is left.
+        systemSettingsObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard app?.bundleIdentifier == "com.apple.systempreferences" else { return }
+            MainActor.assumeIsolated { self?.recheckTrackpad() }
+        }
         apply()
         #if DEBUG
         AppRingPreview.startIfAsked()
@@ -74,9 +88,39 @@ final class AppRingCoordinator: ObservableObject {
             passThroughPIDs = AppRingData.shared.pids(for: prefs.passThrough)
             config.passThroughPIDs = passThroughPIDs
         }
+
+        // Worked out only once the ring is switched on: until then nothing
+        // loads MultitouchSupport or asks for its devices.
+        let plan = Self.trackpadPlan(mode: prefs.enabled ? prefs.trackpad : .off)
+        if plan != trackpadPlan { trackpadPlan = plan }
+        config.threeFingerClick = on && plan.listensForClicks
+        #if !APPSTORE
+        AppRingTouchWatcher.shared.update(taps: on && plan.listensForTaps, clicks: on && plan.listensForClicks)
+        #endif
+
         AppRingInputTap.shared.apply(config)
         trust.ringWanted = on && !config.isEmpty
         if on { AppRingController.shared.prewarm() }
+    }
+
+    /// Reads macOS's three-finger settings again; applies only if they moved.
+    func recheckTrackpad() {
+        guard started else { return }
+        let prefs = AppRingPreferences.shared
+        if Self.trackpadPlan(mode: prefs.enabled ? prefs.trackpad : .off) != trackpadPlan { apply() }
+    }
+
+    private static func trackpadPlan(mode: AppRingTrackpad) -> AppRingTrackpadPlan {
+        #if APPSTORE
+        // MultitouchSupport is private: the App Store build has no three fingers.
+        return AppRingTrackpadPlan(mode: .off, threeFingerDrag: false, lookUpOnTap: false, hasTrackpad: false)
+        #else
+        let watcher = AppRingTouchWatcher.shared
+        return AppRingTrackpadPlan(mode: mode,
+                                   threeFingerDrag: AppRingSystemTrackpad.threeFingerDrag,
+                                   lookUpOnTap: AppRingSystemTrackpad.lookUpOnTap,
+                                   hasTrackpad: watcher.isAvailable && watcher.trackpadCount > 0)
+        #endif
     }
 
     /// Everything the tap and the hot key reported since the last turn.

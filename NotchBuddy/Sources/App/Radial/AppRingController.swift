@@ -29,6 +29,9 @@ final class AppRingController: NSObject {
     private var centerCG: CGPoint = .zero
     private var lastPointer: CGPoint?
     private var aimedAt: TimeInterval = 0
+    /// The last haptic tick, so a fast sweep across the ring is a few
+    /// ticks rather than a buzz.
+    private var tickedAt: TimeInterval = 0
     private var releaseMisses = 0
     private var restoreKey: NSWindow?
     private var observers: [NSObjectProtocol] = []
@@ -226,6 +229,18 @@ final class AppRingController: NSObject {
         model.target = slot
         aimedAt = ProcessInfo.processInfo.systemUptime
         navigator.pointerFocused(slot)
+        if slot != nil { tick() }
+    }
+
+    /// A light tick on a Force Touch trackpad as the aim lands on something.
+    /// Felt only with a finger on the glass — a three-finger click held down —
+    /// and only when Settings asks for it.
+    private func tick() {
+        guard AppRingPreferences.shared.haptics else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - tickedAt >= AppRingCatalog.hapticInterval else { return }
+        tickedAt = now
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
     }
 
     private func vector(fromCentreTo p: CGPoint) -> CGVector {
@@ -283,7 +298,10 @@ final class AppRingController: NSObject {
         let size = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
         let k = model.geometry.fanHover(vector(fromCentreTo: p), anchor: model.geometry.angle(ofSlot: f),
                                         count: model.fanItems.count, item: size)
-        if model.fanTarget != k { model.fanTarget = k }
+        if model.fanTarget != k {
+            model.fanTarget = k
+            if k != nil { tick() }
+        }
     }
 
     // MARK: Choosing

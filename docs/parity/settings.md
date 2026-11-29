@@ -306,7 +306,7 @@ How Windows should be organised to mirror the Mac: split main.ts (2512 lines, on
 
 ### W-32 — Radial menu pane missing
 
-- **Mac:** `NotchBuddy/Sources/App/Radial/AppRingSettingsView.swift` — the toggle and its Accessibility row; "Open it with" (middle button + the apps that keep their middle click, side button, keyboard shortcut, press twice for the previous app); "On the ring" (Dock apps, other open apps, Dock folders, Trash, Notchy; your apps; hidden from the ring); "In the Notchy slot" (1–9 actions, ⌃ ⌄ ⊖); "Look" (style, accent colour); "Show the ring".
+- **Mac:** `NotchBuddy/Sources/App/Radial/AppRingSettingsView.swift` — the toggle and its Accessibility row; "Open it with" (middle button + the apps that keep their middle click, side button, trackpad — three fingers, Mac only, with its three-finger-drag and Look up warnings — keyboard shortcut, press twice for the previous app); "On the ring" (Dock apps, other open apps, Dock folders, Trash, Notchy; your apps; hidden from the ring); "In the Notchy slot" (1–9 actions, ⌃ ⌄ ⊖); "Look" (style, accent colour, haptic feedback — Mac only); "Show the ring".
 - **Windows:** `none` — No radial menu exists on Windows.
 - **Fix:** a row-for-row port with the settings in `settings.rs`/`state.ts`. Windows has no Accessibility permission, so its row becomes the trigger-status row (touchpad three-finger tap → middle button on Windows, the portal shortcut on Wayland) — platform-forced.
 - **Phase:** Phase 7
