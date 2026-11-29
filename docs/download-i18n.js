@@ -84,8 +84,8 @@ export const I18N = {
     "Release notes, older versions and checksums are on the": "Las notas de versión, versiones anteriores y checksums están en la",
     "releases page": "página de releases",
     "Opening it the first time": "Abrirlo por primera vez",
-    "Notchy isn’t code-signed yet, so macOS and Windows ask once. Here’s how to say yes to Notchy alone — never by turning Gatekeeper, Defender or your antivirus off.":
-      "Notchy todavía no está firmado, así que macOS y Windows preguntan una vez. Así le dices que sí solo a Notchy — nunca desactivando Gatekeeper, Defender ni tu antivirus.",
+    "Notchy has no Apple Developer ID or Windows code-signing certificate yet, so macOS and Windows ask once. Here’s how to say yes to Notchy alone — never by turning Gatekeeper, Defender or your antivirus off.":
+      "Notchy todavía no tiene un Apple Developer ID ni un certificado de firma de Windows, así que macOS y Windows preguntan una vez. Así le dices que sí solo a Notchy — nunca desactivando Gatekeeper, Defender ni tu antivirus.",
     "Drag to Applications": "Arrástralo a Aplicaciones",
     "Open the .dmg and drag Notchy into Applications.": "Abre el .dmg y arrastra Notchy a Aplicaciones.",
     "Open it once": "Ábrelo una vez",
@@ -141,13 +141,15 @@ export const I18N = {
     "How do I know the download is the real one?": "¿Cómo sé que la descarga es la auténtica?",
     "Every build is made in the open by GitHub Actions from the commit its release names, and the release links the run. On a Mac,":
       "Cada versión la compila GitHub Actions a la vista de todos, desde el commit que nombra su release, y la release enlaza la ejecución. En un Mac,",
-    "confirms the bundle is whole. Linux releases carry SHA256SUMS.": "confirma que el paquete está entero. Las releases de Linux traen SHA256SUMS.",
+    "confirms the bundle is whole, and for versions after 0.1.34": "confirma que el paquete está entero y, en las versiones posteriores a la 0.1.34,",
+    "shows the SHA-1 kept in": "muestra el SHA-1 guardado en",
+    ". Linux releases carry SHA256SUMS.": ". Las releases de Linux traen SHA256SUMS.",
     "Do I need a MacBook with a notch?": "¿Necesito un MacBook con notch?",
     "No. On a Mac without one, or on an external display, Mochi sits in a slim bar at the top of the screen. With several displays, the island follows your cursor.":
       "No. En un Mac sin notch, o en una pantalla externa, Mochi se queda en una barra fina arriba de la pantalla. Con varias pantallas, la isla sigue a tu cursor.",
     "How does it update?": "¿Cómo se actualiza?",
-    "Notchy checks for new versions on its own and tells you in the notch when one is ready. You choose when to restart.":
-      "Notchy busca versiones nuevas solo y te avisa en el notch cuando hay una lista. Tú eliges cuándo reiniciar.",
+    "Notchy checks for new versions on its own and tells you in the notch when one is ready. You choose when to restart. On a Mac, versions after 0.1.34 are all signed with the same certificate, so the permissions you give Notchy carry over from one to the next.":
+      "Notchy busca versiones nuevas solo y te avisa en el notch cuando hay una lista. Tú eliges cuándo reiniciar. En un Mac, las versiones posteriores a la 0.1.34 se firman todas con el mismo certificado, así que los permisos que le das a Notchy pasan de una a la siguiente.",
     "Is it really free? Can I build it myself?": "¿De verdad es gratis? ¿Puedo compilarlo yo?",
     "Yes and yes. Notchy is open source under GPL v3, on": "Sí y sí. Notchy es de código abierto bajo GPL v3, en",
     ". The Mac app builds with xcodegen and xcodebuild; Windows and Linux are a Tauri app in the windows/ folder.":
@@ -311,8 +313,8 @@ export const I18N = {
     "Release notes, older versions and checksums are on the": "Notas de versão, versões antigas e checksums ficam na",
     "releases page": "página de releases",
     "Opening it the first time": "Abrindo pela primeira vez",
-    "Notchy isn’t code-signed yet, so macOS and Windows ask once. Here’s how to say yes to Notchy alone — never by turning Gatekeeper, Defender or your antivirus off.":
-      "O Notchy ainda não é assinado, então o macOS e o Windows perguntam uma vez. Veja como dizer sim só para o Notchy — nunca desligando o Gatekeeper, o Defender ou o seu antivírus.",
+    "Notchy has no Apple Developer ID or Windows code-signing certificate yet, so macOS and Windows ask once. Here’s how to say yes to Notchy alone — never by turning Gatekeeper, Defender or your antivirus off.":
+      "O Notchy ainda não tem um Apple Developer ID nem um certificado de assinatura do Windows, então o macOS e o Windows perguntam uma vez. Veja como dizer sim só para o Notchy — nunca desligando o Gatekeeper, o Defender ou o seu antivírus.",
     "Drag to Applications": "Arraste para Aplicativos",
     "Open the .dmg and drag Notchy into Applications.": "Abra o .dmg e arraste o Notchy para Aplicativos.",
     "Open it once": "Abra uma vez",
@@ -368,13 +370,15 @@ export const I18N = {
     "How do I know the download is the real one?": "Como sei que o download é o verdadeiro?",
     "Every build is made in the open by GitHub Actions from the commit its release names, and the release links the run. On a Mac,":
       "Toda versão é compilada às claras pelo GitHub Actions a partir do commit que a release nomeia, e a release linka a execução. Num Mac,",
-    "confirms the bundle is whole. Linux releases carry SHA256SUMS.": "confirma que o pacote está inteiro. As releases de Linux trazem SHA256SUMS.",
+    "confirms the bundle is whole, and for versions after 0.1.34": "confirma que o pacote está inteiro e, nas versões depois da 0.1.34,",
+    "shows the SHA-1 kept in": "mostra o SHA-1 guardado em",
+    ". Linux releases carry SHA256SUMS.": ". As releases de Linux trazem SHA256SUMS.",
     "Do I need a MacBook with a notch?": "Preciso de um MacBook com notch?",
     "No. On a Mac without one, or on an external display, Mochi sits in a slim bar at the top of the screen. With several displays, the island follows your cursor.":
       "Não. Num Mac sem notch, ou numa tela externa, o Mochi fica numa barrinha no alto da tela. Com várias telas, a ilha segue o seu cursor.",
     "How does it update?": "Como ele se atualiza?",
-    "Notchy checks for new versions on its own and tells you in the notch when one is ready. You choose when to restart.":
-      "O Notchy procura versões novas sozinho e avisa no notch quando uma está pronta. Você escolhe quando reiniciar.",
+    "Notchy checks for new versions on its own and tells you in the notch when one is ready. You choose when to restart. On a Mac, versions after 0.1.34 are all signed with the same certificate, so the permissions you give Notchy carry over from one to the next.":
+      "O Notchy procura versões novas sozinho e avisa no notch quando uma está pronta. Você escolhe quando reiniciar. Num Mac, as versões depois da 0.1.34 são todas assinadas com o mesmo certificado, então as permissões que você dá ao Notchy passam de uma para a outra.",
     "Is it really free? Can I build it myself?": "É de graça mesmo? Posso compilar eu mesmo?",
     "Yes and yes. Notchy is open source under GPL v3, on": "Sim e sim. O Notchy é de código aberto sob GPL v3, no",
     ". The Mac app builds with xcodegen and xcodebuild; Windows and Linux are a Tauri app in the windows/ folder.":
