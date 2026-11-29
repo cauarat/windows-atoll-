@@ -4308,5 +4308,246 @@
   "Or press and hold the middle of the island's top edge, then drag it up or down. Let go on a lit spot to snap there.": {
     "es": "O mantén pulsado el centro del borde superior de la isla y arrástrala hacia arriba o hacia abajo. Suéltala en un lugar iluminado para que encaje ahí.",
     "pt-BR": "Ou toque e mantenha pressionado o meio da borda de cima da ilha e arraste para cima ou para baixo. Solte numa área acesa para encaixar ali."
+  },
+  "// Radial menu — the app ring": "",
+  "radial menu": {
+    "es": "menú radial",
+    "pt-BR": "menu radial"
+  },
+  "Not now": {
+    "es": "Ahora no",
+    "pt-BR": "Agora não"
+  },
+  "Show": {
+    "es": "Mostrar",
+    "pt-BR": "Mostrar"
+  },
+  "Unhide": {
+    "es": "Mostrar de nuevo",
+    "pt-BR": "Reexibir"
+  },
+  "Hide": {
+    "es": "Ocultar",
+    "pt-BR": "Ocultar"
+  },
+  "Keep in Ring": {
+    "es": "Mantener en el anillo",
+    "pt-BR": "Manter no anel"
+  },
+  "Remove from Ring": {
+    "es": "Quitar del anillo",
+    "pt-BR": "Remover do anel"
+  },
+  "Show in Finder": {
+    "es": "Mostrar en el Finder",
+    "pt-BR": "Mostrar no Finder"
+  },
+  "Radial menu settings…": {
+    "es": "Ajustes del menú radial…",
+    "pt-BR": "Configurações do menu radial…"
+  },
+  "Press the middle mouse button — or ⌥Space — to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click.": {
+    "es": "Pulsa el botón central del ratón —o ⌥Espacio— para abrir tus apps en un anillo alrededor del puntero. Lanza el puntero hacia una y suelta, o haz un clic rápido y elige con un segundo clic.",
+    "pt-BR": "Aperte o botão do meio do mouse — ou ⌥Espaço — para abrir seus apps num anel em volta do ponteiro. Arremesse na direção de um e solte, ou dê um clique rápido e escolha com outro clique."
+  },
+  "Open it with": {
+    "es": "Abrir con",
+    "pt-BR": "Abrir com"
+  },
+  "Middle button": {
+    "es": "Botón central",
+    "pt-BR": "Botão do meio"
+  },
+  "Side button": {
+    "es": "Botón lateral",
+    "pt-BR": "Botão lateral"
+  },
+  "Keyboard shortcut": {
+    "es": "Atajo de teclado",
+    "pt-BR": "Atalho de teclado"
+  },
+  "Shortcuts with only ⌥ use Accessibility and do not work while a password field is active.": {
+    "es": "Los atajos solo con ⌥ usan Accesibilidad y no funcionan mientras un campo de contraseña está activo.",
+    "pt-BR": "Atalhos só com ⌥ usam a Acessibilidade e não funcionam enquanto um campo de senha está ativo."
+  },
+  "Another app already uses this shortcut.": {
+    "es": "Otra app ya usa este atajo.",
+    "pt-BR": "Outro app já usa este atalho."
+  },
+  "Press twice to go back to the previous app": {
+    "es": "Pulsar dos veces vuelve a la app anterior",
+    "pt-BR": "Apertar duas vezes volta ao app anterior"
+  },
+  "On the ring": {
+    "es": "En el anillo",
+    "pt-BR": "No anel"
+  },
+  "Dock apps": {
+    "es": "Apps del Dock",
+    "pt-BR": "Apps do Dock"
+  },
+  "Other open apps": {
+    "es": "Otras apps abiertas",
+    "pt-BR": "Outros apps abertos"
+  },
+  "Dock folders": {
+    "es": "Carpetas del Dock",
+    "pt-BR": "Pastas do Dock"
+  },
+  "Trash": {
+    "es": "Papelera",
+    "pt-BR": "Lixeira"
+  },
+  "In the Notchy slot": {
+    "es": "En el espacio de Notchy",
+    "pt-BR": "No espaço do Notchy"
+  },
+  "From 1 to 9 actions. One that is unavailable greys out in place, so the same flick keeps meaning the same thing.": {
+    "es": "De 1 a 9 acciones. La que no esté disponible se atenúa en su sitio, para que el mismo gesto siga significando lo mismo.",
+    "pt-BR": "De 1 a 9 ações. A que estiver indisponível fica apagada no lugar, para o mesmo gesto continuar valendo."
+  },
+  "Look": {
+    "es": "Aspecto",
+    "pt-BR": "Aparência"
+  },
+  "Style": {
+    "es": "Estilo",
+    "pt-BR": "Estilo"
+  },
+  "Accent colour": {
+    "es": "Color de acento",
+    "pt-BR": "Cor de destaque"
+  },
+  "Show the ring": {
+    "es": "Mostrar el anillo",
+    "pt-BR": "Mostrar o anel"
+  },
+  "Accessibility granted.": {
+    "es": "Accesibilidad concedida.",
+    "pt-BR": "Acessibilidade concedida."
+  },
+  "Notchy needs Accessibility to keep the middle click from reaching the app under the pointer, and to bring apps forward.": {
+    "es": "Notchy necesita Accesibilidad para que el clic central no llegue a la app bajo el puntero y para traer apps al frente.",
+    "pt-BR": "O Notchy precisa da Acessibilidade para segurar o clique do meio antes que chegue ao app sob o ponteiro, e para trazer apps para a frente."
+  },
+  "Accessibility is on, but macOS refuses it after the update. Switch Notchy off and on again in the list.": {
+    "es": "La Accesibilidad está activada, pero macOS la rechaza tras la actualización. Desactiva y vuelve a activar Notchy en la lista.",
+    "pt-BR": "A Acessibilidade está ligada, mas o macOS a recusa depois da atualização. Desligue e ligue o Notchy de novo na lista."
+  },
+  "Let the middle click through in:": {
+    "es": "Dejar pasar el clic central en:",
+    "pt-BR": "Deixar o clique do meio passar em:"
+  },
+  "no app": {
+    "es": "ninguna app",
+    "pt-BR": "nenhum app"
+  },
+  "Your apps": {
+    "es": "Tus apps",
+    "pt-BR": "Seus apps"
+  },
+  "They stay on the ring even when closed, after the Dock's apps.": {
+    "es": "Se quedan en el anillo aunque estén cerradas, después de las apps del Dock.",
+    "pt-BR": "Ficam no anel mesmo fechados, depois dos apps do Dock."
+  },
+  "Hidden from the ring": {
+    "es": "Ocultas del anillo",
+    "pt-BR": "Escondidos do anel"
+  },
+  "None — use Remove from Ring in an item's menu.": {
+    "es": "Ninguna: usa Quitar del anillo en el menú de un elemento.",
+    "pt-BR": "Nenhum — use Remover do anel no menu de um item."
+  },
+  "Show again": {
+    "es": "Mostrar de nuevo",
+    "pt-BR": "Mostrar de novo"
+  },
+  "Add App…": {
+    "es": "Añadir app…",
+    "pt-BR": "Adicionar app…"
+  },
+  "Click to choose": {
+    "es": "Haz clic para elegir",
+    "pt-BR": "Clique para escolher"
+  },
+  "Not used": {
+    "es": "No usar",
+    "pt-BR": "Não usar"
+  },
+  "Back button": {
+    "es": "Botón Atrás",
+    "pt-BR": "Botão Voltar"
+  },
+  "Forward button": {
+    "es": "Botón Adelante",
+    "pt-BR": "Botão Avançar"
+  },
+  "Click with three fingers": {
+    "es": "Clic con tres dedos",
+    "pt-BR": "Clique com três dedos"
+  },
+  "Tap with three fingers": {
+    "es": "Toque con tres dedos",
+    "pt-BR": "Toque com três dedos"
+  },
+  "Click or tap with three fingers": {
+    "es": "Clic o toque con tres dedos",
+    "pt-BR": "Clique ou toque com três dedos"
+  },
+  "Liquid Glass": {
+    "es": "Liquid Glass",
+    "pt-BR": "Liquid Glass"
+  },
+  "Glass": {
+    "es": "Vidrio",
+    "pt-BR": "Vidro"
+  },
+  "Outline": {
+    "es": "Contorno",
+    "pt-BR": "Contorno"
+  },
+  "System": {
+    "es": "Sistema",
+    "pt-BR": "Sistema"
+  },
+  "Blue": {
+    "es": "Azul",
+    "pt-BR": "Azul"
+  },
+  "Purple": {
+    "es": "Morado",
+    "pt-BR": "Roxo"
+  },
+  "Pink": {
+    "es": "Rosa",
+    "pt-BR": "Rosa"
+  },
+  "Orange": {
+    "es": "Naranja",
+    "pt-BR": "Laranja"
+  },
+  "Green": {
+    "es": "Verde",
+    "pt-BR": "Verde"
+  },
+  "Graphite": {
+    "es": "Grafito",
+    "pt-BR": "Grafite"
+  },
+  "The radial menu needs Accessibility again": {
+    "es": "El menú radial necesita Accesibilidad otra vez",
+    "pt-BR": "O menu radial precisa da Acessibilidade de novo"
+  },
+  "Accessibility needs switching off and on": {
+    "es": "Hay que desactivar y activar la Accesibilidad",
+    "pt-BR": "A Acessibilidade precisa ser desligada e ligada"
+  },
+  "macOS forgot the permission after an update.": {
+    "es": "macOS olvidó el permiso tras una actualización.",
+    "pt-BR": "O macOS esqueceu a permissão depois de uma atualização."
+  },
+  "It is on, but macOS still refuses it after the update.": {
+    "es": "Está activada, pero macOS aún la rechaza tras la actualización.",
+    "pt-BR": "Está ligada, mas o macOS ainda a recusa depois da atualização."
   }
 }

@@ -249,7 +249,7 @@ struct SettingsView: View {
         switch selectedSection {
         case "activepills":  activePillsSection
         case "island":       IslandSettingsView(state: state)
-        case "radial":       RadialSettingsView(state: state)
+        case "radial":       AppRingSettingsView(state: state)
         #if !APPSTORE
         case "aiagents":     AgentsSettingsView(state: state)
         #endif

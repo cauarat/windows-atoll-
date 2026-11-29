@@ -26,7 +26,7 @@ Gap ids repeat between some reports, so three surfaces are prefixed: `SC-` (Clau
   - **Standby** is removed (W-15).
   - These stay, and are redrawn the Mac way: the **Never** hide button, the **Integrations** and **Site** header tabs, the **Pages** card (site URL), the key **Remove** button, and the file-drop **Cancel**.
 - **The Mac gets "Never".** The Mac's Behavior group swaps its "Always visible" checkbox for the same Never button beside "Hide after … s without movement", on the same setting. W-14 lands that way on both sides.
-- **Radial menu.** It is reworked with the owner on the Mac until it is useful, then ported (W-32, IC-G07).
+- **Radial menu.** It is reworked with the owner on the Mac until it is useful, then ported (W-32, IC-G07). Reworked on 2026-11-28 into the app ring (owner's decisions: Beckon's ring with the Dock's looks; the middle click is swallowed except in a list of apps; Wayland opens it from a portal shortcut). Platform-forced, Mac only: the Accessibility card in the notch, since Windows and Linux have no such permission.
 - **Mac-side fixes need a yes first.** Until then, Windows copies the Mac:
   - SC-G05: the approval target shows only the tool name.
   - SC-G21: the error card is a static mock.

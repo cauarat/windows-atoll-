@@ -1,0 +1,150 @@
+{
+  "about": "Scenarios for the app ring's gesture machine. Read by tests/AppRingTests.swift and, from the Windows/Linux port on, by windows/src-tauri/src/app_ring/gesture.rs. Points are in the event tap's space (y down). Each step feeds one input and lists the outputs expected; 'place' tells the test where the controller put the ring after that step.",
+  "outer": 191.876,
+  "scenarios": [
+    {
+      "name": "a flick released past the dead zone commits along the flick",
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["move", 520, 500], "out": [["aim", null]] },
+        { "in": ["move", 560, 500], "out": [["aim", 60, 0]] },
+        { "in": ["release", "middle", 560, 500, 0.2], "out": [["commit", 60, 0]] }
+      ]
+    },
+    {
+      "name": "the direction runs from where it was pressed, not from a ring moved to stay on screen",
+      "steps": [
+        { "in": ["press", "middle", 30, 400, 0.0], "out": [["open", 30, 400, false]], "place": [204, 400] },
+        { "in": ["move", 30, 340], "out": [["aim", 0, -60]] },
+        { "in": ["release", "middle", 30, 340, 0.4], "out": [["commit", 0, -60]] }
+      ]
+    },
+    {
+      "name": "a quick press without moving leaves it open for a click",
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["release", "middle", 501, 500, 0.12], "out": [["becomeSticky"]] },
+        { "in": ["move", 500, 360], "out": [["aim", 0, -140]] },
+        { "in": ["click", 500, 360], "out": [["commit", 0, -140]] }
+      ]
+    },
+    {
+      "name": "in click mode, hovering never commits",
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["release", "middle", 500, 500, 0.1], "out": [["becomeSticky"]] },
+        { "in": ["move", 650, 500], "out": [["aim", 150, 0]] },
+        { "in": ["move", 500, 650], "out": [["aim", 0, 150]] },
+        { "in": ["move", 500, 505], "out": [["aim", null]] }
+      ]
+    },
+    {
+      "name": "held and let go without aiming closes",
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["move", 510, 505], "out": [["aim", null]] },
+        { "in": ["release", "middle", 510, 505, 0.8], "out": [["close"]] }
+      ]
+    },
+    {
+      "name": "a flick far past the ring cancels",
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["move", 820, 500], "out": [["aim", null]] },
+        { "in": ["release", "middle", 820, 500, 0.3], "out": [["close"]] }
+      ]
+    },
+    {
+      "name": "coming back from far aims again",
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["move", 820, 500], "out": [["aim", null]] },
+        { "in": ["move", 600, 500], "out": [["aim", 100, 0]] },
+        { "in": ["release", "middle", 600, 500, 0.6], "out": [["commit", 100, 0]] }
+      ]
+    },
+    {
+      "name": "a click outside the ring closes it",
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["release", "middle", 500, 500, 0.1], "out": [["becomeSticky"]] },
+        { "in": ["click", 900, 500], "out": [["close"]] }
+      ]
+    },
+    {
+      "name": "a click in the middle closes it",
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["release", "middle", 500, 500, 0.1], "out": [["becomeSticky"]] },
+        { "in": ["click", 505, 502], "out": [["close"]] }
+      ]
+    },
+    {
+      "name": "pressed twice in the middle goes back to the previous app",
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["release", "middle", 500, 500, 0.09], "out": [["becomeSticky"]] },
+        { "in": ["press", "middle", 503, 501, 0.3], "out": [["close"], ["previousApp"]] },
+        { "in": ["release", "middle", 503, 501, 0.35], "out": [] }
+      ]
+    },
+    {
+      "name": "a second press after the double-press window only closes",
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["release", "middle", 500, 500, 0.1], "out": [["becomeSticky"]] },
+        { "in": ["press", "middle", 500, 500, 0.9], "out": [["close"]] }
+      ]
+    },
+    {
+      "name": "with double press off, a second press in the middle only closes",
+      "doublePress": false,
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["release", "middle", 500, 500, 0.1], "out": [["becomeSticky"]] },
+        { "in": ["press", "middle", 500, 500, 0.25], "out": [["close"]] }
+      ]
+    },
+    {
+      "name": "a second press over a slot runs it",
+      "steps": [
+        { "in": ["press", "shortcut", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["release", "shortcut", 500, 500, 0.1], "out": [["becomeSticky"]] },
+        { "in": ["press", "shortcut", 500, 650, 1.5], "out": [["commit", 0, 150]] }
+      ]
+    },
+    {
+      "name": "another trigger's release does not end the hold",
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["release", "side", 500, 500, 0.05], "out": [] },
+        { "in": ["move", 500, 420], "out": [["aim", 0, -80]] },
+        { "in": ["release", "middle", 500, 420, 0.5], "out": [["commit", 0, -80]] }
+      ]
+    },
+    {
+      "name": "a three-finger tap opens straight into click mode",
+      "steps": [
+        { "in": ["press", "trackpadTap", 500, 500, 0.0], "out": [["open", 500, 500, true]], "place": [500, 500] },
+        { "in": ["click", 640, 500], "out": [["commit", 140, 0]] }
+      ]
+    },
+    {
+      "name": "escape while held closes",
+      "steps": [
+        { "in": ["press", "middle", 500, 500, 0.0], "out": [["open", 500, 500, false]], "place": [500, 500] },
+        { "in": ["escape"], "out": [["close"]] },
+        { "in": ["release", "middle", 500, 500, 0.4], "out": [] }
+      ]
+    },
+    {
+      "name": "nothing happens while closed except a press",
+      "steps": [
+        { "in": ["move", 10, 10], "out": [] },
+        { "in": ["release", "middle", 10, 10, 0.1], "out": [] },
+        { "in": ["click", 10, 10], "out": [] },
+        { "in": ["escape"], "out": [] }
+      ]
+    }
+  ]
+}

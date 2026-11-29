@@ -1594,6 +1594,17 @@ final class IslandWindowController: NSWindowController {
         }
         #endif
 
+        // The radial menu is on and macOS forgot its Accessibility grant:
+        // say so once, rather than letting the ring go quietly dead.
+        NotificationCenter.default.addObserver(
+            forName: .appRingAccessibilityLost, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                SoundEngine.shared.play("approval")
+                self?.notify(.accessibility)
+            }
+        }
+
         // Collapse requests from views (OK button, etc.)
         NotificationCenter.default.addObserver(forName: .islandCollapse, object: nil, queue: .main) { [weak self] _ in
             self?.collapse()

@@ -29,7 +29,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAccessibilityUsageDescription</key>
-	<string>To read the active window title for context, and to see both mouse buttons at once for the radial menu.</string>
+	<string>To read the active window title for context, and for the radial menu: to keep the middle click from reaching the app under the pointer, and to bring apps forward.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

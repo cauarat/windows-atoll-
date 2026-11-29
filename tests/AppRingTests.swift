@@ -1,0 +1,388 @@
+// The app ring's rules: its numbers, where each slot sits, what is on it in
+// which order, what a gesture means, which button events it swallows, the
+// keyboard, and when to say Accessibility is gone.
+//
+// Everything here is pure — no panel, no tap, no permission — which is the
+// point: these are the rules muscle memory depends on, and the Windows twin is
+// held to the same answers through tests/fixtures/app-ring/.
+//
+// Run with scripts/test-app-ring.sh. `--dump catalog|geometry` prints the
+// tables the parity test compares.
+
+import CoreGraphics
+import Foundation
+
+@main
+enum AppRingTests {
+
+    nonisolated(unsafe) static var failures = 0
+
+    static func check(_ condition: Bool, _ what: String) {
+        print("  \(condition ? "\u{2713}" : "\u{2717}") \(what)")
+        if !condition { failures += 1 }
+    }
+
+    static func close(_ a: CGFloat, _ b: CGFloat, _ eps: CGFloat = 0.01) -> Bool { abs(a - b) <= eps }
+
+    static func main() {
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--dump"), i + 1 < args.count {
+            switch args[i + 1] {
+            case "catalog": AppRingCatalog.dumpLines().forEach { print($0) }
+            case "geometry": AppRingGeometry.dumpLines().forEach { print($0) }
+            default: print("unknown table \(args[i + 1])"); exit(2)
+            }
+            return
+        }
+
+        catalog()
+        geometry()
+        dockPlist()
+        items()
+        gestures()
+        gate()
+        navigator()
+        access()
+        actions()
+
+        print("")
+        if failures > 0 {
+            print("\(failures) check(s) failed")
+            exit(1)
+        }
+        print("All app ring checks passed")
+    }
+
+    // MARK: - Catalog
+
+    static func catalog() {
+        print("\nCatalog")
+        check(AppRingCatalog.slotPitch == AppRingCatalog.iconSize + AppRingCatalog.iconGap, "the pitch is an icon and its gap")
+        check(AppRingCatalog.tiers.last == AppRingCatalog.maxSlots, "the largest tier is the most slots there are")
+        check(AppRingLook.resolve(.auto, macOSMajor: 26, reduceTransparency: false, increaseContrast: false) == .liquidGlass,
+              "automatic is Liquid Glass on macOS 26")
+        check(AppRingLook.resolve(.auto, macOSMajor: 15, reduceTransparency: false, increaseContrast: false) == .glass,
+              "automatic is Glass before macOS 26")
+        check(AppRingLook.resolve(.liquidGlass, macOSMajor: 15, reduceTransparency: false, increaseContrast: false) == .glass,
+              "Liquid Glass falls back to Glass where it does not exist")
+        check(AppRingLook.resolve(.glass, macOSMajor: 27, reduceTransparency: true, increaseContrast: false) == .outline,
+              "Reduce Transparency forces Outline")
+        check(AppRingLook.resolve(.liquidGlass, macOSMajor: 27, reduceTransparency: false, increaseContrast: true) == .outline,
+              "Increase Contrast forces Outline")
+        check(AppRingSideButton.back.buttonNumber == 3 && AppRingSideButton.forward.buttonNumber == 4
+              && AppRingSideButton.off.buttonNumber == nil, "side buttons are CGEvent buttons 3 and 4")
+        check(AppRingTrackpad.both.clicks && AppRingTrackpad.both.taps && !AppRingTrackpad.click.taps
+              && !AppRingTrackpad.tap.clicks && !AppRingTrackpad.off.clicks, "trackpad modes say what they listen for")
+        check(AppRingCatalog.Defaults.shortcutCode == 49 && AppRingCatalog.Defaults.shortcutFlags == 1 << 19,
+              "the default shortcut is ⌥Space")
+    }
+
+    // MARK: - Geometry
+
+    static func geometry() {
+        print("\nGeometry")
+        check(AppRingGeometry.tier(for: 1) == 8 && AppRingGeometry.tier(for: 8) == 8, "up to 8 items take 8 slots")
+        check(AppRingGeometry.tier(for: 9) == 12 && AppRingGeometry.tier(for: 15) == 16
+              && AppRingGeometry.tier(for: 24) == 24, "the smallest tier that fits")
+        check(AppRingGeometry.tier(for: 40) == 24, "never more than 24")
+        let g8 = AppRingGeometry(slotCount: 6)
+        check(g8.radius == AppRingCatalog.minRadius, "a small ring keeps the minimum radius")
+        let g = AppRingGeometry(slotCount: 15)
+        check(g.tier == 16 && close(g.radius, 157.887), "16 slots: radius 16 × 62 ÷ 2π")
+        check(close(g.inner, g.radius - 34) && close(g.outer, g.radius + 34), "the band is 68 pt wide")
+        check(close(AppRingGeometry(slotCount: 24).radius, 236.83), "24 slots: radius 236.8")
+
+        let up = g.center(ofSlot: 0)
+        check(close(up.dx, 0) && close(up.dy, -g.radius), "slot 0 is at 12 o'clock")
+        let right = g.center(ofSlot: 4)
+        check(close(right.dx, g.radius) && close(right.dy, 0), "a quarter of the way round is 3 o'clock")
+        let grown = g.center(ofSlot: 0, scale: 1.35)
+        check(close(grown.dy, -(g.radius + 0.35 * 24)), "a magnified icon grows outward, like the Dock's")
+
+        check(abs(AppRingGeometry.angle(of: CGVector(dx: 0, dy: -1))) < 1e-9, "up is angle 0")
+        check(abs(AppRingGeometry.angle(of: CGVector(dx: 1, dy: 0)) - .pi / 2) < 1e-9, "right is a quarter turn")
+        check(abs(AppRingGeometry.angle(of: CGVector(dx: 0, dy: 1)) - .pi) < 1e-9, "down is half a turn")
+        check(abs(AppRingGeometry.angle(of: CGVector(dx: -1, dy: 0)) - 1.5 * .pi) < 1e-9, "left is three quarters")
+
+        var occupied = [Bool](repeating: true, count: 16)
+        check(g.aim(CGVector(dx: 20, dy: 0), occupied: occupied) == nil, "inside the dead zone nothing is aimed at")
+        check(g.aim(CGVector(dx: 40, dy: 0), occupied: occupied) == 4, "a short flick right aims at 3 o'clock")
+        check(g.aim(CGVector(dx: 40, dy: 4), occupied: occupied) == 4, "near enough is the same slot")
+        occupied[12] = false
+        check(g.aim(CGVector(dx: -60, dy: 0), occupied: occupied) == 11, "an empty slot passes to its neighbour (ties go to the lower)")
+        check(g.aim(CGVector(dx: -60, dy: -4), occupied: occupied) == 13, "…and to the nearer one when there is one")
+        check(g.hover(CGVector(dx: 0, dy: -(g.outer + 59)), occupied: occupied) == 0, "click mode reaches a little past the ring")
+        check(g.hover(CGVector(dx: 0, dy: -(g.outer + 61)), occupied: occupied) == nil, "…and no further")
+        check(g.isBeyondCancel(CGVector(dx: g.outer + 121, dy: 0)) && !g.isBeyondCancel(CGVector(dx: g.outer + 119, dy: 0)),
+              "cancel starts 120 pt past the ring")
+
+        check(close(g.scale(ofSlot: 7, target: 7), 1.35), "the target is 1.35×")
+        check(close(g.scale(ofSlot: 6, target: 7), 1.153, 0.002) && close(g.scale(ofSlot: 8, target: 7), 1.153, 0.002),
+              "its neighbours are about 1.15×")
+        check(close(g.scale(ofSlot: 5, target: 7), 1.013, 0.002), "two away, about 1.01×")
+        check(g.scale(ofSlot: 0, target: 7) < 1.0001 && g.scale(ofSlot: 3, target: nil) == 1, "far away, and with no target, 1×")
+        check(close(g.scale(ofSlot: 15, target: 0), g.scale(ofSlot: 1, target: 0)), "the wave wraps round 12 o'clock")
+
+        if let sep = g.separatorAngle(endCount: 3) {
+            check(abs(sep - 12.5 * g.step) < 1e-9, "the separator sits half a slot before the end group")
+        } else { check(false, "the separator exists") }
+        check(g.separatorAngle(endCount: 0) == nil, "no end group, no separator")
+
+        let item = CGSize(width: 44, height: 44)
+        let one = g.fanArc(anchor: 0, count: 1, item: item)
+        check(one.count == 1 && close(one[0].dx, 0) && close(one[0].dy, -(g.outer + 22 + 22)), "a fan of one sits right past its anchor")
+        let seven = g.fanArc(anchor: .pi / 2, count: 7, item: item)
+        check(close(seven[3].dx, g.outer + 44) && close(seven[3].dy, 0), "a fan is centred on its anchor")
+        check(g.fanHover(CGVector(dx: seven[5].dx, dy: seven[5].dy), anchor: .pi / 2, count: 7, item: item) == 5,
+              "the fan item under the pointer is found by angle")
+        check(g.fanHover(CGVector(dx: 10, dy: 0), anchor: .pi / 2, count: 7, item: item) == nil, "inside the ring is not the fan")
+
+        let frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let corner = AppRingGeometry.clamp(center: CGPoint(x: 5, y: 5), outer: g.outer, in: frame)
+        check(close(corner.x, g.outer + 12) && close(corner.y, g.outer + 12), "near a corner it shifts just enough")
+        let middle = AppRingGeometry.clamp(center: CGPoint(x: 700, y: 400), outer: g.outer, in: frame)
+        check(middle == CGPoint(x: 700, y: 400), "in the open it stays on the pointer")
+        let tiny = AppRingGeometry.clamp(center: CGPoint(x: 5, y: 5), outer: g.outer, in: CGRect(x: 0, y: 0, width: 300, height: 300))
+        check(tiny == CGPoint(x: 150, y: 150), "a screen too small for it gets it centred")
+        check(AppRingGeometry.flipped(CGPoint(x: 10, y: 100), primaryHeight: 900) == CGPoint(x: 10, y: 800), "top-left to bottom-left")
+    }
+
+    // MARK: - The Dock's plist
+
+    static func dockPlist() {
+        print("\nDock plist")
+        guard let data = FileManager.default.contents(atPath: "tests/fixtures/app-ring/dock.json"),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            check(false, "tests/fixtures/app-ring/dock.json loads")
+            return
+        }
+        let parsed = AppRingDockPlist.parse(apps: obj["persistent-apps"], others: obj["persistent-others"])
+        check(parsed.apps.count == 3, "three apps; the spacer, the website and the text file are skipped")
+        check(parsed.apps.first == DockApp(bundleID: "com.apple.Safari", path: "/Applications/Safari.app", label: "Safari"),
+              "an app keeps its bundle id, path and label")
+        check(parsed.apps.count > 1 && parsed.apps[1].path == "/Applications/Code Editor.app" && parsed.apps[1].label == "Code Editor",
+              "a missing label falls back to the file name, decoded")
+        check(parsed.apps.count > 2 && parsed.apps[2].path == "/System/Applications/Utilities/Terminal.app"
+              && parsed.apps[2].bundleID == nil, "a POSIX path is read as one")
+        check(parsed.folders == [DockFolder(path: "/Users/someone/Downloads", label: "Downloads"),
+                                 DockFolder(path: "/Users/someone/Projetos Novos", label: "Projetos Novos")],
+              "folders, in Dock order, website skipped")
+        let empty = AppRingDockPlist.parse(apps: nil, others: "not a list")
+        check(empty.apps.isEmpty && empty.folders.isEmpty, "nothing readable gives an empty Dock, not a crash")
+    }
+
+    // MARK: - What is on the ring
+
+    static func items() {
+        print("\nComposition")
+        let dock = [DockApp(bundleID: "com.apple.Safari", path: "/Applications/Safari.app", label: "Safari"),
+                    DockApp(bundleID: "com.apple.finder", path: "/System/Library/CoreServices/Finder.app", label: "Finder"),
+                    DockApp(bundleID: "com.apple.mail", path: "/System/Applications/Mail.app", label: "Mail")]
+        let folders = [DockFolder(path: "/Users/someone/Downloads", label: "Downloads")]
+        let running = [RunningAppInfo(bundleID: "com.apple.mail", path: nil, title: "Mail", isActive: true),
+                       RunningAppInfo(bundleID: "com.example.Design", path: nil, title: "Design"),
+                       RunningAppInfo(bundleID: "com.example.Video", path: nil, title: "Video", isHidden: true)]
+        let pins = [AppRingPin(id: "com.example.Sheets", path: nil, title: "Sheets"),
+                    AppRingPin(id: "com.apple.Safari", path: nil, title: "Safari")]
+        let c = AppRingItems.compose(dock: dock, folders: folders, running: running, pins: pins,
+                                     hidden: [], options: .init())
+        let ids = c.slots.map { $0?.id ?? "-" }
+        check(c.tier == 12, "9 items take 12 slots")
+        check(ids.first == "com.apple.finder", "Finder is at 12 o'clock")
+        check(Array(ids[1...3]) == ["com.apple.Safari", "com.apple.mail", "com.example.Sheets"],
+              "then the Dock's apps in Dock order, then the pins, nothing twice")
+        check(Array(ids[4...5]) == ["com.example.Design", "com.example.Video"], "then the open apps the Dock does not keep")
+        check(Array(ids[9...11]) == ["folder:/Users/someone/Downloads", "notchy", "trash"],
+              "folders, Notchy and Trash anchored at the end, Trash last")
+        check(ids[6...8].allSatisfy { $0 == "-" }, "the free slots sit between the two")
+        check(c.endCount == 3, "the end group is counted for the separator")
+        let mail = c.slots[2]
+        check(mail?.isRunning == true && mail?.isFrontmost == true, "a Dock app knows it is running and in front")
+        check(c.slots[1]?.isRunning == false, "a Dock app that is not running says so")
+        check(c.slots[5]?.isHidden == true, "a hidden app says so")
+
+        let more = running + [RunningAppInfo(bundleID: "com.example.Late", path: nil, title: "Late")]
+        let c2 = AppRingItems.compose(dock: dock, folders: folders, running: more, pins: pins, hidden: [], options: .init())
+        check(c2.tier == c.tier && Array(c2.slots[0...5]) == Array(c.slots[0...5]) && Array(c2.slots[9...11]) == Array(c.slots[9...11]),
+              "an app opening moves nothing else")
+        check(c2.slots[6]?.id == "com.example.Late", "it takes the next free slot")
+
+        let hidden = AppRingItems.compose(dock: dock, folders: folders, running: running, pins: pins,
+                                          hidden: ["com.apple.Safari", "folder:/Users/someone/Downloads", "com.apple.finder"],
+                                          options: .init())
+        check(hidden.slots.first??.id == "com.apple.finder", "Finder cannot be hidden")
+        check(hidden.slot(ofID: "com.apple.Safari") == nil && hidden.slot(ofID: "folder:/Users/someone/Downloads") == nil,
+              "what the user removed stays off")
+
+        var off = AppRingItems.Options()
+        off.showDock = false; off.showOtherApps = false; off.showDockFolders = false
+        off.showTrash = false; off.showNotchy = false
+        let bare = AppRingItems.compose(dock: dock, folders: folders, running: running, pins: pins, hidden: [], options: off)
+        check(bare.items.map(\.id) == ["com.apple.finder", "com.example.Sheets", "com.apple.Safari"],
+              "every group can be switched off; Finder and the user's pins stay")
+
+        let many = (0..<40).map { RunningAppInfo(bundleID: "com.example.app\($0)", path: nil, title: "App \($0)") }
+        let full = AppRingItems.compose(dock: dock, folders: folders, running: many, pins: [], hidden: [], options: .init())
+        check(full.tier == 24 && full.items.count == 24, "too many fill all 24 slots")
+        check(full.slots[20]?.kind == .more && full.slots[20]?.count == full.overflow.count, "the last free slot is \"+n\"")
+        check(full.items.count - 1 + full.overflow.count == 1 + 2 + 40 + 3, "nothing is lost: on the ring or behind \"+n\"")
+        check(full.slots[23]?.id == "trash", "Trash keeps its place")
+    }
+
+    // MARK: - Gestures
+
+    static func gestures() {
+        print("\nGestures (tests/fixtures/app-ring/gesture.json)")
+        guard let data = FileManager.default.contents(atPath: "tests/fixtures/app-ring/gesture.json"),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let outer = (obj["outer"] as? NSNumber).map({ CGFloat($0.doubleValue) }),
+              let scenarios = obj["scenarios"] as? [[String: Any]] else {
+            check(false, "tests/fixtures/app-ring/gesture.json loads")
+            return
+        }
+        for s in scenarios {
+            let name = s["name"] as? String ?? "?"
+            var m = AppRingTriggerMachine()
+            if let dp = s["doublePress"] as? Bool { m.doublePressEnabled = dp }
+            var ok = true
+            var why = ""
+            for (k, step) in (s["steps"] as? [[String: Any]] ?? []).enumerated() {
+                guard let input = parseInput(step["in"] as? [Any] ?? []) else { ok = false; why = "step \(k): bad input"; break }
+                let got = m.step(input)
+                let want = (step["out"] as? [[Any]] ?? []).compactMap(parseOutput)
+                if !same(got, want) { ok = false; why = "step \(k): got \(got), want \(want)"; break }
+                if let p = step["place"] as? [NSNumber], p.count == 2 {
+                    m.placed(center: CGPoint(x: p[0].doubleValue, y: p[1].doubleValue), outer: outer)
+                }
+            }
+            check(ok, name + (ok ? "" : " — " + why))
+        }
+    }
+
+    static func num(_ a: Any?) -> CGFloat { CGFloat((a as? NSNumber)?.doubleValue ?? .nan) }
+
+    static func parseInput(_ a: [Any]) -> AppRingInput? {
+        guard let kind = a.first as? String else { return nil }
+        switch kind {
+        case "press", "release":
+            guard a.count == 5, let src = AppRingTriggerSource(rawValue: a[1] as? String ?? "") else { return nil }
+            let p = CGPoint(x: num(a[2]), y: num(a[3]))
+            let t = TimeInterval(num(a[4]))
+            return kind == "press" ? .press(src, at: p, t: t) : .release(src, at: p, t: t)
+        case "move": return a.count == 3 ? .move(to: CGPoint(x: num(a[1]), y: num(a[2]))) : nil
+        case "click": return a.count == 3 ? .click(at: CGPoint(x: num(a[1]), y: num(a[2]))) : nil
+        case "escape": return .escape
+        default: return nil
+        }
+    }
+
+    static func parseOutput(_ a: [Any]) -> AppRingOutput? {
+        guard let kind = a.first as? String else { return nil }
+        switch kind {
+        case "open": return .open(at: CGPoint(x: num(a[1]), y: num(a[2])), sticky: a[3] as? Bool ?? false)
+        case "aim": return a.count > 1 && !(a[1] is NSNull) ? .aim(CGVector(dx: num(a[1]), dy: num(a[2]))) : .aim(nil)
+        case "becomeSticky": return .becomeSticky
+        case "commit": return .commit(CGVector(dx: num(a[1]), dy: num(a[2])))
+        case "close": return .close
+        case "previousApp": return .previousApp
+        default: return nil
+        }
+    }
+
+    static func same(_ a: [AppRingOutput], _ b: [AppRingOutput]) -> Bool {
+        guard a.count == b.count else { return false }
+        for (x, y) in zip(a, b) {
+            switch (x, y) {
+            case (.aim(let p?), .aim(let q?)), (.commit(let p), .commit(let q)):
+                if !close(p.dx, q.dx) || !close(p.dy, q.dy) { return false }
+            default:
+                if x != y { return false }
+            }
+        }
+        return true
+    }
+
+    // MARK: - The button gate
+
+    static func gate() {
+        print("\nButton gate")
+        var g = AppRingButtonGate()
+        check(g.triggerDown(2, ringOpen: false, passThrough: false) == .swallow(report: true), "a middle press opens the ring and is swallowed")
+        check(g.dragged(2) == .swallow(report: true), "its drags are the ring's")
+        check(g.up(2) == .swallow(report: true), "so is its release")
+        check(g.up(2) == .pass, "a release nobody saw pressed passes")
+        check(g.triggerDown(2, ringOpen: false, passThrough: true) == .pass, "in a pass-through app the press goes to the app")
+        check(g.dragged(2) == .pass, "with its drags")
+        check(g.up(2) == .pass, "and its release")
+        check(g.triggerDown(2, ringOpen: true, passThrough: true) == .swallow(report: true), "with the ring open, the ring takes it anyway")
+        check(g.triggerDown(2, ringOpen: true, passThrough: false) == .swallow(report: false), "a repeat of a held key is swallowed quietly")
+        check(g.owns(2), "the gate knows what it holds")
+        g.reset()
+        check(!g.owns(2) && g.up(2) == .pass, "after a reset nothing stays swallowed")
+    }
+
+    // MARK: - The keyboard
+
+    static func navigator() {
+        print("\nKeyboard")
+        let titles: [String?] = ["Finder", "Safari", "Câmera", nil, "Calendário", "Notchy", "Trash", nil]
+        let fans: (Int) -> Int? = { $0 == 5 ? 6 : nil }
+        var n = AppRingNavigator()
+        check(n.handle(.right, titles: titles, fanCount: fans) == .focus(slot: 0), "→ from nothing starts at Finder")
+        check(n.handle(.left, titles: titles, fanCount: fans) == .focus(slot: 6), "← goes round, skipping empty slots")
+        n = AppRingNavigator()
+        check(n.handle(.left, titles: titles, fanCount: fans) == .focus(slot: 6), "← from nothing starts left of Finder")
+        check(n.handle(.left, titles: titles, fanCount: fans) == .focus(slot: 5), "← again")
+        check(n.handle(.up, titles: titles, fanCount: fans) == .openFan(slot: 5), "↑ on the Notchy slot opens its fan")
+        check(n.handle(.right, titles: titles, fanCount: fans) == .focusFan(index: 1), "→ walks the fan")
+        check(n.handle(.enter, titles: titles, fanCount: fans) == .commitFan(slot: 5, index: 1), "Return runs the fan item")
+        check(n.handle(.escape, titles: titles, fanCount: fans) == .closeFan, "Esc leaves the fan first")
+        check(n.handle(.escape, titles: titles, fanCount: fans) == .close, "then closes the ring")
+
+        n = AppRingNavigator()
+        check(n.handle(.text("c"), titles: titles, fanCount: fans) == .focus(slot: 2), "typing jumps to the first match, accents ignored")
+        check(n.handle(.text("al"), titles: titles, fanCount: fans) == .focus(slot: 4), "more letters narrow it")
+        check(n.handle(.backspace, titles: titles, fanCount: fans) == .focus(slot: 2), "backspace widens it again")
+        check(n.handle(.tab, titles: titles, fanCount: fans) == .focus(slot: 4), "Tab goes to the next match")
+        check(n.handle(.escape, titles: titles, fanCount: fans) == .focus(slot: 4), "Esc clears what was typed first")
+        check(n.filter.isEmpty, "…and the filter is gone")
+        check(n.handle(.enter, titles: titles, fanCount: fans) == .commit(slot: 4), "Return runs what has focus")
+        check(n.handle(.text("zz"), titles: titles, fanCount: fans) == .focus(slot: nil), "no match, no focus")
+        check(AppRingNavigator.matches("Visual Studio Code", "co"), "the start of any word counts")
+        check(!AppRingNavigator.matches("Calendário", "end"), "the middle of a word does not")
+    }
+
+    // MARK: - Accessibility
+
+    static func access() {
+        print("\nAccessibility")
+        check(AppRingAccessPolicy.trust(isTrusted: true, tapFailed: false) == .granted, "trusted and running is granted")
+        check(AppRingAccessPolicy.trust(isTrusted: false, tapFailed: true) == .missing, "not trusted is missing")
+        check(AppRingAccessPolicy.trust(isTrusted: true, tapFailed: true) == .stale, "trusted but refused is a stale grant")
+        check(AppRingAccessPolicy.shouldOfferCard(ringEnabled: true, trust: .missing, settingsPaneVisible: false,
+                                                  offeredForVersion: nil, currentVersion: "34"), "offered when the ring is on and the grant gone")
+        check(!AppRingAccessPolicy.shouldOfferCard(ringEnabled: true, trust: .missing, settingsPaneVisible: false,
+                                                   offeredForVersion: "34", currentVersion: "34"), "once per version")
+        check(AppRingAccessPolicy.shouldOfferCard(ringEnabled: true, trust: .stale, settingsPaneVisible: false,
+                                                  offeredForVersion: "33", currentVersion: "34"), "and again after an update")
+        check(!AppRingAccessPolicy.shouldOfferCard(ringEnabled: false, trust: .missing, settingsPaneVisible: false,
+                                                   offeredForVersion: nil, currentVersion: "34"), "never for somebody who did not turn the ring on")
+        check(!AppRingAccessPolicy.shouldOfferCard(ringEnabled: true, trust: .missing, settingsPaneVisible: true,
+                                                   offeredForVersion: nil, currentVersion: "34"), "not while Settings already shows it")
+        check(!AppRingAccessPolicy.shouldOfferCard(ringEnabled: true, trust: .granted, settingsPaneVisible: false,
+                                                   offeredForVersion: nil, currentVersion: "34"), "not when all is well")
+    }
+
+    // MARK: - The Notchy slot
+
+    static func actions() {
+        print("\nNotchy slot")
+        check(RadialAction.sanitized(nil) == RadialAction.defaults, "nothing stored gives the defaults")
+        check(RadialAction.sanitized(["clipboard", "gone", "clipboard", "timer"]) == [.clipboard, .timer],
+              "unknown and repeated names are dropped")
+        check(RadialAction.sanitized(["nope"]) == RadialAction.defaults, "nothing usable gives the defaults")
+        let all = RadialAction.allCases.map(\.rawValue) + ["openIsland"]
+        check(RadialAction.sanitized(all).count == AppRingCatalog.notchyActionsMax, "at most nine")
+        check(Set(RadialAction.allCases.map(\.title)).count == RadialAction.allCases.count, "every action has its own title")
+    }
+}
