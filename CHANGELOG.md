@@ -1,8 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.1.35 — November 29, 2026
 
-The radial menu is rebuilt from scratch: your Dock in a ring around the pointer, opened with the middle mouse button, three fingers on the trackpad or ⌥Space. And on the Mac, the permissions you give Notchy stay given when it updates.
+The side tab's buttons wear their mascots and go where you drag them, on every platform. On the Mac, the radial menu is rebuilt as your Dock in a ring around the pointer, opened with the middle mouse button, three fingers on the trackpad or ⌥Space, and the permissions you give Notchy stay given when it updates.
+
+- **Each pinned button shows its icon or its mascot.** Settings → Dynamic Island → Behavior → Side tab: Icon or Mascot, button by button — the pill's own character in its colour, Mochi for the timer and the site, Mochi as a glass of water for the water.
+- **Arrange the tab by dragging.** Press a pinned button, drag it up or down and let go; the others step aside.
+- **Soft curves against every edge.** Against the top, the bottom, a side or the notch, the bar and the card keep their whole size and meet the screen with two rounded ears; the snow runs onto them.
+- Claude Code and the agents panel are no longer offered on the tab.
+
+**On the Mac**
 
 - **Your apps in a ring, at the pointer.** Press the middle mouse button (or ⌥Space) and the Dock's apps, the other open apps, your Dock folders, Notchy and the Trash appear in a ring around the pointer. Flick toward one and let go — the direction is what counts, not reaching the icon — or click quickly and choose with a second click. Finder is always at 12 o'clock and nothing moves when an app opens or quits, so the same flick always opens the same app.
 - **Looks like the Dock.** Liquid Glass on macOS 26 and later, the frosted glass before it, and a plain outline under Reduce Transparency or Increase Contrast. The app you aim at grows the way Dock icons do, its name shows in the middle, and dots mark the apps that are open.
