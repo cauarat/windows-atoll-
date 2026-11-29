@@ -15,6 +15,9 @@ import Synchronization
 private let appRingIsOpen = Atomic<Bool>(false)
 /// Fingers on a trackpad right now. The trackpad watcher sets it.
 private let appRingFingers = Atomic<Int>(0)
+/// When it last did, in uptime nanoseconds: a count the watcher stopped
+/// updating must not keep turning clicks into the ring.
+private let appRingFingersAt = Atomic<UInt64>(0)
 /// Events from the tap and the hot key, in the order they happened.
 private let appRingInbox = Mutex<[AppRingTapEvent]>([])
 
@@ -115,7 +118,10 @@ final class AppRingInputTap: @unchecked Sendable {
     private var session: AppRingTapSession?
 
     static func setRingOpen(_ open: Bool) { appRingIsOpen.store(open, ordering: .relaxed) }
-    static func setFingers(_ count: Int) { appRingFingers.store(count, ordering: .relaxed) }
+    static func setFingers(_ count: Int) {
+        appRingFingers.store(count, ordering: .relaxed)
+        appRingFingersAt.store(DispatchTime.now().uptimeNanoseconds, ordering: .relaxed)
+    }
 
     /// Starts, reconfigures or stops the tap. A change that keeps the same
     /// events only swaps the rules; one that changes them builds a new tap.
@@ -345,11 +351,14 @@ final class AppRingTapSession: @unchecked Sendable {
 
         case .leftMouseDown, .leftMouseUp, .leftMouseDragged:
             let fingers = appRingFingers.load(ordering: .relaxed)
+            let countedAt = appRingFingersAt.load(ordering: .relaxed)
+            let age = Double(DispatchTime.now().uptimeNanoseconds &- countedAt) / 1_000_000_000
             let location = event.location
             let decision = state.withLock { s -> AppRingButtonGate.Decision in
                 switch type {
                 case .leftMouseDown:
-                    guard s.config.threeFingerClick, fingers >= 3 else { return .pass }
+                    guard s.config.threeFingerClick,
+                          AppRingTouch.isThreeFingerClick(fingers: fingers, age: age) else { return .pass }
                     return s.gate.triggerDown(0, ringOpen: open, passThrough: false)
                 case .leftMouseUp:
                     return s.gate.up(0)

@@ -215,9 +215,6 @@
 "Use the default for this one" = "Use the default for this one";
 "Give them the default too" = "Give them the default too";
 "Mochi and the little ones stop appearing, and every card closes the gap it was leaving for a face. Nothing else changes: the player, your messages, the timer, the pills and the agents all carry on. He still rides the compact bar, and still comes out to catch a file you drop on the notch." = "Mochi and the little ones stop appearing, and every card closes the gap it was leaving for a face. Nothing else changes: the player, your messages, the timer, the pills and the agents all carry on. He still rides the compact bar, and still comes out to catch a file you drop on the notch.";
-"Press the left and right mouse buttons together to open a wheel of shortcuts around the pointer. Flick toward one and let go, or let go without moving and click instead." = "Press the left and right mouse buttons together to open a wheel of shortcuts around the pointer. Flick toward one and let go, or let go without moving and click instead.";
-"A trackpad cannot press both buttons at once, so this needs a mouse with two of them." = "A trackpad cannot press both buttons at once, so this needs a mouse with two of them.";
-"What is on the wheel" = "What is on the wheel";
 "Between %@ and %@. Something unavailable stays in place and greys out rather than disappearing — the wheel is only quick while the same flick keeps meaning the same thing." = "Between %@ and %@. Something unavailable stays in place and greys out rather than disappearing — the wheel is only quick while the same flick keeps meaning the same thing.";
 "Clipboard Manager" = "Clipboard Manager";
 "Forget everything" = "Forget everything";
@@ -1125,3 +1122,12 @@
 "Accessibility needs switching off and on" = "Accessibility needs switching off and on";
 "macOS forgot the permission after an update." = "macOS forgot the permission after an update.";
 "It is on, but macOS still refuses it after the update." = "It is on, but macOS still refuses it after the update.";
+"Press the middle mouse button, click or tap with three fingers, or press ⌥Space to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click." = "Press the middle mouse button, click or tap with three fingers, or press ⌥Space to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click.";
+"Trackpad" = "Trackpad";
+"No trackpad is connected." = "No trackpad is connected.";
+"Three-finger drag is on, so clicking with three fingers drags. A three-finger tap still opens the ring." = "Three-finger drag is on, so clicking with three fingers drags. A three-finger tap still opens the ring.";
+"Three-finger drag is on, so clicking with three fingers drags instead of opening the ring." = "Three-finger drag is on, so clicking with three fingers drags instead of opening the ring.";
+"Open Trackpad Options" = "Open Trackpad Options";
+"Look up is set to a three-finger tap too, so a tap also looks up what is under the pointer." = "Look up is set to a three-finger tap too, so a tap also looks up what is under the pointer.";
+"Open Trackpad Settings" = "Open Trackpad Settings";
+"Haptic feedback as you aim" = "Haptic feedback as you aim";

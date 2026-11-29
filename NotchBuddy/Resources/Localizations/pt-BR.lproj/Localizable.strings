@@ -215,9 +215,6 @@
 "Use the default for this one" = "Usar o padrão para esta";
 "Give them the default too" = "Dar o padrão para elas também";
 "Mochi and the little ones stop appearing, and every card closes the gap it was leaving for a face. Nothing else changes: the player, your messages, the timer, the pills and the agents all carry on. He still rides the compact bar, and still comes out to catch a file you drop on the notch." = "O Mochi e os pequenos param de aparecer, e cada card fecha o espaço que deixava para um rosto. Nada mais muda: o player, suas mensagens, o timer, as pastilhas e os agentes continuam. Ele ainda anda na barra compacta, e ainda sai para pegar um arquivo que você solta no notch.";
-"Press the left and right mouse buttons together to open a wheel of shortcuts around the pointer. Flick toward one and let go, or let go without moving and click instead." = "Aperte os botões esquerdo e direito do mouse juntos para abrir uma roda de atalhos em volta do ponteiro. Jogue o ponteiro na direção de um e solte, ou solte sem mover e clique.";
-"A trackpad cannot press both buttons at once, so this needs a mouse with two of them." = "Um trackpad não consegue apertar os dois botões ao mesmo tempo, então isto precisa de um mouse com dois.";
-"What is on the wheel" = "O que está na roda";
 "Between %@ and %@. Something unavailable stays in place and greys out rather than disappearing — the wheel is only quick while the same flick keeps meaning the same thing." = "Entre %@ e %@. O que não estiver disponível fica no lugar e esmaece em vez de sumir — a roda só é rápida enquanto o mesmo gesto continuar querendo dizer a mesma coisa.";
 "Clipboard Manager" = "Gerenciador da área de transferência";
 "Forget everything" = "Esquecer tudo";
@@ -1125,3 +1122,12 @@
 "Accessibility needs switching off and on" = "A Acessibilidade precisa ser desligada e ligada";
 "macOS forgot the permission after an update." = "O macOS esqueceu a permissão depois de uma atualização.";
 "It is on, but macOS still refuses it after the update." = "Está ligada, mas o macOS ainda a recusa depois da atualização.";
+"Press the middle mouse button, click or tap with three fingers, or press ⌥Space to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click." = "Aperte o botão do meio do mouse, clique ou toque com três dedos, ou aperte ⌥Espaço para abrir seus apps num anel em volta do ponteiro. Arremesse na direção de um e solte, ou dê um clique rápido e escolha com outro clique.";
+"Trackpad" = "Trackpad";
+"No trackpad is connected." = "Nenhum trackpad conectado.";
+"Three-finger drag is on, so clicking with three fingers drags. A three-finger tap still opens the ring." = "Arrastar com três dedos está ligado, então um clique com três dedos arrasta. Um toque com três dedos continua abrindo o anel.";
+"Three-finger drag is on, so clicking with three fingers drags instead of opening the ring." = "Arrastar com três dedos está ligado, então um clique com três dedos arrasta em vez de abrir o anel.";
+"Open Trackpad Options" = "Abrir Opções do Trackpad";
+"Look up is set to a three-finger tap too, so a tap also looks up what is under the pointer." = "Pesquisar também usa o toque com três dedos, então um toque também pesquisa o que está sob o ponteiro.";
+"Open Trackpad Settings" = "Abrir Ajustes do Trackpad";
+"Haptic feedback as you aim" = "Resposta tátil ao mirar";

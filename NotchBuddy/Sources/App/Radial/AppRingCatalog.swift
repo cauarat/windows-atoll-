@@ -53,6 +53,8 @@ enum AppRingCatalog {
 
     /// A press released this fast without aiming leaves the ring open for a click.
     static let quickPress: TimeInterval = 0.30
+    /// At most one haptic tick this often while aiming (Mac: the trackpad's).
+    static let hapticInterval: TimeInterval = 0.05
     /// A second press this soon after the first, still in the dead zone, goes
     /// back to the previous app. Close to the Mac's default double-click time.
     static let doublePress: TimeInterval = 0.45

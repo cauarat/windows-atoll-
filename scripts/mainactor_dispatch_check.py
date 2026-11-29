@@ -6,6 +6,14 @@ every way the app has actually got this wrong:
   1. DispatchSource.make*Source(..., queue: <not .main>)
   2. DispatchQueue.global(...) followed by .async / .asyncAfter / .sync
 
+and a third guards the system callbacks the radial menu listens through,
+which run on threads of their own (an event tap's, MultitouchSupport's, a
+run loop that is not main's):
+
+  3. CGEvent.tapCreate / MTRegisterContactFrameCallback / InstallEventHandler /
+     AXObserverCreate / IOServiceAddMatchingNotification / CFRunLoopPerformBlock
+     given a closure written in the file, rather than a free function
+
 Only files that declare @MainActor somewhere are considered. A file with no
 main-actor type in it can dispatch wherever it likes; there is no isolation to
 violate. That keeps the rule narrow enough to carry no false positives today,
@@ -29,6 +37,8 @@ ALLOW = "swift-concurrency-ok:"
 DISPATCH_SOURCE = re.compile(r"DispatchSource\.make\w*Source\s*\(")
 QUEUE_LABEL = re.compile(r"\bqueue:\s*")
 GLOBAL_QUEUE = re.compile(r"DispatchQueue\.global\s*\([^)]*\)\s*\.\s*(async|asyncAfter|sync)\b")
+C_CALLBACK = re.compile(r"\b(CGEvent\.tapCreate|MTRegisterContactFrameCallback\w*|InstallEventHandler|"
+                        r"AXObserverCreate\w*|IOServiceAddMatchingNotification|CFRunLoopPerformBlock)\s*\(")
 
 
 def queue_argument(text: str) -> str | None:
@@ -50,6 +60,23 @@ def queue_argument(text: str) -> str | None:
             break
         out.append(ch)
     return "".join(out).strip()
+
+
+def call_takes_closure(text: str, start: int) -> bool:
+    """Whether the call opening at `start` (its "(") is handed a closure: a
+    brace inside its parentheses, or a trailing one right after them."""
+    depth = 0
+    for i in range(start, len(text)):
+        ch = text[i]
+        if ch == "{" and depth >= 1:
+            return True
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return text[i + 1:].lstrip().startswith("{")
+    return False
 
 
 def queue_is_main(arg: str) -> bool:
@@ -81,6 +108,15 @@ def scan(path: Path) -> list[tuple[int, str, str]]:
         if GLOBAL_QUEUE.search(line):
             found.append((i + 1, line.strip(),
                           "work scheduled on DispatchQueue.global()"))
+
+        m = C_CALLBACK.search(line)
+        if m:
+            # The arguments may run over several lines.
+            text = "\n".join(lines[i:i + 8])
+            if call_takes_closure(text, m.end() - 1):
+                found.append((i + 1, line.strip(),
+                              f"{m.group(1)} given a closure: it runs on the "
+                              "system's thread, so make it a free function"))
     return found
 
 

@@ -14,10 +14,17 @@ struct AppRingSettingsView: View {
             GroupBox {
                 VStack(alignment: .leading, spacing: 10) {
                     Toggle("Use the radial menu", isOn: $prefs.enabled)
+                    #if APPSTORE
                     Text("Press the middle mouse button — or ⌥Space — to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click.")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    #else
+                    Text("Press the middle mouse button, click or tap with three fingers, or press ⌥Space to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click.")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    #endif
                     if prefs.enabled { permissionRow }
                 }
                 .padding(6)
@@ -37,6 +44,9 @@ struct AppRingSettingsView: View {
                         .labelsHidden()
                         .fixedSize()
                     }
+                    #if !APPSTORE
+                    trackpadRow
+                    #endif
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 10) {
                             Toggle("Keyboard shortcut", isOn: $prefs.shortcutEnabled)
@@ -119,6 +129,7 @@ struct AppRingSettingsView: View {
                             ForEach(AppRingAccent.allCases, id: \.self) { accentSwatch($0) }
                         }
                     }
+                    Toggle("Haptic feedback as you aim", isOn: $prefs.haptics)
                 }
                 .padding(6)
             }
@@ -129,10 +140,12 @@ struct AppRingSettingsView: View {
         .onAppear { trust.settingsVisible = true }
         .onDisappear { trust.settingsVisible = false }
         // Once a second, and only while this pane is on screen: the switch in
-        // System Settings has no notification of its own worth trusting.
+        // System Settings has no notification of its own worth trusting, and
+        // neither do three-finger drag and Look up.
         .task {
             while !Task.isCancelled {
                 trust.recheck()
+                coordinator.recheckTrackpad()
                 try? await Task.sleep(for: .seconds(1))
             }
         }
@@ -174,6 +187,64 @@ struct AppRingSettingsView: View {
             }
         }
     }
+
+    #if !APPSTORE
+    /// Three fingers, and what macOS's own three-finger gestures leave of them.
+    private var trackpadRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Text("Trackpad").frame(width: 130, alignment: .leading)
+                Picker("", selection: $prefs.trackpad) {
+                    ForEach(AppRingTrackpad.allCases, id: \.self) { Text(loc: $0.title).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            if prefs.enabled && prefs.trackpad != .off {
+                trackpadNotes.padding(.leading, 140)
+            }
+        }
+    }
+
+    @ViewBuilder private var trackpadNotes: some View {
+        let plan = coordinator.trackpadPlan
+        if !plan.hasTrackpad {
+            note("No trackpad is connected.")
+        }
+        if plan.clickYieldsToDrag {
+            VStack(alignment: .leading, spacing: 4) {
+                if plan.listensForTaps {
+                    warning("Three-finger drag is on, so clicking with three fingers drags. A three-finger tap still opens the ring.")
+                } else {
+                    warning("Three-finger drag is on, so clicking with three fingers drags instead of opening the ring.")
+                }
+                Button("Open Trackpad Options") { AppRingSystemTrackpad.openPointerControlSettings() }
+                    .font(.system(size: 11))
+            }
+        }
+        if plan.tapAlsoLooksUp {
+            VStack(alignment: .leading, spacing: 4) {
+                warning("Look up is set to a three-finger tap too, so a tap also looks up what is under the pointer.")
+                Button("Open Trackpad Settings") { AppRingSystemTrackpad.openTrackpadSettings() }
+                    .font(.system(size: 11))
+            }
+        }
+    }
+
+    private func note(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func warning(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundColor(Color(hex: "#F5A524"))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+    #endif
 
     private var passThroughRow: some View {
         VStack(alignment: .leading, spacing: 4) {

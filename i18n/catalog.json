@@ -876,18 +876,6 @@
     "es": "Mochi y los pequeños dejan de aparecer, y cada tarjeta cierra el hueco que dejaba para una cara. Nada más cambia: el reproductor, tus mensajes, el temporizador, las píldoras y los agentes siguen igual. Él sigue viajando en la barra compacta, y sigue saliendo a recoger un archivo que sueltes en el notch.",
     "pt-BR": "O Mochi e os pequenos param de aparecer, e cada card fecha o espaço que deixava para um rosto. Nada mais muda: o player, suas mensagens, o timer, as pastilhas e os agentes continuam. Ele ainda anda na barra compacta, e ainda sai para pegar um arquivo que você solta no notch."
   },
-  "Press the left and right mouse buttons together to open a wheel of shortcuts around the pointer. Flick toward one and let go, or let go without moving and click instead.": {
-    "es": "Pulsa a la vez los botones izquierdo y derecho del ratón para abrir una rueda de atajos alrededor del puntero. Lanza el puntero hacia uno y suelta, o suelta sin moverte y haz clic.",
-    "pt-BR": "Aperte os botões esquerdo e direito do mouse juntos para abrir uma roda de atalhos em volta do ponteiro. Jogue o ponteiro na direção de um e solte, ou solte sem mover e clique."
-  },
-  "A trackpad cannot press both buttons at once, so this needs a mouse with two of them.": {
-    "es": "Un trackpad no puede pulsar los dos botones a la vez, así que esto necesita un ratón que tenga dos.",
-    "pt-BR": "Um trackpad não consegue apertar os dois botões ao mesmo tempo, então isto precisa de um mouse com dois."
-  },
-  "What is on the wheel": {
-    "es": "Qué hay en la rueda",
-    "pt-BR": "O que está na roda"
-  },
   "Between %@ and %@. Something unavailable stays in place and greys out rather than disappearing — the wheel is only quick while the same flick keeps meaning the same thing.": {
     "es": "Entre %@ y %@. Lo que no esté disponible se queda en su sitio y se atenúa en vez de desaparecer — la rueda solo es rápida mientras el mismo gesto siga significando lo mismo.",
     "pt-BR": "Entre %@ e %@. O que não estiver disponível fica no lugar e esmaece em vez de sumir — a roda só é rápida enquanto o mesmo gesto continuar querendo dizer a mesma coisa."
@@ -4557,5 +4545,41 @@
   "It is on, but macOS still refuses it after the update.": {
     "es": "Está activada, pero macOS aún la rechaza tras la actualización.",
     "pt-BR": "Está ligada, mas o macOS ainda a recusa depois da atualização."
+  },
+  "Press the middle mouse button, click or tap with three fingers, or press ⌥Space to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click.": {
+    "es": "Pulsa el botón central del ratón, haz clic o toca con tres dedos, o pulsa ⌥Espacio para abrir tus apps en un anillo alrededor del puntero. Lanza el puntero hacia una y suelta, o haz un clic rápido y elige con un segundo clic.",
+    "pt-BR": "Aperte o botão do meio do mouse, clique ou toque com três dedos, ou aperte ⌥Espaço para abrir seus apps num anel em volta do ponteiro. Arremesse na direção de um e solte, ou dê um clique rápido e escolha com outro clique."
+  },
+  "Trackpad": {
+    "es": "Trackpad",
+    "pt-BR": "Trackpad"
+  },
+  "No trackpad is connected.": {
+    "es": "No hay ningún trackpad conectado.",
+    "pt-BR": "Nenhum trackpad conectado."
+  },
+  "Three-finger drag is on, so clicking with three fingers drags. A three-finger tap still opens the ring.": {
+    "es": "Arrastrar con tres dedos está activado, así que un clic con tres dedos arrastra. Un toque con tres dedos sigue abriendo el anillo.",
+    "pt-BR": "Arrastar com três dedos está ligado, então um clique com três dedos arrasta. Um toque com três dedos continua abrindo o anel."
+  },
+  "Three-finger drag is on, so clicking with three fingers drags instead of opening the ring.": {
+    "es": "Arrastrar con tres dedos está activado, así que un clic con tres dedos arrastra en lugar de abrir el anillo.",
+    "pt-BR": "Arrastar com três dedos está ligado, então um clique com três dedos arrasta em vez de abrir o anel."
+  },
+  "Open Trackpad Options": {
+    "es": "Abrir Opciones del trackpad",
+    "pt-BR": "Abrir Opções do Trackpad"
+  },
+  "Look up is set to a three-finger tap too, so a tap also looks up what is under the pointer.": {
+    "es": "Consultar también usa el toque con tres dedos, así que un toque también consulta lo que hay bajo el puntero.",
+    "pt-BR": "Pesquisar também usa o toque com três dedos, então um toque também pesquisa o que está sob o ponteiro."
+  },
+  "Open Trackpad Settings": {
+    "es": "Abrir ajustes del trackpad",
+    "pt-BR": "Abrir Ajustes do Trackpad"
+  },
+  "Haptic feedback as you aim": {
+    "es": "Respuesta háptica al apuntar",
+    "pt-BR": "Resposta tátil ao mirar"
   }
 }

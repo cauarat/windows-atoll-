@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-The radial menu is rebuilt from scratch: your Dock in a ring around the pointer, opened with the middle mouse button or ⌥Space. And on the Mac, the permissions you give Notchy stay given when it updates.
+The radial menu is rebuilt from scratch: your Dock in a ring around the pointer, opened with the middle mouse button, three fingers on the trackpad or ⌥Space. And on the Mac, the permissions you give Notchy stay given when it updates.
 
 - **Your apps in a ring, at the pointer.** Press the middle mouse button (or ⌥Space) and the Dock's apps, the other open apps, your Dock folders, Notchy and the Trash appear in a ring around the pointer. Flick toward one and let go — the direction is what counts, not reaching the icon — or click quickly and choose with a second click. Finder is always at 12 o'clock and nothing moves when an app opens or quits, so the same flick always opens the same app.
 - **Looks like the Dock.** Liquid Glass on macOS 26 and later, the frosted glass before it, and a plain outline under Reduce Transparency or Increase Contrast. The app you aim at grows the way Dock icons do, its name shows in the middle, and dots mark the apps that are open.
+- **Three fingers on the trackpad.** Tap with three fingers and the ring opens, ready for a click; click with three fingers and it works like holding the middle button. With three-finger drag on, a three-finger click stays a drag (Settings says so) and the tap still opens the ring. An optional haptic tick follows the aim from app to app.
 - **Notchy's actions in one slot.** Open Notchy, Clipboard, Play/Pause, Next, Focus timer and Settings fan out from the Notchy slot. The wheel's old choices carry over.
 - **Keyboard, menu and more.** ← → walk the ring, typing jumps to an app, right-click an app to show, hide, quit, keep it in the ring or remove it, and pressing twice goes back to the previous app.
 - **Your middle click, where you want it.** Settings → Radial menu lists apps that keep their middle click (a browser opening links in new tabs, say).
