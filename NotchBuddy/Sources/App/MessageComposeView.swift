@@ -44,8 +44,13 @@ struct MessageComposeView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .contentShape(Rectangle())   // taps must not fall through to the desktop
-        .onChange(of: isOpen) { _, open in
-            if open { takeKeyboard() } else { closed() }
+        // `initial`: the island's cards are only in the tree while it is open,
+        // and they come in already on the view asked for — so a card opened
+        // from a closed island never sees `isOpen` change, only appear true.
+        // Closing is only for a card that was open: every other view appears
+        // with this one, and must not let go of a hold that is not its own.
+        .onChange(of: isOpen, initial: true) { was, open in
+            if open { takeKeyboard() } else if was { closed() }
         }
         // Addressed to somebody else, or back to the list, while already up.
         .onChange(of: composer.opened) { _, _ in
@@ -417,8 +422,12 @@ struct DirectMessageView: View {
             }
         }
         .contentShape(Rectangle())   // taps must not fall through to the desktop
-        .onChange(of: isOpen) { _, open in
-            if open { opened() } else { closed() }
+        // `initial`, as on the compose card: opened from a closed island, this
+        // card comes into the tree already open, and without it `opened()` —
+        // the hold, the keyboard — never ran, so the 0.12 s leave folded the
+        // card the moment the pointer crossed it. Closing only what was open.
+        .onChange(of: isOpen, initial: true) { was, open in
+            if open { opened() } else if was { closed() }
         }
         // Somebody else picked on the ring while the card is already up.
         .onChange(of: composer.opened) { _, _ in
