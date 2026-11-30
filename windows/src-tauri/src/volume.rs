@@ -54,6 +54,20 @@ fn clamp(level: f32) -> f32 {
     }
 }
 
+/// The default output's level, asked for on the calling thread: for the app
+/// ring's own thread, which is nobody's window. None when there is no output
+/// with a volume to set.
+pub fn level_now() -> Option<f32> {
+    backend::init_thread();
+    backend::get().map(|v| v.level)
+}
+
+/// Sets the level, on the calling thread.
+pub fn set_level_now(level: f32) {
+    backend::init_thread();
+    backend::set_level(clamp(level));
+}
+
 async fn off_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     tauri::async_runtime::spawn_blocking(move || {
         backend::init_thread();

@@ -1571,6 +1571,7 @@ pub fn run() {
             save_settings,
             shortcut::close_shortcut_error,
             app_ring::controller::ring_boot,
+            app_ring::controller::ring_pills,
             app_ring::controller::ring_painted,
             app_ring::controller::ring_click,
             autostart_error,

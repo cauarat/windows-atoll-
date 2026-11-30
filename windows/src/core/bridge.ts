@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { Settings } from "./state";
+import type { RingPills } from "./appRing/protocol";
 import type { AgendaSnapshot } from "./agendaRules";
 import type { ReplicaLayout, RestingState } from "./replica";
 
@@ -260,6 +261,8 @@ export const Bridge = {
   // The app ring's page (src/appRing/, src-tauri/src/app_ring/controller.rs).
   /** The settings, for the language and the pills' characters. */
   ringBoot: () => call<Settings>("ring_boot"),
+  /** The island's page: its pills and what is playing, whenever they change. */
+  ringPills: (pills: RingPills) => call<void>("ring_pills", { pills }),
   /** The ring it was last shown is on screen: opening `seq`. */
   ringPainted: (seq: number) => call<void>("ring_painted", { seq }),
   /** A button went down on the ring's page, in its own pixels. */

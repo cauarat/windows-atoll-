@@ -97,12 +97,12 @@ const asleep = which === "asleep";
 const presence = (pill: string): PillPresence =>
   pill === "integration_whatsapp" || asleep ? (pill === "integration_music" ? "asleep" : "offline") : "awake";
 
-const pills: RingPills = {
+const pills: Pick<RingPills, "pills" | "atoConnection"> = {
   pills: [
-    { id: "integration_music", color: "#FA2D48", state: "idle", presence: asleep ? "asleep" : "awake", emote: null, miniEye: null },
-    { id: "integration_mattermost", color: "#1B6FF3", state: "idle", presence: presence("integration_mattermost"), emote: null, miniEye: null },
-    { id: "integration_ato", color: "#1B2FEB", state: "idle", presence: presence("integration_ato"), emote: null, miniEye: null },
-    { id: "integration_whatsapp", color: "#25D366", state: "idle", presence: "offline", emote: null, miniEye: null },
+    { id: "integration_music", title: "integration_music", color: "#FA2D48", state: "idle", presence: asleep ? "asleep" : "awake", emote: null, miniEye: null },
+    { id: "integration_mattermost", title: "integration_mattermost", color: "#1B6FF3", state: "idle", presence: presence("integration_mattermost"), emote: null, miniEye: null },
+    { id: "integration_ato", title: "integration_ato", color: "#1B2FEB", state: "idle", presence: presence("integration_ato"), emote: null, miniEye: null },
+    { id: "integration_whatsapp", title: "integration_whatsapp", color: "#25D366", state: "idle", presence: "offline", emote: null, miniEye: null },
   ],
   atoConnection: asleep ? "disconnected" : "connected",
 };

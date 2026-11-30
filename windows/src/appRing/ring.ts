@@ -19,6 +19,9 @@ import { createMiniBot, pruneMiniBots, syncMiniBotStates, tickMiniBots } from ".
 import { h } from "../views/dom";
 import { ringGlyph } from "./glyphs";
 
+/** The part of what the island publishes that is drawn; the rest is the controller's. */
+type DrawnPills = Pick<RingPills, "pills" | "atoConnection">;
+
 /** What the page falls back to for a pill it was told nothing about. */
 const PILL_GREY = "#8E939C";
 
@@ -59,7 +62,7 @@ export class AppRingView {
 
   private snapshot: RingSnapshot | null = null;
   private geometry = new AppRingGeometry(APP_RING.tiers[0]);
-  private pills: RingPills = { pills: [], atoConnection: null };
+  private pills: DrawnPills = { pills: [], atoConnection: null };
   /** 0 closed, 1 open: the scale and the fade of the whole ring. */
   private readonly opened = new Spring(0, APP_RING.openResponse, APP_RING.openDamping);
   /** With reduced motion the ring only fades, eased over the closing time: from, to, seconds in. */
@@ -180,7 +183,7 @@ export class AppRingView {
   }
 
   /** The pills as the island last described them. Kept while closed, drawn only while open. */
-  setPills(pills: RingPills) {
+  setPills(pills: DrawnPills) {
     this.pills = pills;
     State.pillPresence = Object.fromEntries(pills.pills.map((p) => [p.id, p.presence]));
     State.messageStatus = pills.atoConnection

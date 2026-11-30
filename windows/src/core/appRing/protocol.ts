@@ -90,6 +90,8 @@ export type RingPatch = Partial<Omit<RingSnapshot, "seq" | "center" | "look" | "
 /** One pill, as its mascot on the ring is drawn. */
 export interface RingPill {
   id: string;
+  /** Its name in the user's language: what the centre shows and what typing matches. */
+  title: string;
   color: string;
   /** The pill's own state; the page puts it to sleep by `presence`. */
   state: BotStateName;
@@ -98,9 +100,40 @@ export interface RingPill {
   miniEye: EyeShape | null;
 }
 
-/** What the island knows that the ring shows, sent whenever it changes. */
+/** What is loaded in the player, for Now Playing's fan and the centre. */
+export interface RingMusic {
+  hasTrack: boolean;
+  playing: boolean;
+  title: string | null;
+  artist: string | null;
+  /** The cover, as an image address. */
+  artwork: string | null;
+  /** How far the two skips go, in seconds. */
+  skipBack: number;
+  skipForward: number;
+}
+
+/**
+ * What the island knows that the ring shows, sent whenever it changes: the
+ * pills that are switched on, in the order their mascots stand in.
+ */
 export interface RingPills {
   pills: RingPill[];
   /** Ato's connection, which its own mascot shows. */
   atoConnection: string | null;
+  music: RingMusic;
+  /** WhatsApp is waiting for its QR code to be scanned. */
+  whatsappNeedsQR: boolean;
+  /** Messages waiting in the inbox. */
+  unread: number;
 }
+
+/**
+ * Something the ring chose that is the island's to run: one of the Notchy
+ * slot's actions, one of a mascot's buttons, a mascot's own card, Settings.
+ */
+export type RingDo =
+  | { action: string }
+  | { pill: string; mascot: string; person: number | null; kept?: boolean }
+  | { card: string }
+  | { settings: string };

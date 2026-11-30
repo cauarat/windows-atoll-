@@ -20,6 +20,7 @@
 pub mod catalog;
 pub mod controller;
 pub mod engine;
+pub mod fans;
 pub mod geometry;
 pub mod gesture;
 #[cfg_attr(windows, path = "input_windows.rs")]

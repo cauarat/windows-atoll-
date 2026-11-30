@@ -29,13 +29,14 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 use super::catalog as c;
-use super::engine::{Appearance, Choice, FanButton, Host, RingCore};
+use super::engine::{Appearance, Choice, FanButton, FanRun, Host, RingCore};
+use super::fans::{self, MascotAction, Presence};
 use super::input;
 use super::geometry::{Point, Rect};
 use super::gesture::{Input, Source};
-use super::items::{self, Composition, Home, Item, Kind, Options, Titles};
+use super::items::{self, Composition, Home, Item, Kind, Mascot, Options, Titles};
 use super::navigator::Key;
-use super::protocol::{RingLine, RingPatch, RingSnapshot};
+use super::protocol::{RingFanItem, RingLine, RingPatch, RingSnapshot};
 use crate::{i18n, log, monitors};
 
 /// The ring's window and webview. Named in capabilities/default.json.
@@ -56,11 +57,55 @@ pub enum Message {
     InputReset,
     /// The page has drawn the ring it was last shown.
     Painted(u64),
+    /// The island's pills, or what is playing, changed.
+    Pills,
     /// Debug: open the ring in the middle of the main display, for clicking.
     Preview,
     /// Notchy was turned off, or is quitting.
     Close,
 }
+
+/// What the island's page says of its pills — `RingPills` in
+/// windows/src/core/appRing/protocol.ts. Only what the controller reads; the
+/// ring's page is handed the whole of it, as it came.
+#[derive(serde::Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+struct Pills {
+    #[serde(default)]
+    pills: Vec<Pill>,
+    #[serde(default)]
+    music: Music,
+    #[serde(default, rename = "whatsappNeedsQR")]
+    whatsapp_needs_qr: bool,
+    #[serde(default)]
+    unread: usize,
+}
+
+#[derive(serde::Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+struct Pill {
+    id: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    presence: String,
+}
+
+#[derive(serde::Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct Music {
+    has_track: bool,
+    playing: bool,
+    title: Option<String>,
+    artist: Option<String>,
+    artwork: Option<String>,
+    skip_back: u32,
+    skip_forward: u32,
+}
+
+/// The last the island said, kept whether or not a ring is listening, so one
+/// that starts later knows what the island already told.
+static PILLS: Mutex<Option<(serde_json::Value, Pills)>> = Mutex::new(None);
 
 static SENDER: OnceLock<Mutex<Option<Sender<Message>>>> = OnceLock::new();
 static OPEN: AtomicBool = AtomicBool::new(false);
@@ -152,9 +197,79 @@ struct Machine {
     /// The press that opened the ring, to say how long the first frame took.
     pressed_at: Option<Instant>,
     showing: u64,
+    pills: Pills,
+    /// Whether the output has a volume to set, asked when the pointer
+    /// arrives on Now Playing rather than for every frame it stays there.
+    has_volume: bool,
 }
 
 impl Machine {
+    /// Takes in what the island last said, and hands the page its copy.
+    fn read_pills(&mut self) {
+        let Ok(guard) = PILLS.lock() else { return };
+        let Some((raw, pills)) = guard.as_ref() else { return };
+        self.pills = pills.clone();
+        let raw = raw.clone();
+        drop(guard);
+        self.emit("ring-pills", raw);
+    }
+
+    fn pill(&self, id: &str) -> Option<&Pill> {
+        self.pills.pills.iter().find(|p| p.id == id)
+    }
+
+    /// What a pill's fan needs to know, right now.
+    fn context(&self, pill: &str) -> fans::Context {
+        let mut c = fans::Context {
+            presence: self.pill(pill).map(|p| Presence::named(&p.presence)).unwrap_or_default(),
+            ..Default::default()
+        };
+        if pill == fans::MUSIC {
+            c.has_track = self.pills.music.has_track;
+            c.has_volume = self.has_volume;
+        }
+        if pill == fans::WHATSAPP {
+            c.needs_qr = self.pills.whatsapp_needs_qr;
+        }
+        if pill == fans::NOTIFICATIONS {
+            c.unread = self.pills.unread;
+        }
+        c
+    }
+
+    /// A pill's fan as the ring draws it. Same buttons in the same order
+    /// every time it is asked, so one rebuilt after a press moves nothing.
+    fn buttons(&self, pill: &str) -> Vec<FanButton> {
+        fans::fan(pill, &self.context(pill))
+            .into_iter()
+            .map(|entry| {
+                let music = &self.pills.music;
+                // The symbol as things stand: what a press of Play / Pause
+                // would do, and how far each skip goes.
+                let symbol = match entry.action {
+                    MascotAction::PlayPause => if music.playing { "pause.fill" } else { "play.fill" }.to_string(),
+                    MascotAction::SeekBack => fans::seek_symbol(music.skip_back, false),
+                    MascotAction::SeekForward => fans::seek_symbol(music.skip_forward, true),
+                    other => other.icon().to_string(),
+                };
+                FanButton {
+                    face: RingFanItem {
+                        id: entry.action.raw().to_string(),
+                        title: entry.action.title().to_string(),
+                        translatable: true,
+                        symbol: Some(symbol),
+                        icon: None,
+                        available: entry.available,
+                        initials: None,
+                        accent: None,
+                    },
+                    keeps_open: entry.action.keeps_open(),
+                    run: FanRun::Mascot { action: entry.action.raw().to_string(), person: None },
+                }
+            })
+            .collect()
+    }
+
     fn language(&self) -> String {
         i18n::current()
     }
@@ -235,7 +350,14 @@ impl Host for Machine {
             title: i18n::t(&lang, input::HOME_TITLE),
         };
         let titles = Titles { trash: i18n::t(&lang, "Trash"), notchy: "Notchy".to_string() };
-        items::compose(&home, &[], &[], &[], &[], &Default::default(), Options::default(), &titles, &[])
+        // The pills that are switched on, in the order the island lists them.
+        let mascots: Vec<Mascot> = self
+            .pills
+            .pills
+            .iter()
+            .map(|p| Mascot { pill_id: p.id.clone(), title: if p.title.is_empty() { p.id.clone() } else { p.title.clone() } })
+            .collect();
+        items::compose(&home, &[], &[], &[], &[], &Default::default(), Options::default(), &titles, &mascots)
     }
 
     fn icon(&mut self, _item: &Item) -> Option<String> {
@@ -258,27 +380,50 @@ impl Host for Machine {
         Vec::new()
     }
 
-    fn mascot_fan_count(&mut self, _pill: &str) -> usize {
-        0
+    fn mascot_fan_count(&mut self, pill: &str) -> usize {
+        fans::fan(pill, &self.context(pill)).len()
     }
 
-    fn open_mascot_fan(&mut self, _pill: &str) -> Vec<FanButton> {
-        Vec::new()
+    fn open_mascot_fan(&mut self, pill: &str) -> Vec<FanButton> {
+        self.buttons(pill)
     }
 
-    fn refresh_mascot_fan(&mut self, _pill: &str) -> Vec<FanButton> {
-        Vec::new()
+    fn refresh_mascot_fan(&mut self, pill: &str) -> Vec<FanButton> {
+        self.buttons(pill)
     }
 
-    fn mascot_status(&mut self, _pill: &str) -> Option<RingLine> {
-        None
+    /// What the centre says under a mascot's name: what is playing, or why
+    /// the mascot is asleep.
+    fn mascot_status(&mut self, pill: &str) -> Option<RingLine> {
+        if pill == fans::MUSIC {
+            let music = &self.pills.music;
+            let title = music.title.as_deref().filter(|t| !t.is_empty());
+            return Some(match (music.has_track, title) {
+                (true, Some(title)) => {
+                    let text = match music.artist.as_deref().filter(|a| !a.is_empty()) {
+                        Some(artist) => format!("{title} — {artist}"),
+                        None => title.to_string(),
+                    };
+                    RingLine { text, translatable: false }
+                }
+                _ => RingLine { text: "Nothing playing.".to_string(), translatable: true },
+            });
+        }
+        let offline = self.pill(pill).is_some_and(|p| Presence::named(&p.presence) == Presence::Offline);
+        offline.then(|| RingLine { text: "Not connected.".to_string(), translatable: true })
     }
 
-    fn mascot_artwork(&mut self, _pill: &str) -> Option<String> {
-        None
+    /// The cover of what is loaded, for the centre while Now Playing has it.
+    fn mascot_artwork(&mut self, pill: &str) -> Option<String> {
+        let music = &self.pills.music;
+        (pill == fans::MUSIC && music.has_track).then(|| music.artwork.clone()).flatten()
     }
 
-    fn warm(&mut self, _pill: &str) {}
+    fn warm(&mut self, pill: &str) {
+        if pill == fans::MUSIC {
+            self.has_volume = crate::volume::level_now().is_some();
+        }
+    }
 
     fn show(&mut self, snapshot: &RingSnapshot) {
         let (Some(space), Some(win)) = (self.space, self.ensure_window()) else { return };
@@ -291,6 +436,13 @@ impl Host for Machine {
         // old ring to flash.
         let _ = win.show();
         input::above(&win);
+        // The pills first, each time: a page that loaded after the island
+        // last spoke would otherwise draw mascots it knows nothing about.
+        if let Ok(guard) = PILLS.lock() {
+            if let Some((raw, _)) = guard.as_ref() {
+                self.emit("ring-pills", raw.clone());
+            }
+        }
         self.emit("ring-show", snapshot.clone());
         OPEN.store(true, Ordering::Relaxed);
     }
@@ -351,6 +503,21 @@ impl Host for Machine {
     }
 
     fn run_kept(&mut self, pill: &str, action: &str) -> Option<RingLine> {
+        // The volume is this side's own to set, and what it was set to is
+        // what the centre says for a moment.
+        let steps = match MascotAction::named(action) {
+            Some(MascotAction::VolumeUp) => Some(1),
+            Some(MascotAction::VolumeDown) => Some(-1),
+            _ => None,
+        };
+        if let Some(steps) = steps {
+            let level = crate::volume::level_now()?;
+            let next = fans::volume(level as f64, steps);
+            crate::volume::set_level_now(next as f32);
+            let text = format!("{} {} %", i18n::t(&self.language(), "Volume"), (next * 100.0).round() as i64);
+            return Some(RingLine { text, translatable: false });
+        }
+        // The rest is the player's, which the island holds.
         let _ = self.app.emit_to(
             crate::island::WINDOW_LABEL,
             "ring-do",
@@ -370,9 +537,18 @@ impl Host for Machine {
 
 fn run(app: AppHandle, rx: Receiver<Message>) {
     let mut core = RingCore::default();
-    let mut host = Machine { app, space: None, hide_at: None, pressed_at: None, showing: 0 };
+    let mut host = Machine {
+        app,
+        space: None,
+        hide_at: None,
+        pressed_at: None,
+        showing: 0,
+        pills: Pills::default(),
+        has_volume: false,
+    };
     // Built ahead of the first press, which would otherwise wait for a webview.
     host.ensure_window();
+    host.read_pills();
 
     loop {
         // Asleep on the channel while there is nothing to follow or to hide.
@@ -432,6 +608,10 @@ fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
                 }
             }
         }
+        Message::Pills => {
+            host.read_pills();
+            core.pills_changed(host);
+        }
         Message::Preview => {
             if core.is_open() {
                 core.close(host, false, "preview");
@@ -459,6 +639,19 @@ fn click(core: &mut RingCore, host: &mut Machine, p: Point, right: bool) {
 #[tauri::command]
 pub fn ring_boot(shared: tauri::State<crate::Shared>, webview: tauri::Webview) -> Option<crate::settings::Settings> {
     (webview.label() == WINDOW_LABEL).then(|| shared.settings.lock().unwrap().clone())
+}
+
+/// The island's page: its pills and what is playing, whenever they change.
+#[tauri::command]
+pub fn ring_pills(webview: tauri::Webview, pills: serde_json::Value) {
+    if webview.label() != crate::island::WINDOW_LABEL {
+        return;
+    }
+    let Ok(parsed) = serde_json::from_value::<Pills>(pills.clone()) else { return };
+    if let Ok(mut guard) = PILLS.lock() {
+        *guard = Some((pills, parsed));
+    }
+    send(Message::Pills);
 }
 
 /// The ring's page says it has drawn opening `seq`.
