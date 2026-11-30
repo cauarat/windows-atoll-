@@ -34,10 +34,11 @@ use super::fans::{self, MascotAction, Presence};
 use super::input;
 use super::geometry::{Point, Rect};
 use super::gesture::{Input, Source};
-use super::items::{self, Composition, Home, Item, Kind, Mascot, Titles};
+use super::items::{self, Composition, Home, Item, Kind, Mascot, Pin, Titles};
 use super::navigator::Key;
 use super::prefs::RingSettings;
 use super::actions;
+use super::apps;
 use super::protocol::{RingFanItem, RingLine, RingPatch, RingSnapshot};
 use crate::{i18n, log, monitors};
 
@@ -358,11 +359,8 @@ impl Host for Machine {
     fn compose(&mut self) -> Composition {
         self.read_prefs();
         let lang = self.language();
-        let home = Home {
-            app_id: input::HOME_ID.to_string(),
-            path: input::home_path(),
-            title: i18n::t(&lang, input::HOME_TITLE),
-        };
+        let home_path = input::home_path();
+        let home = Home { app_id: apps::app_id(&home_path), path: home_path, title: i18n::t(&lang, input::HOME_TITLE) };
         let titles = Titles { trash: i18n::t(&lang, "Trash"), notchy: "Notchy".to_string() };
         // The pills that are switched on, in the order the island lists them.
         let mascots: Vec<Mascot> = self
@@ -372,11 +370,32 @@ impl Host for Machine {
             .map(|p| Mascot { pill_id: p.id.clone(), title: if p.title.is_empty() { p.id.clone() } else { p.title.clone() } })
             .collect();
         let hidden = self.prefs.hidden.iter().cloned().collect();
-        items::compose(&home, &[], &[], &[], &[], &hidden, self.prefs.options(), &titles, &mascots)
+        let options = self.prefs.options();
+        // Listed afresh each time the ring opens: what is pinned and what is
+        // running are whatever they are at that moment.
+        let dock = if options.show_dock { apps::pinned() } else { Vec::new() };
+        let running = apps::running();
+        let pins: Vec<Pin> = self
+            .prefs
+            .pinned
+            .iter()
+            .map(|p| Pin { kind: "app".to_string(), id: p.id.clone(), path: p.path.clone(), title: p.title.clone() })
+            .collect();
+        items::compose(&home, &dock, &[], &running, &pins, &hidden, options, &titles, &mascots)
     }
 
-    fn icon(&mut self, _item: &Item) -> Option<String> {
-        None
+    fn icon(&mut self, item: &Item) -> Option<String> {
+        match item.kind {
+            Kind::App | Kind::Folder => {
+                // A running app's own program first: a shortcut's icon wears
+                // the shell's little arrow.
+                let program = item.app_id.as_deref().filter(|id| std::path::Path::new(id).is_absolute());
+                program.and_then(apps::icon).or_else(|| item.path.as_deref().and_then(apps::icon))
+            }
+            Kind::Trash => apps::bin_icon(),
+            Kind::Notchy => apps::own_icon(),
+            Kind::Mascot | Kind::More => None,
+        }
     }
 
     fn appearance(&mut self) -> Appearance {
@@ -517,12 +536,7 @@ impl Host for Machine {
         match choice {
             Choice::Open(item) => match item.kind {
                 Kind::Trash => input::open_bin(),
-                _ => match item.path.as_deref() {
-                    Some(path) => {
-                        crate::platform::open_application(std::path::Path::new(path));
-                    }
-                    None => log::line(format!("app ring: nothing to open for {}", item.id)),
-                },
+                _ => apps::activate(item.app_id.as_deref().unwrap_or(&item.id), item.path.as_deref()),
             },
             // The island runs what belongs to it: its actions, its cards.
             Choice::Action(action) => {
@@ -569,7 +583,7 @@ impl Host for Machine {
     }
 
     fn previous_app(&mut self) {
-        input::previous_app();
+        apps::previous_app();
     }
 
     fn log(&mut self, line: String) {
@@ -591,6 +605,7 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
     };
     host.read_prefs();
     core.set_double_press(host.prefs.double_press);
+    apps::init_thread();
     // Built ahead of the first press, which would otherwise wait for a webview.
     host.ensure_window();
     host.read_pills();

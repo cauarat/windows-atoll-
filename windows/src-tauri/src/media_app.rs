@@ -66,7 +66,7 @@ fn executables(aumid: &str) -> Vec<String> {
 }
 
 #[cfg(windows)]
-mod imp {
+pub(crate) mod imp {
     use std::io::Cursor;
 
     use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR};
@@ -134,6 +134,12 @@ mod imp {
     /// The program's own icon, read off the executable of the running process.
     fn exe_icon(aumid: &str) -> Option<Vec<u8>> {
         let path = running_executables(aumid).into_iter().next()?.1;
+        file_icon(&path)
+    }
+
+    /// The large icon the shell shows for a file, as PNG: a program's own, or
+    /// what a shortcut points at. Also the app ring's fallback (app_ring/apps_windows.rs).
+    pub fn file_icon(path: &str) -> Option<Vec<u8>> {
         let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
         let mut info = SHFILEINFOW::default();
         let got = unsafe {
@@ -165,34 +171,7 @@ mod imp {
             if colour.is_invalid() {
                 return None;
             }
-            let read = |bitmap| -> Option<(u32, u32, Vec<u8>)> {
-                let mut header = BITMAPINFO {
-                    bmiHeader: BITMAPINFOHEADER {
-                        biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                };
-                let dc = unsafe { GetDC(None) };
-                // First call: the size.
-                let sized = unsafe { GetDIBits(dc, bitmap, 0, 0, None, &mut header, DIB_RGB_COLORS) };
-                if sized == 0 || header.bmiHeader.biWidth <= 0 {
-                    unsafe { ReleaseDC(None, dc) };
-                    return None;
-                }
-                let w = header.bmiHeader.biWidth as u32;
-                let h = header.bmiHeader.biHeight.unsigned_abs();
-                header.bmiHeader.biBitCount = 32;
-                header.bmiHeader.biCompression = BI_RGB.0;
-                // Negative: rows top to bottom.
-                header.bmiHeader.biHeight = -(h as i32);
-                let mut buf = vec![0u8; (w * h * 4) as usize];
-                let rows = unsafe {
-                    GetDIBits(dc, bitmap, 0, h, Some(buf.as_mut_ptr().cast()), &mut header, DIB_RGB_COLORS)
-                };
-                unsafe { ReleaseDC(None, dc) };
-                (rows > 0).then_some((w, h, buf))
-            };
+            let read = bitmap_pixels;
             let (w, h, mut bgra) = read(colour)?;
             // Old icons carry no alpha and keep their shape in the mask instead.
             if bgra.chunks(4).all(|p| p[3] == 0) {
@@ -220,7 +199,36 @@ mod imp {
         encode_png(pixels?)
     }
 
-    fn encode_png(picture: image::RgbaImage) -> Option<Vec<u8>> {
+    /// A bitmap's pixels, 32 bits each, blue first, rows top to bottom.
+    pub fn bitmap_pixels(bitmap: windows::Win32::Graphics::Gdi::HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
+        let mut header = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let dc = unsafe { GetDC(None) };
+        // First call: the size.
+        let sized = unsafe { GetDIBits(dc, bitmap, 0, 0, None, &mut header, DIB_RGB_COLORS) };
+        if sized == 0 || header.bmiHeader.biWidth <= 0 {
+            unsafe { ReleaseDC(None, dc) };
+            return None;
+        }
+        let w = header.bmiHeader.biWidth as u32;
+        let h = header.bmiHeader.biHeight.unsigned_abs();
+        header.bmiHeader.biBitCount = 32;
+        header.bmiHeader.biCompression = BI_RGB.0;
+        // Negative: rows top to bottom.
+        header.bmiHeader.biHeight = -(h as i32);
+        let mut buf = vec![0u8; (w * h * 4) as usize];
+        let rows =
+            unsafe { GetDIBits(dc, bitmap, 0, h, Some(buf.as_mut_ptr().cast()), &mut header, DIB_RGB_COLORS) };
+        unsafe { ReleaseDC(None, dc) };
+        (rows > 0).then_some((w, h, buf))
+    }
+
+    pub fn encode_png(picture: image::RgbaImage) -> Option<Vec<u8>> {
         let mut out = Vec::new();
         picture.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png).ok()?;
         Some(out)
@@ -259,7 +267,7 @@ mod imp {
         found
     }
 
-    fn image_path(pid: u32) -> Option<String> {
+    pub fn image_path(pid: u32) -> Option<String> {
         let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
         let mut buf = [0u16; 1024];
         let mut len = buf.len() as u32;

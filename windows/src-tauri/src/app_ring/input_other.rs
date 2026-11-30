@@ -5,7 +5,6 @@
 use super::gesture::Source;
 use crate::platform;
 
-pub const HOME_ID: &str = "files";
 pub const HOME_TITLE: &str = "Files";
 
 pub fn home_path() -> String {
@@ -17,8 +16,6 @@ pub fn open_bin() {
 }
 
 pub fn beep() {}
-
-pub fn previous_app() {}
 
 pub fn cursor() -> Option<(f64, f64)> {
     platform::cursor_physical()

@@ -39,9 +39,8 @@ use super::gesture::{ButtonGate, Decision, Source};
 use super::navigator::Key;
 use crate::{log, platform};
 
-/// The app that is always on the ring, at 12 o'clock: Explorer.
-pub const HOME_ID: &str = "explorer.exe";
-/// Its name, as a catalogue key.
+/// The name of the app that is always on the ring, at 12 o'clock — Explorer —
+/// as a catalogue key.
 pub const HOME_TITLE: &str = "File Explorer";
 
 pub fn home_path() -> String {
@@ -61,11 +60,6 @@ pub fn beep() {
     unsafe {
         let _ = MessageBeep(MB_OK);
     }
-}
-
-/// The app that was in front before this one. With the apps (activation).
-pub fn previous_app() {
-    log::line("app ring: previous app asked for");
 }
 
 pub fn cursor() -> Option<(f64, f64)> {

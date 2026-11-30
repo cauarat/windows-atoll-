@@ -114,6 +114,9 @@ windows = { version = "0.61", features = [
   # MessageBeep: the system's own "no" when a greyed button of the app ring is
   # pressed, as the Mac beeps (app_ring/input_windows.rs).
   "Win32_System_Diagnostics_Debug",
+  # The taskbar's order, which only Explorer's own record keeps
+  # (app_ring/apps_windows.rs).
+  "Win32_System_Registry",
   "Win32_System_SystemInformation",
   "Win32_System_Threading",
   "Win32_UI_Input_KeyboardAndMouse",
