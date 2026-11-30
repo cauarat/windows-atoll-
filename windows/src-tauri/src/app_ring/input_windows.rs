@@ -25,8 +25,7 @@ use windows::Win32::System::Diagnostics::Debug::MessageBeep;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, GetKeyboardLayout, ToUnicodeEx, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DOWN,
-    VK_ESCAPE, VK_LEFT, VK_LWIN, VK_MBUTTON, VK_MENU, VK_OEM_COMMA, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_TAB,
-    VK_UP, VK_XBUTTON1, VK_XBUTTON2,
+    VK_ESCAPE, VK_LEFT, VK_LWIN, VK_MENU, VK_OEM_COMMA, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, PeekMessageW, PostThreadMessageW,
@@ -110,16 +109,30 @@ pub fn keys(on: bool) {
     poke();
 }
 
-/// Whether what a held ring was opened by is still down, asked of the hardware.
+/// Whether what a held ring was opened by is still down.
+///
+/// Asked of the hook's own record, not of Windows. A press the hook swallows
+/// never reaches the system's key state, so `GetAsyncKeyState` answers "up"
+/// for a button that is being held — the first run on a real desktop turned
+/// every held ring into a quick press, thirty milliseconds in, and then
+/// ignored the release when it came. The hook sees every press and release
+/// of the trigger, swallowed or not, which makes it the one that knows.
+///
+/// What it cannot know is a release that never reached it at all. Putting
+/// the hook back clears the record and closes a held ring (`sync`), and a
+/// record left stale is corrected by the next press and release.
 pub fn trigger_down(source: Source) -> bool {
-    let key = match source {
-        Source::Middle => VK_MBUTTON,
+    let id = match source {
+        Source::Middle => MIDDLE,
         Source::Side => {
-            if SIDE_TRIGGER.load(Ordering::Relaxed) == 2 { VK_XBUTTON2 } else { VK_XBUTTON1 }
+            if SIDE_TRIGGER.load(Ordering::Relaxed) == 2 { X2 } else { X1 }
         }
         _ => return true,
     };
-    unsafe { (GetAsyncKeyState(key.0 as i32) as u16 & 0x8000) != 0 }
+    match GATE.lock() {
+        Ok(guard) => guard.as_ref().is_some_and(|gate| gate.owns(id)),
+        Err(_) => true,
+    }
 }
 
 fn wants_mouse() -> bool {
