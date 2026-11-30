@@ -30,6 +30,8 @@ export interface RingSlot {
   dimmed: boolean;
   /** How many windows the app has, as its icon says it; null without any. */
   badge: string | null;
+  /** The app's own badge — its notifications — red on the icon's top right. */
+  notification: string | null;
 }
 
 /** One button of a fan. */
@@ -57,13 +59,11 @@ export interface RingWindow {
   preview: string | null;
 }
 
-/** Where an app's windows go: tiles on an arc, or a list beside the ring. */
+/** Where an app's windows go: a column of cards beside the ring. */
 export interface RingWindowLayout {
-  kind: "arc" | "column";
-  /** The arc: each tile's centre, from the ring's centre. */
-  spots: { x: number; y: number }[];
-  /** The list: its frame from the ring's centre, the rows it shows at once, its side and its scroll. */
-  frame: { x: number; y: number; width: number; height: number } | null;
+  /** The column, from the ring's centre. */
+  frame: { x: number; y: number; width: number; height: number };
+  /** How many cards show at once, which side it is on, and how far down it is scrolled. */
   rows: number;
   onRight: boolean;
   scroll: number;

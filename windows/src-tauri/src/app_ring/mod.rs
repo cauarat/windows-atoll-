@@ -21,6 +21,9 @@ pub mod actions;
 #[cfg_attr(windows, path = "apps_windows.rs")]
 #[cfg_attr(target_os = "linux", path = "apps_linux.rs")]
 mod apps;
+#[cfg(target_os = "linux")]
+#[path = "badges_linux.rs"]
+mod badges;
 pub mod catalog;
 pub mod controller;
 pub mod engine;

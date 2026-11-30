@@ -424,6 +424,19 @@ pub fn running() -> Vec<RunningApp> {
     apps.into_iter().map(|(_, app)| app).collect()
 }
 
+/// Each app's own badge — the count its launcher entry publishes — by
+/// entry id, which is what an app on the ring is known by here. Starts
+/// listening the first time it is asked.
+pub fn notifications() -> HashMap<String, String> {
+    super::badges::watch();
+    super::badges::counts()
+}
+
+/// Starts listening for apps' badges ahead of the first ring.
+pub fn watch_notifications() {
+    super::badges::watch();
+}
+
 /// Each running app's windows, by app id, as `running` last listed them.
 /// Empty under Wayland, which shows nobody else's windows.
 pub fn windows() -> HashMap<String, Vec<RingWindow>> {
@@ -476,7 +489,7 @@ pub fn picture(handle: u64) -> Option<String> {
         return None;
     }
     let full = image::RgbaImage::from_raw(w, h, rgba)?;
-    let (bw, bh) = (ring_windows::TILE_WIDTH * 2.0, ring_windows::TILE_HEIGHT * 2.0);
+    let (bw, bh) = (ring_windows::CARD_WIDTH * 2.0, ring_windows::CARD_HEIGHT * 2.0);
     let scale = (bw / f64::from(w)).min(bh / f64::from(h)).min(1.0);
     let small = image::imageops::resize(
         &full,

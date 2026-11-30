@@ -135,6 +135,56 @@ final class AppRingWindowCensus: @unchecked Sendable {
         return out
     }
 
+    // MARK: The Dock's badges
+
+    /// What each app has waiting, as its Dock icon says it: the Dock's items
+    /// carry their badge's text (`AXStatusLabel`) and the app they open
+    /// (`AXURL`). Only apps the Dock shows have one — which is every app
+    /// that is running, and those kept in the Dock.
+    func dockBadges(generation g: Int) {
+        lock.withLock {
+            if g > generation {
+                generation = g
+                found.removeAll()
+            }
+        }
+        axQueue.async {
+            guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
+            else { return }
+            let root = AXUIElementCreateApplication(dock.processIdentifier)
+            AXUIElementSetMessagingTimeout(root, 0.15)
+            var labels: [String: String] = [:]
+            for list in Self.children(root) where Self.string(list, kAXRoleAttribute) == kAXListRole {
+                for item in Self.children(list) {
+                    guard let label = Self.string(item, "AXStatusLabel"), !label.isEmpty else { continue }
+                    var url: CFTypeRef?
+                    guard AXUIElementCopyAttributeValue(item, kAXURLAttribute as CFString, &url) == .success,
+                          let appURL = url as? URL,
+                          let id = Bundle(url: appURL)?.bundleIdentifier else { continue }
+                    labels[id] = label
+                }
+            }
+            guard self.lock.withLock({ self.generation == g }) else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    AppRingController.shared.notificationsArrived(labels, generation: g)
+                }
+            }
+        }
+    }
+
+    private static func children(_ e: AXUIElement) -> [AXUIElement] {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &value) == .success else { return [] }
+        return value as? [AXUIElement] ?? []
+    }
+
+    private static func string(_ e: AXUIElement, _ attribute: String) -> String? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(e, attribute as CFString, &value) == .success else { return nil }
+        return value as? String
+    }
+
     // MARK: Raising
 
     /// Brings one window forward: back from the Dock if it was minimised,

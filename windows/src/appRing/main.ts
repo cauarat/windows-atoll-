@@ -108,11 +108,11 @@ async function main() {
     void Bridge.ringClick(e.clientX, e.clientY, e.button === 2);
   });
   document.addEventListener("contextmenu", (e) => e.preventDefault());
-  // The wheel scrolls the list of an app's windows, a row at a time: a
-  // mouse's notch is a line, a touchpad's pixels are a fraction of a row.
+  // The wheel scrolls the column of an app's windows, a card at a time: a
+  // mouse's notch is a line, a touchpad's pixels are a fraction of a card.
   document.addEventListener("wheel", (e) => {
     e.preventDefault();
-    const rows = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? e.deltaY / RING_WINDOWS.rowHeight : e.deltaY;
+    const rows = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? e.deltaY / RING_WINDOWS.cardHeight : e.deltaY;
     if (rows !== 0) void Bridge.ringWheel(rows);
   }, { passive: false });
 }

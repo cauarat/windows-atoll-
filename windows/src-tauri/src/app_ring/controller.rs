@@ -673,6 +673,21 @@ impl Host for Machine {
         out
     }
 
+    fn notifications(&mut self, composition: &Composition) -> HashMap<String, String> {
+        let counts = apps::notifications();
+        if counts.is_empty() {
+            return HashMap::new();
+        }
+        let mut out = HashMap::new();
+        for item in composition.slots.iter().flatten().filter(|i| i.kind == Kind::App) {
+            let id = item.app_id.as_deref().unwrap_or(&item.id);
+            if let Some(label) = counts.get(id).or_else(|| counts.get(&format!("{id}.desktop"))) {
+                out.insert(item.id.clone(), label.clone());
+            }
+        }
+        out
+    }
+
     fn capture(&mut self, windows: &[RingWindow], generation: u64) {
         let handles: Vec<u64> = windows.iter().map(|w| w.handle).collect();
         // One thread per fan: a picture can take a window a while to draw,
@@ -974,6 +989,9 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
         let _ = host.icon(item);
     }
     apps::init_thread();
+    // Apps say what they have waiting when it changes: listened for from
+    // now, not from the first ring.
+    apps::watch_notifications();
     // Built ahead of the first press, which would otherwise wait for a webview.
     host.ensure_window();
     host.read_pills();

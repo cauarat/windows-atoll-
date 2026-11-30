@@ -63,9 +63,11 @@ final class AppRingModel {
     /// Pictures of windows, by the window server's number.
     var thumbnails: [UInt32: NSImage] = [:]
     /// Where the open fan's windows go, when the fan is an app's windows.
-    var windowLayout: AppRingWindows.Layout?
-    /// How many rows the list beside the ring is scrolled down.
+    var windowLayout: AppRingWindows.Column?
+    /// How many cards the column beside the ring is scrolled down.
     var columnScroll = 0
+    /// The Dock's badge for each app that has one, by item id.
+    var notifications: [String: String] = [:]
 
     func windowCount(_ item: AppRingItem) -> Int {
         item.kind == .app ? (windows[item.id]?.count ?? 0) : 0
@@ -158,7 +160,9 @@ struct AppRingBody: View {
                                     dimmed: dimmed(item),
                                     presence: presence(of: item),
                                     live: model.live,
-                                    badge: AppRingWindows.badge(model.windowCount(item)))
+                                    badge: AppRingWindows.badge(model.windowCount(item)),
+                                    notification: item.kind == .app
+                                        ? AppRingWindows.notificationBadge(model.notifications[item.id]) : nil)
                         .scaleEffect(model.scale(ofSlot: i))
                         .position(point(g.center(ofSlot: i, scale: model.scale(ofSlot: i))))
                         .zIndex(model.target == i ? 2 : 1)
@@ -197,31 +201,15 @@ struct AppRingBody: View {
 
     private func point(_ v: CGVector) -> CGPoint { CGPoint(x: reach + v.dx, y: reach + v.dy) }
 
-    /// An app's windows: previews on an arc by its slot, or a list beside
-    /// the ring when there are more than an arc holds.
-    @ViewBuilder
-    private func windowFan(_ layout: AppRingWindows.Layout, slot: Int) -> some View {
+    /// An app's windows: a column of cards beside the ring, Beckon's way.
+    private func windowFan(_ c: AppRingWindows.Column, slot: Int) -> some View {
         let icon = model.composition.slots[slot].flatMap { model.icons[$0.id] }
-        switch layout {
-        case .arc(let spots):
-            ForEach(Array(model.fanItems.enumerated()), id: \.element.id) { k, fan in
-                if k < spots.count, let w = fan.window {
-                    AppRingWindowTile(window: w, title: fan.title, preview: model.preview(w), icon: icon,
-                                      dark: model.dark, accent: model.accent, focused: model.fanTarget == k)
-                        .scaleEffect(model.fanTarget == k ? AppRingCatalog.fanAnchorScale : 1)
-                        .position(point(spots[k]))
-                        .zIndex(model.fanTarget == k ? 4 : 3)
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
-                }
-            }
-        case .column(let c):
-            AppRingWindowColumn(items: model.fanItems, model: model, icon: icon, rows: c.rows,
-                                scroll: model.columnScroll, target: model.fanTarget)
-                .frame(width: c.frame.width, height: c.frame.height)
-                .position(point(CGVector(dx: c.frame.midX, dy: c.frame.midY)))
-                .zIndex(3)
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: c.onRight ? .leading : .trailing)))
-        }
+        return AppRingWindowColumn(items: model.fanItems, model: model, icon: icon, column: c,
+                                   scroll: model.columnScroll, target: model.fanTarget)
+            .frame(width: c.frame.width, height: c.frame.height)
+            .position(point(CGVector(dx: c.frame.midX, dy: c.frame.midY)))
+            .zIndex(3)
+            .transition(.opacity.combined(with: .offset(x: c.onRight ? -12 : 12)))
     }
 
     private func dotColor(front: Bool) -> Color {
@@ -250,6 +238,8 @@ struct AppRingSlotView: View {
     var live = false
     /// How many windows the app has, when it has any.
     var badge: String? = nil
+    /// The Dock's badge: its notifications.
+    var notification: String? = nil
 
     var body: some View {
         ZStack {
@@ -284,8 +274,14 @@ struct AppRingSlotView: View {
                     .offset(x: AppRingWindows.badgeOffset, y: AppRingWindows.badgeOffset)
                     .transition(.opacity)
             }
+            if let notification {
+                AppRingNotificationBadge(text: notification)
+                    .offset(x: AppRingWindows.notificationOffset, y: -AppRingWindows.notificationOffset)
+                    .transition(.opacity)
+            }
         }
         .animation(.easeOut(duration: 0.18), value: badge)
+        .animation(.easeOut(duration: 0.18), value: notification)
         .frame(width: AppRingCatalog.iconSize, height: AppRingCatalog.iconSize)
         .opacity(dimmed ? 0.28 : 1)
         .accessibilityElement()
@@ -484,9 +480,30 @@ struct AppRingWindowBadge: View {
     }
 }
 
-/// A window on the arc: its picture when Screen Recording allows one, a card
-/// with its title otherwise (and for a tab its window is not showing).
-struct AppRingWindowTile: View {
+/// The Dock's own badge — the app's notifications — on the icon's top
+/// right, red, where the Dock puts it.
+struct AppRingNotificationBadge: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.system(size: 11, weight: .semibold))
+            .monospacedDigit()
+            .foregroundColor(.white)
+            .padding(.horizontal, 5)
+            .frame(minWidth: AppRingWindows.notificationHeight, minHeight: AppRingWindows.notificationHeight,
+                   maxHeight: AppRingWindows.notificationHeight)
+            .background(Capsule().fill(Color(hex: AppRingWindows.notificationColor)))
+            .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
+            .fixedSize()
+            .accessibilityHidden(true)
+    }
+}
+
+/// One window, as a card in the column: its picture when Screen Recording
+/// allows one, its app's icon and its title otherwise (and for a tab its
+/// window is not showing).
+struct AppRingWindowCard: View {
     let window: AppRingWindow
     let title: String
     let preview: NSImage?
@@ -495,164 +512,88 @@ struct AppRingWindowTile: View {
     let accent: Color
     let focused: Bool
 
-    private var size: CGSize { AppRingWindows.tile }
-    private var corner: CGFloat { AppRingWindows.tileCorner }
-
     var body: some View {
+        let size = AppRingWindows.card
+        let shape = RoundedRectangle(cornerRadius: AppRingWindows.cardCorner, style: .continuous)
         ZStack {
             if let preview {
                 Image(nsImage: preview)
                     .resizable()
                     .interpolation(.high)
-                    .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: size.width, maxHeight: size.height)
-                    .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .strokeBorder(focused ? accent : Color.white.opacity(0.22), lineWidth: focused ? 2 : 0.5))
-                    .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: size.width, height: size.height, alignment: .top)
+                    .clipped()
             } else {
-                AppRingWindowCard(window: window, title: title, icon: icon, dark: dark)
-                    .frame(width: size.width, height: size.height)
-                    .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .strokeBorder(focused ? accent : (dark ? Color.white.opacity(0.18) : Color.black.opacity(0.12)),
-                                      lineWidth: focused ? 2 : 0.5))
-                    .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
+                shape.fill(dark ? Color(hex: "#1C1C21").opacity(0.78) : Color.white.opacity(0.82))
+                VStack(spacing: 4) {
+                    if let icon {
+                        Image(nsImage: icon).resizable().interpolation(.high).frame(width: 26, height: 26)
+                    }
+                    Text(verbatim: title)
+                        .font(.system(size: 10, weight: .medium))
+                        .lineLimit(window.host == nil ? 2 : 1)
+                        .multilineTextAlignment(.center)
+                        .foregroundColor(dark ? Color.white.opacity(0.9) : Color(hex: "#1D1D1F"))
+                    if let host = window.host {
+                        Text(verbatim: host)
+                            .font(.system(size: 9))
+                            .lineLimit(1)
+                            .foregroundColor(dark ? Color.white.opacity(0.55) : Color.black.opacity(0.5))
+                    }
+                }
+                .padding(.horizontal, 8)
             }
         }
         .frame(width: size.width, height: size.height)
+        .clipShape(shape)
+        // Beckon's frame: a light rim round every card, the accent's round
+        // the one aimed at.
+        .overlay(shape.strokeBorder(focused ? accent : Color.white.opacity(dark ? 0.32 : 0.6),
+                                    lineWidth: focused ? 2.5 : 2))
+        .shadow(color: .black.opacity(focused ? 0.45 : 0.3), radius: focused ? 10 : 6, y: 3)
         .opacity(window.minimized ? AppRingWindows.minimizedOpacity : 1)
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: title))
     }
 }
 
-/// What stands in for a window's picture: its app, its title, a tab's site.
-struct AppRingWindowCard: View {
-    let window: AppRingWindow
-    let title: String
-    let icon: NSImage?
-    let dark: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 5) {
-                if let icon {
-                    Image(nsImage: icon).resizable().interpolation(.high).frame(width: 16, height: 16)
-                }
-                if window.kind == .tab {
-                    Image(systemName: "rectangle.on.rectangle")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundColor(dark ? Color.white.opacity(0.5) : Color.black.opacity(0.45))
-                }
-                Spacer(minLength: 0)
-            }
-            Text(verbatim: title)
-                .font(.system(size: 11, weight: .semibold))
-                .lineLimit(2)
-                .foregroundColor(dark ? .white : Color(hex: "#1D1D1F"))
-            if let host = window.host {
-                Text(verbatim: host)
-                    .font(.system(size: 10))
-                    .lineLimit(1)
-                    .foregroundColor(dark ? Color.white.opacity(0.6) : Color.black.opacity(0.55))
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: AppRingWindows.tileCorner, style: .continuous)
-            .fill(dark ? Color(hex: "#1C1C21").opacity(0.94) : Color.white.opacity(0.94)))
-    }
-}
-
-/// More windows than an arc holds: a list beside the ring, front first,
-/// scrolled by the wheel, by the arrows, or by resting on its first or last
-/// row.
+/// An app's windows beside the ring, front first, scrolled by the wheel,
+/// by the arrows, or by resting on the first or last card.
 struct AppRingWindowColumn: View {
     let items: [AppRingFanItem]
     let model: AppRingModel
     let icon: NSImage?
-    let rows: Int
+    let column: AppRingWindows.Column
     let scroll: Int
     let target: Int?
 
     var body: some View {
-        let dark = model.dark
-        let end = min(scroll + rows, items.count)
+        let end = min(scroll + column.rows, items.count)
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.regularMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(dark ? Color(hex: "#1C1C21").opacity(0.55) : Color.white.opacity(0.45)))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10), lineWidth: 1))
-                .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
-            VStack(spacing: AppRingWindows.rowGap) {
+            VStack(spacing: AppRingWindows.cardGap) {
                 ForEach(scroll..<end, id: \.self) { k in
                     if let w = items[k].window {
-                        row(w, title: items[k].title, focused: target == k, dark: dark)
+                        AppRingWindowCard(window: w, title: items[k].title, preview: model.preview(w), icon: icon,
+                                          dark: model.dark, accent: model.accent, focused: target == k)
+                            .scaleEffect(target == k ? 1.04 : 1)
+                            .zIndex(target == k ? 1 : 0)
                     }
                 }
             }
-            .padding(AppRingWindows.columnPad)
-            if items.count > rows {
-                // Where the rows shown sit in the whole list.
-                let track = AppRingWindows.columnHeight(rows: rows) - 16
-                let thumb = max(18, track * CGFloat(rows) / CGFloat(items.count))
-                let top = 8 + (track - thumb) * CGFloat(scroll) / CGFloat(max(items.count - rows, 1))
+            if items.count > column.rows {
+                // Where the cards shown sit among them all, on the column's
+                // far side.
+                let track = AppRingWindows.columnHeight(rows: column.rows)
+                let thumb = max(18, track * CGFloat(column.rows) / CGFloat(items.count))
+                let top = (track - thumb) * CGFloat(scroll) / CGFloat(max(items.count - column.rows, 1))
                 Capsule()
-                    .fill(dark ? Color.white.opacity(0.35) : Color.black.opacity(0.3))
+                    .fill(model.dark ? Color.white.opacity(0.4) : Color.black.opacity(0.3))
                     .frame(width: 3, height: thumb)
-                    .offset(x: AppRingWindows.columnWidth - 6, y: top)
+                    .offset(x: column.onRight ? AppRingWindows.card.width + 6 : -9, y: top)
             }
         }
+        .animation(.spring(response: AppRingCatalog.aimResponse, dampingFraction: AppRingCatalog.aimDamping), value: target)
         .animation(.easeOut(duration: 0.12), value: scroll)
-    }
-
-    private func row(_ w: AppRingWindow, title: String, focused: Bool, dark: Bool) -> some View {
-        let p = AppRingWindows.rowPreview
-        return HStack(spacing: 9) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
-                if let image = model.preview(w) {
-                    Image(nsImage: image)
-                        .resizable()
-                        .interpolation(.high)
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: p.width, height: p.height)
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                } else if let icon {
-                    Image(nsImage: icon).resizable().interpolation(.high).frame(width: 20, height: 20)
-                }
-            }
-            .frame(width: p.width, height: p.height)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: title)
-                    .font(.system(size: 12, weight: .medium))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if let host = w.host {
-                    Text(verbatim: host)
-                        .font(.system(size: 10.5))
-                        .lineLimit(1)
-                        .opacity(focused ? 0.85 : 0.6)
-                }
-            }
-            .foregroundColor(focused ? .white : (dark ? .white : Color(hex: "#1D1D1F")))
-            Spacer(minLength: 0)
-            if w.minimized {
-                Image(systemName: "minus.rectangle")
-                    .font(.system(size: 10))
-                    .foregroundColor(focused ? .white : (dark ? Color.white.opacity(0.6) : Color.black.opacity(0.5)))
-            }
-        }
-        .padding(.horizontal, 7)
-        .frame(height: AppRingWindows.rowHeight)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(focused ? model.accent : Color.clear))
-        .opacity(w.minimized && !focused ? 0.55 : 1)
-        .accessibilityElement()
-        .accessibilityLabel(Text(verbatim: title))
     }
 }
 

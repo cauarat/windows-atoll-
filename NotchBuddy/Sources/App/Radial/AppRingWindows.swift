@@ -53,8 +53,8 @@ struct AppRingScriptWindow: Equatable, Sendable {
 }
 
 /// An app's windows on the ring: which count, in which order, how a browser's
-/// tabs stand in for its windows, the number on the icon, and where the
-/// previews go when the pointer rests on it.
+/// tabs stand in for its windows, the numbers on the icon, and the column of
+/// cards beside the ring when the pointer rests on it.
 ///
 /// Pure, so the Windows twin is held to the same answers
 /// (`tests/fixtures/app-ring/windows.tsv`). The census that feeds it is
@@ -66,27 +66,27 @@ enum AppRingWindows {
     /// Smaller than this on either side is a strip, a handle or a helper,
     /// not a window anybody would count.
     static let minSide: CGFloat = 40
-    /// More than this many, and the fan becomes a list beside the ring.
-    static let arcMax = 6
-    /// A preview on the arc, or the card that stands in for one.
-    static let tile = CGSize(width: 116, height: 76)
-    static let tileGap: CGFloat = 12
-    static let tileCorner: CGFloat = 9
-    /// The list beside the ring.
-    static let columnWidth: CGFloat = 264
-    static let columnGap: CGFloat = 16
-    static let columnPad: CGFloat = 6
-    static let rowHeight: CGFloat = 40
-    static let rowGap: CGFloat = 2
-    static let rowPreview = CGSize(width: 48, height: 30)
-    static let columnRowsMax = 10
-    /// Resting on the first or last row of a list longer than it shows
-    /// scrolls it a row this often.
+    /// One window: a card in a column beside the ring, Beckon's way — its
+    /// picture when there is one, its app's icon and its title when not.
+    static let card = CGSize(width: 128, height: 80)
+    static let cardGap: CGFloat = 8
+    static let cardCorner: CGFloat = 10
+    /// From the ring's outer edge to the column.
+    static let columnGap: CGFloat = 18
+    /// The most cards shown at once; the rest scroll.
+    static let columnCardsMax = 8
+    /// Resting on the first or last card of a longer column scrolls it a
+    /// card this often.
     static let columnScrollInterval: Double = 0.15
-    /// The number on the icon: a capsule at its bottom right.
+    /// The number of windows on the icon: a dark capsule at its bottom right.
     static let badgeHeight: CGFloat = 16
     static let badgeOffset: CGFloat = 18
     static let badgeMax = 99
+    /// The app's notifications, as the Dock shows them: a red capsule at the
+    /// icon's top right, so it never sits on the number of windows.
+    static let notificationHeight: CGFloat = 18
+    static let notificationOffset: CGFloat = 18
+    static let notificationColor = "#FF3B30"
     /// A minimised window, or a tab in one, is drawn at this opacity.
     static let minimizedOpacity: Double = 0.45
 
@@ -195,7 +195,7 @@ enum AppRingWindows {
         return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
     }
 
-    // MARK: The number on the icon
+    // MARK: The numbers on the icon
 
     /// Nil when there is nothing to count: an app that is open with no
     /// window keeps only its running dot.
@@ -204,202 +204,109 @@ enum AppRingWindows {
         return count > badgeMax ? "\(badgeMax)+" : String(count)
     }
 
-    // MARK: The fan
+    /// The Dock's label for an app, as the ring shows it: nothing for none,
+    /// a count past 99 as "99+", a short mark (a dot, a "!") as the Dock has
+    /// it, and longer words as a dot — the capsule is for a glance, not a
+    /// sentence.
+    static func notificationBadge(_ label: String?) -> String? {
+        guard let text = label?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        let digits = text.filter { $0 != "," && $0 != "." && $0 != " " }
+        if let n = Int(digits) {
+            if n <= 0 { return nil }
+            return n > badgeMax ? "\(badgeMax)+" : String(n)
+        }
+        return text.count > 3 ? "•" : text
+    }
+
+    // MARK: The column
 
     struct Column: Equatable, Sendable {
         /// Relative to the ring's centre, y down.
         var frame: CGRect
         var onRight: Bool
-        /// How many rows show at once; the rest scroll.
+        /// How many cards show at once; the rest scroll.
         var rows: Int
     }
 
-    enum Layout: Equatable, Sendable {
-        /// Previews on an arc outside the ring, item by item: centres
-        /// relative to the ring's centre.
-        case arc([CGVector])
-        case column(Column)
-    }
-
-    /// Where an app's previews go. Up to `arcMax` on an arc around its slot,
-    /// when the arc fits on the screen; otherwise a list beside the ring, on
-    /// the side the slot is on unless only the other has room.
-    ///
-    /// `center` and `frame` (the screen's visible part) share one space with
-    /// y down.
-    static func layout(geometry g: AppRingGeometry, slot: Int, count: Int,
-                       center: CGPoint, frame: CGRect) -> Layout {
-        let anchor = g.angle(ofSlot: slot)
-        if count <= arcMax {
-            let spots = arc(anchor: anchor, count: count, outer: g.outer)
-            let room = frame.insetBy(dx: AppRingCatalog.screenMargin, dy: AppRingCatalog.screenMargin)
-            let fits = spots.allSatisfy { s in
-                room.contains(CGRect(x: center.x + s.dx - tile.width / 2, y: center.y + s.dy - tile.height / 2,
-                                     width: tile.width, height: tile.height))
-            }
-            if fits { return .arc(spots) }
-        }
-        return .column(column(anchor: anchor, count: count, outer: g.outer, radius: g.radius,
-                              center: center, frame: frame))
-    }
-
-    // MARK: Arc
-
-    /// How far out a tile sits at angle `a`: its nearest edge `fanGap` past
-    /// the band, whichever way it is turned to the ring.
-    static func radial(_ a: Double, outer: CGFloat) -> CGFloat {
-        outer + AppRingCatalog.fanGap
-            + tile.width / 2 * CGFloat(abs(sin(a))) + tile.height / 2 * CGFloat(abs(cos(a)))
-    }
-
-    /// Half a tile measured along the ring at angle `a`.
-    static func across(_ a: Double) -> CGFloat {
-        tile.width / 2 * CGFloat(abs(cos(a))) + tile.height / 2 * CGFloat(abs(sin(a)))
-    }
-
-    /// The turn from one tile to the next going `dir` (+1 clockwise), taken
-    /// at the angle between them: wide where tiles sit side by side, at 12
-    /// and 6 o'clock, narrow where they stack, at 3 and 9.
-    static func step(from a: Double, dir: Double, outer: CGFloat) -> Double {
-        let first = Double(2 * across(a) + tileGap) / Double(radial(a, outer: outer))
-        let mid = a + dir * first / 2
-        return Double(2 * across(mid) + tileGap) / Double(radial(mid, outer: outer))
-    }
-
-    /// Whether, round `anchor`, clockwise is the way a row is read: down the
-    /// right side, left to right along the top. Elsewhere the first preview
-    /// goes at the other end, so the front window is always read first.
-    static func readsClockwise(_ anchor: Double) -> Bool { cos(anchor) + sin(anchor) >= -1e-9 }
-
-    /// Tile centres round `anchor`, the front window first in reading order.
-    static func arc(anchor: Double, count: Int, outer: CGFloat) -> [CGVector] {
-        guard count > 0 else { return [] }
-        var angles = [Double](repeating: anchor, count: count)
-        var lo: Int
-        var hi: Int
-        if count % 2 == 1 {
-            lo = count / 2
-            hi = lo
-        } else {
-            hi = count / 2
-            lo = hi - 1
-            let half = Double(2 * across(anchor) + tileGap) / Double(radial(anchor, outer: outer)) / 2
-            angles[hi] = anchor + half
-            angles[lo] = anchor - half
-        }
-        if hi + 1 < count {
-            for k in (hi + 1)..<count { angles[k] = angles[k - 1] + step(from: angles[k - 1], dir: 1, outer: outer) }
-        }
-        if lo > 0 {
-            for k in stride(from: lo - 1, through: 0, by: -1) {
-                angles[k] = angles[k + 1] - step(from: angles[k + 1], dir: -1, outer: outer)
-            }
-        }
-        if !readsClockwise(anchor) { angles.reverse() }
-        return angles.map { AppRingGeometry.offset(angle: $0, distance: radial($0, outer: outer)) }
-    }
-
-    /// The tile a pointer means, `p` from the ring's centre: once past the
-    /// band, the tile nearest its direction, unless it points between two by
-    /// more than half the gap — or so far out that it has left them behind.
-    static func arcItem(at p: CGVector, spots: [CGVector], outer: CGFloat) -> Int? {
-        let d = AppRingGeometry.length(p)
-        guard !spots.isEmpty, d > outer else { return nil }
-        let a = AppRingGeometry.angle(of: p)
-        var best: Int?
-        var bestGap = Double.infinity
-        for (k, s) in spots.enumerated() {
-            let gap = AppRingGeometry.angularGap(a, AppRingGeometry.angle(of: s))
-            if gap < bestGap - 1e-9 {
-                best = k
-                bestGap = gap
-            }
-        }
-        guard let k = best else { return nil }
-        let sk = AppRingGeometry.angle(of: spots[k])
-        let reach = AppRingGeometry.length(spots[k]) + max(tile.width, tile.height) / 2 + AppRingCatalog.stickyReach
-        let half = Double(across(sk) + tileGap / 2) / Double(AppRingGeometry.length(spots[k]))
-        return bestGap <= half && d <= reach ? k : nil
-    }
-
-    // MARK: Column
-
     static func columnHeight(rows: Int) -> CGFloat {
-        CGFloat(rows) * rowHeight + CGFloat(max(rows - 1, 0)) * rowGap + 2 * columnPad
+        CGFloat(rows) * card.height + CGFloat(max(rows - 1, 0)) * cardGap
     }
 
-    static func column(anchor: Double, count: Int, outer: CGFloat, radius: CGFloat,
+    /// Where an app's windows go: a column of cards beside the ring, on the
+    /// side its slot is on unless only the other has room, centred on the
+    /// slot's height and kept on the screen. `center` and `frame` (the
+    /// screen's visible part) share one space with y down.
+    static func column(geometry g: AppRingGeometry, slot: Int, count: Int,
                        center: CGPoint, frame: CGRect) -> Column {
+        let anchor = g.angle(ofSlot: slot)
         let m = AppRingCatalog.screenMargin
-        let fit = Int((frame.height - 2 * m - 2 * columnPad + rowGap) / (rowHeight + rowGap))
-        let rows = max(1, min(count, columnRowsMax, fit))
+        let fit = Int((frame.height - 2 * m + cardGap) / (card.height + cardGap))
+        let rows = max(1, min(count, columnCardsMax, fit))
         let height = columnHeight(rows: rows)
-        let roomRight = frame.maxX - m - (center.x + outer + columnGap)
-        let roomLeft = (center.x - outer - columnGap) - (frame.minX + m)
+        let roomRight = frame.maxX - m - (center.x + g.outer + columnGap)
+        let roomLeft = (center.x - g.outer - columnGap) - (frame.minX + m)
         var right = sin(anchor) >= -0.05
-        if right, roomRight < columnWidth, roomLeft > roomRight { right = false }
-        if !right, roomLeft < columnWidth, roomRight > roomLeft { right = true }
-        let x = right ? center.x + outer + columnGap : center.x - outer - columnGap - columnWidth
-        let anchorY = center.y + AppRingGeometry.offset(angle: anchor, distance: radius).dy
-        let top = frame.minY + m
-        let y = max(top, min(frame.maxY - m - height, anchorY - height / 2))
-        return Column(frame: CGRect(x: x - center.x, y: y - center.y, width: columnWidth, height: height),
+        if right, roomRight < card.width, roomLeft > roomRight { right = false }
+        if !right, roomLeft < card.width, roomRight > roomLeft { right = true }
+        let x = right ? center.x + g.outer + columnGap : center.x - g.outer - columnGap - card.width
+        let anchorY = center.y + AppRingGeometry.offset(angle: anchor, distance: g.radius).dy
+        let y = max(frame.minY + m, min(frame.maxY - m - height, anchorY - height / 2))
+        return Column(frame: CGRect(x: x - center.x, y: y - center.y, width: card.width, height: height),
                       onRight: right, rows: rows)
     }
 
-    /// The row under `p` (from the ring's centre), with the list scrolled
-    /// down `scroll` rows.
+    /// The card under `p` (from the ring's centre), the column scrolled
+    /// down `scroll` cards. The gap between the ring and the column, and
+    /// the gaps between cards, count for the card beside them: a flick
+    /// toward a card that stops a little short still lands on it.
     static func row(at p: CGVector, column c: Column, scroll: Int, count: Int) -> Int? {
         let f = c.frame
-        guard p.dx >= f.minX, p.dx <= f.maxX, p.dy >= f.minY, p.dy <= f.maxY else { return nil }
-        let y = p.dy - f.minY - columnPad
-        guard y >= 0 else { return nil }
-        let i = Int(y / (rowHeight + rowGap))
-        guard i < c.rows else { return nil }
+        guard p.dx >= f.minX - columnGap, p.dx <= f.maxX + columnGap,
+              p.dy >= f.minY, p.dy <= f.maxY else { return nil }
+        let i = min(Int((p.dy - f.minY) / (card.height + cardGap)), c.rows - 1)
         let k = scroll + i
         return k < count ? k : nil
     }
 
-    /// Scrolled just enough that row `focus` shows.
+    /// Scrolled just enough that card `focus` shows.
     static func scroll(keeping focus: Int, from scroll: Int, rows: Int, count: Int) -> Int {
         var s = scroll
         if focus < s { s = focus } else if focus >= s + rows { s = focus - rows + 1 }
         return min(max(s, 0), max(count - rows, 0))
     }
 
-    /// A row's top, relative to the list's frame, as drawn.
+    /// A card's top, relative to the column's frame, as drawn.
     static func rowTop(_ visibleIndex: Int) -> CGFloat {
-        columnPad + CGFloat(visibleIndex) * (rowHeight + rowGap)
+        CGFloat(visibleIndex) * (card.height + cardGap)
     }
 }
 
 extension AppRingWindows {
 
     /// The table as tab-separated lines, for the parity test and for reading
-    /// at a glance. Numbers with three decimals, angles in degrees.
+    /// at a glance. Numbers with three decimals.
     static func dumpLines() -> [String] {
         func n(_ v: CGFloat) -> String { String(format: "%.3f", Double(v)) }
-        func a(_ v: Double) -> String { String(format: "%.3f", v * 180 / .pi) }
         var out = [
             "minSide\t\(n(minSide))",
-            "arcMax\t\(arcMax)",
-            "tile\t\(n(tile.width))x\(n(tile.height))",
-            "tileGap\t\(n(tileGap))",
-            "tileCorner\t\(n(tileCorner))",
-            "columnWidth\t\(n(columnWidth))",
+            "card\t\(n(card.width))x\(n(card.height))",
+            "cardGap\t\(n(cardGap))",
+            "cardCorner\t\(n(cardCorner))",
             "columnGap\t\(n(columnGap))",
-            "columnPad\t\(n(columnPad))",
-            "rowHeight\t\(n(rowHeight))",
-            "rowGap\t\(n(rowGap))",
-            "rowPreview\t\(n(rowPreview.width))x\(n(rowPreview.height))",
-            "columnRowsMax\t\(columnRowsMax)",
+            "columnCardsMax\t\(columnCardsMax)",
             "columnScrollInterval\t\(String(format: "%.3f", columnScrollInterval))",
             "badgeHeight\t\(n(badgeHeight))",
             "badgeOffset\t\(n(badgeOffset))",
             "badgeMax\t\(badgeMax)",
+            "notificationHeight\t\(n(notificationHeight))",
+            "notificationOffset\t\(n(notificationOffset))",
+            "notificationColor\t\(notificationColor)",
             "minimizedOpacity\t\(String(format: "%.3f", minimizedOpacity))",
         ]
         for c in [0, 1, 9, 99, 100, 250] { out.append("badge.\(c)\t\(badge(c) ?? "-")") }
+        for label in ["", " ", "0", "3", "11", "99", "100", "1,234", "•", "!", "New", "Updated"] {
+            out.append("notification.\(label)\t\(notificationBadge(label) ?? "-")")
+        }
 
         let cases: [(String, AppRingAXWindow)] = [
             ("standard", AppRingAXWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 600))),
@@ -457,51 +364,37 @@ extension AppRingWindows {
             out.append("host.\(url)\t\(host(url) ?? "-")")
         }
 
-        for tier in [8, 16, 24] {
-            let g = AppRingGeometry(slotCount: tier)
-            for slot in [0, tier / 4, tier / 2, tier * 3 / 4] {
-                for count in [1, 2, 6] {
-                    let spots = arc(anchor: g.angle(ofSlot: slot), count: count, outer: g.outer)
-                    out.append("arc.\(tier).\(slot).\(count)\t" + spots.map { "\(n($0.dx)),\(n($0.dy))" }.joined(separator: " "))
-                }
-            }
-        }
         let g = AppRingGeometry(slotCount: 16)
-        let spots = arc(anchor: g.angle(ofSlot: 4), count: 3, outer: g.outer)
-        for (name, p) in [("on1", spots[1]), ("between", CGVector(dx: (spots[0].dx + spots[1].dx) / 2 + 400,
-                                                                 dy: (spots[0].dy + spots[1].dy) / 2)),
-                          ("inside", CGVector(dx: g.outer - 2, dy: 0)), ("far", CGVector(dx: 900, dy: 0))] {
-            out.append("arcItem.\(name)\t\(arcItem(at: p, spots: spots, outer: g.outer).map(String.init) ?? "-")")
-        }
-        out.append("readsClockwise\t" + stride(from: 0, to: 360, by: 45).map { "\($0):\(readsClockwise(Double($0) * .pi / 180) ? 1 : 0)" }
-            .joined(separator: ","))
-
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let mid = CGPoint(x: 720, y: 450)
-        for (name, center, slot, count) in [("mid.right.3", mid, 4, 3), ("mid.right.9", mid, 4, 9),
-                                            ("mid.left.9", mid, 12, 9), ("mid.top.6", mid, 0, 6),
-                                            ("edge.right.4", CGPoint(x: 1180, y: 450), 4, 4),
-                                            ("edge.right.12", CGPoint(x: 1180, y: 450), 4, 12),
-                                            ("low.left.30", CGPoint(x: 400, y: 640), 10, 30)] {
-            switch layout(geometry: g, slot: slot, count: count, center: center, frame: screen) {
-            case .arc(let s):
-                out.append("layout.\(name)\tarc \(s.count)")
-            case .column(let c):
-                out.append("layout.\(name)\tcolumn \(c.onRight ? "right" : "left") rows=\(c.rows) "
-                           + "x=\(n(c.frame.minX)) y=\(n(c.frame.minY)) w=\(n(c.frame.width)) h=\(n(c.frame.height))")
-            }
+        func said(_ c: Column) -> String {
+            "\(c.onRight ? "right" : "left") rows=\(c.rows) x=\(n(c.frame.minX)) y=\(n(c.frame.minY)) "
+                + "w=\(n(c.frame.width)) h=\(n(c.frame.height))"
         }
-        let c = column(anchor: g.angle(ofSlot: 4), count: 30, outer: g.outer, radius: g.radius, center: mid, frame: screen)
-        for (name, p) in [("first", CGVector(dx: c.frame.midX, dy: c.frame.minY + columnPad + 1)),
-                          ("third", CGVector(dx: c.frame.midX, dy: c.frame.minY + rowTop(2) + rowHeight / 2)),
-                          ("gap", CGVector(dx: c.frame.midX, dy: c.frame.minY + 2)),
-                          ("outside", CGVector(dx: c.frame.maxX + 5, dy: c.frame.midY))] {
+        for (name, center, slot, count) in [("mid.right.1", mid, 4, 1), ("mid.right.2", mid, 4, 2),
+                                            ("mid.right.30", mid, 4, 30), ("mid.left.3", mid, 12, 3),
+                                            ("mid.top.5", mid, 0, 5), ("mid.bottom.5", mid, 8, 5),
+                                            ("edge.right.4", CGPoint(x: 1180, y: 450), 4, 4),
+                                            ("edge.left.4", CGPoint(x: 260, y: 450), 12, 4),
+                                            ("low.right.6", CGPoint(x: 720, y: 760), 6, 6),
+                                            ("short.right.12", mid, 4, 12)] {
+            let frame = name.hasPrefix("short") ? CGRect(x: 0, y: 0, width: 1440, height: 400) : screen
+            out.append("column.\(name)\t" + said(column(geometry: g, slot: slot, count: count, center: center, frame: frame)))
+        }
+        let c = column(geometry: g, slot: 4, count: 30, center: mid, frame: screen)
+        for (name, p) in [("first", CGVector(dx: c.frame.midX, dy: c.frame.minY + 1)),
+                          ("third", CGVector(dx: c.frame.midX, dy: c.frame.minY + rowTop(2) + card.height / 2)),
+                          ("gap", CGVector(dx: c.frame.midX, dy: c.frame.minY + rowTop(1) - cardGap / 2)),
+                          ("short", CGVector(dx: c.frame.minX - columnGap + 1, dy: c.frame.minY + rowTop(1) + 4)),
+                          ("beyond", CGVector(dx: c.frame.maxX + columnGap + 1, dy: c.frame.midY)),
+                          ("above", CGVector(dx: c.frame.midX, dy: c.frame.minY - 1)),
+                          ("last", CGVector(dx: c.frame.midX, dy: c.frame.maxY))] {
             for s in [0, 5] {
                 out.append("row.\(name).\(s)\t\(row(at: p, column: c, scroll: s, count: 30).map(String.init) ?? "-")")
             }
         }
-        for (focus, from) in [(0, 0), (9, 0), (10, 0), (29, 0), (3, 12), (25, 25)] {
-            out.append("scroll.\(focus).\(from)\t\(scroll(keeping: focus, from: from, rows: 10, count: 30))")
+        for (focus, from) in [(0, 0), (7, 0), (8, 0), (29, 0), (3, 12), (25, 25)] {
+            out.append("scroll.\(focus).\(from)\t\(scroll(keeping: focus, from: from, rows: 8, count: 30))")
         }
         return out
     }

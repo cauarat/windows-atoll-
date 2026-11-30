@@ -7,9 +7,9 @@
 //   /dev/app-ring-preview.html?case=asleep     every service disconnected
 //   /dev/app-ring-preview.html?case=notchy     the Notchy slot's fan
 //   /dev/app-ring-preview.html?case=filter     "ca" typed
-//   /dev/app-ring-preview.html?case=windows    Chrome's windows as cards, a number on every open app
+//   /dev/app-ring-preview.html?case=windows    an app's windows as cards with no picture, the numbers on the icons
 //   /dev/app-ring-preview.html?case=thumbnails the same windows as pictures
-//   /dev/app-ring-preview.html?case=column     fourteen windows: the list beside the ring
+//   /dev/app-ring-preview.html?case=column     fourteen windows: the column scrolled
 //   …&look=outline  &theme=light  &frames=40  &menu=1
 //
 // A hidden browser pane runs no animation frames, so the ring is stepped by
@@ -61,10 +61,11 @@ let open = 0;
 const app = (id: string, title: string, color: string, running = false, frontmost = false): RingSlot => ({
   id, kind: "app", title, icon: tile(title[0], color), running, frontmost, count: 0, pill: null, dimmed: false,
   badge: windowed && running ? String((open++ % 4) + 1) : null,
+  notification: windowed && (id === "matter" || id === "claude") ? (id === "matter" ? "11" : "•") : null,
 });
 const mascot = (pill: string, title: string): RingSlot => ({
   id: mascotItemId(pill), kind: "mascot", title, icon: null, running: false, frontmost: false, count: 0, pill, dimmed: false,
-  badge: null,
+  badge: null, notification: null,
 });
 
 const START: RingSlot[] = [
@@ -87,8 +88,8 @@ const END: RingSlot[] = [
   mascot("integration_ato", "Ato"),
   mascot("integration_mattermost", "Mattermost"),
   mascot("integration_music", "Tocando agora"),
-  { id: "notchy", kind: "notchy", title: "Notchy", icon: tile("N", "#F0A070"), running: false, frontmost: false, count: 0, pill: null, dimmed: false, badge: null },
-  { id: "trash", kind: "trash", title: "Lixo", icon: tile("T", "#4A4B50"), running: false, frontmost: false, count: 0, pill: null, dimmed: false, badge: null },
+  { id: "notchy", kind: "notchy", title: "Notchy", icon: tile("N", "#F0A070"), running: false, frontmost: false, count: 0, pill: null, dimmed: false, badge: null, notification: null },
+  { id: "trash", kind: "trash", title: "Lixo", icon: tile("T", "#4A4B50"), running: false, frontmost: false, count: 0, pill: null, dimmed: false, badge: null, notification: null },
 ];
 
 function compose(): (RingSlot | null)[] {
@@ -153,51 +154,12 @@ function windowLayout(slot: number, count: number): RingWindowLayout {
   const g = new AppRingGeometry(slots.length);
   const W = RING_WINDOWS;
   const anchor = g.angleOfSlot(slot);
-  if (count <= W.arcMax) {
-    const radial = (a: number) => g.outer + APP_RING.fanGap + W.tileWidth / 2 * Math.abs(Math.sin(a)) + W.tileHeight / 2 * Math.abs(Math.cos(a));
-    const across = (a: number) => W.tileWidth / 2 * Math.abs(Math.cos(a)) + W.tileHeight / 2 * Math.abs(Math.sin(a));
-    const step = (a: number, dir: number) => {
-      const first = (2 * across(a) + W.tileGap) / radial(a);
-      const mid = a + dir * first / 2;
-      return (2 * across(mid) + W.tileGap) / radial(mid);
-    };
-    const angles = Array.from({ length: count }, () => anchor);
-    let lo: number, hi: number;
-    if (count % 2 === 1) { lo = hi = Math.floor(count / 2); } else {
-      hi = count / 2; lo = hi - 1;
-      const half = (2 * across(anchor) + W.tileGap) / radial(anchor) / 2;
-      angles[hi] = anchor + half; angles[lo] = anchor - half;
-    }
-    for (let k = hi + 1; k < count; k++) angles[k] = angles[k - 1] + step(angles[k - 1], 1);
-    for (let k = lo - 1; k >= 0; k--) angles[k] = angles[k + 1] - step(angles[k + 1], -1);
-    if (Math.cos(anchor) + Math.sin(anchor) < -1e-9) angles.reverse();
-    const spots = angles.map((a) => ({ x: radial(a) * Math.sin(a), y: -radial(a) * Math.cos(a) }));
-    return { kind: "arc", spots, frame: null, rows: 0, onRight: false, scroll: 0 };
-  }
-  const rows = Math.min(count, W.columnRowsMax);
-  const height = rows * W.rowHeight + (rows - 1) * W.rowGap + 2 * W.columnPad;
+  const rows = Math.min(count, W.columnCardsMax);
+  const height = rows * W.cardHeight + (rows - 1) * W.cardGap;
   const right = Math.sin(anchor) >= -0.05;
-  const x = right ? g.outer + W.columnGap : -g.outer - W.columnGap - W.columnWidth;
+  const x = right ? g.outer + W.columnGap : -g.outer - W.columnGap - W.cardWidth;
   const y = -g.radius * Math.cos(anchor) - height / 2;
-  return { kind: "column", spots: [], frame: { x, y, width: W.columnWidth, height }, rows, onRight: right, scroll: 2 };
-}
-
-function musicFan(): RingFanItem[] {
-  return mascotFan("integration_music", { ...MASCOT_CONTEXT, hasTrack: true, hasVolume: true }).map((e) => {
-    const symbol = e.action === "playPause" ? "pause.fill"
-      : e.action === "seekBack" ? mascotSeekSymbol(10, false)
-      : e.action === "seekForward" ? mascotSeekSymbol(10, true)
-      : MASCOT_ACTION_ICON[e.action];
-    return button(e.action, MASCOT_ACTION_TITLE[e.action], symbol, e.available);
-  });
-}
-
-function peopleFan(): RingFanItem[] {
-  const names: [string, string][] = [["Ana Souza", "AS"], ["Bruno Lima", "BL"], ["Carla Dias", "CD"]];
-  return mascotFan("integration_mattermost", { ...MASCOT_CONTEXT, composes: true, people: names.length }).map((e) =>
-    e.action === "person"
-      ? person(e.index, names[e.index][0], names[e.index][1])
-      : button(e.action, MASCOT_ACTION_TITLE[e.action], MASCOT_ACTION_ICON[e.action], e.available));
+  return { frame: { x, y, width: W.cardWidth, height }, rows, onRight: right, scroll: count > rows ? 2 : 0 };
 }
 
 const snapshot: RingSnapshot = {
@@ -252,7 +214,7 @@ switch (which) {
   case "thumbnails":
   case "column": {
     const slot = slotOf("launch");
-    const count = which === "column" ? 14 : 4;
+    const count = which === "column" ? 14 : 3;
     snapshot.slots[slot] = { ...snapshot.slots[slot]!, badge: String(count), running: true };
     snapshot.target = slot;
     snapshot.fan = {
