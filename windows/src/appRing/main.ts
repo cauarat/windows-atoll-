@@ -7,6 +7,11 @@
 // that it has drawn — which is how the time from a press to a ring on screen
 // is known rather than guessed. While the ring is closed no frame is asked
 // for: nothing here runs.
+//
+// Under Wayland it also says which keys were typed, which nothing else can
+// there, and draws its rehearsal — the ring it is shown as it loads, so that
+// the first one asked for is not the first one drawn — all but transparent:
+// its window cannot be put off the screen there.
 
 import "../style.css";
 import { Bridge, onEvent, onOwnEvent } from "../core/bridge";
@@ -20,6 +25,11 @@ async function main() {
   const root = document.getElementById("root");
   if (!root) return;
   const view = new AppRingView(root);
+  // Under Wayland a program is told which keys were typed only while it has
+  // the keyboard, and the page is what has it: so the page says. Elsewhere a
+  // hook or a grab already knows, and the page keeps quiet. Asked before
+  // anything else: its first ring depends on the answer.
+  const says = (await Bridge.ringPageSays()) === true;
   const menu = new RingMenu(root, (id) => void Bridge.ringMenu(id));
 
   let running = false;
@@ -42,6 +52,9 @@ async function main() {
   // Whether the system asks for less motion is the page's to know.
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   await onOwnEvent<RingSnapshot>("ring-show", (snapshot) => {
+    // A rehearsal (opening 0) on a window that is on the screen: drawn, and
+    // too faint for a screen to show.
+    root.style.opacity = says && snapshot.seq === 0 ? "0.001" : "";
     view.open({ ...snapshot, reduceMotion: snapshot.reduceMotion || calm.matches });
     run();
     // Two frames on: the first lays the ring out, the second has it on screen.
@@ -71,6 +84,15 @@ async function main() {
   if (settings) {
     State.settings = { ...State.settings, ...settings };
     setLanguage(State.settings.language);
+  }
+
+  // Where the pointer is comes from the window itself, not from here: a
+  // page that comes back on screen is replayed the last position it knew.
+  if (says) {
+    document.addEventListener("keydown", (e) => {
+      e.preventDefault();
+      void Bridge.ringKey(e.key, e.ctrlKey, e.altKey, e.metaKey);
+    });
   }
 
   // Where no hook takes the click first (Wayland, the preview), the page

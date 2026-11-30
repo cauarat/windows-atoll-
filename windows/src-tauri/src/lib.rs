@@ -1649,6 +1649,9 @@ pub fn run() {
             app_ring::controller::ring_show,
             app_ring::controller::ring_menu,
             app_ring::controller::ring_available,
+            app_ring::controller::ring_triggers,
+            app_ring::controller::ring_page_says,
+            app_ring::controller::ring_key,
             app_ring::controller::ring_painted,
             app_ring::controller::ring_click,
             autostart_error,
@@ -1743,6 +1746,10 @@ pub fn run() {
             // Not under the welcome either: the message clients and the player
             // start as it ends, the way the Mac holds its messaging back.
             integrations::apply_master(live);
+            // Asked before the ring's shortcut is set up: under Wayland who
+            // binds it depends on the answer (app_ring/input_linux.rs).
+            #[cfg(target_os = "linux")]
+            platform::probe_layer_shell();
             shortcut::apply(&handle, &loaded);
             app_ring::controller::apply(&handle, &loaded);
             // The windows people open by hand are built here, at launch, so

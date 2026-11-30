@@ -12,6 +12,18 @@ import type { ComposeRecipient } from "./compose";
 
 /** An app as the ring knows it: by its program's path, with where to open it from and its name. */
 export type RingApp = AppRingPin;
+
+/** How the ring is opened on this machine: `RingTriggers` in app_ring/controller.rs. */
+export interface RingTriggers {
+  /** A mouse button can open it, and the app in front can be told apart. */
+  mouse: boolean;
+  /** The shortcut is the desktop's to bind (Wayland): Settings shows it, the system changes it. */
+  desktopShortcut: boolean;
+  /** The keys the desktop bound, in its own words. */
+  described: string | null;
+  /** Why it bound none. */
+  refused: string | null;
+}
 import type { AgendaSnapshot } from "./agendaRules";
 import type { ReplicaLayout, RestingState } from "./replica";
 
@@ -312,6 +324,11 @@ export const Bridge = {
   ringPainted: (seq: number) => call<void>("ring_painted", { seq }),
   /** A button went down on the ring's page, in its own pixels. */
   ringClick: (x: number, y: number, right: boolean) => call<void>("ring_click", { x, y, right }),
+  /** Whether the ring's page is what says which keys were typed (Wayland). */
+  ringPageSays: () => call<boolean>("ring_page_says"),
+  ringKey: (key: string, ctrl: boolean, alt: boolean, meta: boolean) => call<void>("ring_key", { key, ctrl, alt, meta }),
+  /** How the ring is opened on this machine, for Settings › Radial menu. */
+  ringTriggers: () => call<RingTriggers>("ring_triggers"),
   /** Whether a copy has anything on screen: Rust shows its window, or hides it. */
   replicaShown: (shown: boolean) => call<void>("replica_shown", { shown }),
   /** A copy was clicked: Rust asks the island to come over ("summon"). */

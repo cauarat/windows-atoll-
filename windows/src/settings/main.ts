@@ -11,7 +11,7 @@ import { Bridge } from "../core/bridge";
 import * as general from "./panes/general";
 import * as activePills from "./panes/activePills";
 import * as island from "./panes/island";
-import { renderRadial } from "./panes/radial";
+import { renderRadial, setRingTriggers } from "./panes/radial";
 import * as chat from "./panes/chat";
 import * as integrations from "./panes/integrations";
 import * as characters from "./panes/characters";
@@ -37,6 +37,9 @@ async function main() {
   // where the ring can be opened. No answer (a browser preview) changes nothing.
   const ring = await Bridge.ringAvailable();
   if (ring != null) setRingAvailable(ring);
+  // And how it is opened there, which decides the rows its pane has.
+  const triggers = ring ? await Bridge.ringTriggers() : null;
+  if (triggers) setRingTriggers(triggers);
 
   registerPane("general", general.render);
   registerPane("activepills", activePills.render);

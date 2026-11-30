@@ -32,5 +32,8 @@ pub mod gesture;
 mod input;
 pub mod items;
 pub mod navigator;
+#[cfg(target_os = "linux")]
+#[path = "portal_linux.rs"]
+mod portal;
 pub mod prefs;
 pub mod protocol;

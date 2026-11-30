@@ -245,6 +245,7 @@ mod layer {
     pub const EDGE_TOP: c_int = 2;
     pub const EDGE_BOTTOM: c_int = 3;
     pub const KEYBOARD_NONE: c_int = 0;
+    pub const KEYBOARD_EXCLUSIVE: c_int = 1;
     pub const KEYBOARD_ON_DEMAND: c_int = 2;
 
     #[link(name = "gtk-layer-shell")]
@@ -608,6 +609,179 @@ pub fn place_replica(win: &Window, spot: Spot) {
 /// A copy destroyed: nothing is kept about it.
 pub fn forget_replica(label: &str) {
     REPLICA_LAYERS.lock().unwrap().retain(|l| l != label);
+}
+
+// ── The app ring ──────────────────────────────────────────────────────────────
+//
+// Under Wayland the ring is a layer surface too (app_ring/input_linux.rs): the
+// whole of an output, above everything, mapped only while a ring is up. The
+// compositor says which output — the one the user is on — since nothing tells
+// a program where the pointer is before it has a surface under it.
+
+/// Whether this session's compositor has layer surfaces, and nobody asked for
+/// them to be left alone.
+static LAYER_SHELL: AtomicBool = AtomicBool::new(false);
+
+/// Asks, once, whether windows can be layer surfaces here. On the main
+/// thread, and before anything that depends on the answer: at launch the
+/// ring's shortcut is set up before the island's window is touched, and the
+/// ring's own thread asks from off the main one, where GTK must not be.
+pub fn probe_layer_shell() {
+    let wanted = std::env::var("COUCOU_LAYER_SHELL").map(|v| v != "0").unwrap_or(true);
+    let supported = unsafe { layer::gtk_layer_is_supported() } != 0;
+    LAYER_SHELL.store(wanted && supported, Ordering::Relaxed);
+}
+
+/// Whether windows here can be layer surfaces (`probe_layer_shell`).
+pub fn has_layer_surfaces() -> bool {
+    LAYER_SHELL.load(Ordering::Relaxed)
+}
+
+/// Makes the ring's window, just built and not yet shown, a layer surface that
+/// fills its output. No keyboard until the ring asks for it
+/// (`ring_takes_keyboard`): a surface that held it from the start would take
+/// it from the user the moment it is first mapped.
+pub fn make_ring_surface(win: &Window) -> bool {
+    let Ok(gw) = win.gtk_window() else { return false };
+    if !has_layer_surfaces() || gw.is_realized() {
+        return false;
+    }
+    // No client-side titlebar: see `make_non_activating`.
+    gw.set_titlebar(None::<&gtk::Widget>);
+    let ptr = gtk_window_ptr(&gw);
+    unsafe {
+        layer::gtk_layer_init_for_window(ptr);
+        layer::gtk_layer_set_namespace(ptr, c"coucou-ring".as_ptr());
+        layer::gtk_layer_set_layer(ptr, layer::LAYER_OVERLAY);
+        layer::gtk_layer_set_keyboard_mode(ptr, layer::KEYBOARD_NONE);
+        for edge in [layer::EDGE_TOP, layer::EDGE_BOTTOM, layer::EDGE_LEFT, layer::EDGE_RIGHT] {
+            layer::gtk_layer_set_anchor(ptr, edge, 1);
+            layer::gtk_layer_set_margin(ptr, edge, 0);
+        }
+        // -1: over the panels as well, so the surface's 0,0 is the output's.
+        layer::gtk_layer_set_exclusive_zone(ptr, -1);
+    }
+    // WebKitGTK paints nothing in a freshly mapped layer surface until it has
+    // been unmapped and mapped once (`make_non_activating`). And GTK gives a
+    // window the whole of itself as its input region each time it is mapped.
+    let first = Rc::new(Cell::new(true));
+    gw.connect_map_event(move |w, _| {
+        apply_ring_input(w);
+        if first.replace(false) {
+            let w = w.clone();
+            gtk::glib::idle_add_local_once(move || {
+                w.hide();
+                w.show_all();
+                apply_ring_input(&w);
+            });
+        }
+        gtk::glib::Propagation::Proceed
+    });
+    true
+}
+
+/// Whether the ring's surface takes the pointer. Not while it is only up to
+/// get its page drawing (the controller's `prime`): a surface over the whole
+/// screen that nobody can see must not be in anybody's way.
+static RING_TAKES_POINTER: AtomicBool = AtomicBool::new(true);
+
+fn apply_ring_input(gw: &impl IsA<gtk::Widget>) {
+    let takes = RING_TAKES_POINTER.load(Ordering::Relaxed);
+    apply_input_region(gw, if takes { None } else { Some((0.0, 0.0, 0.0, 0.0)) });
+}
+
+pub fn ring_takes_pointer(win: &Window, takes: bool) {
+    RING_TAKES_POINTER.store(takes, Ordering::Relaxed);
+    if let Ok(gw) = win.gtk_window() {
+        apply_ring_input(&gw);
+    }
+}
+
+/// Says where the pointer is over the ring's page, and how large the page
+/// is: when the window comes up under the pointer, and as the pointer moves
+/// over it.
+///
+/// Heard from GDK, not from the page, and only what the compositor itself
+/// said. A window that comes back on screen is first handed a crossing GDK
+/// makes up from the last position it knew, which the page then sees as a
+/// `mousemove` like any other: a ring asked for with the pointer somewhere
+/// new opened where the pointer had been the time before. The made-up one
+/// carries no time, and is left alone.
+///
+/// The compositor's own word that the pointer is over the window again never
+/// arrives as an event, though: GDK already believes the pointer is there —
+/// nobody told it otherwise when the surface went away — and passes nothing
+/// on. So each time the window comes up, the pointer is asked for once the
+/// window has been drawn, which is what puts its surface on the screen, and
+/// after a round trip to the compositor, which is what brings its answer.
+pub fn watch_ring_pointer(win: &WebviewWindow, said: impl Fn(f64, f64, f64, f64) + Send + 'static) {
+    let _ = win.with_webview(move |webview| {
+        let view = webview.inner();
+        let said = Rc::new(said);
+
+        let entered = said.clone();
+        view.connect_enter_notify_event(move |w, event| {
+            if event.time() != 0 {
+                let (x, y) = event.position();
+                entered(x, y, w.allocated_width() as f64, w.allocated_height() as f64);
+            }
+            gtk::glib::Propagation::Proceed
+        });
+        let moved = said.clone();
+        view.connect_motion_notify_event(move |w, event| {
+            let (x, y) = event.position();
+            moved(x, y, w.allocated_width() as f64, w.allocated_height() as f64);
+            gtk::glib::Propagation::Proceed
+        });
+
+        let Some(top) = view.toplevel() else { return };
+        // Set by each map, taken by the first frame painted after it.
+        let fresh = Rc::new(Cell::new(false));
+        let mapped = fresh.clone();
+        top.connect_map_event(move |_, _| {
+            mapped.set(true);
+            gtk::glib::Propagation::Proceed
+        });
+        let page = view.clone();
+        top.connect_realize(move |top| {
+            let Some(clock) = top.window().and_then(|w| w.frame_clock()) else { return };
+            let fresh = fresh.clone();
+            let page = page.clone();
+            let said = said.clone();
+            clock.connect_after_paint(move |_| {
+                if !fresh.replace(false) {
+                    return;
+                }
+                let page = page.clone();
+                let said = said.clone();
+                // A compositor that answers a moment after it maps the
+                // surface, rather than as it does, still answers by then.
+                gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(25), move || {
+                    let Some(window) = page.window() else { return };
+                    let display = window.display();
+                    display.sync();
+                    let Some(pointer) = display.default_seat().and_then(|seat| seat.pointer()) else { return };
+                    let (_, x, y, _) = window.device_position_double(&pointer);
+                    let (width, height) = (page.allocated_width() as f64, page.allocated_height() as f64);
+                    if (0.0..=width).contains(&x) && (0.0..=height).contains(&y) {
+                        said(x, y, width, height);
+                    }
+                });
+            });
+        });
+    });
+}
+
+/// The ring takes the keyboard, or gives it back: all of it while it has it,
+/// as a menu does, so that typing narrows the ring whatever was in front.
+pub fn ring_takes_keyboard(win: &Window, takes: bool) {
+    if !has_layer_surfaces() {
+        return;
+    }
+    let Ok(gw) = win.gtk_window() else { return };
+    gw.set_accept_focus(takes);
+    let mode = if takes { layer::KEYBOARD_EXCLUSIVE } else { layer::KEYBOARD_NONE };
+    unsafe { layer::gtk_layer_set_keyboard_mode(gtk_window_ptr(&gw), mode) };
 }
 
 /// Temporarily allow keyboard focus so a text field inside the island can be
