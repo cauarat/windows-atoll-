@@ -1073,6 +1073,8 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Keep in Ring": { "es": "Mantener en el anillo", "pt-BR": "Manter no anel" },
   "Remove from Ring": { "es": "Quitar del anillo", "pt-BR": "Remover do anel" },
   "Show in Finder": { "es": "Mostrar en el Finder", "pt-BR": "Mostrar no Finder" },
+  "Show in File Explorer": { "es": "Mostrar en el Explorador de archivos", "pt-BR": "Mostrar no Explorador de Arquivos" },
+  "Minimize": { "es": "Minimizar", "pt-BR": "Minimizar" },
   "Radial menu settings…": { "es": "Ajustes del menú radial…", "pt-BR": "Configurações do menu radial…" },
   "Press the middle mouse button — or ⌥Space — to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click.": { "es": "Pulsa el botón central del ratón —o ⌥Espacio— para abrir tus apps en un anillo alrededor del puntero. Lanza el puntero hacia una y suelta, o haz un clic rápido y elige con un segundo clic.", "pt-BR": "Aperte o botão do meio do mouse — ou ⌥Espaço — para abrir seus apps num anel em volta do ponteiro. Arremesse na direção de um e solte, ou dê um clique rápido e escolha com outro clique." },
   "Open it with": { "es": "Abrir con", "pt-BR": "Abrir com" },

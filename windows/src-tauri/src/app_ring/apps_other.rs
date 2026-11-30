@@ -42,3 +42,11 @@ pub fn activate(_id: &str, path: Option<&str>) {
 }
 
 pub fn previous_app() {}
+
+pub fn minimize(_id: &str) {}
+
+pub fn quit(_id: &str) {}
+
+pub fn reveal(path: &str) {
+    platform::reveal_folder(path);
+}

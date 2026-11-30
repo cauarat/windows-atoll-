@@ -34,9 +34,9 @@ use super::fans::{self, MascotAction, Presence};
 use super::input;
 use super::geometry::{Point, Rect};
 use super::gesture::{Input, Source};
-use super::items::{self, Composition, Home, Item, Kind, Mascot, Pin, Titles};
+use super::items::{self, Composition, Group, Home, Item, Kind, Mascot, Pin, Titles};
 use super::navigator::Key;
-use super::prefs::RingSettings;
+use super::prefs::{RingPin, RingSettings};
 use super::actions;
 use super::apps;
 use super::protocol::{RingFanItem, RingLine, RingPatch, RingSnapshot};
@@ -62,6 +62,8 @@ pub enum Message {
     Painted(u64),
     /// The island's pills, or what is playing, changed.
     Pills,
+    /// An entry of the menu was chosen, by its id, or the menu was put away.
+    Menu(Option<String>),
     /// Debug: open the ring in the middle of the main display, for clicking.
     Preview,
     /// Notchy was turned off, or is quitting.
@@ -130,6 +132,34 @@ static PILLS: Mutex<Option<(serde_json::Value, Pills)>> = Mutex::new(None);
 
 static SENDER: OnceLock<Mutex<Option<Sender<Message>>>> = OnceLock::new();
 static OPEN: AtomicBool = AtomicBool::new(false);
+/// A menu is up over the ring. Read by the hook: while it is, other buttons
+/// go to the ring's window, whose page is where the menu is.
+static MENU: AtomicBool = AtomicBool::new(false);
+
+/// Whether a menu is up over the ring.
+pub fn menu_open() -> bool {
+    MENU.load(Ordering::Relaxed)
+}
+
+/// One line of a slot's menu, as the page draws it.
+#[derive(serde::Serialize, Clone, Debug)]
+struct MenuEntry {
+    id: &'static str,
+    /// In the user's language already.
+    title: String,
+    checked: bool,
+    /// A rule above this entry.
+    separator: bool,
+}
+
+/// A slot's menu: where the pointer was, in the page's own pixels, and what
+/// it offers.
+#[derive(serde::Serialize, Clone, Debug)]
+struct MenuShown {
+    x: f64,
+    y: f64,
+    entries: Vec<MenuEntry>,
+}
 static START: OnceLock<Instant> = OnceLock::new();
 
 /// Hands the ring's thread something to hear. Nothing happens when there is
@@ -224,6 +254,8 @@ struct Machine {
     has_volume: bool,
     /// The ring's settings as they were when it last opened.
     prefs: RingSettings,
+    /// What the menu that is up is about.
+    menu: Option<Item>,
     /// The people the open fan was built with. Kept until another fan opens:
     /// a list refreshed meanwhile is for the next time, since one that
     /// changed under the pointer would move every button after it.
@@ -231,6 +263,73 @@ struct Machine {
 }
 
 impl Machine {
+    fn put_menu_away(&mut self) {
+        if self.menu.take().is_some() {
+            MENU.store(false, Ordering::Relaxed);
+            self.emit("ring-menu", None::<MenuShown>);
+        }
+    }
+
+    /// What a slot's menu offers — `AppRingController.showMenu`. Empty for a
+    /// slot that has none.
+    fn menu_for(&self, item: &Item) -> Vec<MenuEntry> {
+        let lang = self.language();
+        let entry = |id: &'static str, key: &str| MenuEntry { id, title: i18n::t(&lang, key), checked: false, separator: false };
+        let after_rule = |mut e: MenuEntry| {
+            e.separator = true;
+            e
+        };
+        match item.kind {
+            Kind::App => {
+                let id = item.app_id.as_deref().unwrap_or(&item.id);
+                let mut entries = if item.is_running {
+                    vec![entry("open", "Show"), entry("hide", "Minimize"), entry("quit", "Quit")]
+                } else {
+                    vec![entry("open", "Open")]
+                };
+                let pinned = self.prefs.pinned.iter().any(|p| p.id == id);
+                let mut ruled = false;
+                // What the taskbar keeps is on the ring already.
+                if item.group != Group::Start || pinned {
+                    let mut keep = after_rule(entry("keep", "Keep in Ring"));
+                    keep.checked = pinned;
+                    entries.push(keep);
+                    ruled = true;
+                }
+                // The file manager is the one fixed point: it stays.
+                if id != apps::app_id(&input::home_path()) {
+                    let remove = entry("remove", "Remove from Ring");
+                    entries.push(if ruled { remove } else { after_rule(remove) });
+                }
+                if item.path.is_some() || std::path::Path::new(id).is_absolute() {
+                    entries.push(after_rule(entry("reveal", "Show in File Explorer")));
+                }
+                entries
+            }
+            Kind::Folder => vec![entry("open", "Open"), entry("remove", "Remove from Ring")],
+            Kind::Trash => vec![entry("open", "Open")],
+            Kind::Notchy => vec![entry("settings", "Radial menu settings…")],
+            Kind::Mascot => vec![entry("open", "Open"), entry("remove", "Remove from Ring")],
+            Kind::More => Vec::new(),
+        }
+    }
+
+    /// Changes the ring's settings from the ring itself: saved, and said to
+    /// every page, the way Settings' own changes are.
+    fn change_settings(&mut self, change: impl FnOnce(&mut RingSettings)) {
+        let Some(shared) = self.app.try_state::<crate::Shared>() else { return };
+        let updated = {
+            let Ok(mut settings) = shared.settings.lock() else { return };
+            change(&mut settings.app_ring);
+            settings.clone()
+        };
+        self.prefs = updated.app_ring.clone();
+        if let Err(err) = crate::settings::save(&updated) {
+            log::line(format!("app ring: could not save its settings — {err}"));
+        }
+        let _ = self.app.emit("settings-changed", updated);
+    }
+
     /// The ring's settings as they are now.
     fn read_prefs(&mut self) {
         if let Some(shared) = self.app.try_state::<crate::Shared>() {
@@ -574,6 +673,7 @@ impl Host for Machine {
 
     fn hide(&mut self, animated: bool) {
         OPEN.store(false, Ordering::Relaxed);
+        self.put_menu_away();
         self.emit("ring-hide", animated);
         let wait = if animated { c::CLOSE_DURATION + 0.04 } else { 0.0 };
         self.hide_at = Some(Instant::now() + Duration::from_secs_f64(wait));
@@ -608,6 +708,15 @@ impl Host for Machine {
                     "ring-do",
                     serde_json::json!({ "pill": pill, "mascot": action, "person": person }),
                 );
+            }
+            Choice::Hide(item) => apps::minimize(item.app_id.as_deref().unwrap_or(&item.id)),
+            Choice::Quit(item) => apps::quit(item.app_id.as_deref().unwrap_or(&item.id)),
+            Choice::Reveal(item) => {
+                // The program itself rather than the shortcut that opens it.
+                let program = item.app_id.as_deref().filter(|id| std::path::Path::new(id).is_absolute());
+                if let Some(path) = program.or(item.path.as_deref()) {
+                    apps::reveal(path);
+                }
             }
             Choice::Card(pill) => {
                 let _ = self.app.emit_to(crate::island::WINDOW_LABEL, "ring-do", serde_json::json!({ "card": pill }));
@@ -662,6 +771,7 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
         pills: Pills::default(),
         has_volume: false,
         prefs: RingSettings::default(),
+        menu: None,
         fan_people: Vec::new(),
     };
     host.read_prefs();
@@ -694,7 +804,9 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
         if let Some(message) = message {
             hear(&mut core, &mut host, message);
         }
-        if core.is_open() {
+        // Under a menu the aim stays where it was: the pointer is on the
+        // menu, not pointing at the ring.
+        if core.is_open() && host.menu.is_none() {
             if let (Some(space), Some((x, y))) = (host.space, input::cursor()) {
                 core.tick(&mut host, space.to_ring(x, y));
             }
@@ -725,8 +837,21 @@ fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
         }
         Message::PageClick { x, y, right } => click(core, host, Point { x, y }, right),
         Message::Key(key) => {
+            if host.menu.is_some() {
+                // The menu's keys are the menu's: Escape puts it away, the
+                // arrows and Return are the page's to follow.
+                match key {
+                    Key::Escape => host.put_menu_away(),
+                    Key::Up => host.emit("ring-menu-key", "up"),
+                    Key::Down => host.emit("ring-menu-key", "down"),
+                    Key::Enter => host.emit("ring-menu-key", "enter"),
+                    _ => {}
+                }
+                return;
+            }
             core.key(host, key);
         }
+        Message::Menu(choice) => chose(core, host, choice),
         Message::OpenSettings => core.open_settings(host),
         Message::InputReset => core.input_was_reset(host),
         Message::Painted(seq) => {
@@ -758,8 +883,65 @@ fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
 }
 
 fn click(core: &mut RingCore, host: &mut Machine, p: Point, right: bool) {
-    // A right click names a slot for a menu; the menus come with the apps.
-    let _ = core.click(host, p, right);
+    // A click anywhere while a menu is up puts the menu away and does no more,
+    // as a click outside a menu does everywhere. (With the hook installed
+    // the page hears it first and says so itself.)
+    if host.menu.is_some() {
+        host.put_menu_away();
+        return;
+    }
+    let Some(slot) = core.click(host, p, right) else { return };
+    let Some(item) = core.item_at(slot).cloned() else { return };
+    let entries = host.menu_for(&item);
+    if entries.is_empty() {
+        return;
+    }
+    core.wait_under_menu(host);
+    host.menu = Some(item);
+    MENU.store(true, Ordering::Relaxed);
+    host.emit("ring-menu", Some(MenuShown { x: p.x, y: p.y, entries }));
+}
+
+/// An entry of the menu was chosen, or the menu was put away.
+fn chose(core: &mut RingCore, host: &mut Machine, choice: Option<String>) {
+    let Some(item) = host.menu.clone() else { return };
+    host.put_menu_away();
+    let Some(choice) = choice else { return };
+    let id = item.app_id.clone().unwrap_or_else(|| item.id.clone());
+    match choice.as_str() {
+        "open" => match item.kind {
+            Kind::Mascot => {
+                if let Some(pill) = items::pill_of_mascot(&item.id) {
+                    core.choose(host, Choice::Card(pill.to_string()));
+                }
+            }
+            _ => core.choose(host, Choice::Open(item)),
+        },
+        "hide" => core.choose(host, Choice::Hide(item)),
+        "quit" => core.choose(host, Choice::Quit(item)),
+        "reveal" => core.choose(host, Choice::Reveal(item)),
+        "settings" => core.choose(host, Choice::Settings),
+        // Kept, or let go of: the ring stays, as it does on the Mac.
+        "keep" => host.change_settings(|ring| {
+            if ring.pinned.iter().any(|p| p.id == id) {
+                ring.pinned.retain(|p| p.id != id);
+            } else {
+                ring.hidden.retain(|h| *h != id);
+                ring.pinned.push(RingPin { id: id.clone(), path: item.path.clone(), title: item.title.clone() });
+            }
+        }),
+        "remove" => {
+            let gone = if item.kind == Kind::App { id.clone() } else { item.id.clone() };
+            host.change_settings(|ring| {
+                ring.pinned.retain(|p| p.id != gone);
+                if !ring.hidden.contains(&gone) {
+                    ring.hidden.push(gone.clone());
+                }
+            });
+            core.close(host, true, "removed from ring");
+        }
+        _ => {}
+    }
 }
 
 /// The ring's page starting up: the settings, for its language and the
@@ -799,6 +981,15 @@ pub async fn ring_describe_app(path: String) -> Option<RingApp> {
     .await
     .ok()
     .flatten()
+}
+
+/// The ring's page: an entry of the menu was clicked (its id), or the menu
+/// was put away by a click elsewhere (nothing).
+#[tauri::command]
+pub fn ring_menu(webview: tauri::Webview, id: Option<String>) {
+    if webview.label() == WINDOW_LABEL {
+        send(Message::Menu(id));
+    }
 }
 
 /// "Show the ring": in the middle of the main display, for clicking.
@@ -858,6 +1049,7 @@ pub fn apply(app: &AppHandle, settings: &crate::settings::Settings) {
     let on = settings.enabled && ring.enabled;
     if on {
         start(app);
+        input::pass_through(ring.pass_through.iter().map(|app| app.id.clone()).collect());
         input::listen(ring.middle_button, ring.side());
     } else {
         input::listen(false, 0);

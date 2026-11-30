@@ -29,6 +29,8 @@ pub fn listen(_middle: bool, _side: u8) {}
 
 pub fn set_shortcut(_accelerator: Option<&str>) {}
 
+pub fn pass_through(_ids: Vec<String>) {}
+
 pub fn keys(_on: bool) {}
 
 pub fn trigger_down(_source: Source) -> bool {

@@ -92,6 +92,25 @@ static TAKEN: AtomicU32 = AtomicU32::new(0);
 /// The keys the ring took the press of.
 static KEYS_TAKEN: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
+/// The apps that keep their middle click, by id.
+static KEEP_THEIR_CLICK: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Which apps the trigger is let through to.
+pub fn pass_through(ids: Vec<String>) {
+    if let Ok(mut kept) = KEEP_THEIR_CLICK.lock() {
+        *kept = ids;
+    }
+}
+
+/// Whether the window under a point belongs to an app that keeps its click.
+fn keeps_its_click(x: i32, y: i32) -> bool {
+    let Ok(kept) = KEEP_THEIR_CLICK.lock() else { return false };
+    if kept.is_empty() {
+        return false;
+    }
+    super::apps::app_under(x, y).is_some_and(|id| kept.contains(&id))
+}
+
 /// Which mouse buttons open the ring. Neither: the mouse hook goes away.
 pub fn listen(middle: bool, side: u8) {
     MIDDLE_TRIGGER.store(middle, Ordering::Relaxed);
@@ -305,7 +324,10 @@ fn button(message: u32, info: &MSLLHOOKSTRUCT) -> bool {
     if let Some(source) = source {
         let Ok(mut guard) = GATE.lock() else { return false };
         let gate = guard.get_or_insert_with(ButtonGate::default);
-        let decision = if down { gate.trigger_down(id, open, false) } else { gate.up(id) };
+        // An app the user lets keep its middle click, under the pointer:
+        // asked only as the button goes down, and only while the ring is shut.
+        let kept = down && !open && keeps_its_click(info.pt.x, info.pt.y);
+        let decision = if down { gate.trigger_down(id, open, kept) } else { gate.up(id) };
         return match decision {
             Decision::Pass => false,
             Decision::Swallow { report } => {
@@ -321,7 +343,9 @@ fn button(message: u32, info: &MSLLHOOKSTRUCT) -> bool {
     // release goes where its press went.
     let bit = 1u32 << id;
     if down {
-        if !open {
+        // A menu is up: the click is for the ring's window, where the menu
+        // is drawn, and the page says what was clicked.
+        if !open || controller::menu_open() {
             return false;
         }
         TAKEN.fetch_or(bit, Ordering::Relaxed);

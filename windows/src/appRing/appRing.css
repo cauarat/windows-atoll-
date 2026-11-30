@@ -349,3 +349,50 @@
 
 .ring-idle { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, 0.6); }
 [data-theme="light"] .ring-idle { background: rgba(0, 0, 0, 0.45); }
+
+/* A slot's menu — the list a right click puts up, drawn as the Mac draws a
+   menu: a rounded plate, 13-point rows, the row under the pointer filled with
+   the accent, a tick's width kept at the left for "Keep in Ring". */
+.ring-menu {
+  position: fixed;
+  z-index: 10;
+  min-width: 180px;
+  padding: 5px;
+  border-radius: 8px;
+  background: rgba(38, 38, 40, 0.96);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), 0 0 0 0.5px rgba(0, 0, 0, 0.5);
+  color: #f2f2f4;
+  font: 400 13px/1 -apple-system, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+  cursor: default;
+}
+[data-theme="light"] .ring-menu {
+  background: rgba(246, 246, 246, 0.97);
+  border-color: rgba(0, 0, 0, 0.12);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  color: #1d1d1f;
+}
+.ring-menu-item {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px 0 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.ring-menu-item.on {
+  background: var(--ring-accent, #0a84ff);
+  color: #ffffff;
+}
+.ring-menu-check {
+  flex: 0 0 16px;
+  text-align: center;
+  font-size: 11px;
+}
+.ring-menu-rule {
+  height: 1px;
+  margin: 5px 9px;
+  background: rgba(255, 255, 255, 0.14);
+}
+[data-theme="light"] .ring-menu-rule { background: rgba(0, 0, 0, 0.12); }

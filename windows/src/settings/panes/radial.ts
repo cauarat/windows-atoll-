@@ -15,8 +15,8 @@
 // - Style has no Liquid Glass, which is macOS 26's.
 // - The shortcut's default is Ctrl+Alt+Space: Alt+Space, the Mac's ⌥Space, is
 //   Windows's own window menu.
-// - The list of apps that keep their middle click is not here yet: it does
-//   not exist on this side so far.
+// - "Hide" in an app's menu on the ring is "Minimize", and "Show in Finder"
+//   is "Show in File Explorer".
 
 import "./radial.css";
 import { Bridge } from "../../core/bridge";
@@ -65,10 +65,13 @@ function switchGroup(): HTMLElement {
 
 function triggerGroup(): HTMLElement {
   return groupBox(t("Open it with"), stack(12,
-    checkbox(t("Middle button"), ring().middleButton, (on) => {
-      ring().middleButton = on;
-      changed();
-    }),
+    stack(6,
+      checkbox(t("Middle button"), ring().middleButton, (on) => {
+        ring().middleButton = on;
+        changed(true);
+      }),
+      ring().middleButton ? passThroughRows() : null,
+    ),
     inlineRow(
       label(t("Side button"), LABEL_WIDTH),
       popup<AppRingSideButton>(
@@ -87,6 +90,29 @@ function triggerGroup(): HTMLElement {
       changed();
     }),
   ));
+}
+
+/** The apps that keep their middle click: a browser's, to open a link in a new tab. */
+function passThroughRows(): HTMLElement {
+  const kept = ring().passThrough;
+  const head = inlineRow(
+    hint(t("Let the middle click through in:")),
+    kept.length === 0 ? h("span", { class: "radial-none", text: t("no app") }) : null,
+    addAppMenu((id, path, title) => {
+      if (!kept.some((app) => app.id === id)) kept.push({ id, path, title });
+      changed(true);
+    }),
+  );
+  const rows = kept.map((app, i) => inlineRow(
+    h("span", { class: "radial-hidden", text: app.title }),
+    iconButton("minus.circle", () => {
+      kept.splice(i, 1);
+      changed(true);
+    }, { title: t("Remove") }),
+  ));
+  const el = stack(4, head, ...rows);
+  el.style.paddingLeft = "20px";
+  return el;
 }
 
 /** "Keyboard shortcut": held, the ring is up; let go, what is aimed at is chosen. */
@@ -158,7 +184,7 @@ function pinsSection(): HTMLElement {
     heading(t("Your apps")),
     hint(t("They stay on the ring even when closed, after the taskbar's apps.")),
     ...rows,
-    addAppMenu(),
+    addAppMenu(pin),
   );
 }
 
@@ -170,19 +196,18 @@ function pin(id: string, path: string | null, title: string): void {
   changed(true);
 }
 
-/** "Add App…": the apps that are open now, or any program on disk. */
-function addAppMenu(): HTMLElement {
+/** "Add App…": the apps that are open now, or any program on disk, handed to `add`. */
+function addAppMenu(add: (id: string, path: string | null, title: string) => void): HTMLElement {
   // Asked for when the menu opens: what is running is whatever it is then.
   let open: { id: string; path: string | null; title: string }[] = [];
   const button = menuButton(t("Add App…"), () => {
     const entries: MenuEntry[] = open
-      .filter((app) => !ring().pinned.some((p) => p.id === app.id))
       .sort((a, b) => a.title.localeCompare(b.title))
-      .map((app) => ({ label: app.title, onSelect: () => pin(app.id, app.path, app.title) }));
+      .map((app) => ({ label: app.title, onSelect: () => add(app.id, app.path, app.title) }));
     if (entries.length) entries.push("separator");
     entries.push({
       label: t("Choose…"),
-      onSelect: () => void chooseApp(),
+      onSelect: () => void chooseApp(add),
     });
     return entries;
   }, { symbol: "plus" });
@@ -193,12 +218,12 @@ function addAppMenu(): HTMLElement {
 }
 
 /** Any program on disk, or a shortcut to one. */
-async function chooseApp(): Promise<void> {
+async function chooseApp(add: (id: string, path: string | null, title: string) => void): Promise<void> {
   const { open } = await import("@tauri-apps/plugin-dialog");
   const picked = await open({ multiple: false, filters: [{ name: "exe, lnk", extensions: ["exe", "lnk"] }] });
   if (typeof picked !== "string") return;
   const app = await Bridge.ringDescribeApp(picked);
-  if (app) pin(app.id, app.path, app.title);
+  if (app) add(app.id, app.path, app.title);
 }
 
 /** What "Remove from Ring" took off, each with the way back. */

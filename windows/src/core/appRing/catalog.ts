@@ -139,6 +139,8 @@ export interface AppRingSettings {
   enabled: boolean;
   /** The middle button opens the ring. */
   middleButton: boolean;
+  /** The apps that keep their middle click: the trigger is let through to whichever is under the pointer. */
+  passThrough: AppRingPin[];
   /** A side button that opens it too. */
   sideButton: AppRingSideButton;
   shortcutEnabled: boolean;
@@ -186,6 +188,7 @@ export const APP_RING_DEFAULTS = {
 export const APP_RING_SETTINGS: AppRingSettings = {
   enabled: APP_RING_DEFAULTS.enabled,
   middleButton: APP_RING_DEFAULTS.middleButton,
+  passThrough: [],
   sideButton: APP_RING_DEFAULTS.sideButton,
   shortcutEnabled: APP_RING_DEFAULTS.shortcutEnabled,
   shortcut: APP_RING_DEFAULT_SHORTCUT,

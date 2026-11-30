@@ -14,11 +14,13 @@ import type { RingPatch, RingPills, RingSnapshot } from "../core/appRing/protoco
 import { setLanguage } from "../core/i18n";
 import { State, type Settings } from "../core/state";
 import { AppRingView } from "./ring";
+import { RingMenu, type RingMenuShown } from "./menu";
 
 async function main() {
   const root = document.getElementById("root");
   if (!root) return;
   const view = new AppRingView(root);
+  const menu = new RingMenu(root, (id) => void Bridge.ringMenu(id));
 
   let running = false;
   let last = 0;
@@ -50,9 +52,12 @@ async function main() {
     run();
   });
   await onOwnEvent<boolean>("ring-hide", (animated) => {
+    menu.show(null);
     view.close(animated);
     run();
   });
+  await onOwnEvent<RingMenuShown | null>("ring-menu", (shown) => menu.show(shown));
+  await onOwnEvent<string>("ring-menu-key", (key) => menu.key(key));
   await onOwnEvent<RingPills>("ring-pills", (pills) => {
     view.setPills(pills);
     run();
@@ -71,6 +76,12 @@ async function main() {
   // Where no hook takes the click first (Wayland, the preview), the page
   // reports it; where one does, the page never sees it.
   document.addEventListener("pointerdown", (e) => {
+    // A menu is up: a press on it is its own to answer, and one anywhere
+    // else puts it away and does no more.
+    if (menu.isOpen) {
+      if (!menu.holds(e.target)) void Bridge.ringMenu(null);
+      return;
+    }
     void Bridge.ringClick(e.clientX, e.clientY, e.button === 2);
   });
   document.addEventListener("contextmenu", (e) => e.preventDefault());

@@ -26,6 +26,10 @@ pub struct RingSettings {
     pub enabled: bool,
     /// The middle button opens the ring.
     pub middle_button: bool,
+    /// The apps that keep their middle click: the trigger is let through to
+    /// whichever of them is under the pointer. Kept with their names, for
+    /// Settings to list them.
+    pub pass_through: Vec<RingPin>,
     /// A side button that opens it too: "off", "back" or "forward".
     pub side_button: String,
     pub shortcut_enabled: bool,
@@ -58,6 +62,7 @@ impl Default for RingSettings {
         RingSettings {
             enabled: false,
             middle_button: true,
+            pass_through: Vec::new(),
             side_button: "off".to_string(),
             shortcut_enabled: true,
             shortcut: DEFAULT_SHORTCUT.to_string(),

@@ -62,6 +62,11 @@ pub enum Choice {
     Mascot { pill: String, action: String, person: Option<String> },
     /// A click on the mascot himself: his card, in the island.
     Card(String),
+    /// From an app's menu: put its windows away, ask it to close, or show
+    /// where its program is.
+    Hide(Item),
+    Quit(Item),
+    Reveal(Item),
     /// The radial menu's pane in Settings.
     Settings,
 }
@@ -703,6 +708,17 @@ impl RingCore {
         }
         self.flush(host);
         None
+    }
+
+    /// A menu is up over the ring: the ring waits under it, for a click, as
+    /// it does after a quick press — a held trigger let go while the menu is
+    /// open would otherwise choose whatever was aimed at.
+    pub fn wait_under_menu<H: Host>(&mut self, host: &mut H) {
+        if !self.machine.is_open() {
+            return;
+        }
+        self.stay_open(host);
+        self.flush(host);
     }
 
     /// What stands in a slot, for the host's menu.

@@ -7,7 +7,7 @@
 //   /dev/app-ring-preview.html?case=asleep     every service disconnected
 //   /dev/app-ring-preview.html?case=notchy     the Notchy slot's fan
 //   /dev/app-ring-preview.html?case=filter     "ca" typed
-//   …&look=outline  &theme=light  &frames=40
+//   …&look=outline  &theme=light  &frames=40  &menu=1
 //
 // A hidden browser pane runs no animation frames, so the ring is stepped by
 // hand, at twenty frames a second, `frames` times (default 40: settled).
@@ -23,6 +23,7 @@ import type { RingFanItem, RingPills, RingSlot, RingSnapshot } from "../src/core
 import type { PillPresence } from "../src/core/pillPresence";
 import { State } from "../src/core/state";
 import { AppRingView } from "../src/appRing/ring";
+import { RingMenu } from "../src/appRing/menu";
 
 const query = new URLSearchParams(location.search);
 const which = query.get("case") ?? "mascots";
@@ -185,6 +186,25 @@ const view = new AppRingView(document.getElementById("root")!);
 view.setPills(pills);
 view.open(snapshot);
 for (let i = 0; i < frames; i++) view.frame(1 / 20);
+
+// `&menu=1`: a running app's menu beside the ring, with its row in focus.
+if (query.get("menu")) {
+  const menu = new RingMenu(document.getElementById("root")!, () => {});
+  menu.show({
+    x: snapshot.center.x + 150,
+    y: snapshot.center.y - 60,
+    entries: [
+      { id: "open", title: "Show", checked: false, separator: false },
+      { id: "hide", title: "Minimize", checked: false, separator: false },
+      { id: "quit", title: "Quit", checked: false, separator: false },
+      { id: "keep", title: "Keep in Ring", checked: true, separator: true },
+      { id: "remove", title: "Remove from Ring", checked: false, separator: false },
+      { id: "reveal", title: "Show in File Explorer", checked: false, separator: true },
+    ],
+  });
+  menu.key("down");
+  menu.key("down");
+}
 
 const measure = document.getElementById("measure")!;
 measure.textContent = `${which} · ${look} · ${dark ? "dark" : "light"} · ${frames} frames · ${slots.length} slots`;
