@@ -858,16 +858,44 @@ impl AtoAudio {
 }
 
 /// Whether a preview stands in for a file rather than saying anything: none
-/// at all, or one short bracketed word such as `[anexo]`.
+/// at all, one short bracketed word such as `[anexo]`, or — since the end of
+/// November 2026 — that word with the file's name after it
+/// (`[anexo] 5511… - 2026-11-30 16-14.mp3`). A preview with words in it is
+/// the words, even one that opens on a tag like `[urgente]`.
 pub fn ato_is_attachment_preview(preview: Option<&str>) -> bool {
     let text = preview.unwrap_or("").trim();
     if text.is_empty() {
         return true;
     }
-    if !(text.starts_with('[') && text.ends_with(']')) || text.chars().count() > 32 {
+    let Some(inner) = text.strip_prefix('[') else {
+        return false;
+    };
+    let Some(close) = inner.find(']') else {
+        return false;
+    };
+    let tag = &inner[..close];
+    if tag.is_empty() || tag.chars().count() > 30 || tag.contains('[') || tag.contains('\n') {
         return false;
     }
-    !text[1..text.len() - 1].contains('[')
+    let rest = inner[close + 1..].trim();
+    // `[anexo]` is Ato's own word for a file, whatever follows it — a name
+    // with no extension included. Another tag needs a file's name after it.
+    rest.is_empty() || tag.to_lowercase() == "anexo" || ato_looks_like_file_name(rest)
+}
+
+/// One line ending in a short extension with a letter in it: `.mp3`,
+/// `.jpeg`, `.m4a` — not the full stop ending a sentence, nor `2.0`.
+fn ato_looks_like_file_name(text: &str) -> bool {
+    if text.contains('\n') {
+        return false;
+    }
+    let Some((stem, ext)) = text.rsplit_once('.') else {
+        return false;
+    };
+    !stem.is_empty()
+        && (1..=5).contains(&ext.chars().count())
+        && ext.chars().all(|c| c.is_ascii_alphanumeric())
+        && ext.chars().any(|c| c.is_ascii_alphabetic())
 }
 
 /// The newest thing the customer said in a conversation, with its files —
@@ -1929,6 +1957,15 @@ mod tests {
         assert!(ato_is_attachment_preview(Some("  ")));
         assert!(!ato_is_attachment_preview(Some("Oi, tudo bem?")));
         assert!(!ato_is_attachment_preview(Some("[urgente] o sistema caiu e ninguém consegue entrar")));
+        // Since the end of November 2026 the file's name follows the word.
+        assert!(ato_is_attachment_preview(Some(
+            "[anexo] 5511999990000 - Cliente Exemplo - BV0000 - 2026-11-30 16-14.mp3"
+        )));
+        assert!(ato_is_attachment_preview(Some("[anexo] comprovante")));
+        assert!(ato_is_attachment_preview(Some("[imagem] IMG_2026.jpeg")));
+        assert!(!ato_is_attachment_preview(Some("[urgente] o sistema caiu de novo.")));
+        assert!(!ato_is_attachment_preview(Some("[dúvida] isso mudou na 2.0")));
+        assert!(!ato_is_attachment_preview(Some("[sem fechar o colchete")));
     }
 
     #[test]

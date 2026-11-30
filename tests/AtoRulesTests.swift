@@ -315,6 +315,19 @@ enum AtoRulesTests {
         check("a sentence in brackets is still words",
               AtoRules.isAttachmentPreview("[urgente] o sistema caiu e ninguém consegue entrar") ? "file" : "words",
               "words")
+        check("[anexo] with the file's name after it is a file",
+              AtoRules.isAttachmentPreview("[anexo] 5511999990000 - Cliente Exemplo - BV0000 - 2026-11-30 16-14.mp3")
+                  ? "file" : "words", "file")
+        check("[anexo] with a name that has no extension is a file",
+              AtoRules.isAttachmentPreview("[anexo] comprovante") ? "file" : "words", "file")
+        check("another tag before a file's name is a file",
+              AtoRules.isAttachmentPreview("[imagem] IMG_2026.jpeg") ? "file" : "words", "file")
+        check("a tag before a sentence with a full stop is words",
+              AtoRules.isAttachmentPreview("[urgente] o sistema caiu de novo.") ? "file" : "words", "words")
+        check("a tag before a version number is words",
+              AtoRules.isAttachmentPreview("[dúvida] isso mudou na 2.0") ? "file" : "words", "words")
+        check("a line that only opens a bracket is words",
+              AtoRules.isAttachmentPreview("[sem fechar o colchete") ? "file" : "words", "words")
         check("the lookup is the newest customer message, with its files",
               AtoRules.latestCustomerMessageQuery(conversationID: "052278c9")
                   .map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&"),
