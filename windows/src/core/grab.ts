@@ -131,12 +131,24 @@ export class Gesture {
  * A dropped island lands under the hand that put it there. Opening it there
  * would undo the drop the moment it happened, so it stays shut until the
  * pointer has left it once.
+ *
+ * The opposite case lives here too. A card opened by a click can come up away
+ * from the pointer: a docked tab's card is centred on the tab, and a tall
+ * tab's top and bottom slots are outside it. The first frame then read as the
+ * pointer leaving, and the card folded in the same breath as it opened. So a
+ * card opened by a click stays until the pointer has been on it once; from
+ * then on, leaving is leaving.
  */
 export class HoverGate {
   private isQuiet = false;
+  private isAwaitingPointer = false;
 
   get quiet(): boolean {
     return this.isQuiet;
+  }
+
+  get awaitingPointer(): boolean {
+    return this.isAwaitingPointer;
   }
 
   afterDrop(): void {
@@ -144,13 +156,35 @@ export class HoverGate {
   }
 
   /**
+   * A click opened the card. A click is the hand asking for it, so whatever
+   * quiet a drop left is over as well.
+   */
+  afterClickOpen(): void {
+    this.isQuiet = false;
+    this.isAwaitingPointer = true;
+  }
+
+  /**
+   * The card went — its X, Escape, a notification's hold, a carry — before the
+   * pointer ever reached it: nothing is waiting any more.
+   */
+  folded(): void {
+    this.isAwaitingPointer = false;
+  }
+
+  /**
    * Whether the pointer counts as over the island: where it is, unless the
-   * island was just put down under it. Asked every frame, inside or not,
-   * because a frame outside is what ends the quiet — `hovering(inside:)` on
-   * the Mac, which once answered "may it open?" with a yes wherever the
-   * pointer was.
+   * island was just put down under it, or just opened by a click and not
+   * reached yet. Asked every frame, inside or not, because a frame outside is
+   * what ends the quiet and a frame inside is what ends the wait —
+   * `hovering(inside:)` on the Mac, which once answered "may it open?" with a
+   * yes wherever the pointer was.
    */
   hovering(inside: boolean): boolean {
+    if (this.isAwaitingPointer) {
+      if (inside) this.isAwaitingPointer = false;
+      return true;
+    }
     if (!this.isQuiet) return inside;
     if (!inside) this.isQuiet = false;
     return false;

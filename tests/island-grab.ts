@@ -61,5 +61,23 @@ check(gate.hovering(false), false, "leaving does not open it either");
 check(gate.hovering(true), true, "coming back does");
 check(gate.hovering(false), false, "and leaving again is a leave");
 
+console.log("\nIslandGrab — opened by a click");
+
+const clicked = new HoverGate();
+clicked.afterClickOpen();
+check(clicked.awaitingPointer, true, "a click-opened card waits for the pointer");
+check(clicked.hovering(false), true, "a pointer off the card still counts as on it");
+check(clicked.hovering(false), true, "…however long it stays off");
+check(clicked.hovering(true), true, "reaching the card ends the wait");
+check(clicked.awaitingPointer, false, "…and nothing is waiting any more");
+check(clicked.hovering(false), false, "leaving after that is a leave");
+clicked.afterClickOpen();
+clicked.folded();
+check(clicked.hovering(false), false, "folded before the pointer got there, elsewhere is elsewhere");
+clicked.afterDrop();
+clicked.afterClickOpen();
+check(clicked.quiet, false, "a click after a drop ends the quiet");
+check(clicked.hovering(false), true, "…and the card it opened waits too");
+
 console.log(failures === 0 ? "\nAll good." : `\n${failures} failed.`);
 process.exit(failures === 0 ? 0 : 1);

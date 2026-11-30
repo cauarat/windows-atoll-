@@ -353,11 +353,18 @@ final class IslandWindowController: NSWindowController {
 
     /// Opens the island from its tab, as a click on the resting bar does —
     /// by hand, so leaving folds it back — then shows `view` if one is asked.
+    ///
+    /// The card is centred on the tab, so a slot near either end of a tall
+    /// tab is outside it, and the pointer that clicked is not on the card it
+    /// opened. `HoverGate` holds the card until the pointer has been on it;
+    /// without that the next poll read a leave and folded it at once.
     private func openFromTab(_ view: IslandView?) {
         guard state.isEnabled, !grab.isCarrying else { return }
         state.tabPickerOpen = false
         if fsm.state != .home { fsm.click() }
         if let view { expand(to: view) }
+        // `fsm.click()` expands synchronously, through `onTransition`.
+        if state.mode == .expanded { hoverGate.afterClickOpen() }
     }
 
     /// The open picker's rectangle in panel coordinates, AppKit y-up — where
@@ -1355,6 +1362,9 @@ final class IslandWindowController: NSWindowController {
         if prev == .expanded {
             SoundEngine.shared.play("close")
             if fsm.isHeldOpen?() != true { state.isPinned = false }
+            // A card that folded before the pointer reached it is not waiting
+            // for it any more: the resting tab's own hover takes over.
+            hoverGate.folded()
         }
     }
 

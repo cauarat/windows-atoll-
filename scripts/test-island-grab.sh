@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Picking the island up: where a press can start it, when a press becomes a
-# drag, and the island staying shut under the hand that just put it down.
+# drag, the island staying shut under the hand that just put it down, and a
+# card opened by a click staying open until the pointer has been on it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/coucou-island-grab.XXXXXX")"

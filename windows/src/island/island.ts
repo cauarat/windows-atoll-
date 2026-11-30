@@ -759,6 +759,9 @@ export class Island {
       this.pages.hideAll();
       // "Logged", "back in 30 min": said, and over once the card has folded.
       Hydration.clearPrompt();
+      // A card that folded before the pointer reached it is not waiting for it
+      // any more: the resting tab's own hover takes over.
+      this.hoverGate.folded();
     }
     this.screenChanged();
     if (mode !== "expanded") {
@@ -2257,12 +2260,19 @@ export class Island {
   /**
    * Opens the island from its tab, as a click on the resting bar does — by
    * hand, so leaving folds it back — then shows `view` if one is asked.
+   *
+   * The card is centred on the tab, so a slot near either end of a tall tab is
+   * outside it, and the pointer that clicked is not on the card it opened.
+   * `HoverGate` holds the card until the pointer has been on it; without that
+   * the next poll read a leave and folded it at once.
    */
   private openFromTab(view: IslandViewName | null) {
     if (!State.settings.enabled || this.carry) return;
     this.setPickerOpen(false);
     if (this.fsm.state !== "home") this.fsm.click();
     if (view) this.setView(view);
+    // `fsm.click()` expands synchronously, through `onTransition`.
+    if (State.mode === "expanded") this.hoverGate.afterClickOpen();
   }
 
   // The card the "+" opens — IslandTabPickerView: every disc the ring can
