@@ -257,6 +257,13 @@ export const Bridge = {
   // "Custom" — src-tauri/src/replicas.rs, and src/replica/ for the page.
   /** A copy's page: where it is, how the island looks, the settings. Null once it is not wanted. */
   replicaBoot: () => call<ReplicaBoot>("replica_boot"),
+  // The app ring's page (src/appRing/, src-tauri/src/app_ring/controller.rs).
+  /** The settings, for the language and the pills' characters. */
+  ringBoot: () => call<Settings>("ring_boot"),
+  /** The ring it was last shown is on screen: opening `seq`. */
+  ringPainted: (seq: number) => call<void>("ring_painted", { seq }),
+  /** A button went down on the ring's page, in its own pixels. */
+  ringClick: (x: number, y: number, right: boolean) => call<void>("ring_click", { x, y, right }),
   /** Whether a copy has anything on screen: Rust shows its window, or hides it. */
   replicaShown: (shown: boolean) => call<void>("replica_shown", { shown }),
   /** A copy was clicked: Rust asks the island to come over ("summon"). */

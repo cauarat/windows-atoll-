@@ -1087,6 +1087,8 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Other open apps": { "es": "Otras apps abiertas", "pt-BR": "Outros apps abertos" },
   "Dock folders": { "es": "Carpetas del Dock", "pt-BR": "Pastas do Dock" },
   "Trash": { "es": "Papelera", "pt-BR": "Lixeira" },
+  "File Explorer": { "es": "Explorador de archivos", "pt-BR": "Explorador de Arquivos" },
+  "Files": { "es": "Archivos", "pt-BR": "Arquivos" },
   "In the Notchy slot": { "es": "En el espacio de Notchy", "pt-BR": "No espaço do Notchy" },
   "From 1 to 9 actions. One that is unavailable greys out in place, so the same flick keeps meaning the same thing.": { "es": "De 1 a 9 acciones. La que no esté disponible se atenúa en su sitio, para que el mismo gesto siga significando lo mismo.", "pt-BR": "De 1 a 9 ações. A que estiver indisponível fica apagada no lugar, para o mesmo gesto continuar valendo." },
   "Look": { "es": "Aspecto", "pt-BR": "Aparência" },

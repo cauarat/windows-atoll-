@@ -1,17 +1,30 @@
 //! The app ring (the "Radial menu"): the Dock in a ring around the pointer —
 //! NotchBuddy/Sources/App/Radial/ on the Mac.
 //!
-//! So far the rules only, with no window and nothing listening: the numbers,
-//! where each slot sits, what a press, a move and a release mean, the
-//! keyboard, and what stands on the ring in which order. They are the part
-//! muscle memory depends on, so each is held to the Mac's own answers through
-//! tests/fixtures/app-ring/ before anything is built on them.
+//! The rules first: the numbers, where each slot sits, what a press, a move
+//! and a release mean, the keyboard, and what stands on the ring in which
+//! order. They are the part muscle memory depends on, so each is held to the
+//! Mac's own answers through tests/fixtures/app-ring/.
 //!
-//! Nothing calls them yet, hence the allowance: it goes with the controller.
+//! On top of them `engine` is the Mac's controller without its window: it
+//! decides everything and asks a `Host` for the machine around it. `protocol`
+//! is what it tells the page that draws.
+//!
+//! `controller` is that host on a real machine: a thread, a window, and
+//! `input`, which is what listens on each system.
+//!
+//! Much of it waits for what stands on it — the apps, the fans — hence the
+//! allowance, which goes as they arrive.
 #![allow(dead_code)]
 
 pub mod catalog;
+pub mod controller;
+pub mod engine;
 pub mod geometry;
 pub mod gesture;
+#[cfg_attr(windows, path = "input_windows.rs")]
+#[cfg_attr(not(windows), path = "input_other.rs")]
+mod input;
 pub mod items;
 pub mod navigator;
+pub mod protocol;
