@@ -1697,6 +1697,8 @@ pub async fn recent_people(limit: usize) -> Result<Vec<Recipient>, String> {
             let phone = text(who.and_then(|w| w.get("PhoneE164")));
             let mut person = Recipient::new("ato", &contact, person_name(name.as_deref(), phone.as_deref()));
             person.detail = phone.map(|p| format!("+{p}")).unwrap_or_default();
+            // What the direct card's Open opens: the conversation in the console.
+            person.external_url = Some(ato_conversation_link(Some(&conversation)));
             person.conversation_id = Some(conversation);
             out.push(person);
         }
@@ -1745,7 +1747,10 @@ pub async fn search_people(term: String) -> Result<Vec<Recipient>, String> {
                 Recipient::new("ato", &contact, person_name(text(row, "DisplayName").as_deref(), phone.as_deref()));
             person.detail = phone.map(|p| format!("+{p}")).unwrap_or_default();
             match reach.get(&contact.to_lowercase()).cloned().unwrap_or(Reach::Start) {
-                Reach::Write(conversation) => person.conversation_id = Some(conversation),
+                Reach::Write(conversation) => {
+                    person.external_url = Some(ato_conversation_link(Some(&conversation)));
+                    person.conversation_id = Some(conversation);
+                }
                 Reach::Open(conversation) => {
                     person.can_write = false;
                     person.external_url = Some(ato_conversation_link(Some(&conversation)));

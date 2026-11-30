@@ -16,6 +16,7 @@ import { renderIntegrationCard, type IntegrationCardHooks } from "./integrations
 import { buildMessage } from "./message";
 import { buildMessages } from "./messages";
 import { buildCompose } from "./compose";
+import { buildDirect } from "./direct";
 import { buildAgenda } from "./agenda";
 import { buildHydration, buildSip } from "./hydration";
 import { buildUpdate } from "./update";
@@ -730,6 +731,7 @@ export function buildViews(
   map.set("timer", buildTimer());
   map.set("messages", buildMessages(actions));
   map.set("compose", buildCompose(actions));
+  map.set("direct", buildDirect(actions));
   map.set("agenda", buildAgenda(actions));
   map.set("hydration", buildHydration(actions));
   map.set("sip", buildSip(actions));

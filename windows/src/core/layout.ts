@@ -31,6 +31,11 @@ export type IslandViewName =
   | "messages"
   /** "New message": pick somebody, then write — from a mascot's fan on the app ring. */
   | "compose"
+  /**
+   * Writing to one person on the message card's own shape — where a person on
+   * the ring's Mattermost or Ato fan leads (`writesOnCard`). `.direct` on the Mac.
+   */
+  | "direct"
   | "timer"
   | "media"
   | "agenda"
@@ -220,6 +225,10 @@ export const VIEW_LAYOUTS: Record<IslandViewName, ViewLayout> = {
   // "New message": the list's geometry, Mochi on the header line after the
   // back chevron, for the same reason and at the same measured x.
   compose: { height: 240, botX: 72, botY: 62, botDiameter: 24, agentMode: "column" },
+  // Writing to one person is the message card's geometry exactly, so the two
+  // read as one card going either way. `islandSize` grows it by what is typed
+  // through `messageCardHeight`, as it does a long message.
+  direct: { height: 160, botX: 62, botY: null, botDiameter: 56, agentMode: "column" },
   // Today's meetings from the commercial panel: the list's geometry, Mochi on
   // the header line. x 36, not the list's 72: a tab has no back chevron in
   // front of his seat (the 30 px button and its 6 px gap).
@@ -424,7 +433,10 @@ export function islandSize(
       // here so every caller gets the same answer. Home counts: it holds the
       // same card, and `bodyOverflow` is already zero unless it is actually
       // showing a message.
-      if (twin === "message" || (twin === "overview" && (attachments > 0 || bodyOverflow > 0))) {
+      // Writing to one person is the same card going the other way, grown by
+      // what is typed rather than by what arrived.
+      if (twin === "message" || twin === "direct"
+          || (twin === "overview" && (attachments > 0 || bodyOverflow > 0))) {
         return { w: EXPANDED_W, h: messageCardHeight(attachments, notice, bodyOverflow) };
       }
       const layout = VIEW_LAYOUTS[twin];

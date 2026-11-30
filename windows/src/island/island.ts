@@ -62,6 +62,8 @@ import { ChristmasMusic, mediaCommand } from "./christmasMusic";
 import type { RingDo } from "../core/appRing/protocol";
 import { NowPlayingControls } from "../views/nowplaying";
 import { Composer } from "./composer";
+import { writesOnCard } from "../core/compose";
+import * as VoiceNote from "./voiceNote";
 import { isFestiveSeason } from "../mochi/character";
 import { t } from "../core/i18n";
 import { GREETING_KEYS, dayPeriod, greetingName } from "../core/greetingName";
@@ -120,15 +122,15 @@ const UPLOAD_VIEWS: ReadonlySet<IslandViewName> = new Set(["upload", "uploading"
  * to take keyboard focus — it is a non-activating window the rest of the time,
  * so whatever you were typing in keeps the cursor.
  */
-const FIELD_VIEWS: ReadonlySet<IslandViewName> = new Set(["prompt", "message", "compose"]);
+const FIELD_VIEWS: ReadonlySet<IslandViewName> = new Set(["prompt", "message", "compose", "direct"]);
 
 /**
  * The field views that are only ever there because they were asked for — the
- * chat from its tab, "New message" from a mascot's fan — so taking the
- * keyboard as they appear is answering a request. The message card is not
- * one: it appears because somebody else wrote.
+ * chat from its tab, "New message" and the direct card from a mascot's fan —
+ * so taking the keyboard as they appear is answering a request. The message
+ * card is not one: it appears because somebody else wrote.
  */
-const ASKED_FOR_VIEWS: ReadonlySet<IslandViewName> = new Set(["prompt", "compose"]);
+const ASKED_FOR_VIEWS: ReadonlySet<IslandViewName> = new Set(["prompt", "compose", "direct"]);
 
 /** The two hydration cards: the only views where Mochi is drawn as a glass. */
 const WATER_VIEWS: ReadonlySet<IslandViewName> = new Set(["hydration", "sip"]);
@@ -1792,6 +1794,9 @@ export class Island {
    * and they have to agree or he floats outside the card.
    */
   private bodyOverflow(): number {
+    // The direct card's body is what is being typed, measured by that card
+    // as it is typed rather than from a message that arrived.
+    if (State.view === "direct") return Composer.draftOverflow;
     const full = State.settings.messageFullBody;
     const message = State.view === "message"
       ? State.activeMessage
@@ -3593,11 +3598,16 @@ export class Island {
       const wasField = left != null && FIELD_VIEWS.has(left);
       this.lastSyncedView = State.view;
       if (left != null) this.dropCaret(left);
-      // "New message" was left: nothing of it waits for the next card — not
-      // a search under way, not a file staged for somebody.
-      if (left === "compose") {
+      // "New message" or the direct card was left: nothing of it waits for
+      // the next card — not a search under way, not a file staged for
+      // somebody, not a clip being recorded for them.
+      if (left === "compose" || left === "direct") {
         Composer.cancel();
         ReplyAttachments.clear();
+      }
+      if (left === "direct") {
+        VoiceNote.cancel();
+        Composer.draftOverflow = 0;
       }
       if (ASKED_FOR_VIEWS.has(State.view)) {
         const asked = State.view;
@@ -3808,11 +3818,13 @@ export class Island {
           ? Composer.cachedRecents(source).find((p) => p.id === what.person) ?? null
           : null;
         // A face the ring showed and the island no longer knows: the list,
-        // rather than a card addressed to nobody.
+        // rather than a card addressed to nobody. Somebody on Mattermost's or
+        // Ato's fan is written to on the direct card, the incoming message's
+        // own shape; WhatsApp's people on the list's card.
         Composer.begin(source, person);
         State.setFocus(what.pill);
         this.openFromTab(null);
-        this.setView("compose");
+        this.setView(person && writesOnCard(source) ? "direct" : "compose");
         return;
       }
       default: return;

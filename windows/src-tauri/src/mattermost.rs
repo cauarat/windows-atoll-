@@ -1237,6 +1237,12 @@ async fn load_teams(
         slugs.entry(id.to_string()).or_insert_with(|| name.to_string());
     }
 
+    // The people's calls build direct conversations' addresses with it.
+    if let Some(team) = &fallback {
+        if let Ok(mut guard) = DIRECT_TEAM.lock() {
+            *guard = Some((base.to_string(), team.clone()));
+        }
+    }
     (slugs, fallback)
 }
 
@@ -1418,6 +1424,19 @@ use crate::compose::{self, Recipient};
 /// with, and the user's id.
 static OWN_ID: Mutex<Option<(String, String, String)>> = Mutex::new(None);
 
+/// The server and the team slug a direct conversation's address is built
+/// with — the first of the user's teams, as the connection loads them
+/// (`load_teams`). The people are asked through their own calls, which never
+/// see the connection's session, so this is how Open finds a team.
+static DIRECT_TEAM: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+/// The team slug known for `base`, if the connection has loaded one.
+fn direct_team(base: &str) -> Option<String> {
+    let guard = DIRECT_TEAM.lock().ok()?;
+    let (server, team) = guard.as_ref()?;
+    (server == base).then(|| team.clone())
+}
+
 /// Why a call for people came back without any: the server's answer, when
 /// there was one to read, and words for the card.
 struct Refusal {
@@ -1507,8 +1526,9 @@ fn deleted(person: &Value) -> bool {
     person.get("delete_at").and_then(Value::as_i64).unwrap_or(0) != 0
 }
 
-/// One of the server's users as somebody to write to.
-fn recipient(person: &Value, channel_id: Option<&str>) -> Option<Recipient> {
+/// One of the server's users as somebody to write to. `place` is the server
+/// and team their direct conversation's address is built with, when known.
+fn recipient(person: &Value, channel_id: Option<&str>, place: Option<(&str, &str)>) -> Option<Recipient> {
     let text = |key: &str| person.get(key).and_then(Value::as_str).unwrap_or_default();
     let id: &str = text("id");
     if id.is_empty() {
@@ -1521,7 +1541,17 @@ fn recipient(person: &Value, channel_id: Option<&str>) -> Option<Recipient> {
     person.detail = format!("@{username}");
     person.conversation_id = channel_id.map(str::to_string);
     person.avatar_key = Some(id.to_string());
+    // What the direct card's Open opens.
+    person.external_url = place.and_then(|(base, team)| compose::mattermost_direct_url(base, team, username));
     Some(person)
+}
+
+/// The server and team a direct conversation's address is built with, once
+/// the connection has loaded the teams.
+fn direct_place() -> Option<(String, String)> {
+    let (base, _, _) = credentials()?;
+    let team: String = direct_team(&base)?;
+    Some((base, team))
 }
 
 /// The people most recently written with, newest first: the direct channels
@@ -1579,6 +1609,7 @@ pub async fn recent_people(limit: usize) -> Result<Vec<Recipient>, String> {
         return Ok(Vec::new());
     }
 
+    let place: Option<(String, String)> = direct_place();
     let ids: Vec<&str> = recent.iter().map(|(user, _)| user.as_str()).collect();
     let users: Value = people_json(reqwest::Method::POST, "api/v4/users/ids", &[], Some(&json!(ids)))
         .await
@@ -1598,7 +1629,7 @@ pub async fn recent_people(limit: usize) -> Result<Vec<Recipient>, String> {
             if deleted(person) {
                 return None;
             }
-            recipient(person, Some(channel))
+            recipient(person, Some(channel), place.as_ref().map(|(b, t)| (b.as_str(), t.as_str())))
         })
         .collect())
 }
@@ -1607,6 +1638,7 @@ pub async fn recent_people(limit: usize) -> Result<Vec<Recipient>, String> {
 /// Not the signed-in user, not a deactivated account, not a bot.
 pub async fn search_people(term: String) -> Result<Vec<Recipient>, String> {
     let me: String = own_id().await.map_err(|r| r.text)?;
+    let place: Option<(String, String)> = direct_place();
     let body: Value = json!({ "term": term, "allow_inactive": false, "limit": compose::SEARCH_LIMIT });
     let found: Value = people_json(reqwest::Method::POST, "api/v4/users/search", &[], Some(&body))
         .await
@@ -1620,7 +1652,7 @@ pub async fn search_people(term: String) -> Result<Vec<Recipient>, String> {
             let bot = person.get("is_bot").and_then(Value::as_bool).unwrap_or(false);
             id != me && !deleted(person) && !bot
         })
-        .filter_map(|person| recipient(person, None))
+        .filter_map(|person| recipient(person, None, place.as_ref().map(|(b, t)| (b.as_str(), t.as_str()))))
         .collect())
 }
 
