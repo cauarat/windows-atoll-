@@ -1,0 +1,141 @@
+// The app ring's numbers, names and defaults — the twin of
+// NotchBuddy/Sources/App/Radial/AppRingCatalog.swift.
+//
+// One table per platform, held to each other by tests/app-ring-parity.ts over
+// tests/fixtures/app-ring/catalog.tsv, so the Mac, this port and the design
+// canvas ("Notchy — Menu radial") cannot drift. English on purpose, like every
+// parity table: these are keys and numbers, translated only where they are
+// drawn.
+
+export const APP_RING = {
+  // Geometry (CSS pixels, the Mac's points)
+  iconSize: 48,
+  iconGap: 14,
+  slotPitch: 62,
+  /** The ring takes the smallest tier that fits, so the slots only move when the count crosses one. */
+  tiers: [8, 12, 16, 20, 24] as readonly number[],
+  maxSlots: 24,
+  minRadius: 112,
+  bandWidth: 68,
+  /** How far the pointer has to travel from where it was pressed before a direction counts. */
+  deadZone: 24,
+  /** Past the ring's outer edge by this much, a flick cancels instead. */
+  cancelBeyond: 120,
+  /** In click mode, how far past the ring a hover or a click still counts. */
+  stickyReach: 60,
+  screenMargin: 12,
+  runningDotInset: 29.5,
+  markerInset: 9,
+
+  // Magnification
+  targetScale: 1.35,
+  waveWidth: 1.1,
+  fanAnchorScale: 1.18,
+
+  // Fans
+  fanGap: 22,
+  fanItemSize: 44,
+  fanItemGap: 12,
+  fanArcMax: 9,
+
+  // Timing (seconds)
+  /** A press released this fast without aiming leaves the ring open for a click. */
+  quickPress: 0.3,
+  /** A second press this soon after the first, still in the dead zone, goes back to the previous app. */
+  doublePress: 0.45,
+  fanDwell: 0.25,
+
+  // Motion
+  openResponse: 0.22,
+  openDamping: 0.82,
+  aimResponse: 0.18,
+  aimDamping: 0.86,
+  openScaleFrom: 0.88,
+  closeDuration: 0.12,
+
+  // The Notchy slot
+  notchyActionsMin: 1,
+  notchyActionsMax: 9,
+
+  // Mascots: a dark tile the size and shape of a Dock icon's artwork.
+  mascotTile: 40,
+  mascotCorner: 9,
+  mascotBody: 26,
+  mascotBadge: 14,
+} as const;
+
+/** How the ring is drawn. `liquidGlass` is the Mac's (macOS 26); here it resolves to `glass`. */
+export type AppRingLook = "auto" | "liquidGlass" | "glass" | "outline";
+
+export const APP_RING_LOOKS: readonly AppRingLook[] = ["auto", "liquidGlass", "glass", "outline"];
+
+export const APP_RING_LOOK_TITLE: Record<AppRingLook, string> = {
+  auto: "Automatic",
+  liquidGlass: "Liquid Glass",
+  glass: "Glass",
+  outline: "Outline",
+};
+
+/**
+ * The look actually drawn — `AppRingLook.resolve`. Reduced transparency and
+ * forced contrast win over any choice. Liquid Glass does not exist outside
+ * macOS 26, so it is the frosted glass, as on an older Mac.
+ */
+export function resolveLook(
+  requested: AppRingLook, reduceTransparency: boolean, increaseContrast: boolean,
+): "glass" | "outline" {
+  if (reduceTransparency || increaseContrast) return "outline";
+  return requested === "outline" ? "outline" : "glass";
+}
+
+/** The colour of the target's glow and the marker that points at it. */
+export type AppRingAccent = "system" | "blue" | "purple" | "pink" | "orange" | "green" | "graphite";
+
+export const APP_RING_ACCENTS: readonly AppRingAccent[] =
+  ["system", "blue", "purple", "pink", "orange", "green", "graphite"];
+
+/** Null follows the system's own accent colour. */
+export const APP_RING_ACCENT_HEX: Record<AppRingAccent, string | null> = {
+  system: null,
+  blue: "#0A84FF",
+  purple: "#BF5AF2",
+  pink: "#FF375F",
+  orange: "#FF9F0A",
+  green: "#30D158",
+  graphite: "#8E8E93",
+};
+
+/** The mouse's side buttons, as the second way in. */
+export type AppRingSideButton = "off" | "back" | "forward";
+
+export const APP_RING_SIDE_BUTTONS: readonly AppRingSideButton[] = ["off", "back", "forward"];
+
+/** The Mac's CGEvent button number: 3 and 4 are XBUTTON1 and XBUTTON2 here. */
+export const APP_RING_SIDE_BUTTON_NUMBER: Record<AppRingSideButton, number | null> = {
+  off: null,
+  back: 3,
+  forward: 4,
+};
+
+export const APP_RING_SIDE_BUTTON_TITLE: Record<AppRingSideButton, string> = {
+  off: "Not used",
+  back: "Back button",
+  forward: "Forward button",
+};
+
+/** `AppRingCatalog.Defaults`. Three fingers and haptics are the Mac's alone. */
+export const APP_RING_DEFAULTS = {
+  enabled: false,
+  middleButton: true,
+  sideButton: "off" as AppRingSideButton,
+  shortcutEnabled: true,
+  doublePress: true,
+  showDock: true,
+  showOtherApps: true,
+  showDockFolders: true,
+  showTrash: true,
+  showNotchy: true,
+  showMascots: true,
+  look: "auto" as AppRingLook,
+  accent: "system" as AppRingAccent,
+} as const;

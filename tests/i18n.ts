@@ -74,6 +74,9 @@ const PARITY_TABLES = [
   "windows/src/mochi/character.ts",
   "windows/src/core/edgeRing.ts",
   "windows/src/core/pillPresence.ts",
+  "windows/src/core/appRing/catalog.ts",
+  "windows/src/core/appRing/actions.ts",
+  "windows/src/core/appRing/mascots.ts",
   "windows/src/settings/sections.ts",
 ];
 for (const rel of PARITY_TABLES) {

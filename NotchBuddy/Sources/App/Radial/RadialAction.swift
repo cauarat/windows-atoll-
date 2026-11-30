@@ -63,4 +63,17 @@ enum RadialAction: String, CaseIterable, Identifiable, Codable, Sendable {
         }
         return out.isEmpty ? defaults : out
     }
+
+    /// The table as tab-separated lines, for the parity test.
+    static func dumpLines() -> [String] {
+        var out = allCases.map { ["action", $0.rawValue, $0.title, $0.icon].joined(separator: "\t") }
+        out.append(["defaults", defaults.map(\.rawValue).joined(separator: ",")].joined(separator: "\t"))
+        let stored: [[String]?] = [nil, [], ["clipboard", "gone", "clipboard", "timer"], ["nope"],
+                                   allCases.map(\.rawValue) + ["openIsland"]]
+        for list in stored {
+            out.append(["sanitized", list.map { $0.isEmpty ? "-" : $0.joined(separator: ",") } ?? "nil",
+                        sanitized(list).map(\.rawValue).joined(separator: ",")].joined(separator: "\t"))
+        }
+        return out
+    }
 }

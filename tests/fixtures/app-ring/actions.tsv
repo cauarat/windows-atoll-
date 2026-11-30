@@ -1,0 +1,15 @@
+action	openIsland	Open Notchy	capsule.fill
+action	clipboard	Clipboard	doc.on.clipboard
+action	timer	Focus timer	timer
+action	playPause	Play / Pause	playpause.fill
+action	nextTrack	Next	forward.fill
+action	previousTrack	Previous	backward.fill
+action	muteSounds	Sounds	speaker.wave.2
+action	settings	Settings	gearshape
+action	agents	AI Agents	sparkles
+defaults	openIsland,clipboard,playPause,nextTrack,timer,settings
+sanitized	nil	openIsland,clipboard,playPause,nextTrack,timer,settings
+sanitized	-	openIsland,clipboard,playPause,nextTrack,timer,settings
+sanitized	clipboard,gone,clipboard,timer	clipboard,timer
+sanitized	nope	openIsland,clipboard,playPause,nextTrack,timer,settings
+sanitized	openIsland,clipboard,timer,playPause,nextTrack,previousTrack,muteSounds,settings,agents,openIsland	openIsland,clipboard,timer,playPause,nextTrack,previousTrack,muteSounds,settings,agents

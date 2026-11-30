@@ -6,7 +6,7 @@
 // point: these are the rules muscle memory depends on, and the Windows twin is
 // held to the same answers through tests/fixtures/app-ring/.
 //
-// Run with scripts/test-app-ring.sh. `--dump catalog|geometry|mascots` prints
+// Run with scripts/test-app-ring.sh. `--dump catalog|geometry|actions|mascots` prints
 // the tables the parity test compares.
 
 import CoreGraphics
@@ -31,6 +31,7 @@ enum AppRingTests {
             case "catalog": AppRingCatalog.dumpLines().forEach { print($0) }
             case "geometry": AppRingGeometry.dumpLines().forEach { print($0) }
             case "mascots": AppRingMascots.dumpLines().forEach { print($0) }
+            case "actions": RadialAction.dumpLines().forEach { print($0) }
             default: print("unknown table \(args[i + 1])"); exit(2)
             }
             return

@@ -1,0 +1,52 @@
+iconSize	48.000
+iconGap	14.000
+slotPitch	62.000
+tiers	8,12,16,20,24
+maxSlots	24
+minRadius	112.000
+bandWidth	68.000
+deadZone	24.000
+cancelBeyond	120.000
+stickyReach	60.000
+screenMargin	12.000
+runningDotInset	29.500
+markerInset	9.000
+targetScale	1.350
+waveWidth	1.100
+fanAnchorScale	1.180
+fanGap	22.000
+fanItemSize	44.000
+fanItemGap	12.000
+fanArcMax	9
+quickPress	0.300
+doublePress	0.450
+fanDwell	0.250
+openResponse	0.220
+openDamping	0.820
+aimResponse	0.180
+aimDamping	0.860
+openScaleFrom	0.880
+closeDuration	0.120
+notchyActions	1-9
+mascotTile	40.000
+mascotCorner	9.000
+mascotBody	26.000
+mascotBadge	14.000
+look.auto	Automatic
+look.liquidGlass	Liquid Glass
+look.glass	Glass
+look.outline	Outline
+accent.system	system
+accent.blue	#0A84FF
+accent.purple	#BF5AF2
+accent.pink	#FF375F
+accent.orange	#FF9F0A
+accent.green	#30D158
+accent.graphite	#8E8E93
+side.off	-
+side.back	3
+side.forward	4
+trackpad.off	Not used
+trackpad.click	Click with three fingers
+trackpad.tap	Tap with three fingers
+trackpad.both	Click or tap with three fingers
