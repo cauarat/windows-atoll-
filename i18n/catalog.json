@@ -4342,6 +4342,14 @@
     "es": "Mostrar en el Finder",
     "pt-BR": "Mostrar no Finder"
   },
+  "Show in File Explorer": {
+    "es": "Mostrar en el Explorador de archivos",
+    "pt-BR": "Mostrar no Explorador de Arquivos"
+  },
+  "Minimize": {
+    "es": "Minimizar",
+    "pt-BR": "Minimizar"
+  },
   "Radial menu settings…": {
     "es": "Ajustes del menú radial…",
     "pt-BR": "Configurações do menu radial…"

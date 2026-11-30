@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use windows::core::{Interface, BOOL, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, SIZE};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, POINT, SIZE, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{DeleteObject, HGDIOBJ};
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
@@ -35,13 +35,13 @@ use windows::Win32::UI::Shell::{
     IShellItemImageFactory, IShellLinkW, SHCreateItemFromParsingName, ShellLink, SIIGBF_ICONONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
+    BringWindowToTop, EnumWindows, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PeekMessageW,
-    SetForegroundWindow, ShowWindow, SwitchToThisWindow, GWL_EXSTYLE, GW_OWNER, MSG, PM_NOREMOVE, SW_RESTORE,
-    WM_USER, WS_EX_TOOLWINDOW,
+    PostMessageW, SetForegroundWindow, ShowWindow, SwitchToThisWindow, WindowFromPoint, GA_ROOT, GWL_EXSTYLE,
+    GW_OWNER, MSG, PM_NOREMOVE, SW_MINIMIZE, SW_RESTORE, WM_CLOSE, WM_USER, WS_EX_TOOLWINDOW,
 };
 
-use super::items::{PinnedApp, RunningApp};
+use super::items::{Home, PinnedApp, RunningApp};
 use crate::media_app::imp::{bitmap_pixels, encode_png, file_icon, image_path};
 use crate::{log, platform};
 
@@ -55,6 +55,28 @@ const BIN: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
 /// The name an app is known by: its program's path, lower-cased.
 pub fn app_id(path: &str) -> String {
     path.to_lowercase()
+}
+
+/// The app that is always on the ring, at 12 o'clock: Explorer.
+pub fn home(lang: &str) -> Home {
+    let path = home_path();
+    Home { app_id: app_id(&path), path, title: crate::i18n::t(lang, "File Explorer") }
+}
+
+pub fn home_id() -> String {
+    app_id(&home_path())
+}
+
+fn home_path() -> String {
+    let root = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".to_string());
+    format!(r"{root}\explorer.exe")
+}
+
+/// The bin, in an Explorer window.
+pub fn open_bin() {
+    let mut command = std::process::Command::new("explorer.exe");
+    command.arg("shell:RecycleBinFolder");
+    let _ = platform::no_console(&mut command).spawn();
 }
 
 /// Once per thread that calls in here: the shell's objects are COM's, and
@@ -377,6 +399,12 @@ pub fn icon(path: &str) -> Option<String> {
     address
 }
 
+/// A running program's icon is its file's (`icon`): its windows have none of
+/// their own to fall back on.
+pub fn window_icon(_id: &str) -> Option<String> {
+    None
+}
+
 /// The bin's icon, full or empty as it stands: kept for a few seconds only,
 /// for that reason.
 pub fn bin_icon() -> Option<String> {
@@ -484,6 +512,57 @@ pub fn activate(id: &str, path: Option<&str>) {
     match path {
         Some(path) => open(path),
         None => log::line(format!("app ring: nothing to open for {id}")),
+    }
+}
+
+/// An app's windows, as they were when the ring last listed them.
+fn windows_of(id: &str) -> Vec<isize> {
+    WINDOWS.lock().ok().and_then(|g| g.as_ref().and_then(|w| w.get(id).cloned())).unwrap_or_default()
+}
+
+/// Puts an app's windows away — the taskbar's own "minimize", which is what
+/// hiding an app is here.
+pub fn minimize(id: &str) {
+    for hwnd in windows_of(id) {
+        unsafe {
+            let _ = ShowWindow(HWND(hwnd as *mut core::ffi::c_void), SW_MINIMIZE);
+        }
+    }
+}
+
+/// Asks an app to close, a window at a time, the way its own X does: it may
+/// still ask about what is unsaved.
+pub fn quit(id: &str) {
+    for hwnd in windows_of(id) {
+        unsafe {
+            let _ = PostMessageW(Some(HWND(hwnd as *mut core::ffi::c_void)), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+/// Explorer, with the file selected.
+pub fn reveal(path: &str) {
+    let mut command = std::process::Command::new("explorer.exe");
+    command.arg(format!("/select,{path}"));
+    let _ = platform::no_console(&mut command).spawn();
+}
+
+/// The app whose window is under a point of the screen, by its id: what a
+/// click there would go to. None for the desktop, the taskbar, or a window
+/// whose program cannot be asked about.
+pub fn app_under(x: i32, y: i32) -> Option<String> {
+    unsafe {
+        let window = WindowFromPoint(POINT { x, y });
+        if window.is_invalid() {
+            return None;
+        }
+        let root = GetAncestor(window, GA_ROOT);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(if root.is_invalid() { window } else { root }, Some(&mut pid));
+        if pid == 0 {
+            return None;
+        }
+        image_path(pid).map(|path| app_id(&path))
     }
 }
 

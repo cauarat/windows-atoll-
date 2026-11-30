@@ -1071,6 +1071,8 @@
 "Keep in Ring" = "Keep in Ring";
 "Remove from Ring" = "Remove from Ring";
 "Show in Finder" = "Show in Finder";
+"Show in File Explorer" = "Show in File Explorer";
+"Minimize" = "Minimize";
 "Radial menu settings…" = "Radial menu settings…";
 "Press the middle mouse button — or ⌥Space — to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click." = "Press the middle mouse button — or ⌥Space — to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click.";
 "Open it with" = "Open it with";

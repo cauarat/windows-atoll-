@@ -49,3 +49,6 @@
   font-size: 11px;
   color: #f5a524;
 }
+
+/* "no app", beside the line that asks which apps keep their middle click. */
+.radial-none { font-size: 11px; }

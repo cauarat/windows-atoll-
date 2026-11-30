@@ -302,8 +302,12 @@ export const Bridge = {
   ringDescribeApp: (path: string) => call<RingApp>("ring_describe_app", { path }),
   /** Why the ring's shortcut is not registered, if it was asked for and refused. */
   ringShortcutError: () => call<string | null>("ring_shortcut_error"),
+  /** Whether the ring can be opened on this machine: always on Windows, under X on Linux. */
+  ringAvailable: () => call<boolean>("ring_available"),
   /** Opens the ring in the middle of the main display, for clicking. */
   ringShow: () => call<void>("ring_show"),
+  /** An entry of a slot's menu was clicked, by its id; null when the menu is put away without one. */
+  ringMenu: (id: string | null) => call<void>("ring_menu", { id }),
   /** The ring it was last shown is on screen: opening `seq`. */
   ringPainted: (seq: number) => call<void>("ring_painted", { seq }),
   /** A button went down on the ring's page, in its own pixels. */

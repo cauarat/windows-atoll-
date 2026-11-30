@@ -30,17 +30,23 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 /** Panes Windows does not have yet: their rows are hidden until they land. */
 export const PENDING: ReadonlySet<string> = new Set(["aiagents"]);
 
-/**
- * Panes that exist on Windows and not yet on Linux, which shares this window.
- * The app ring has nothing listening for it there so far — no mouse grab on
- * X11, no portal shortcut on Wayland — so its pane would be switches that
- * switch nothing (docs/parity, IC-G07).
- */
-export const PENDING_ON_LINUX: ReadonlySet<string> = new Set(["radial"]);
-
 const ON_LINUX = typeof navigator !== "undefined" && /\b(Linux|X11)\b/.test(navigator.userAgent);
 
-const pending = (id: string): boolean => PENDING.has(id) || (ON_LINUX && PENDING_ON_LINUX.has(id));
+/**
+ * Whether the app ring can be opened on this machine. Always on Windows. On
+ * Linux only where there is an X server to listen through — under Wayland
+ * nothing can take the middle click or say where the pointer is — so there
+ * its pane is kept away until Rust says otherwise (`ring_available`):
+ * switches that switch nothing are worse than no pane.
+ */
+let ringAvailable = !ON_LINUX;
+
+/** What Rust answered. Before the sidebar is drawn. */
+export function setRingAvailable(available: boolean): void {
+  ringAvailable = available;
+}
+
+const pending = (id: string): boolean => PENDING.has(id) || (id === "radial" && !ringAvailable);
 
 /** Where Settings opens when nothing else is asked for. */
 export const DEFAULT_SECTION = "general";

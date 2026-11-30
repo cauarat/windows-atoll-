@@ -39,22 +39,6 @@ use super::gesture::{ButtonGate, Decision, Source};
 use super::navigator::Key;
 use crate::{log, platform};
 
-/// The name of the app that is always on the ring, at 12 o'clock — Explorer —
-/// as a catalogue key.
-pub const HOME_TITLE: &str = "File Explorer";
-
-pub fn home_path() -> String {
-    let root = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".to_string());
-    format!(r"{root}\explorer.exe")
-}
-
-/// The bin, in an Explorer window.
-pub fn open_bin() {
-    let mut command = std::process::Command::new("explorer.exe");
-    command.arg("shell:RecycleBinFolder");
-    let _ = platform::no_console(&mut command).spawn();
-}
-
 /// The system's own "no", which is what the Mac's beep is.
 pub fn beep() {
     unsafe {
@@ -64,6 +48,20 @@ pub fn beep() {
 
 pub fn cursor() -> Option<(f64, f64)> {
     platform::cursor_physical()
+}
+
+/// Nothing has to be found first here: the hooks are always there to install.
+pub fn available() -> bool {
+    true
+}
+
+/// The ring's window needs nothing more than how it is built.
+pub fn prepare(_win: &tauri::WebviewWindow) {}
+
+/// Nor a ring drawn ahead of time (controller.rs `rehearse`): its first is on
+/// screen in under a tenth of a second as it is.
+pub fn rehearses() -> bool {
+    false
 }
 
 /// Keeps the ring's window over everything, without giving it the foreground.
@@ -91,6 +89,25 @@ static GATE: Mutex<Option<ButtonGate>> = Mutex::new(None);
 static TAKEN: AtomicU32 = AtomicU32::new(0);
 /// The keys the ring took the press of.
 static KEYS_TAKEN: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+/// The apps that keep their middle click, by id.
+static KEEP_THEIR_CLICK: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Which apps the trigger is let through to.
+pub fn pass_through(ids: Vec<String>) {
+    if let Ok(mut kept) = KEEP_THEIR_CLICK.lock() {
+        *kept = ids;
+    }
+}
+
+/// Whether the window under a point belongs to an app that keeps its click.
+fn keeps_its_click(x: i32, y: i32) -> bool {
+    let Ok(kept) = KEEP_THEIR_CLICK.lock() else { return false };
+    if kept.is_empty() {
+        return false;
+    }
+    super::apps::app_under(x, y).is_some_and(|id| kept.contains(&id))
+}
 
 /// Which mouse buttons open the ring. Neither: the mouse hook goes away.
 pub fn listen(middle: bool, side: u8) {
@@ -305,7 +322,10 @@ fn button(message: u32, info: &MSLLHOOKSTRUCT) -> bool {
     if let Some(source) = source {
         let Ok(mut guard) = GATE.lock() else { return false };
         let gate = guard.get_or_insert_with(ButtonGate::default);
-        let decision = if down { gate.trigger_down(id, open, false) } else { gate.up(id) };
+        // An app the user lets keep its middle click, under the pointer:
+        // asked only as the button goes down, and only while the ring is shut.
+        let kept = down && !open && keeps_its_click(info.pt.x, info.pt.y);
+        let decision = if down { gate.trigger_down(id, open, kept) } else { gate.up(id) };
         return match decision {
             Decision::Pass => false,
             Decision::Swallow { report } => {
@@ -321,7 +341,9 @@ fn button(message: u32, info: &MSLLHOOKSTRUCT) -> bool {
     // release goes where its press went.
     let bit = 1u32 << id;
     if down {
-        if !open {
+        // A menu is up: the click is for the ring's window, where the menu
+        // is drawn, and the page says what was clicked.
+        if !open || controller::menu_open() {
             return false;
         }
         TAKEN.fetch_or(bit, Ordering::Relaxed);

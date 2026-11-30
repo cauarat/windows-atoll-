@@ -17,9 +17,7 @@
 //! one step rather than a negotiation.
 //!
 //! It listens when Settings says so (`appRing` in settings.json, `apply`),
-//! and in a debug build when NOTCHY_RING names a trigger. Explorer, the bin,
-//! Notchy and the pills' mascots stand on it so far; the taskbar's apps and
-//! the running ones follow.
+//! and in a debug build when NOTCHY_RING names a trigger.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -29,14 +27,14 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 use super::catalog as c;
-use super::engine::{Appearance, Choice, FanButton, FanRun, Host, RingCore};
+use super::engine::{self, Appearance, Choice, FanButton, FanRun, Host, RingCore};
 use super::fans::{self, MascotAction, Presence};
 use super::input;
 use super::geometry::{Point, Rect};
 use super::gesture::{Input, Source};
-use super::items::{self, Composition, Home, Item, Kind, Mascot, Pin, Titles};
+use super::items::{self, Composition, Group, Item, Kind, Mascot, Pin, Titles};
 use super::navigator::Key;
-use super::prefs::RingSettings;
+use super::prefs::{RingPin, RingSettings};
 use super::actions;
 use super::apps;
 use super::protocol::{RingFanItem, RingLine, RingPatch, RingSnapshot};
@@ -60,8 +58,12 @@ pub enum Message {
     InputReset,
     /// The page has drawn the ring it was last shown.
     Painted(u64),
+    /// The ring's page has loaded and is listening.
+    PageReady,
     /// The island's pills, or what is playing, changed.
     Pills,
+    /// An entry of the menu was chosen, by its id, or the menu was put away.
+    Menu(Option<String>),
     /// Debug: open the ring in the middle of the main display, for clicking.
     Preview,
     /// Notchy was turned off, or is quitting.
@@ -130,6 +132,34 @@ static PILLS: Mutex<Option<(serde_json::Value, Pills)>> = Mutex::new(None);
 
 static SENDER: OnceLock<Mutex<Option<Sender<Message>>>> = OnceLock::new();
 static OPEN: AtomicBool = AtomicBool::new(false);
+/// A menu is up over the ring. Read by the hook: while it is, other buttons
+/// go to the ring's window, whose page is where the menu is.
+static MENU: AtomicBool = AtomicBool::new(false);
+
+/// Whether a menu is up over the ring.
+pub fn menu_open() -> bool {
+    MENU.load(Ordering::Relaxed)
+}
+
+/// One line of a slot's menu, as the page draws it.
+#[derive(serde::Serialize, Clone, Debug)]
+struct MenuEntry {
+    id: &'static str,
+    /// In the user's language already.
+    title: String,
+    checked: bool,
+    /// A rule above this entry.
+    separator: bool,
+}
+
+/// A slot's menu: where the pointer was, in the page's own pixels, and what
+/// it offers.
+#[derive(serde::Serialize, Clone, Debug)]
+struct MenuShown {
+    x: f64,
+    y: f64,
+    entries: Vec<MenuEntry>,
+}
 static START: OnceLock<Instant> = OnceLock::new();
 
 /// Hands the ring's thread something to hear. Nothing happens when there is
@@ -217,6 +247,10 @@ struct Machine {
     hide_at: Option<Instant>,
     /// The press that opened the ring, to say how long the first frame took.
     pressed_at: Option<Instant>,
+    /// How much of that had gone when the page was told what to draw.
+    told_after: Option<Duration>,
+    /// A ring being drawn out of sight: since when, and until when at most.
+    rehearsing: Option<(Instant, Instant)>,
     showing: u64,
     pills: Pills,
     /// Whether the output has a volume to set, asked when the pointer
@@ -224,13 +258,144 @@ struct Machine {
     has_volume: bool,
     /// The ring's settings as they were when it last opened.
     prefs: RingSettings,
+    /// What the menu that is up is about.
+    menu: Option<Item>,
     /// The people the open fan was built with. Kept until another fan opens:
     /// a list refreshed meanwhile is for the next time, since one that
     /// changed under the pointer would move every button after it.
     fan_people: Vec<Person>,
 }
 
+/// How long a rehearsal may wait for the page to say it has drawn.
+const REHEARSAL_LIMIT: Duration = Duration::from_secs(6);
+/// And how long it goes on after that: the frames of a ring arriving.
+const REHEARSAL_TAIL: Duration = Duration::from_millis(400);
+
 impl Machine {
+    /// Has the page draw a ring where nobody sees it, as soon as it says it
+    /// is listening.
+    ///
+    /// The first ring a page draws costs what no later one does. Under X, on
+    /// a display with no graphics card, it was on screen 2.2 s after the
+    /// press, and the ones after it in 70 to 150 ms — as quick after half a
+    /// minute of nothing as straight away. Showing the empty window ahead of
+    /// time changed nothing: it is the drawing that is slow, not the window.
+    /// So the page draws what a press would show, on a window the size it
+    /// will have, beyond the corner every display starts from; the first
+    /// ring anyone sees then takes 0.5 to 0.7 s there. What is left of it was
+    /// not moved by keeping the window mapped out of sight instead of hidden,
+    /// nor by leaving a pixel of the rehearsal on the screen: both were tried
+    /// and measured. Windows' first ring is as quick as its tenth and
+    /// rehearses nothing (`input::rehearses`).
+    fn rehearse(&mut self, core: &RingCore) {
+        if !input::rehearses() || core.is_open() || self.hide_at.is_some() || self.rehearsing.is_some() {
+            return;
+        }
+        let attached = monitors::attached(&self.app);
+        let Some(main) = attached.first() else { return };
+        let frame = main.frame();
+        let Some(space) = space_at(&self.app, frame.x + frame.w / 2.0, frame.y + frame.h / 2.0) else { return };
+        let Some(win) = self.window() else { return };
+        let snapshot = engine::rehearsal(self, space.work);
+        let (width, height) = (space.width.round().max(1.0), space.height.round().max(1.0));
+        let _ = win.set_position(PhysicalPosition::new(-(width as i32) - 64, -(height as i32) - 64));
+        let _ = win.set_size(PhysicalSize::new(width as u32, height as u32));
+        let _ = win.show();
+        self.tell_pills();
+        self.emit("ring-show", snapshot);
+        let now = Instant::now();
+        self.rehearsing = Some((now, now + REHEARSAL_LIMIT));
+    }
+
+    /// Puts a rehearsal away, drawn or not: a press does not wait for one.
+    fn end_rehearsal(&mut self) {
+        if self.rehearsing.take().is_none() {
+            return;
+        }
+        self.emit("ring-hide", false);
+        if let Some(win) = self.window() {
+            let _ = win.hide();
+        }
+    }
+
+    /// Hands the page the island's pills as they were last said.
+    fn tell_pills(&self) {
+        if let Ok(guard) = PILLS.lock() {
+            if let Some((raw, _)) = guard.as_ref() {
+                self.emit("ring-pills", raw.clone());
+            }
+        }
+    }
+
+    fn put_menu_away(&mut self) {
+        if self.menu.take().is_some() {
+            MENU.store(false, Ordering::Relaxed);
+            self.emit("ring-menu", None::<MenuShown>);
+        }
+    }
+
+    /// What a slot's menu offers — `AppRingController.showMenu`. Empty for a
+    /// slot that has none.
+    fn menu_for(&self, item: &Item) -> Vec<MenuEntry> {
+        let lang = self.language();
+        let entry = |id: &'static str, key: &str| MenuEntry { id, title: i18n::t(&lang, key), checked: false, separator: false };
+        let after_rule = |mut e: MenuEntry| {
+            e.separator = true;
+            e
+        };
+        match item.kind {
+            Kind::App => {
+                let id = item.app_id.as_deref().unwrap_or(&item.id);
+                let mut entries = if item.is_running {
+                    vec![entry("open", "Show"), entry("hide", "Minimize"), entry("quit", "Quit")]
+                } else {
+                    vec![entry("open", "Open")]
+                };
+                let pinned = self.prefs.pinned.iter().any(|p| p.id == id);
+                let mut ruled = false;
+                // What the taskbar keeps is on the ring already.
+                if item.group != Group::Start || pinned {
+                    let mut keep = after_rule(entry("keep", "Keep in Ring"));
+                    keep.checked = pinned;
+                    entries.push(keep);
+                    ruled = true;
+                }
+                // The file manager is the one fixed point: it stays.
+                if id != apps::home_id() {
+                    let remove = entry("remove", "Remove from Ring");
+                    entries.push(if ruled { remove } else { after_rule(remove) });
+                }
+                // Where the program is: a file to show on Windows. On Linux
+                // an app is a launcher entry, and its folder says nothing.
+                if cfg!(windows) && (item.path.is_some() || std::path::Path::new(id).is_absolute()) {
+                    entries.push(after_rule(entry("reveal", "Show in File Explorer")));
+                }
+                entries
+            }
+            Kind::Folder => vec![entry("open", "Open"), entry("remove", "Remove from Ring")],
+            Kind::Trash => vec![entry("open", "Open")],
+            Kind::Notchy => vec![entry("settings", "Radial menu settings…")],
+            Kind::Mascot => vec![entry("open", "Open"), entry("remove", "Remove from Ring")],
+            Kind::More => Vec::new(),
+        }
+    }
+
+    /// Changes the ring's settings from the ring itself: saved, and said to
+    /// every page, the way Settings' own changes are.
+    fn change_settings(&mut self, change: impl FnOnce(&mut RingSettings)) {
+        let Some(shared) = self.app.try_state::<crate::Shared>() else { return };
+        let updated = {
+            let Ok(mut settings) = shared.settings.lock() else { return };
+            change(&mut settings.app_ring);
+            settings.clone()
+        };
+        self.prefs = updated.app_ring.clone();
+        if let Err(err) = crate::settings::save(&updated) {
+            log::line(format!("app ring: could not save its settings — {err}"));
+        }
+        let _ = self.app.emit("settings-changed", updated);
+    }
+
     /// The ring's settings as they are now.
     fn read_prefs(&mut self) {
         if let Some(shared) = self.app.try_state::<crate::Shared>() {
@@ -372,6 +537,7 @@ impl Machine {
         match builder.build() {
             Ok(win) => {
                 crate::web::keep_hosting(&win);
+                input::prepare(&win);
                 win.on_window_event(|event| {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
@@ -409,8 +575,7 @@ impl Host for Machine {
     fn compose(&mut self) -> Composition {
         self.read_prefs();
         let lang = self.language();
-        let home_path = input::home_path();
-        let home = Home { app_id: apps::app_id(&home_path), path: home_path, title: i18n::t(&lang, input::HOME_TITLE) };
+        let home = apps::home(&lang);
         let titles = Titles { trash: i18n::t(&lang, "Trash"), notchy: "Notchy".to_string() };
         // The pills that are switched on, in the order the island lists them.
         let mascots: Vec<Mascot> = self
@@ -440,7 +605,11 @@ impl Host for Machine {
                 // A running app's own program first: a shortcut's icon wears
                 // the shell's little arrow.
                 let program = item.app_id.as_deref().filter(|id| std::path::Path::new(id).is_absolute());
-                program.and_then(apps::icon).or_else(|| item.path.as_deref().and_then(apps::icon))
+                program
+                    .and_then(apps::icon)
+                    .or_else(|| item.path.as_deref().and_then(apps::icon))
+                    // An app nothing on disk draws: what its window carries.
+                    .or_else(|| apps::window_icon(item.app_id.as_deref().unwrap_or(&item.id)))
             }
             Kind::Trash => apps::bin_icon(),
             Kind::Notchy => apps::own_icon(),
@@ -559,12 +728,9 @@ impl Host for Machine {
         input::above(&win);
         // The pills first, each time: a page that loaded after the island
         // last spoke would otherwise draw mascots it knows nothing about.
-        if let Ok(guard) = PILLS.lock() {
-            if let Some((raw, _)) = guard.as_ref() {
-                self.emit("ring-pills", raw.clone());
-            }
-        }
+        self.tell_pills();
         self.emit("ring-show", snapshot.clone());
+        self.told_after = self.pressed_at.map(|at| at.elapsed());
         OPEN.store(true, Ordering::Relaxed);
     }
 
@@ -574,6 +740,7 @@ impl Host for Machine {
 
     fn hide(&mut self, animated: bool) {
         OPEN.store(false, Ordering::Relaxed);
+        self.put_menu_away();
         self.emit("ring-hide", animated);
         let wait = if animated { c::CLOSE_DURATION + 0.04 } else { 0.0 };
         self.hide_at = Some(Instant::now() + Duration::from_secs_f64(wait));
@@ -595,7 +762,7 @@ impl Host for Machine {
     fn run(&mut self, choice: Choice) {
         match choice {
             Choice::Open(item) => match item.kind {
-                Kind::Trash => input::open_bin(),
+                Kind::Trash => apps::open_bin(),
                 _ => apps::activate(item.app_id.as_deref().unwrap_or(&item.id), item.path.as_deref()),
             },
             // The island runs what belongs to it: its actions, its cards.
@@ -608,6 +775,15 @@ impl Host for Machine {
                     "ring-do",
                     serde_json::json!({ "pill": pill, "mascot": action, "person": person }),
                 );
+            }
+            Choice::Hide(item) => apps::minimize(item.app_id.as_deref().unwrap_or(&item.id)),
+            Choice::Quit(item) => apps::quit(item.app_id.as_deref().unwrap_or(&item.id)),
+            Choice::Reveal(item) => {
+                // The program itself rather than the shortcut that opens it.
+                let program = item.app_id.as_deref().filter(|id| std::path::Path::new(id).is_absolute());
+                if let Some(path) = program.or(item.path.as_deref()) {
+                    apps::reveal(path);
+                }
             }
             Choice::Card(pill) => {
                 let _ = self.app.emit_to(crate::island::WINDOW_LABEL, "ring-do", serde_json::json!({ "card": pill }));
@@ -658,10 +834,13 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
         space: None,
         hide_at: None,
         pressed_at: None,
+        told_after: None,
+        rehearsing: None,
         showing: 0,
         pills: Pills::default(),
         has_volume: false,
         prefs: RingSettings::default(),
+        menu: None,
         fan_people: Vec::new(),
     };
     host.read_prefs();
@@ -678,7 +857,7 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
 
     loop {
         // Asleep on the channel while there is nothing to follow or to hide.
-        let message = if core.is_open() || host.hide_at.is_some() {
+        let message = if core.is_open() || host.hide_at.is_some() || host.rehearsing.is_some() {
             match rx.recv_timeout(Duration::from_millis(16)) {
                 Ok(m) => Some(m),
                 Err(RecvTimeoutError::Timeout) => None,
@@ -694,7 +873,9 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
         if let Some(message) = message {
             hear(&mut core, &mut host, message);
         }
-        if core.is_open() {
+        // Under a menu the aim stays where it was: the pointer is on the
+        // menu, not pointing at the ring.
+        if core.is_open() && host.menu.is_none() {
             if let (Some(space), Some((x, y))) = (host.space, input::cursor()) {
                 core.tick(&mut host, space.to_ring(x, y));
             }
@@ -702,10 +883,18 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
         if host.hide_at.is_some_and(|at| Instant::now() >= at) {
             host.hide_window();
         }
+        if host.rehearsing.is_some_and(|(_, until)| Instant::now() >= until) {
+            host.end_rehearsal();
+        }
     }
 }
 
 fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
+    // A press does not wait for a rehearsal, and a ring that is turned off
+    // has none to finish.
+    if matches!(message, Message::Trigger { down: true, .. } | Message::Preview | Message::Close) {
+        host.end_rehearsal();
+    }
     match message {
         Message::Trigger { source, down, x, y, t } => {
             if down && !core.is_open() {
@@ -725,17 +914,41 @@ fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
         }
         Message::PageClick { x, y, right } => click(core, host, Point { x, y }, right),
         Message::Key(key) => {
+            if host.menu.is_some() {
+                // The menu's keys are the menu's: Escape puts it away, the
+                // arrows and Return are the page's to follow.
+                match key {
+                    Key::Escape => host.put_menu_away(),
+                    Key::Up => host.emit("ring-menu-key", "up"),
+                    Key::Down => host.emit("ring-menu-key", "down"),
+                    Key::Enter => host.emit("ring-menu-key", "enter"),
+                    _ => {}
+                }
+                return;
+            }
             core.key(host, key);
         }
+        Message::Menu(choice) => chose(core, host, choice),
         Message::OpenSettings => core.open_settings(host),
         Message::InputReset => core.input_was_reset(host),
+        Message::Painted(engine::REHEARSAL) => {
+            if let Some((began, _)) = host.rehearsing {
+                log::line(format!("app ring: rehearsed, drawn {} ms after it was asked for", began.elapsed().as_millis()));
+                host.rehearsing = Some((began, Instant::now() + REHEARSAL_TAIL));
+            }
+        }
         Message::Painted(seq) => {
             if seq == host.showing {
                 if let Some(at) = host.pressed_at.take() {
-                    log::line(format!("app ring: painted {} ms after the press", at.elapsed().as_millis()));
+                    let told = host.told_after.take().unwrap_or_default().as_millis();
+                    log::line(format!(
+                        "app ring: painted {} ms after the press, {told} of them before the page was told",
+                        at.elapsed().as_millis()
+                    ));
                 }
             }
         }
+        Message::PageReady => host.rehearse(core),
         Message::Pills => {
             host.read_pills();
             core.pills_changed(host);
@@ -758,15 +971,78 @@ fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
 }
 
 fn click(core: &mut RingCore, host: &mut Machine, p: Point, right: bool) {
-    // A right click names a slot for a menu; the menus come with the apps.
-    let _ = core.click(host, p, right);
+    // A click anywhere while a menu is up puts the menu away and does no more,
+    // as a click outside a menu does everywhere. (With the hook installed
+    // the page hears it first and says so itself.)
+    if host.menu.is_some() {
+        host.put_menu_away();
+        return;
+    }
+    let Some(slot) = core.click(host, p, right) else { return };
+    let Some(item) = core.item_at(slot).cloned() else { return };
+    let entries = host.menu_for(&item);
+    if entries.is_empty() {
+        return;
+    }
+    core.wait_under_menu(host);
+    host.menu = Some(item);
+    MENU.store(true, Ordering::Relaxed);
+    host.emit("ring-menu", Some(MenuShown { x: p.x, y: p.y, entries }));
+}
+
+/// An entry of the menu was chosen, or the menu was put away.
+fn chose(core: &mut RingCore, host: &mut Machine, choice: Option<String>) {
+    let Some(item) = host.menu.clone() else { return };
+    host.put_menu_away();
+    let Some(choice) = choice else { return };
+    let id = item.app_id.clone().unwrap_or_else(|| item.id.clone());
+    match choice.as_str() {
+        "open" => match item.kind {
+            Kind::Mascot => {
+                if let Some(pill) = items::pill_of_mascot(&item.id) {
+                    core.choose(host, Choice::Card(pill.to_string()));
+                }
+            }
+            _ => core.choose(host, Choice::Open(item)),
+        },
+        "hide" => core.choose(host, Choice::Hide(item)),
+        "quit" => core.choose(host, Choice::Quit(item)),
+        "reveal" => core.choose(host, Choice::Reveal(item)),
+        "settings" => core.choose(host, Choice::Settings),
+        // Kept, or let go of: the ring stays, as it does on the Mac.
+        "keep" => host.change_settings(|ring| {
+            if ring.pinned.iter().any(|p| p.id == id) {
+                ring.pinned.retain(|p| p.id != id);
+            } else {
+                ring.hidden.retain(|h| *h != id);
+                ring.pinned.push(RingPin { id: id.clone(), path: item.path.clone(), title: item.title.clone() });
+            }
+        }),
+        "remove" => {
+            let gone = if item.kind == Kind::App { id.clone() } else { item.id.clone() };
+            host.change_settings(|ring| {
+                ring.pinned.retain(|p| p.id != gone);
+                if !ring.hidden.contains(&gone) {
+                    ring.hidden.push(gone.clone());
+                }
+            });
+            core.close(host, true, "removed from ring");
+        }
+        _ => {}
+    }
 }
 
 /// The ring's page starting up: the settings, for its language and the
 /// characters the pills wear.
 #[tauri::command]
 pub fn ring_boot(shared: tauri::State<crate::Shared>, webview: tauri::Webview) -> Option<crate::settings::Settings> {
-    (webview.label() == WINDOW_LABEL).then(|| shared.settings.lock().unwrap().clone())
+    if webview.label() != WINDOW_LABEL {
+        return None;
+    }
+    // Asked once the page's listeners are in place: from here on, a ring it
+    // is shown is a ring it draws.
+    send(Message::PageReady);
+    Some(shared.settings.lock().unwrap().clone())
 }
 
 /// An app as Settings lists it: `AppRingPin` in the page's catalogue.
@@ -799,6 +1075,23 @@ pub async fn ring_describe_app(path: String) -> Option<RingApp> {
     .await
     .ok()
     .flatten()
+}
+
+/// The ring's page: an entry of the menu was clicked (its id), or the menu
+/// was put away by a click elsewhere (nothing).
+#[tauri::command]
+pub fn ring_menu(webview: tauri::Webview, id: Option<String>) {
+    if webview.label() == WINDOW_LABEL {
+        send(Message::Menu(id));
+    }
+}
+
+/// Whether the ring can be opened on this machine at all: always on
+/// Windows; on Linux, where there is an X server to listen through.
+/// Settings keeps the pane away where it cannot.
+#[tauri::command]
+pub fn ring_available() -> bool {
+    input::available()
 }
 
 /// "Show the ring": in the middle of the main display, for clicking.
@@ -858,6 +1151,7 @@ pub fn apply(app: &AppHandle, settings: &crate::settings::Settings) {
     let on = settings.enabled && ring.enabled;
     if on {
         start(app);
+        input::pass_through(ring.pass_through.iter().map(|app| app.id.clone()).collect());
         input::listen(ring.middle_button, ring.side());
     } else {
         input::listen(false, 0);

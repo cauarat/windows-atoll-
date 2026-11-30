@@ -19,7 +19,7 @@
 
 pub mod actions;
 #[cfg_attr(windows, path = "apps_windows.rs")]
-#[cfg_attr(not(windows), path = "apps_other.rs")]
+#[cfg_attr(target_os = "linux", path = "apps_linux.rs")]
 mod apps;
 pub mod catalog;
 pub mod controller;
@@ -28,7 +28,7 @@ pub mod fans;
 pub mod geometry;
 pub mod gesture;
 #[cfg_attr(windows, path = "input_windows.rs")]
-#[cfg_attr(not(windows), path = "input_other.rs")]
+#[cfg_attr(target_os = "linux", path = "input_linux.rs")]
 mod input;
 pub mod items;
 pub mod navigator;

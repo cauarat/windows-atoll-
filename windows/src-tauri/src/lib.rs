@@ -1647,6 +1647,8 @@ pub fn run() {
             app_ring::controller::ring_running_apps,
             app_ring::controller::ring_describe_app,
             app_ring::controller::ring_show,
+            app_ring::controller::ring_menu,
+            app_ring::controller::ring_available,
             app_ring::controller::ring_painted,
             app_ring::controller::ring_click,
             autostart_error,
