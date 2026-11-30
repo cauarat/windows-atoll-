@@ -35,8 +35,9 @@ pub struct Appearance {
 pub enum FanRun {
     /// One of the Notchy slot's actions, by its raw value.
     Action(String),
-    /// One of a mascot's buttons, by its raw value; `person` for a face.
-    Mascot { action: String, person: Option<usize> },
+    /// One of a mascot's buttons, by its raw value; for a face, `person` is
+    /// the person's id on their service.
+    Mascot { action: String, person: Option<String> },
     /// An app behind "+n".
     Item(Item),
 }
@@ -58,7 +59,7 @@ pub enum Choice {
     /// One of the Notchy slot's actions.
     Action(String),
     /// A mascot's button that closes the ring: its queue, a new message.
-    Mascot { pill: String, action: String, person: Option<usize> },
+    Mascot { pill: String, action: String, person: Option<String> },
     /// A click on the mascot himself: his card, in the island.
     Card(String),
     /// The radial menu's pane in Settings.
@@ -1087,6 +1088,20 @@ mod tests {
         assert!(!core.is_open());
         assert_eq!(host.ran, [Choice::Mascot { pill: MUSIC.into(), action: "openInbox".into(), person: None }]);
         assert_eq!(host.keys, Vec::<bool>::new());
+    }
+
+    /// A face is chosen by who it is: the list it came from may have moved on
+    /// by the time the choice is run.
+    #[test]
+    fn a_face_on_a_fan_is_chosen_by_who_it_is() {
+        let (mut core, mut host, p) = on_fan_button(2);
+        core.fan[2] = Fake::button("person:0", true, false, FanRun::Mascot { action: "person".into(), person: Some("u-ana".into()) });
+        host.clock += 0.4;
+        release_at(&mut core, &mut host, p);
+        assert_eq!(
+            host.ran,
+            [Choice::Mascot { pill: MUSIC.into(), action: "person".into(), person: Some("u-ana".into()) }]
+        );
     }
 
     #[test]

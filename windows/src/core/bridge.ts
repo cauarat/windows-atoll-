@@ -8,6 +8,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { Settings } from "./state";
 import type { RingPills } from "./appRing/protocol";
 import type { AppRingPin } from "./appRing/catalog";
+import type { ComposeRecipient } from "./compose";
 
 /** An app as the ring knows it: by its program's path, with where to open it from and its name. */
 export type RingApp = AppRingPin;
@@ -267,6 +268,33 @@ export const Bridge = {
   ringBoot: () => call<Settings>("ring_boot"),
   /** The island's page: its pills and what is playing, whenever they change. */
   ringPills: (pills: RingPills) => call<void>("ring_pills", { pills }),
+  // Writing to somebody new (src-tauri/src/compose.rs, island/composer.ts).
+  /** The people recently written with on a service, newest first. */
+  composeRecents: (source: MessageSource) => callOrThrow<ComposeRecipient[]>("compose_recents", { source }),
+  /** The people a name finds on a service. */
+  composeSearch: (source: MessageSource, query: string) =>
+    callOrThrow<ComposeRecipient[]>("compose_search", { source, query }),
+  /** A message to somebody picked on the card. Only ever from its Send button. */
+  composeSend: (recipient: ComposeRecipient, body: string, attachments: string[] = []) =>
+    callOrThrow<void>("compose_send", { recipient, body, attachments }),
+  /** Somebody's picture, as an image address any of the app's pages can show. Null when there is none. */
+  composeAvatar: async (source: MessageSource, key: string): Promise<string | null> => {
+    const bytes = await callOrThrow<ArrayBuffer>("compose_avatar", { source, key });
+    if (!bytes || bytes.byteLength === 0) return null;
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      // Named for what it is, by its first bytes: a picture with no type is
+      // not one every page will draw.
+      const head = new Uint8Array(bytes.slice(0, 4));
+      const type = head[0] === 0xff && head[1] === 0xd8 ? "image/jpeg"
+        : head[0] === 0x47 && head[1] === 0x49 ? "image/gif"
+        : head[0] === 0x52 && head[1] === 0x49 ? "image/webp"
+        : "image/png";
+      reader.readAsDataURL(new Blob([bytes], { type }));
+    });
+  },
   // Settings › Radial menu.
   /** The apps that are open now, to be kept on the ring. */
   ringRunningApps: () => call<RingApp[]>("ring_running_apps"),

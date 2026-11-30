@@ -61,6 +61,7 @@ import { BAND as SNOW_BAND, SnowLayer } from "./snowLayer";
 import { ChristmasMusic, mediaCommand } from "./christmasMusic";
 import type { RingDo } from "../core/appRing/protocol";
 import { NowPlayingControls } from "../views/nowplaying";
+import { Composer } from "./composer";
 import { isFestiveSeason } from "../mochi/character";
 import { t } from "../core/i18n";
 import { GREETING_KEYS, dayPeriod, greetingName } from "../core/greetingName";
@@ -119,7 +120,15 @@ const UPLOAD_VIEWS: ReadonlySet<IslandViewName> = new Set(["upload", "uploading"
  * to take keyboard focus — it is a non-activating window the rest of the time,
  * so whatever you were typing in keeps the cursor.
  */
-const FIELD_VIEWS: ReadonlySet<IslandViewName> = new Set(["prompt", "message"]);
+const FIELD_VIEWS: ReadonlySet<IslandViewName> = new Set(["prompt", "message", "compose"]);
+
+/**
+ * The field views that are only ever there because they were asked for — the
+ * chat from its tab, "New message" from a mascot's fan — so taking the
+ * keyboard as they appear is answering a request. The message card is not
+ * one: it appears because somebody else wrote.
+ */
+const ASKED_FOR_VIEWS: ReadonlySet<IslandViewName> = new Set(["prompt", "compose"]);
 
 /** The two hydration cards: the only views where Mochi is drawn as a glass. */
 const WATER_VIEWS: ReadonlySet<IslandViewName> = new Set(["hydration", "sip"]);
@@ -3584,13 +3593,20 @@ export class Island {
       const wasField = left != null && FIELD_VIEWS.has(left);
       this.lastSyncedView = State.view;
       if (left != null) this.dropCaret(left);
-      if (State.view === "prompt") {
+      // "New message" was left: nothing of it waits for the next card — not
+      // a search under way, not a file staged for somebody.
+      if (left === "compose") {
+        Composer.cancel();
+        ReplyAttachments.clear();
+      }
+      if (ASKED_FOR_VIEWS.has(State.view)) {
+        const asked = State.view;
         void Bridge.focusWindow(true);
-        // Only if the chat is still what is on screen: a card that took its
-        // place in the meantime has already dropped the caret (`dropCaret`),
-        // and this would put it back in a field nobody can see.
+        // Only if it is still what is on screen: a card that took its place
+        // in the meantime has already dropped the caret (`dropCaret`), and
+        // this would put it back in a field nobody can see.
         window.setTimeout(() => {
-          if (State.mode === "expanded" && State.view === "prompt") this.views.get("prompt")?.focus?.();
+          if (State.mode === "expanded" && State.view === asked) this.views.get(asked)?.focus?.();
         }, 120);
       } else if (wasField && !this.viewKeepsKeyboard) {
         // A card. Not for a screen: its page takes the keyboard once it is
@@ -3782,12 +3798,23 @@ export class Island {
       case "markAllRead":
         for (const m of [...State.unreadMessages]) State.dismissMessage(m.id);
         return;
-      // Writing to somebody new has no card here yet: the pill's own queue,
-      // which is where a conversation with them is answered from.
+      // "New message…" opens the card on the list of people; a face opens it
+      // already addressed to them.
       case "newMessage":
-      case "person":
-        this.openCardFromRing(what.pill);
+      case "person": {
+        const source = sourceForPill(what.pill);
+        if (!source) return;
+        const person = what.mascot === "person"
+          ? Composer.cachedRecents(source).find((p) => p.id === what.person) ?? null
+          : null;
+        // A face the ring showed and the island no longer knows: the list,
+        // rather than a card addressed to nobody.
+        Composer.begin(source, person);
+        State.setFocus(what.pill);
+        this.openFromTab(null);
+        this.setView("compose");
         return;
+      }
       default: return;
     }
   }

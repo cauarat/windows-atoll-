@@ -4923,3 +4923,174 @@ img.np-img {
   font: 600 11px var(--font);
   cursor: default;
 }
+
+
+/* ── New message ─────────────────────────────────────────────────────────────
+   MessageComposeView.swift: pick somebody, then write. The header and the
+   rows are the message list's; what follows is what that view has not. */
+
+/* The header sits where the list's does — the same stack, the same inset —
+   because Mochi is seated on that line by the same numbers (core/layout.ts). */
+.compose {
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+.compose-head .compose-source {
+  font: 400 12px var(--font);
+  color: #8e939c;
+  white-space: nowrap;
+}
+
+/* The Mac's back chevron sits in a 24-point square. */
+.compose-back { color: #6b7079; }
+
+.compose-spin {
+  margin-left: auto;
+  flex: 0 0 auto;
+  transform: scale(0.7);
+}
+
+.compose-picking,
+.compose-writing {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.compose-picking { gap: 5px; }
+.compose-writing { gap: 6px; }
+
+/* The search field: a magnifier and the words, on a faint plate. */
+.compose-search {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #8e939c;
+}
+.compose-search:focus-within { background: rgba(255, 255, 255, 0.12); }
+.compose-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 400 12px var(--font);
+  outline: none;
+}
+
+/* Why the list is empty: two lines at most, red when it is a problem. */
+.compose-empty {
+  padding: 2px 0 0 2px;
+  font: 400 12px var(--font);
+  color: #8e939c;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.compose-empty.problem { color: #ff8d97; }
+
+/* One person: their face, their name, their handle. */
+.compose-row {
+  --accent: #6b7079;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  cursor: pointer;
+  min-width: 0;
+}
+.compose-row:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.compose-row.elsewhere { opacity: 0.78; }
+.compose-row b {
+  font: 600 11px var(--font);
+  color: #c5c8cd;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+}
+.compose-detail {
+  font: 400 10px var(--font);
+  color: #6b7079;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 10 auto;
+}
+.compose-elsewhere {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding-left: 4px;
+  font: 500 10px var(--font);
+  color: #8e939c;
+  white-space: nowrap;
+}
+.compose-row:hover .compose-elsewhere { color: #c5c8cd; }
+
+/* A person's picture, or their initials on their service's colour. */
+.compose-avatar {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  overflow: hidden;
+  color: #ffffff;
+  font-family: ui-rounded, "SF Pro Rounded", var(--font);
+  font-weight: 700;
+  line-height: 1;
+}
+.compose-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* "To", their face, their name. */
+.compose-to {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-top: 2px;
+  min-width: 0;
+}
+.compose-to-label {
+  font: 400 11px var(--font);
+  color: #8e939c;
+}
+.compose-to b {
+  font: 600 12px var(--font);
+  color: #f5f6f8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compose-to .compose-detail { font-size: 11px; }
+
+/* Why the message did not go: three lines at most. */
+.compose-problem {
+  flex: 0 0 auto;
+  font: 400 12px var(--font);
+  color: #ff8d97;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.compose .chat-bar { flex: 0 0 auto; }
+.compose .chat-bar:focus-within { background: rgba(255, 255, 255, 0.12); }
+.compose .chat-input { font-size: 12px; }
+.compose .send-btn:disabled { opacity: 0.4; }

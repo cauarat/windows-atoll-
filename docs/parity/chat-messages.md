@@ -54,7 +54,7 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [ ] **MSG-33** · low · extra on windows · S — Pointer cursors and hover fills that macOS does not have — _Phase 4_
 - [ ] **MSG-34** · low · behaviour · S — Messages ignored entirely while Coucou is switched off — _Phase 6_
 - [ ] **MSG-35** · low · platform forced · M — Voice note file format — _not done — AAC encoding is invisible to users_
-- [ ] **MSG-36** · high · missing on windows · L — No "New message" card: a conversation cannot be started, only answered — _Phase 7, with the app ring_
+- [ ] **MSG-36** · high · behaviour · S — The "New message" card is ported but has not been seen against a live server — _Phase 7, with the app ring_
 
 ## How each side is built
 
@@ -418,8 +418,8 @@ WINDOWS (Tauri, vanilla TS). views/chat.ts buildPrompt: .card.wash.chat-card (--
 ### MSG-36 — No "New message" card
 
 - **Mac:** `NotchBuddy/Sources/App/MessageComposeView.swift, MessageComposer.swift, MessageCompose.swift (the rules, scripts/test-message-compose.sh); MattermostClient.swift "People" (recentPeople, searchPeople, directChannel, avatar); IslandTypes.swift (IslandView.compose, 240 pt, the list's geometry)` — The `compose` view writes a new message to somebody: a search field over the recent people, then a recipient chip and a multi-line field built from the reply box's pieces. Reached from a service's mascot on the app ring (`AppRingMascots`: "New message…" and up to five recent people on the fan). Mattermost lists its people through `/users/me/channels`, `/users/ids`, `/users/search`, and makes the direct channel on send; Ato offers your own open conversations and its contacts by name, writing only into a conversation that is yours and opening the console for the rest (`AtoRules.mineQuery`, `contactSearchQuery`, `openConversationsQuery`, `reach`); WhatsApp offers the chats that wrote during the run.
-- **Windows:** `none` — Every send is `mattermost_send_reply` / `ato_send_reply` / `whatsapp_send_reply` to the conversation id of a message that arrived; `mattermost.rs` calls no users or channels route.
-- **Fix:** with the app ring's port (IC-G07), which is the card's only way in: `mattermost.rs` `recents` / `search` / `send_to` / `avatar` and their commands, payload types in `message_proto.rs` tested against the fixtures the Swift rules use, a `compose` entry in `IslandViewName` / `VIEW_LAYOUTS` / `buildViews`, and `views/compose.ts` built from the reply bar's classes.
+- **Windows:** `windows/src/views/compose.ts`, `windows/src/island/composer.ts`, `windows/src/core/compose.ts`; `windows/src-tauri/src/compose.rs`, the "People" sections of `mattermost.rs` and `ato.rs` — The card exists since 2026-11-30: the `compose` view at the list's geometry, a search field over the recent people, then "To", their face and the reply box's own bar. Reached from a service's mascot on the app ring ("New message…" and up to five recent people on the fan; the island publishes them to the ring's controller and is asked to refresh them as the pointer arrives). Mattermost and Ato are asked through Rust with the Mac's routes and queries; an Ato contact with no conversation of yours opens the console. WhatsApp's people are the chats that wrote during this run. The rules are held to the Mac's assertions in Rust (`compose.rs`) and in TypeScript (`tests/compose-rules.ts`, run by `scripts/test-message-compose.sh`). **Not seen against a live server on either platform yet**, and one thing differs from the Mac: the field is the reply box's single line, where the Mac's grows to five.
+- **Fix:** a side-by-side check against a real Mattermost and a real Ato on a PC; a multi-line field when the reply box gets one.
 - **Phase:** Phase 7
 
 ## Already matches

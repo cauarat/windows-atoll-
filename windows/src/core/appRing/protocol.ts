@@ -126,6 +126,24 @@ export interface RingPills {
   whatsappNeedsQR: boolean;
   /** Messages waiting in the inbox. */
   unread: number;
+  /**
+   * For each pill that can be written to: the people recently written with,
+   * as the island knows them now. A pill that is here with nobody still
+   * offers "New message…".
+   */
+  people: Record<string, RingPerson[]>;
+}
+
+/** Somebody on a fan: who they are, and their face. */
+export interface RingPerson {
+  /** Their id on their service, which is what choosing them hands back. */
+  id: string;
+  name: string;
+  /** For a face without a picture. */
+  initials: string;
+  /** Their picture, as an image address, when the service has one. */
+  avatar: string | null;
+  accent: string;
 }
 
 /**
@@ -134,6 +152,6 @@ export interface RingPills {
  */
 export type RingDo =
   | { action: string }
-  | { pill: string; mascot: string; person: number | null; kept?: boolean }
+  | { pill: string; mascot: string; /** For a face: the person's id on their service. */ person: string | null; kept?: boolean }
   | { card: string }
   | { settings: string };

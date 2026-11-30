@@ -1403,3 +1403,263 @@ async fn post_message(
         other => Err(ClientError::status(other)),
     }
 }
+
+// ── People (writing to somebody new) ─────────────────────────────────────────
+//
+// `MattermostClient`'s "People" section on the Mac. Until this, a message
+// could only go into the channel another one had arrived from; these are the
+// people most recently written with, the people a name finds, and the direct
+// channel with one of them — made by the server on the first message if there
+// was none. The rules are compose.rs's; this is the asking.
+
+use crate::compose::{self, Recipient};
+
+/// Whose session it is, kept once asked: the server and login it was asked
+/// with, and the user's id.
+static OWN_ID: Mutex<Option<(String, String, String)>> = Mutex::new(None);
+
+/// Why a call for people came back without any: the server's answer, when
+/// there was one to read, and words for the card.
+struct Refusal {
+    status: u16,
+    text: String,
+}
+
+impl Refusal {
+    fn new(status: u16, text: &str) -> Self {
+        Self { status, text: text.to_string() }
+    }
+}
+
+/// A JSON call with the stored session, logging in again once on a 401, the
+/// way `send_reply` and `authorized_bytes` do.
+async fn people_json(
+    method: reqwest::Method,
+    path: &str,
+    query: &[(&str, &str)],
+    body: Option<&Value>,
+) -> Result<Value, Refusal> {
+    let Some((base, login, password)) = credentials() else {
+        return Err(Refusal::new(0, "Mattermost is not configured"));
+    };
+    let http: reqwest::Client = client().map_err(|text| Refusal { status: 0, text })?;
+    let mut token: String = secrets::get(messages::MATTERMOST_TOKEN_KEY).unwrap_or_default();
+    for attempt in 0..2 {
+        if token.is_empty() {
+            token = log_in(&http, &base, &login, &password)
+                .await
+                .map_err(|err| Refusal { status: 401, text: err.text })?;
+        }
+        let mut request = http
+            .request(method.clone(), format!("{base}/{path}"))
+            .header("Authorization", format!("Bearer {token}"));
+        if !query.is_empty() {
+            request = request.query(query);
+        }
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        let response = match request.send().await {
+            Ok(response) => response,
+            Err(_) => return Err(Refusal::new(0, "Could not reach the server")),
+        };
+        let status: u16 = response.status().as_u16();
+        match status {
+            200 | 201 => {
+                return response
+                    .json::<Value>()
+                    .await
+                    .map_err(|_| Refusal::new(status, "Unexpected response from server"));
+            }
+            // A stored session lasts about a month: stale by now, perhaps.
+            401 if attempt == 0 => token.clear(),
+            401 | 403 => return Err(Refusal::new(status, "Session expired")),
+            other => return Err(Refusal { status: other, text: format!("Server returned {other}") }),
+        }
+    }
+    Err(Refusal::new(401, "Session expired"))
+}
+
+/// The signed-in user's id: known once asked, asked for otherwise.
+async fn own_id() -> Result<String, Refusal> {
+    let Some((base, login, _)) = credentials() else {
+        return Err(Refusal::new(0, "Mattermost is not configured"));
+    };
+    if let Ok(guard) = OWN_ID.lock() {
+        if let Some((server, who, id)) = guard.as_ref() {
+            if *server == base && *who == login {
+                return Ok(id.clone());
+            }
+        }
+    }
+    let me: Value = people_json(reqwest::Method::GET, "api/v4/users/me", &[], None).await?;
+    let id: String = me.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
+    if id.is_empty() {
+        return Err(Refusal::new(0, "Unexpected response from server"));
+    }
+    if let Ok(mut guard) = OWN_ID.lock() {
+        *guard = Some((base, login, id.clone()));
+    }
+    Ok(id)
+}
+
+fn deleted(person: &Value) -> bool {
+    person.get("delete_at").and_then(Value::as_i64).unwrap_or(0) != 0
+}
+
+/// One of the server's users as somebody to write to.
+fn recipient(person: &Value, channel_id: Option<&str>) -> Option<Recipient> {
+    let text = |key: &str| person.get(key).and_then(Value::as_str).unwrap_or_default();
+    let id: &str = text("id");
+    if id.is_empty() {
+        return None;
+    }
+    let username: &str = text("username");
+    let name: String =
+        compose::mattermost_display_name(text("first_name"), text("last_name"), text("nickname"), username);
+    let mut person = Recipient::new("mattermost", id, name);
+    person.detail = format!("@{username}");
+    person.conversation_id = channel_id.map(str::to_string);
+    person.avatar_key = Some(id.to_string());
+    Some(person)
+}
+
+/// The people most recently written with, newest first: the direct channels
+/// that have had a post, each with the person on its other end
+/// (`compose::mattermost_recents`).
+pub async fn recent_people(limit: usize) -> Result<Vec<Recipient>, String> {
+    let me: String = own_id().await.map_err(|r| r.text)?;
+    // Every channel the user is in, direct ones included.
+    let channels: Value = match people_json(
+        reqwest::Method::GET,
+        "api/v4/users/me/channels",
+        &[("include_deleted", "false")],
+        None,
+    )
+    .await
+    {
+        Ok(channels) => channels,
+        // Before 6.1 the list is per team, and any team answers with the
+        // direct channels too.
+        Err(refusal) if refusal.status == 404 => {
+            let teams: Value = people_json(reqwest::Method::GET, "api/v4/users/me/teams", &[], None)
+                .await
+                .map_err(|r| r.text)?;
+            let mut ids: Vec<&str> = teams
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|team| team.get("id").and_then(Value::as_str))
+                .filter(|id| id.chars().all(|c| c.is_ascii_alphanumeric()))
+                .collect();
+            ids.sort_unstable();
+            let Some(team) = ids.first() else { return Err(refusal.text) };
+            people_json(reqwest::Method::GET, &format!("api/v4/users/me/teams/{team}/channels"), &[], None)
+                .await
+                .map_err(|r| r.text)?
+        }
+        Err(refusal) => return Err(refusal.text),
+    };
+    let list: Vec<compose::MattermostChannel> = channels
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|channel| {
+            let text = |key: &str| channel.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+            compose::MattermostChannel {
+                id: text("id"),
+                name: text("name"),
+                kind: text("type"),
+                last_post_at: channel.get("last_post_at").and_then(Value::as_i64).unwrap_or(0),
+            }
+        })
+        .collect();
+    let recent: Vec<(String, String)> = compose::mattermost_recents(&list, &me, limit);
+    if recent.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let ids: Vec<&str> = recent.iter().map(|(user, _)| user.as_str()).collect();
+    let users: Value = people_json(reqwest::Method::POST, "api/v4/users/ids", &[], Some(&json!(ids)))
+        .await
+        .map_err(|r| r.text)?;
+    // By id, never by position: the server answers in an order of its own,
+    // and a name on the wrong id is a message to the wrong person.
+    let by_id: HashMap<&str, &Value> = users
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|person| Some((person.get("id")?.as_str()?, person)))
+        .collect();
+    Ok(recent
+        .iter()
+        .filter_map(|(user, channel)| {
+            let person: &Value = by_id.get(user.as_str())?;
+            if deleted(person) {
+                return None;
+            }
+            recipient(person, Some(channel))
+        })
+        .collect())
+}
+
+/// People whose name or handle answers to `term`, as the server ranks them.
+/// Not the signed-in user, not a deactivated account, not a bot.
+pub async fn search_people(term: String) -> Result<Vec<Recipient>, String> {
+    let me: String = own_id().await.map_err(|r| r.text)?;
+    let body: Value = json!({ "term": term, "allow_inactive": false, "limit": compose::SEARCH_LIMIT });
+    let found: Value = people_json(reqwest::Method::POST, "api/v4/users/search", &[], Some(&body))
+        .await
+        .map_err(|r| r.text)?;
+    Ok(found
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|person| {
+            let id = person.get("id").and_then(Value::as_str).unwrap_or_default();
+            let bot = person.get("is_bot").and_then(Value::as_bool).unwrap_or(false);
+            id != me && !deleted(person) && !bot
+        })
+        .filter_map(|person| recipient(person, None))
+        .collect())
+}
+
+/// The direct channel with somebody, made by the server if there was none
+/// (the same call answers with the one that exists).
+async fn direct_channel(user_id: &str) -> Result<String, String> {
+    let me: String = own_id().await.map_err(|r| r.text)?;
+    let channel: Value =
+        people_json(reqwest::Method::POST, "api/v4/channels/direct", &[], Some(&json!([me, user_id])))
+            .await
+            .map_err(|r| r.text)?;
+    let id: String = channel.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
+    if id.is_empty() {
+        return Err("Unexpected response from server".to_string());
+    }
+    Ok(id)
+}
+
+/// Writes to a person rather than into a conversation: the channel is the one
+/// they already share, or is made now.
+pub async fn send_to(person: Recipient, message: String, attachments: Vec<String>) -> Result<(), String> {
+    let channel: String = match person.conversation_id.filter(|id| !id.trim().is_empty()) {
+        Some(known) => known,
+        None => direct_channel(&person.id).await?,
+    };
+    send_reply(channel, message, attachments).await
+}
+
+/// Somebody's profile picture, as the server has it.
+pub async fn avatar(user_id: String) -> Result<Vec<u8>, String> {
+    // It goes into the address: nothing but what an id is made of.
+    if user_id.is_empty() || !user_id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("No picture".to_string());
+    }
+    let Some((base, login, password)) = credentials() else {
+        return Err("Mattermost is not configured".to_string());
+    };
+    let server = Server { base: &base, login: &login, password: &password };
+    authorized_bytes(&format!("{base}/api/v4/users/{user_id}/image"), 4 * 1024 * 1024, &server)
+        .await
+        .map_err(|refused| refused.text(|| "No picture".to_string()))
+}
