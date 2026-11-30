@@ -320,20 +320,58 @@ pub fn keys(on: bool) {
         });
         return;
     };
+    KEYS_WANTED.store(on, Ordering::Relaxed);
     if on {
         hear();
-        match x.conn.grab_keyboard(false, x.root, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC) {
-            Ok(cookie) => match cookie.reply() {
-                Ok(reply) if reply.status == GrabStatus::SUCCESS => {}
-                Ok(reply) => log::line(format!("app ring: the keyboard was not given — {:?}", reply.status)),
-                Err(err) => log::line(format!("app ring: the keyboard was not given — {err}")),
-            },
-            Err(err) => log::line(format!("app ring: the keyboard was not given — {err}")),
+        if let Err(why) = grab_keyboard(x) {
+            // Opened by its shortcut, the ring asks while those keys are
+            // still down, and they are the shortcut's own grab: the server
+            // gives the keyboard to nobody else until they come up. Asked
+            // again until then, for as long as the ring still wants it.
+            let spawned = std::thread::Builder::new().name("app-ring-keys".into()).spawn(move || {
+                let mut why = why;
+                for _ in 0..60 {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    if !KEYS_WANTED.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    match grab_keyboard(x) {
+                        Ok(()) => {
+                            // Given just as the ring stopped wanting it.
+                            if !KEYS_WANTED.load(Ordering::Relaxed) {
+                                let _ = x.conn.ungrab_keyboard(x11rb::CURRENT_TIME);
+                                let _ = x.conn.flush();
+                            }
+                            return;
+                        }
+                        Err(again) => why = again,
+                    }
+                }
+                log::line(format!("app ring: the keyboard was not given — {why}"));
+            });
+            if let Err(err) = spawned {
+                log::line(format!("app ring: the keyboard was not given — {err}"));
+            }
         }
     } else {
         let _ = x.conn.ungrab_keyboard(x11rb::CURRENT_TIME);
     }
     let _ = x.conn.flush();
+}
+
+/// Whether the ring still wants the keyboard: what a grab that had to wait
+/// asks before it takes it.
+static KEYS_WANTED: AtomicBool = AtomicBool::new(false);
+
+fn grab_keyboard(x: &X) -> Result<(), String> {
+    let cookie = x.conn.grab_keyboard(false, x.root, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC).map_err(|e| e.to_string())?;
+    let reply = cookie.reply().map_err(|e| e.to_string())?;
+    if reply.status == GrabStatus::SUCCESS {
+        let _ = x.conn.flush();
+        Ok(())
+    } else {
+        Err(format!("{:?}", reply.status))
+    }
 }
 
 // The keys the ring knows by name, as X names them.
