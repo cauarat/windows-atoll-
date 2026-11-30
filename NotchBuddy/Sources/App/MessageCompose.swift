@@ -22,6 +22,11 @@ struct ComposeRecipient: Equatable, Identifiable, Sendable {
     var replyKey: String?
     /// What their picture is fetched by, when the service has one.
     var avatarKey: String?
+    /// False for somebody who can be found but not written to from here —
+    /// an Ato contact with no conversation of yours. `externalURL` is then
+    /// where it can be done.
+    var canWrite = true
+    var externalURL: URL?
 }
 
 /// The rules of writing to somebody new, kept apart from the clients and the

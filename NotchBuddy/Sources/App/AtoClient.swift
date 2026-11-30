@@ -1003,6 +1003,122 @@ final class AtoClient: ObservableObject {
     }
 
     /// A GET whose body is only worth having on a 200; anything else is nil.
+    // MARK: - People (writing to somebody)
+
+    private struct PersonRow: Decodable {
+        let ContactId: String
+        let DisplayName: String?
+        let PhoneE164: String?
+    }
+
+    private struct MineRow: Decodable {
+        struct Who: Decodable {
+            let DisplayName: String?
+            let PhoneE164: String?
+        }
+        let ConversationId: String
+        let ContactId: String?
+        let Contact: Who?
+    }
+
+    private struct OpenRow: Decodable {
+        let ConversationId: String
+        let ContactId: String?
+        let AssignedToAgentId: String?
+    }
+
+    private func odata(_ entity: String, _ query: [URLQueryItem]) -> URL? {
+        var components = URLComponents(
+            url: AtoEndpoints.supportService.appendingPathComponent("OData/\(entity)"),
+            resolvingAgainstBaseURL: false
+        )
+        components?.queryItems = query
+        return components?.url
+    }
+
+    /// Who we are, asked for when a session has not said yet.
+    private func knownMemberships(token: String) async throws -> [AtoMembership] {
+        if memberships.isEmpty { memberships = try await fetchMemberships(token: token) }
+        return memberships
+    }
+
+    private static func personName(_ name: String?, phone: String?) -> String {
+        AtoRules.displayName(name) ?? phone.map { "+\($0)" } ?? "Ato"
+    }
+
+    /// The people you are talking with: your own open conversations, newest
+    /// first (the console's "Minha caixa"), one per contact. Each can be
+    /// written to — the conversation is yours.
+    func recentPeople(limit: Int = ComposeRules.peopleOnFan) async throws -> [ComposeRecipient] {
+        let token = try await validToken()
+        var seen = Set<String>()
+        var out: [ComposeRecipient] = []
+        for membership in try await knownMemberships(token: token) {
+            guard let url = odata("Conversations", AtoRules.mineQuery(workspaceID: membership.WorkspaceId,
+                                                                      agentID: membership.AgentId,
+                                                                      top: limit * 2)),
+                  let data = await fetchOK(url, token: token),
+                  let page = try? JSONDecoder().decode(ODataPage<MineRow>.self, from: data)
+            else { continue }
+            for row in page.value {
+                guard let contact = row.ContactId, seen.insert(contact.lowercased()).inserted else { continue }
+                out.append(ComposeRecipient(
+                    source: .ato, id: contact,
+                    name: Self.personName(row.Contact?.DisplayName, phone: row.Contact?.PhoneE164),
+                    detail: row.Contact?.PhoneE164.map { "+\($0)" } ?? "",
+                    conversationID: row.ConversationId))
+            }
+        }
+        return Array(out.prefix(limit))
+    }
+
+    /// Contacts whose name contains `term`, each with the way to them: a
+    /// conversation of yours to write into, or the console for the rest —
+    /// somebody else's conversation to take over, or a new one to start.
+    func searchPeople(_ term: String) async throws -> [ComposeRecipient] {
+        let token = try await validToken()
+        guard let url = odata("Contacts", AtoRules.contactSearchQuery(term: term, top: AtoRules.contactsPerRequest)),
+              let data = await fetchOK(url, token: token),
+              let found = try? JSONDecoder().decode(ODataPage<PersonRow>.self, from: data)
+        else { throw AtoError(L("Unexpected response from server")) }
+        let contacts = found.value
+        guard !contacts.isEmpty else { return [] }
+
+        let mine = try await knownMemberships(token: token)
+        var open: [AtoRules.OpenConversation] = []
+        for membership in mine {
+            guard let url = odata("Conversations",
+                                  AtoRules.openConversationsQuery(workspaceID: membership.WorkspaceId,
+                                                                  contactIDs: contacts.map(\.ContactId))),
+                  let data = await fetchOK(url, token: token),
+                  let page = try? JSONDecoder().decode(ODataPage<OpenRow>.self, from: data)
+            else { continue }
+            open += page.value.compactMap { row in
+                row.ContactId.map { AtoRules.OpenConversation(id: row.ConversationId, contactID: $0,
+                                                              assignedTo: row.AssignedToAgentId) }
+            }
+        }
+        let reach = AtoRules.reach(contactIDs: contacts.map(\.ContactId), conversations: open,
+                                   myAgentIDs: Set(mine.map(\.AgentId)))
+
+        return contacts.map { contact in
+            var person = ComposeRecipient(source: .ato, id: contact.ContactId,
+                                          name: Self.personName(contact.DisplayName, phone: contact.PhoneE164),
+                                          detail: contact.PhoneE164.map { "+\($0)" } ?? "")
+            switch reach[contact.ContactId.lowercased()] ?? .start {
+            case .write(let conversation):
+                person.conversationID = conversation
+            case .open(let conversation):
+                person.canWrite = false
+                person.externalURL = AtoEndpoints.conversationLink(conversation)
+            case .start:
+                person.canWrite = false
+                person.externalURL = AtoEndpoints.newConversationLink(contactID: contact.ContactId)
+            }
+            return person
+        }
+    }
+
     private func fetchOK(_ url: URL, token: String) async -> Data? {
         guard let result = try? await send(url: url, method: "GET", token: token) else { return nil }
         return result.1.statusCode == 200 ? result.0 : nil

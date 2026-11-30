@@ -4643,5 +4643,13 @@
   "Message %@…": {
     "es": "Mensaje para %@…",
     "pt-BR": "Mensagem para %@…"
+  },
+  "Open in %@": {
+    "es": "Abrir en %@",
+    "pt-BR": "Abrir no %@"
+  },
+  "Open it in Ato to start the conversation.": {
+    "es": "Ábrelo en Ato para iniciar la conversación.",
+    "pt-BR": "Abra no Ato para iniciar a conversa."
   }
 }

@@ -51,6 +51,21 @@ enum AtoEndpoints {
         }
         return components.url!
     }
+
+    /// The console, opened on its "new conversation" dialog with a contact
+    /// already chosen — the route its own customer pages use.
+    ///
+    /// Notchy sends people here rather than starting the conversation itself:
+    /// on WhatsApp the first message of a conversation has to be one of the
+    /// company's approved templates, picked and filled in, which is the
+    /// console's dialog and not something a text field can stand in for.
+    static func newConversationLink(contactID: String) -> URL {
+        var components = URLComponents(url: app, resolvingAgainstBaseURL: false)!
+        components.path = "/support/workspace"
+        components.queryItems = [URLQueryItem(name: "newConversation", value: "1"),
+                                 URLQueryItem(name: "contact", value: contactID)]
+        return components.url!
+    }
 }
 
 // MARK: - Wire format
@@ -417,6 +432,102 @@ enum AtoRules {
             URLQueryItem(name: "$select", value: "ConversationId"),
             URLQueryItem(name: "$top", value: "500"),
         ]
+    }
+
+    // MARK: Writing to somebody
+
+    /// A string as OData writes one: in single quotes, a quote inside doubled.
+    static func odataString(_ s: String) -> String {
+        "'" + s.replacingOccurrences(of: "'", with: "''") + "'"
+    }
+
+    /// The console's "Minha caixa", newest first: the open conversations
+    /// assigned to you that are not snoozed, each with its contact's name.
+    /// These are the ones a message can be written into — the server refuses
+    /// a conversation that is closed or somebody else's.
+    static func mineQuery(workspaceID: String, agentID: String, top: Int) -> [URLQueryItem] {
+        [
+            URLQueryItem(name: "$filter",
+                         value: "WorkspaceId eq \(workspaceID)"
+                             + " and StatusType ne 'Closed' and StatusType ne 'Archived'"
+                             + " and AssignedToAgentId eq \(agentID)"
+                             + " and SnoozedUntilUtc eq null and SnoozedUntilCustomerReplies eq false"),
+            URLQueryItem(name: "$orderby", value: "LastMessageOnUtc desc,ConversationId desc"),
+            URLQueryItem(name: "$select", value: "ConversationId,ContactId,AssignedToAgentId,LastMessageOnUtc"),
+            URLQueryItem(name: "$expand", value: "Contact($select=DisplayName,PhoneE164)"),
+            URLQueryItem(name: "$top", value: String(top)),
+        ]
+    }
+
+    /// The console's contact search: a name that contains what was typed,
+    /// whatever its case.
+    static func contactSearchQuery(term: String, top: Int) -> [URLQueryItem] {
+        [
+            URLQueryItem(name: "$filter",
+                         value: "contains(tolower(DisplayName),\(odataString(term.lowercased())))"),
+            URLQueryItem(name: "$orderby", value: "DisplayName"),
+            URLQueryItem(name: "$select", value: "ContactId,DisplayName,PhoneE164"),
+            URLQueryItem(name: "$top", value: String(top)),
+        ]
+    }
+
+    /// How many contacts the console asks about in one request.
+    static let contactsPerRequest = 20
+
+    /// The open conversations of some contacts in one workspace, newest
+    /// first — the console's own query for one contact, asked for several.
+    static func openConversationsQuery(workspaceID: String, contactIDs: [String]) -> [URLQueryItem] {
+        let who = contactIDs.map { "ContactId eq \($0)" }.joined(separator: " or ")
+        return [
+            URLQueryItem(name: "$filter",
+                         value: "WorkspaceId eq \(workspaceID) and (\(who))"
+                             + " and StatusType ne 'Closed' and StatusType ne 'Archived'"),
+            URLQueryItem(name: "$orderby", value: "LastMessageOnUtc desc"),
+            URLQueryItem(name: "$select", value: "ConversationId,ContactId,AssignedToAgentId"),
+        ]
+    }
+
+    /// An open conversation, as far as choosing one to write into needs.
+    struct OpenConversation: Equatable, Sendable {
+        let id: String
+        let contactID: String
+        let assignedTo: String?
+    }
+
+    /// Where a contact can be reached.
+    enum Reach: Equatable, Sendable {
+        /// A conversation of yours: a message can be written into it.
+        case write(conversationID: String)
+        /// An open conversation that is not yours — unassigned, or a
+        /// colleague's. The server would refuse the message; the console can
+        /// take it over.
+        case open(conversationID: String)
+        /// No open conversation: one has to be started, in the console.
+        case start
+    }
+
+    /// For each contact, the best way to them: a conversation assigned to
+    /// you if there is one, otherwise the newest open one, otherwise none.
+    /// `conversations` come newest first, as `openConversationsQuery` asks.
+    static func reach(contactIDs: [String], conversations: [OpenConversation],
+                      myAgentIDs: Set<String>) -> [String: Reach] {
+        let mine = Set(myAgentIDs.map { $0.lowercased() })
+        var out: [String: Reach] = [:]
+        for id in contactIDs { out[id.lowercased()] = .start }
+        for c in conversations {
+            let key = c.contactID.lowercased()
+            guard let now = out[key] else { continue }
+            let isMine = c.assignedTo.map { mine.contains($0.lowercased()) } ?? false
+            switch now {
+            case .write:
+                continue
+            case .open:
+                if isMine { out[key] = .write(conversationID: c.id) }
+            case .start:
+                out[key] = isMine ? .write(conversationID: c.id) : .open(conversationID: c.id)
+            }
+        }
+        return out
     }
 
     /// The console's query for the newest mention of you in one
