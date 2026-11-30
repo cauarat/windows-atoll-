@@ -20,8 +20,35 @@ enum AppRingMascotFans {
             }
     }
 
-    static func context(for pillID: String) -> AppRingMascots.Context {
+    /// The service behind a pill, when it is one that can be written to from
+    /// the ring.
+    static func composeSource(for pillID: String) -> MessageSource? {
+        MessageSource.allCases.first { $0.pillID == pillID && MessageComposer.supports($0) }
+    }
+
+    /// The recent people a fan would show right now. Read once when a fan
+    /// opens and kept for as long as it is: a list that changed under the
+    /// pointer would move every button after it.
+    static func people(for pillID: String) -> [ComposeRecipient] {
+        guard let source = composeSource(for: pillID) else { return [] }
+        return Array(MessageComposer.shared.cachedRecents(for: source).prefix(AppRingMascots.peopleOnFan))
+    }
+
+    /// Asks for a service's recent people when what is known is old, so they
+    /// are there by the time its fan opens. Only for a service that is
+    /// connected: a mascot that is asleep is not asked for anything.
+    static func warm(_ pillID: String) {
+        guard let source = composeSource(for: pillID),
+              AppState.shared.presence(of: pillID) == .awake else { return }
+        MessageComposer.shared.refreshRecentsIfStale(source)
+    }
+
+    static func context(for pillID: String, people: Int? = nil) -> AppRingMascots.Context {
         var c = AppRingMascots.Context(presence: AppState.shared.presence(of: pillID))
+        if composeSource(for: pillID) != nil {
+            c.composes = true
+            c.people = people ?? self.people(for: pillID).count
+        }
         if pillID == AppRingMascots.music {
             #if !APPSTORE
             c.hasTrack = AppState.shared.musicHasTrack
@@ -39,11 +66,21 @@ enum AppRingMascotFans {
 
     /// The fan, as the ring draws it. Same ids in the same order every time
     /// it is asked, so a fan rebuilt after a press moves nothing.
-    static func items(for pillID: String) -> [AppRingFanItem] {
-        AppRingMascots.fan(pillID, context(for: pillID)).map { entry in
-            AppRingFanItem(id: entry.action.rawValue, title: entry.action.title, translatable: true,
-                           symbol: symbol(entry.action), icon: nil, available: entry.available,
-                           action: nil, item: nil, mascot: entry.action, keepsOpen: entry.action.keepsOpen)
+    ///
+    /// `people` is the list the fan was opened with.
+    static func items(for pillID: String, people: [ComposeRecipient] = []) -> [AppRingFanItem] {
+        AppRingMascots.fan(pillID, context(for: pillID, people: people.count)).compactMap { entry in
+            if entry.action == .person {
+                guard entry.index < people.count else { return nil }
+                let person = people[entry.index]
+                return AppRingFanItem(id: "person:\(entry.index)", title: person.name, translatable: false,
+                                      symbol: nil, icon: nil, available: entry.available,
+                                      action: nil, item: nil, mascot: .person, keepsOpen: false,
+                                      person: person, avatar: MessageComposer.shared.avatar(for: person))
+            }
+            return AppRingFanItem(id: entry.action.rawValue, title: entry.action.title, translatable: true,
+                                  symbol: symbol(entry.action), icon: nil, available: entry.available,
+                                  action: nil, item: nil, mascot: entry.action, keepsOpen: entry.action.keepsOpen)
         }
     }
 
@@ -96,8 +133,11 @@ enum AppRingMascotFans {
     /// Runs one button. Returns a line to show in the centre for a moment —
     /// the new volume — or nil.
     @discardableResult
-    static func perform(_ action: AppRingMascotAction, pillID: String) -> Line? {
+    static func perform(_ action: AppRingMascotAction, pillID: String, person: ComposeRecipient? = nil) -> Line? {
         switch action {
+        case .newMessage, .person:
+            if let source = composeSource(for: pillID) { compose(source, to: action == .person ? person : nil) }
+            return nil
         case .volumeDown, .volumeUp:
             guard let level = SystemVolume.level else { return nil }
             let next = AppRingMascots.volume(Double(level), steps: action == .volumeUp ? 1 : -1)
@@ -133,6 +173,15 @@ enum AppRingMascotFans {
             MessageInbox.shared.markAllRead()
             return nil
         }
+    }
+
+    /// Opens the island on a new message: already addressed to `person`, or
+    /// on the list of people to pick from.
+    static func compose(_ source: MessageSource, to person: ComposeRecipient?) {
+        guard let island = AppDelegate.shared?.islandController else { return }
+        MessageComposer.shared.begin(source, recipient: person)
+        AppState.shared.setFocus(source.pillID)
+        island.openByRequest(.compose)
     }
 
     /// Opens the island on a pill's own card: its queue for a message

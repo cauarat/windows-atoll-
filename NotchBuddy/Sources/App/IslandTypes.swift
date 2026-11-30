@@ -15,6 +15,9 @@ enum IslandView: String, CaseIterable {
     case message
     /// What is waiting from one service, newest first.
     case messages
+    /// A new message to somebody: pick who, then write. The one card that
+    /// starts a conversation instead of answering one.
+    case compose
     /// A site, opened from a button on the island's border.
     case web
     /// Not a tab: the geometry Home takes while it is holding the player.
@@ -270,6 +273,9 @@ enum IslandConst {
         // that row's centre (8pt top + 34pt header + 8pt card inset + half of
         // a 24pt button).
         .messages:  ViewLayout(height: 240, botX: 65,  botY: 62,  botDiameter: 24, agentMode: .column),
+        // A new message is the list's geometry, Mochi on the header line: a
+        // column of people to pick from, then a field with room to write in.
+        .compose:   ViewLayout(height: 240, botX: 65,  botY: 62,  botDiameter: 24, agentMode: .column),
         // Greeting: bot drawn by GreetingCanvasView; no BotPlacement needed
         .greeting:  ViewLayout(height: 150, botX: 320, botY: 90,  botDiameter: 0,  agentMode: .none),
         // Media: what Home measures itself by while the player is on it — see
@@ -364,6 +370,7 @@ enum IslandConst {
         .prompt:    "rgba(99,102,241,0.22)",
         .message:   "rgba(99,102,241,0.38)",
         .messages:  "rgba(99,102,241,0.38)",
+        .compose:   "rgba(99,102,241,0.38)",
     ]
 }
 

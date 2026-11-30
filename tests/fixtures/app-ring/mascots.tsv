@@ -9,18 +9,32 @@ action	openInbox	Open inbox	tray.full.fill	0
 action	reconnect	Reconnect	arrow.clockwise	0
 action	showQR	Show QR code	qrcode	0
 action	markAllRead	Mark all as read	checkmark.circle	0
+action	newMessage	New message…	square.and.pencil	0
+action	person		person.fill	0
 fan	integration_music	nothing	volumeDown!,previousTrack!,seekBack!,playPause,seekForward!,nextTrack!,volumeUp!
 fan	integration_music	volume	volumeDown,previousTrack!,seekBack!,playPause,seekForward!,nextTrack!,volumeUp
 fan	integration_music	playing	volumeDown,previousTrack,seekBack,playPause,seekForward,nextTrack,volumeUp
 fan	integration_mattermost	awake	openInbox,reconnect!
 fan	integration_mattermost	offline	openInbox,reconnect
 fan	integration_mattermost	qr	openInbox,reconnect
+fan	integration_mattermost	people	newMessage,person0,person1,person2,openInbox,reconnect!
+fan	integration_mattermost	people-offline	newMessage!,person0!,person1!,openInbox,reconnect
+fan	integration_mattermost	people-many	newMessage,person0,person1,person2,person3,person4,openInbox,reconnect!
+fan	integration_mattermost	people-none	newMessage,openInbox,reconnect!
 fan	integration_ato	awake	openInbox,reconnect!
 fan	integration_ato	offline	openInbox,reconnect
 fan	integration_ato	qr	openInbox,reconnect
+fan	integration_ato	people	newMessage,person0,person1,person2,openInbox,reconnect!
+fan	integration_ato	people-offline	newMessage!,person0!,person1!,openInbox,reconnect
+fan	integration_ato	people-many	newMessage,person0,person1,person2,person3,person4,openInbox,reconnect!
+fan	integration_ato	people-none	newMessage,openInbox,reconnect!
 fan	integration_whatsapp	awake	openInbox,reconnect!
 fan	integration_whatsapp	offline	openInbox,reconnect
 fan	integration_whatsapp	qr	openInbox,showQR
+fan	integration_whatsapp	people	newMessage,person0,person1,person2,openInbox,reconnect!
+fan	integration_whatsapp	people-offline	newMessage!,person0!,person1!,openInbox,reconnect
+fan	integration_whatsapp	people-many	newMessage,person0,person1,person2,person3,person4,openInbox,reconnect!
+fan	integration_whatsapp	people-none	newMessage,openInbox,reconnect!
 fan	integration_notifications	empty	openInbox,markAllRead!
 fan	integration_notifications	unread	openInbox,markAllRead
 fan	integration_claude	awake	-

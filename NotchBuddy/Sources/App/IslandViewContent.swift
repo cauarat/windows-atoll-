@@ -30,6 +30,7 @@ struct IslandViewContent: View {
         case .accessibility: AccessibilityCardView(state: state)
         case .media:     EmptyView()  // geometry only — the player is the Now Playing section
         case .messages:  MessagesListView(state: state)
+        case .compose:   MessageComposeView(state: state)
         case .greeting:  EmptyView()  // GreetingCanvasView overlaid in IslandRootView
         case .web:       EmptyView()  // NotchSiteView overlaid in IslandRootView
         #if !APPSTORE

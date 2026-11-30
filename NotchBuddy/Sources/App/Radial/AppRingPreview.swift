@@ -24,7 +24,8 @@ import AppKit
 /// state is a Keychain prompt per state on a Mac where the build is new, and
 /// several states are what a look at the ring usually takes. `presence=` pins
 /// who is asleep (`integration_music=asleep+integration_ato=offline`, or
-/// `live` to let go), and `seed=close` puts the ring away.
+/// `live` to let go), `compose=mattermost[:demo]` opens the new-message card,
+/// and `seed=close` puts the ring away.
 enum AppRingPreview {
     @MainActor
     static func startIfAsked() {
@@ -63,6 +64,20 @@ enum AppRingPreview {
             if parts.count == 2 { fields[parts[0]] = parts[1] }
         }
         if let presence = fields["presence"] { PillPresenceWatcher.shared.pin(presence) }
+        // `compose=mattermost` opens the new-message card on that service's
+        // people; `compose=mattermost:demo` on a made-up person, to look at
+        // the writing half without picking anybody real.
+        if let compose = fields["compose"] {
+            let parts = compose.split(separator: ":").map(String.init)
+            if let source = MessageSource(rawValue: parts.first ?? "") {
+                let demo = parts.count > 1
+                    ? ComposeRecipient(source: source, id: "demo", name: "Ana Souza", detail: "@ana.souza")
+                    : nil
+                AppRingMascotFans.compose(source, to: demo)
+            }
+        }
+        // `query=ana` types into the card's search, which a script cannot.
+        if let query = fields["query"] { MessageComposer.shared.query = query }
         guard let seed = fields["seed"] else { return }
         if seed == "close" {
             AppRingController.shared.close(animated: false, reason: "debug close")

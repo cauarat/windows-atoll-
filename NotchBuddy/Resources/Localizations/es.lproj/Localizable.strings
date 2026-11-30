@@ -1139,3 +1139,10 @@
 "Reconnect" = "Reconectar";
 "Show QR code" = "Mostrar código QR";
 "Mark all as read" = "Marcar todo como leído";
+"New message…" = "Nuevo mensaje…";
+"New message" = "Nuevo mensaje";
+"Search by name…" = "Buscar por nombre…";
+"Nobody recent yet. Search by name." = "Nadie reciente todavía. Busca por nombre.";
+"No one found." = "No se encontró a nadie.";
+"To" = "Para";
+"Message %@…" = "Mensaje para %@…";

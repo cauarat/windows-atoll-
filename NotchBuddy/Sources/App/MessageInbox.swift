@@ -449,6 +449,11 @@ extension MessageInbox {
     /// replied to at all, and a source that cannot carry files must not take
     /// a drop it would then have to refuse at send time.
     func replyAcceptsFiles(for view: IslandView) -> Bool {
+        // A new message has no message it answers: who it is for decides.
+        if view == .compose {
+            let composer = MessageComposer.shared
+            return composer.recipient != nil && composer.source.supportsAttachments
+        }
         guard let message = replyTarget(for: view),
               let conversation = message.conversationID, !conversation.isEmpty
         else { return false }
