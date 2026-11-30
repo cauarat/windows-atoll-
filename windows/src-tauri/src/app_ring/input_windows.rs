@@ -181,6 +181,10 @@ const SYNC: u32 = WM_APP + 0x52;
 
 /// Tells the hooks' thread to match what is wanted now.
 fn poke() {
+    // Nothing wanted and no thread yet: a ring that is switched off starts none.
+    if THREAD.load(Ordering::Relaxed) == 0 && !wants_mouse() && !WANT_KEYS.load(Ordering::Relaxed) {
+        return;
+    }
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let (ready, is_ready) = mpsc::channel();
