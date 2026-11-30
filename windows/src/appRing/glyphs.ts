@@ -35,6 +35,8 @@ const PATHS: Record<string, string> = {
   // wifi.slash: the mark on a disconnected mascot's tile — three arcs, a
   // dot and the stroke through them. Stroked, not filled.
   "wifi.slash": "M2.5 9a14.2 14.2 0 0 1 19 0M5.7 12.5a9.4 9.4 0 0 1 12.6 0M8.9 16a4.7 4.7 0 0 1 6.2 0M12 19.5h.01M4.2 3.2l15.6 17.6",
+  // minus.rectangle: a minimised window's row in the list of an app's windows.
+  "minus.rectangle": "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3.8 6.8v10.4h16.4V6.8H3.8zM7.5 11.1h9v1.8h-9z",
 };
 
 /** Symbols the island's own icon set already has. */

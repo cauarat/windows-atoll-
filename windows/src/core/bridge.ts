@@ -324,6 +324,8 @@ export const Bridge = {
   ringPainted: (seq: number) => call<void>("ring_painted", { seq }),
   /** A button went down on the ring's page, in its own pixels. */
   ringClick: (x: number, y: number, right: boolean) => call<void>("ring_click", { x, y, right }),
+  /** The wheel over the ring: the list of an app's windows scrolls, by rows. */
+  ringWheel: (rows: number) => call<void>("ring_wheel", { rows }),
   /** Whether the ring's page is what says which keys were typed (Wayland). */
   ringPageSays: () => call<boolean>("ring_page_says"),
   ringKey: (key: string, ctrl: boolean, alt: boolean, meta: boolean) => call<void>("ring_key", { key, ctrl, alt, meta }),

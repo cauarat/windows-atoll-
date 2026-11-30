@@ -4687,6 +4687,14 @@
     "es": "Solo se cuentan las ventanas del Espacio actual. Las pestañas de un navegador se cuentan estén donde estén sus ventanas.",
     "pt-BR": "Só as janelas do Espaço atual são contadas. As abas de um navegador são contadas onde quer que as janelas dele estejam."
   },
+  "Only the windows of the current desktop are counted. Their previews need a compositing window manager; without one, each window shows as a card with its title.": {
+    "es": "Solo se cuentan las ventanas del escritorio actual. Sus miniaturas necesitan un gestor de ventanas con composición; sin él, cada ventana se muestra como una tarjeta con su título.",
+    "pt-BR": "Só as janelas da área de trabalho atual são contadas. As miniaturas precisam de um gerenciador de janelas com composição; sem ele, cada janela aparece como um cartão com o título."
+  },
+  "Only the windows of the current desktop are counted. A minimized window shows as a card with its title.": {
+    "es": "Solo se cuentan las ventanas del escritorio actual. Una ventana minimizada se muestra como una tarjeta con su título.",
+    "pt-BR": "Só as janelas da área de trabalho atual são contadas. Uma janela minimizada aparece como um cartão com o título."
+  },
   "// Radial menu — the mascots and what they fan out into": "",
   "Mascots": {
     "es": "Mascotas",

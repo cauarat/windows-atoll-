@@ -15,7 +15,14 @@ use super::geometry::{self, Geometry, Point, Rect, Size, Vector};
 use super::gesture::{Input, Output, Phase, Source, TriggerMachine};
 use super::items::{self, Composition, Item, Kind};
 use super::navigator::{self, Effect, Key, Navigator};
-use super::protocol::{RingFan, RingFanItem, RingLine, RingPatch, RingPoint, RingSlot, RingSnapshot};
+use super::protocol::{
+    RingFan, RingFanItem, RingLine, RingPatch, RingPoint, RingRect, RingSlot, RingSnapshot, RingWindow, RingWindowLayout,
+};
+use super::windows::{self as win, Layout, Window};
+use std::collections::{HashMap, HashSet};
+
+/// The catalogue key the centre shows under a minimised window's title.
+pub const MINIMIZED: &str = "Minimized";
 
 /// The catalogue key the centre shows while the ring waits for a click.
 pub const CLICK_TO_CHOOSE: &str = "Click to choose";
@@ -40,6 +47,8 @@ pub enum FanRun {
     Mascot { action: String, person: Option<String> },
     /// An app behind "+n".
     Item(Item),
+    /// One of an app's windows.
+    Window(Window),
 }
 
 /// One button of a fan: its face for the page, and what it does.
@@ -56,6 +65,8 @@ pub struct FanButton {
 pub enum Choice {
     /// Bring an app forward, open a folder, the bin.
     Open(Item),
+    /// Bring one of an app's windows forward, restored if it was minimised.
+    Window { item: Item, window: Window },
     /// One of the Notchy slot's actions.
     Action(String),
     /// A mascot's button that closes the ring: its queue, a new message.
@@ -98,6 +109,13 @@ pub trait Host {
     fn mascot_artwork(&mut self, pill: &str) -> Option<String>;
     /// The pointer arrived on a mascot: ask now for what its fan will show.
     fn warm(&mut self, pill: &str);
+
+    /// Every open app's windows, front to back, by item id, as they are
+    /// when the ring opens. Empty when Settings says not to show them.
+    fn windows(&mut self, composition: &Composition) -> HashMap<String, Vec<Window>>;
+    /// Asks for pictures of these windows. Each arrives, when it can be
+    /// taken, through `RingCore::preview_arrived` with this `generation`.
+    fn capture(&mut self, windows: &[Window], generation: u64);
 
     fn show(&mut self, snapshot: &RingSnapshot);
     fn patch(&mut self, patch: &RingPatch);
@@ -152,6 +170,20 @@ pub struct RingCore {
     flash: Option<RingLine>,
     seq: u64,
     has_keys: bool,
+    /// Each open app's windows at this opening, by item id.
+    windows: HashMap<String, Vec<Window>>,
+    /// Pictures of windows, by handle, as image addresses.
+    previews: HashMap<u64, String>,
+    /// Windows whose picture has been asked for at this opening.
+    pictured: HashSet<u64>,
+    /// Where the open fan's windows go, when the fan is an app's windows.
+    layout: Option<Layout>,
+    column_scroll: usize,
+    column_scrolled_at: f64,
+    fan_target_since: f64,
+    wheel: f64,
+    /// The display's part the ring stands in: where a list has to fit.
+    work: Rect,
     /// The page has been told to show the ring and not yet to put it away.
     /// Not the same as the machine being open: a release ends the gesture
     /// before what it chose is run.
@@ -183,6 +215,15 @@ impl Default for RingCore {
             flash: None,
             seq: 0,
             has_keys: false,
+            windows: HashMap::new(),
+            previews: HashMap::new(),
+            pictured: HashSet::new(),
+            layout: None,
+            column_scroll: 0,
+            column_scrolled_at: 0.0,
+            fan_target_since: 0.0,
+            wheel: 0.0,
+            work: Rect { x: 0.0, y: 0.0, width: 0.0, height: 0.0 },
             showing: false,
             told: Told::default(),
         }
@@ -192,7 +233,12 @@ impl Default for RingCore {
 const FAN_ITEM: Size = Size { width: c::FAN_ITEM_SIZE, height: c::FAN_ITEM_SIZE };
 
 /// The slots as the page draws them.
-fn faces(composition: &Composition, icons: &[Option<String>], filter: &str) -> Vec<Option<RingSlot>> {
+fn faces(
+    composition: &Composition,
+    icons: &[Option<String>],
+    filter: &str,
+    windows: &HashMap<String, Vec<Window>>,
+) -> Vec<Option<RingSlot>> {
     composition
         .slots
         .iter()
@@ -208,6 +254,7 @@ fn faces(composition: &Composition, icons: &[Option<String>], filter: &str) -> V
                 count: item.count,
                 pill: (item.kind == Kind::Mascot).then(|| items::pill_of_mascot(&item.id).map(str::to_string)).flatten(),
                 dimmed: !filter.is_empty() && !navigator::matches(&item.title, filter),
+                badge: if item.kind == Kind::App { win::badge(windows.get(&item.id).map_or(0, Vec::len)) } else { None },
             })
         })
         .collect()
@@ -230,11 +277,11 @@ pub fn rehearsal<H: Host>(host: &mut H, work: Rect) -> RingSnapshot {
     let notchy = composition.slots.iter().position(|s| s.as_ref().is_some_and(|item| item.kind == Kind::Notchy));
     let fan = notchy.and_then(|slot| {
         let items: Vec<RingFanItem> = host.notchy_fan().into_iter().map(|b| b.face).collect();
-        (!items.is_empty()).then_some(RingFan { slot, items, target: Some(0) })
+        (!items.is_empty()).then_some(RingFan { slot, items, target: Some(0), layout: None })
     });
     RingSnapshot {
         seq: REHEARSAL,
-        slots: faces(&composition, &icons, ""),
+        slots: faces(&composition, &icons, "", &HashMap::new()),
         end_count: composition.end_count,
         center: RingPoint { x: work.x + work.width / 2.0, y: work.y + work.height / 2.0 },
         look: look.look,
@@ -278,9 +325,30 @@ impl RingCore {
                 self.source = Some(source);
             }
         }
+        if self.chooses_window(host, &input) {
+            self.flush(host);
+            return;
+        }
         let outputs = self.machine.step(input);
         self.perform(host, outputs);
         self.flush(host);
+    }
+
+    /// A window's tile reaches further out than "never mind" begins, and a
+    /// list beside the ring much further: letting go of the held trigger
+    /// over one, or pressing it again over one in click mode, chooses it,
+    /// however far from the ring that is.
+    fn chooses_window<H: Host>(&mut self, host: &mut H, input: &Input) -> bool {
+        let (Some(slot), Some(_)) = (self.fan_slot, self.layout.as_ref()) else { return false };
+        let at = match (self.machine.phase(), input) {
+            (Phase::Holding { source: held, .. }, Input::Release(s, p, _)) if held == *s => *p,
+            (Phase::Sticky { .. }, Input::Press(_, p, _)) => *p,
+            _ => return false,
+        };
+        let Some(k) = self.window_hit(at) else { return false };
+        self.machine.reset();
+        self.run_fan(host, slot, k);
+        true
     }
 
     /// The listener was torn down and put back: a held trigger may have been
@@ -318,6 +386,14 @@ impl RingCore {
         self.machine.placed(self.center, geometry.outer());
 
         self.icons = composition.slots.iter().map(|s| s.as_ref().and_then(|item| host.icon(item))).collect();
+        // Counted as the ring opens: what each open app has, now.
+        self.windows = host.windows(&composition);
+        self.previews.clear();
+        self.pictured.clear();
+        self.layout = None;
+        self.column_scroll = 0;
+        self.wheel = 0.0;
+        self.work = work;
         self.composition = composition;
         self.geometry = geometry;
         self.target = None;
@@ -396,6 +472,8 @@ impl RingCore {
         }
         if self.machine.is_open() {
             self.open_fan_on_dwell(host);
+            self.warm_pictures(host);
+            self.scroll_column_at_edge(host);
             self.catch_lost_release(host, pointer);
         }
         self.flush(host);
@@ -411,8 +489,11 @@ impl RingCore {
         self.release_misses = if host.is_down(source) { 0 } else { self.release_misses + 1 };
         if self.release_misses >= 2 {
             self.release_misses = 0;
-            let outputs = self.machine.step(Input::Release(source, p, host.now()));
-            self.perform(host, outputs);
+            let release = Input::Release(source, p, host.now());
+            if !self.chooses_window(host, &release) {
+                let outputs = self.machine.step(release);
+                self.perform(host, outputs);
+            }
         }
     }
 
@@ -480,6 +561,13 @@ impl RingCore {
                 let count = host.mascot_fan_count(pill);
                 (count > 0).then_some(count)
             }
+            Kind::App => {
+                if self.fan_slot == Some(slot) {
+                    return (!self.fan.is_empty()).then_some(self.fan.len());
+                }
+                let count = self.windows.get(&item.id).map_or(0, Vec::len);
+                (count > 0).then_some(count)
+            }
             _ => None,
         }
     }
@@ -495,6 +583,15 @@ impl RingCore {
 
     /// The centre's second line and cover, for whatever is aimed at.
     fn refresh_status<H: Host>(&mut self, host: &mut H) {
+        if self.layout.is_some() {
+            self.artwork = None;
+            let minimized = self.fan_target.and_then(|k| self.fan.get(k)).is_some_and(|b| match &b.run {
+                FanRun::Window(w) => w.minimized,
+                _ => false,
+            });
+            self.detail = minimized.then(|| RingLine { text: MINIMIZED.to_string(), translatable: true });
+            return;
+        }
         match self.mascot_pill(self.fan_slot.or(self.target)) {
             None => {
                 self.detail = None;
@@ -536,7 +633,11 @@ impl RingCore {
         if self.fan_count(host, t).is_none() {
             return;
         }
-        let past = self.last_pointer.is_some_and(|p| geometry::length(self.from_centre(p)) > self.geometry.outer());
+        // An app's windows only open for a pointer that rests on it: a flick
+        // past the ring onto an app has always meant "open the app".
+        let is_app = self.item(t).is_some_and(|i| i.kind == Kind::App);
+        let past = !is_app
+            && self.last_pointer.is_some_and(|p| geometry::length(self.from_centre(p)) > self.geometry.outer());
         if past || host.now() - self.aimed_at >= c::FAN_DWELL {
             self.open_fan(host, t);
         }
@@ -560,11 +661,22 @@ impl RingCore {
                             available: true,
                             initials: None,
                             accent: None,
+                            window: None,
                         },
                         keeps_open: false,
                         run: FanRun::Item(o),
                     })
                     .collect()
+            }
+            Kind::App => {
+                if self.open_window_fan(host, slot, &item) {
+                    self.fan_target = None;
+                    self.fan_slot = Some(slot);
+                    self.target = Some(slot);
+                    self.flash = None;
+                    self.refresh_status(host);
+                }
+                return;
             }
             Kind::Mascot => {
                 let Some(pill) = items::pill_of_mascot(&item.id) else { return };
@@ -591,6 +703,9 @@ impl RingCore {
         self.fan_slot = None;
         self.fan.clear();
         self.fan_target = None;
+        self.layout = None;
+        self.column_scroll = 0;
+        self.wheel = 0.0;
         self.flash = None;
         self.refresh_status(host);
     }
@@ -604,9 +719,13 @@ impl RingCore {
         if self.fan_slot.is_none() {
             return;
         }
-        let k = self.fan_hover(p);
+        let k = if self.layout.is_some() { self.window_hit(p) } else { self.fan_hover(p) };
         if self.fan_target != k {
             self.fan_target = k;
+            self.fan_target_since = host.now();
+            if self.layout.is_some() {
+                self.refresh_status(host);
+            }
             // The volume a press just set belongs to that button.
             if self.flash.is_some() {
                 self.flash = None;
@@ -619,11 +738,17 @@ impl RingCore {
 
     fn commit<H: Host>(&mut self, host: &mut H, v: Vector) {
         if let Some(slot) = self.fan_slot {
-            match self.fan_target {
-                Some(index) => self.run_fan(host, slot, index),
-                None => self.stay_open(host),
+            if let Some(index) = self.fan_target {
+                self.run_fan(host, slot, index);
+                return;
             }
-            return;
+            // An app's windows are something extra on its slot: let go of
+            // anything but one of them and it is the ring that is chosen.
+            if self.layout.is_none() {
+                self.stay_open(host);
+                return;
+            }
+            self.close_fan(host);
         }
         match self.geometry.nearest_slot(geometry::angle_of(v), &self.composition.occupied()) {
             Some(slot) => self.commit_slot(host, slot),
@@ -636,7 +761,7 @@ impl RingCore {
             self.close(host, true, "empty slot");
             return;
         };
-        if self.fan_count(host, slot).is_some() {
+        if item.kind != Kind::App && self.fan_count(host, slot).is_some() {
             // Flicked onto the Notchy slot, a mascot or "+n": what is inside
             // fans out and the ring stays for the next click.
             self.set_target(host, Some(slot));
@@ -679,6 +804,10 @@ impl RingCore {
                 }
             }
             FanRun::Item(item) => self.finish(host, Choice::Open(item)),
+            FanRun::Window(window) => match self.item(slot).cloned() {
+                Some(item) => self.finish(host, Choice::Window { item, window }),
+                None => self.stay_open(host),
+            },
         }
     }
 
@@ -721,6 +850,10 @@ impl RingCore {
         self.flash = None;
         self.detail = None;
         self.artwork = None;
+        self.layout = None;
+        // Other apps' pictures live only while the ring is up.
+        self.previews.clear();
+        self.windows.clear();
         if self.showing {
             self.showing = false;
             host.log(format!("ring closed: {reason}"));
@@ -743,7 +876,23 @@ impl RingCore {
             self.flush(host);
             return Some(slot);
         }
-        if let Some(slot) = self.fan_slot {
+        if let (Some(slot), Some(layout)) = (self.fan_slot, self.layout.clone()) {
+            if let Some(index) = self.window_hit(p) {
+                self.run_fan(host, slot, index);
+                self.flush(host);
+                return None;
+            }
+            // Beside the list, but not on a row: nothing, rather than the
+            // ring underneath deciding what a click far from it meant.
+            if let Layout::Column(col) = layout {
+                let v = self.from_centre(p);
+                let m = c::SCREEN_MARGIN;
+                let f = col.frame;
+                if v.dx >= f.x - m && v.dx <= f.x + f.width + m && v.dy >= f.y - m && v.dy <= f.y + f.height + m {
+                    return None;
+                }
+            }
+        } else if let Some(slot) = self.fan_slot {
             if let Some(index) = self.fan_hover(p) {
                 self.run_fan(host, slot, index);
                 self.flush(host);
@@ -804,6 +953,31 @@ impl RingCore {
         if !self.machine.is_open() {
             return false;
         }
+        // An app's windows are extra: Return on the app opens the app, and on
+        // one of its windows (pointed at, or reached with the arrows) that one.
+        if key == Key::Enter {
+            if let (Some(slot), Some(_)) = (self.fan_slot, self.layout.as_ref()) {
+                match self.fan_target {
+                    Some(k) => self.run_fan(host, slot, k),
+                    None => self.commit_slot(host, slot),
+                }
+                self.flush(host);
+                return true;
+            }
+            if let (None, Some(f)) = (self.navigator.fan_slot(), self.navigator.focus()) {
+                if self.item(f).is_some_and(|i| i.kind == Kind::App) {
+                    self.commit_slot(host, f);
+                    self.flush(host);
+                    return true;
+                }
+            }
+        }
+        // A list reads down: ↓ is the next row.
+        let key = if key == Key::Down && self.navigator.fan_slot().is_some() && matches!(self.layout, Some(Layout::Column(_))) {
+            Key::Right
+        } else {
+            key
+        };
         let titles: Vec<Option<String>> =
             self.composition.slots.iter().map(|s| s.as_ref().map(|item| item.title.clone())).collect();
         let counts: Vec<Option<usize>> = (0..titles.len()).map(|slot| self.fan_count(host, slot)).collect();
@@ -822,9 +996,16 @@ impl RingCore {
                 self.open_fan(host, slot);
                 if self.fan_slot == Some(slot) {
                     self.fan_target = Some(0);
+                    self.keep_row_in_view();
                 }
             }
-            Effect::FocusFan(index) => self.fan_target = Some(index),
+            Effect::FocusFan(index) => {
+                self.fan_target = Some(index);
+                self.keep_row_in_view();
+                if self.layout.is_some() {
+                    self.refresh_status(host);
+                }
+            }
             Effect::CloseFan => self.close_fan(host),
             Effect::Commit(slot) => self.commit_slot(host, slot),
             Effect::CommitFan { slot, index } => self.run_fan(host, slot, index),
@@ -840,17 +1021,171 @@ impl RingCore {
         true
     }
 
+    // MARK: Windows
+
+    /// Lays out the fan of `item`'s windows on `slot`. False when it has none.
+    fn open_window_fan<H: Host>(&mut self, host: &mut H, slot: usize, item: &Item) -> bool {
+        let windows = self.windows.get(&item.id).cloned().unwrap_or_default();
+        if windows.is_empty() {
+            return false;
+        }
+        self.fan = windows
+            .iter()
+            .map(|w| FanButton {
+                face: RingFanItem {
+                    id: w.id.clone(),
+                    title: if w.title.is_empty() { item.title.clone() } else { w.title.clone() },
+                    translatable: false,
+                    symbol: None,
+                    icon: None,
+                    available: true,
+                    initials: None,
+                    accent: None,
+                    window: Some(RingWindow { minimized: w.minimized, preview: None }),
+                },
+                keeps_open: false,
+                run: FanRun::Window(w.clone()),
+            })
+            .collect();
+        self.layout = Some(win::layout(&self.geometry, slot, windows.len(), self.center, self.work));
+        self.column_scroll = 0;
+        self.picture(host, &windows);
+        true
+    }
+
+    /// The face the page draws: a window's with its picture, once there is one.
+    fn face(&self, button: &FanButton) -> RingFanItem {
+        let mut face = button.face.clone();
+        if let (FanRun::Window(w), Some(window)) = (&button.run, face.window.as_mut()) {
+            window.preview = self.previews.get(&w.handle).cloned();
+        }
+        face
+    }
+
+    fn wire_layout(&self, layout: &Layout) -> RingWindowLayout {
+        match layout {
+            Layout::Arc(spots) => RingWindowLayout {
+                kind: "arc",
+                spots: spots.iter().map(|s| RingPoint { x: s.dx, y: s.dy }).collect(),
+                frame: None,
+                rows: 0,
+                on_right: false,
+                scroll: 0,
+            },
+            Layout::Column(col) => RingWindowLayout {
+                kind: "column",
+                spots: Vec::new(),
+                frame: Some(RingRect { x: col.frame.x, y: col.frame.y, width: col.frame.width, height: col.frame.height }),
+                rows: col.rows,
+                on_right: col.on_right,
+                scroll: self.column_scroll,
+            },
+        }
+    }
+
+    /// Pictures for these windows, each asked for once per opening.
+    fn picture<H: Host>(&mut self, host: &mut H, windows: &[Window]) {
+        let wanted: Vec<Window> = windows.iter().filter(|w| self.pictured.insert(w.handle)).cloned().collect();
+        if !wanted.is_empty() {
+            host.capture(&wanted, self.seq);
+        }
+    }
+
+    /// A window's picture, taken. Dropped when it is for an earlier opening.
+    pub fn preview_arrived<H: Host>(&mut self, host: &mut H, handle: u64, url: String, generation: u64) {
+        if generation != self.seq || !self.machine.is_open() {
+            return;
+        }
+        self.previews.insert(handle, url);
+        self.flush(host);
+    }
+
+    /// The pictures start being taken halfway through the wait for the fan,
+    /// so they are there when it opens — and not for every app a flick
+    /// sweeps across.
+    fn warm_pictures<H: Host>(&mut self, host: &mut H) {
+        if self.fan_slot.is_some() {
+            return;
+        }
+        let Some(t) = self.target else { return };
+        let Some(item) = self.item(t).filter(|i| i.kind == Kind::App) else { return };
+        if host.now() - self.aimed_at < c::FAN_DWELL / 2.0 {
+            return;
+        }
+        if let Some(windows) = self.windows.get(&item.id).cloned() {
+            self.picture(host, &windows);
+        }
+    }
+
+    /// The window fan's item under a point.
+    fn window_hit(&self, p: Point) -> Option<usize> {
+        let v = self.from_centre(p);
+        match self.layout.as_ref()? {
+            Layout::Arc(spots) => win::arc_item(v, spots, self.geometry.outer()),
+            Layout::Column(col) => win::row(v, col, self.column_scroll, self.fan.len()),
+        }
+    }
+
+    fn keep_row_in_view(&mut self) {
+        if let (Some(Layout::Column(col)), Some(t)) = (self.layout.as_ref(), self.fan_target) {
+            self.column_scroll = win::scroll_keeping(t, self.column_scroll, col.rows, self.fan.len());
+        }
+    }
+
+    /// Resting on the last row shown of a longer list shows the next one,
+    /// and on the first, the one before.
+    fn scroll_column_at_edge<H: Host>(&mut self, host: &mut H) {
+        let (Some(Layout::Column(col)), Some(t)) = (self.layout.as_ref(), self.fan_target) else { return };
+        let rows = col.rows;
+        let now = host.now();
+        if now - self.column_scrolled_at < win::COLUMN_SCROLL_INTERVAL
+            || now - self.fan_target_since < win::COLUMN_SCROLL_INTERVAL
+        {
+            return;
+        }
+        if t + 1 == self.column_scroll + rows && self.column_scroll + rows < self.fan.len() {
+            self.column_scroll += 1;
+        } else if t == self.column_scroll && self.column_scroll > 0 {
+            self.column_scroll -= 1;
+        } else {
+            return;
+        }
+        self.column_scrolled_at = now;
+        if let Some(p) = self.last_pointer {
+            self.follow_fan(host, p);
+        }
+    }
+
+    /// The wheel over the ring, in rows (positive: towards the end): the
+    /// list beside it scrolls.
+    pub fn wheel<H: Host>(&mut self, host: &mut H, rows: f64) {
+        let Some(Layout::Column(col)) = self.layout.as_ref() else { return };
+        let top = self.fan.len().saturating_sub(col.rows);
+        self.wheel += rows;
+        let steps = self.wheel.trunc();
+        if steps == 0.0 {
+            return;
+        }
+        self.wheel -= steps;
+        self.column_scroll = (self.column_scroll as i64 + steps as i64).clamp(0, top as i64) as usize;
+        if let Some(p) = self.last_pointer {
+            self.follow_fan(host, p);
+        }
+        self.flush(host);
+    }
+
     // MARK: Telling the page
 
     fn told_now(&self) -> Told {
         Told {
-            slots: faces(&self.composition, &self.icons, &self.filter),
+            slots: faces(&self.composition, &self.icons, &self.filter, &self.windows),
             end_count: self.composition.end_count,
             target: self.target,
             fan: self.fan_slot.map(|slot| RingFan {
                 slot,
-                items: self.fan.iter().map(|b| b.face.clone()).collect(),
+                items: self.fan.iter().map(|b| self.face(b)).collect(),
                 target: self.fan_target,
+                layout: self.layout.as_ref().map(|l| self.wire_layout(l)),
             }),
             filter: self.filter.clone(),
             hint: self.hint.to_string(),
@@ -906,6 +1241,8 @@ mod tests {
         ran: Vec<Choice>,
         kept: Vec<String>,
         warmed: Vec<String>,
+        windows: HashMap<String, Vec<Window>>,
+        captured: Vec<u64>,
     }
 
     fn item(id: &str, kind: Kind, group: Group) -> Item {
@@ -934,6 +1271,7 @@ mod tests {
                 volume: 50,
                 shown: vec![], patches: vec![], hidden: vec![], keys: vec![], sounds: vec![],
                 beeps: 0, ran: vec![], kept: vec![], warmed: vec![],
+                windows: HashMap::new(), captured: vec![],
             }
         }
 
@@ -942,6 +1280,7 @@ mod tests {
                 face: RingFanItem {
                     id: id.into(), title: id.into(), translatable: true, symbol: Some(id.into()), icon: None,
                     available, initials: None, accent: None,
+                    window: None,
                 },
                 keeps_open,
                 run,
@@ -991,6 +1330,10 @@ mod tests {
         }
         fn mascot_artwork(&mut self, _pill: &str) -> Option<String> { Some("cover".into()) }
         fn warm(&mut self, pill: &str) { self.warmed.push(pill.into()); }
+        fn windows(&mut self, _composition: &Composition) -> HashMap<String, Vec<Window>> { self.windows.clone() }
+        fn capture(&mut self, windows: &[Window], _generation: u64) {
+            self.captured.extend(windows.iter().map(|w| w.handle));
+        }
         fn show(&mut self, snapshot: &RingSnapshot) { self.shown.push(snapshot.clone()); }
         fn patch(&mut self, patch: &RingPatch) { self.patches.push(patch.clone()); }
         fn hide(&mut self, animated: bool) { self.hidden.push(animated); }
@@ -1033,6 +1376,124 @@ mod tests {
         let mut core = RingCore::default();
         press_at(&mut core, &mut host, AT);
         (core, host)
+    }
+
+    /// `n` windows on Chrome (slot 2), the last one minimised.
+    fn with_windows(n: usize) -> (RingCore, Fake) {
+        let mut host = Fake::new();
+        let list = (0..n as u64)
+            .map(|k| Window { id: format!("w{k}"), title: format!("Page {k}"), minimized: k + 1 == n as u64, handle: 100 + k })
+            .collect();
+        host.windows.insert("chrome".into(), list);
+        let mut core = RingCore::default();
+        press_at(&mut core, &mut host, AT);
+        (core, host)
+    }
+
+    /// Rests the pointer on Chrome long enough for its windows to fan out.
+    fn rest_on_chrome(core: &mut RingCore, host: &mut Fake) {
+        let on = toward(2, 146.0 - 34.0);
+        core.tick(host, on);
+        host.clock += c::FAN_DWELL + 0.01;
+        core.tick(host, on);
+    }
+
+    #[test]
+    fn an_open_app_wears_how_many_windows_it_has() {
+        let (_core, host) = with_windows(3);
+        let slots = &host.shown[0].slots;
+        assert_eq!(slots[2].as_ref().unwrap().badge.as_deref(), Some("3"));
+        assert_eq!(slots[1].as_ref().unwrap().badge, None, "no window, no number");
+        assert_eq!(slots[5].as_ref().unwrap().badge, None, "a mascot has none");
+    }
+
+    #[test]
+    fn resting_on_an_app_fans_out_its_windows() {
+        let (mut core, mut host) = with_windows(3);
+        rest_on_chrome(&mut core, &mut host);
+        let fan = host.last(|p| p.fan.clone()).flatten().expect("a fan");
+        assert_eq!(fan.slot, 2);
+        assert_eq!(fan.items.len(), 3);
+        assert_eq!(fan.layout.as_ref().map(|l| l.kind), Some("arc"));
+        assert!(fan.items[2].window.as_ref().unwrap().minimized);
+        assert_eq!(host.captured, vec![100, 101, 102], "their pictures are asked for once");
+        // A picture arrives and the tile shows it.
+        let seq = host.shown[0].seq;
+        core.preview_arrived(&mut host, 101, "data:png".into(), seq);
+        let fan = host.last(|p| p.fan.clone()).flatten().unwrap();
+        assert_eq!(fan.items[1].window.as_ref().unwrap().preview.as_deref(), Some("data:png"));
+        // One for an earlier opening is dropped.
+        let before = host.patches.len();
+        core.preview_arrived(&mut host, 100, "old".into(), seq + 7);
+        assert_eq!(host.patches.len(), before);
+    }
+
+    #[test]
+    fn a_flick_past_the_ring_onto_an_app_still_opens_the_app() {
+        let (mut core, mut host) = with_windows(3);
+        let far = toward(2, 146.0 + 40.0);
+        core.tick(&mut host, far);
+        release_at(&mut core, &mut host, far);
+        assert!(matches!(host.ran.last(), Some(Choice::Open(item)) if item.id == "chrome"));
+    }
+
+    #[test]
+    fn letting_go_over_a_window_far_out_brings_that_window_forward() {
+        let (mut core, mut host) = with_windows(3);
+        rest_on_chrome(&mut core, &mut host);
+        let Some(Some(fan)) = host.last(|p| p.fan.clone()) else { panic!("a fan") };
+        let spot = &fan.layout.unwrap().spots[2];
+        // Out past where "never mind" begins, on the tile's far edge.
+        let p = Point { x: AT.x + spot.x * 1.25, y: AT.y + spot.y * 1.25 };
+        assert!(geometry::length(p.minus(AT)) > 146.0 + c::CANCEL_BEYOND);
+        core.tick(&mut host, p);
+        release_at(&mut core, &mut host, p);
+        assert!(matches!(host.ran.last(), Some(Choice::Window { window, .. }) if window.handle == 102));
+    }
+
+    #[test]
+    fn letting_go_on_the_app_with_its_windows_out_opens_the_app() {
+        let (mut core, mut host) = with_windows(3);
+        rest_on_chrome(&mut core, &mut host);
+        release_at(&mut core, &mut host, toward(2, 146.0 - 34.0));
+        assert!(matches!(host.ran.last(), Some(Choice::Open(item)) if item.id == "chrome"));
+    }
+
+    #[test]
+    fn many_windows_make_a_list_that_scrolls() {
+        let (mut core, mut host) = with_windows(25);
+        rest_on_chrome(&mut core, &mut host);
+        let fan = host.last(|p| p.fan.clone()).flatten().unwrap();
+        let layout = fan.layout.unwrap();
+        assert_eq!((layout.kind, layout.rows, layout.scroll), ("column", win::COLUMN_ROWS_MAX, 0));
+        core.wheel(&mut host, 3.4);
+        let layout = host.last(|p| p.fan.clone()).flatten().unwrap().layout.unwrap();
+        assert_eq!(layout.scroll, 3, "whole rows, the rest kept for the next turn");
+        core.wheel(&mut host, 100.0);
+        let layout = host.last(|p| p.fan.clone()).flatten().unwrap().layout.unwrap();
+        assert_eq!(layout.scroll, 25 - win::COLUMN_ROWS_MAX, "never past the end");
+    }
+
+    #[test]
+    fn return_on_an_app_opens_it_and_up_goes_into_its_windows() {
+        let (mut core, mut host) = with_windows(2);
+        release_at(&mut core, &mut host, AT); // quick: open for clicking
+        core.key(&mut host, Key::Right);
+        core.key(&mut host, Key::Right);
+        core.key(&mut host, Key::Right);
+        core.key(&mut host, Key::Up);
+        let fan = host.last(|p| p.fan.clone()).flatten().expect("↑ opens the windows");
+        assert_eq!((fan.slot, fan.target), (2, Some(0)));
+        core.key(&mut host, Key::Enter);
+        assert!(matches!(host.ran.last(), Some(Choice::Window { window, .. }) if window.handle == 100));
+
+        let (mut core, mut host) = with_windows(2);
+        release_at(&mut core, &mut host, AT);
+        for _ in 0..3 {
+            core.key(&mut host, Key::Right);
+        }
+        core.key(&mut host, Key::Enter);
+        assert!(matches!(host.ran.last(), Some(Choice::Open(item)) if item.id == "chrome"), "Return on the app opens it");
     }
 
     #[test]

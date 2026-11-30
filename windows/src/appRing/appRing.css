@@ -396,3 +396,144 @@
   background: rgba(255, 255, 255, 0.14);
 }
 [data-theme="light"] .ring-menu-rule { background: rgba(0, 0, 0, 0.12); }
+
+/* ── An app's windows ─────────────────────────────────────────────────────── */
+
+/* How many windows an app has: AppRingWindowBadge, a dark capsule at the
+   icon's bottom right, the same in every look. */
+.ring-count {
+  min-width: var(--ring-count);
+  height: var(--ring-count);
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-radius: calc(var(--ring-count) / 2);
+  background: rgba(18, 18, 20, 0.88);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--ring-count);
+  text-align: center;
+  white-space: nowrap;
+  transform: translate(var(--ring-count-offset), var(--ring-count-offset));
+  animation: ring-row-in 0.18s ease-out both;
+}
+
+/* A window on the arc: its picture, or a card with its app and title. */
+.ring-fan-item.window {
+  width: var(--ring-window-w);
+  height: var(--ring-window-h);
+}
+.ring-fan-item.window.minimized > * { opacity: 0.45; }
+.ring-window {
+  width: var(--ring-window-w);
+  height: var(--ring-window-h);
+  display: grid;
+  place-items: center;
+}
+.ring-window-preview {
+  max-width: var(--ring-window-w);
+  max-height: var(--ring-window-h);
+  border-radius: var(--ring-window-corner);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.22);
+}
+.ring-fan-item.window.focused .ring-window-preview,
+.ring-fan-item.window.focused .ring-window-card {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), 0 0 0 2px var(--ring-accent);
+}
+.ring-window-card {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border-radius: var(--ring-window-corner);
+  background: rgba(28, 28, 33, 0.94);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+[data-theme="light"] .ring-window-card {
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  color: #1d1d1f;
+}
+.ring-window-head { height: 16px; display: flex; }
+.ring-window-head img { width: 16px; height: 16px; }
+.ring-window-title {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+/* More windows than an arc holds: a list beside the ring, AppRingWindowColumn. */
+.ring-column {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: rgba(36, 36, 42, 0.9);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  z-index: 3;
+}
+[data-theme="light"] .ring-column {
+  background: rgba(246, 246, 248, 0.9);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(0, 0, 0, 0.10);
+  color: #1d1d1f;
+}
+.ring-rows {
+  padding: var(--ring-row-pad);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ring-row-gap);
+}
+.ring-row {
+  height: var(--ring-row-h);
+  box-sizing: border-box;
+  padding: 0 7px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ring-row.focused { background: var(--ring-accent); color: #ffffff; }
+.ring-row.minimized:not(.focused) { opacity: 0.55; }
+.ring-row .ring-glyph { flex: none; opacity: 0.6; }
+.ring-row-preview {
+  width: var(--ring-row-preview-w);
+  height: var(--ring-row-preview-h);
+  flex: none;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+[data-theme="light"] .ring-row-preview { background: rgba(0, 0, 0, 0.06); }
+.ring-row-preview img.picture { width: 100%; height: 100%; object-fit: cover; }
+.ring-row-preview img.icon { width: 20px; height: 20px; }
+.ring-row-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ring-column-bar {
+  position: absolute;
+  right: 3px;
+  width: 3px;
+  border-radius: 1.5px;
+  background: rgba(255, 255, 255, 0.35);
+}
+[data-theme="light"] .ring-column-bar { background: rgba(0, 0, 0, 0.3); }

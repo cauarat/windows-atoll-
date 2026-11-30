@@ -10,8 +10,9 @@ import "./appRing.css";
 import { APP_RING } from "../core/appRing/catalog";
 import { AppRingGeometry, type Vec } from "../core/appRing/geometry";
 import type {
-  RingFanItem, RingPatch, RingPills, RingSlot, RingSnapshot,
+  RingFan, RingFanItem, RingPatch, RingPills, RingSlot, RingSnapshot,
 } from "../core/appRing/protocol";
+import { RING_WINDOWS } from "../core/appRing/windows";
 import { Spring } from "../core/anim";
 import { t } from "../core/i18n";
 import { State, type AgentTask } from "../core/state";
@@ -56,6 +57,9 @@ export class AppRingView {
   private readonly dots = h("div", { class: "ring-layer" });
   private readonly slotLayer = h("div", { class: "ring-layer" });
   private readonly fanLayer = h("div", { class: "ring-layer" });
+  /** More windows than an arc holds: the list beside the ring. */
+  private readonly column = h("div", { class: "ring-column" });
+  private columnKey = "";
   private readonly centre = h("div", { class: "ring-centre" });
   private readonly slots: SlotEl[] = [];
   private readonly fan: FanEl[] = [];
@@ -73,7 +77,7 @@ export class AppRingView {
   /** What the fan was last built for, so its items grow once and not on every patch. */
   private fanSlot: number | null = null;
   /** Where the fan last stood, kept so it can fold back into the ring after it is gone. */
-  private fanWas: { slot: number; count: number } | null = null;
+  private fanWas: { slot: number; count: number; spots: { x: number; y: number }[] | null } | null = null;
   /** The marker and the glow slide from slot to slot on the aim spring, and fade in and out. */
   private readonly markerAt = { x: aimSpring(0), y: aimSpring(0), o: aimSpring(0), slot: null as number | null };
   private readonly glowAt = { x: aimSpring(0), y: aimSpring(0), o: aimSpring(0), slot: null as number | null };
@@ -83,7 +87,8 @@ export class AppRingView {
   constructor(root: HTMLElement) {
     this.root = root;
     this.ring.append(this.band, this.rimOuter, this.rimInner, this.separator, this.glow, this.marker,
-      this.dots, this.slotLayer, this.fanLayer, this.centre);
+      this.dots, this.slotLayer, this.fanLayer, this.column, this.centre);
+    this.column.style.display = "none";
     this.ring.style.display = "none";
     root.append(this.ring);
     // Built once: opening must not wait on making elements.
@@ -101,6 +106,16 @@ export class AppRingView {
       "--ring-tile-corner": APP_RING.mascotCorner,
       "--ring-badge": APP_RING.mascotBadge,
       "--ring-initials": APP_RING.fanItemSize * 0.42,
+      "--ring-window-w": RING_WINDOWS.tileWidth,
+      "--ring-window-h": RING_WINDOWS.tileHeight,
+      "--ring-window-corner": RING_WINDOWS.tileCorner,
+      "--ring-count": RING_WINDOWS.badgeHeight,
+      "--ring-count-offset": RING_WINDOWS.badgeOffset,
+      "--ring-row-h": RING_WINDOWS.rowHeight,
+      "--ring-row-gap": RING_WINDOWS.rowGap,
+      "--ring-row-pad": RING_WINDOWS.columnPad,
+      "--ring-row-preview-w": RING_WINDOWS.rowPreviewWidth,
+      "--ring-row-preview-h": RING_WINDOWS.rowPreviewHeight,
     };
     for (const [name, value] of Object.entries(vars)) this.ring.style.setProperty(name, px(value));
   }
@@ -231,6 +246,9 @@ export class AppRingView {
     this.fanWas = null;
     this.rows.clear();
     this.centre.replaceChildren();
+    this.column.replaceChildren();
+    this.column.style.display = "none";
+    this.columnKey = "";
     this.ring.style.display = "none";
     // Unmounted, not just hidden: a mascot left in the page would be ticked.
     for (const slot of this.slots) {
@@ -259,7 +277,7 @@ export class AppRingView {
 
   private slotKey(slot: RingSlot | null): string {
     if (!slot) return "";
-    return `${slot.kind}|${slot.id}|${slot.icon ?? ""}|${slot.count}`;
+    return `${slot.kind}|${slot.id}|${slot.icon ?? ""}|${slot.count}|${slot.badge ?? ""}`;
   }
 
   private buildSlots(fresh: boolean) {
@@ -293,6 +311,8 @@ export class AppRingView {
         slot.el.append(h("div", { class: "ring-placeholder" }));
       }
       slot.el.append(h("div", { class: "ring-outline" }));
+      // How many windows it has, on the icon's bottom right.
+      if (item.badge) slot.el.append(h("div", { class: "ring-count", text: item.badge }));
     });
     pruneMiniBots();
     this.paintDots();
@@ -324,7 +344,13 @@ export class AppRingView {
   }
 
   private fanKey(item: RingFanItem): string {
-    return `${item.id}|${item.symbol ?? ""}|${item.icon ?? ""}|${item.initials ?? ""}|${item.available}`;
+    const w = item.window ? `|${item.window.minimized}|${item.window.preview ?? ""}` : "";
+    return `${item.id}|${item.symbol ?? ""}|${item.icon ?? ""}|${item.initials ?? ""}|${item.available}${w}`;
+  }
+
+  /** The icon of the app whose windows the fan holds: what a window's card wears. */
+  private fanAppIcon(fan: RingFan): string | null {
+    return this.snapshot?.slots[fan.slot]?.icon ?? null;
   }
 
   private syncFan() {
@@ -332,12 +358,15 @@ export class AppRingView {
     const fan = s.fan;
     const grows = fan != null && fan.slot !== this.fanSlot;
     this.fanSlot = fan?.slot ?? null;
-    if (fan) {
+    // More windows than an arc holds go in a list, drawn on its own.
+    const listed = fan?.layout?.kind === "column";
+    this.syncColumn(listed ? fan : null);
+    if (fan && !listed) {
       this.fanPool(fan.items.length);
-      this.fanWas = { slot: fan.slot, count: fan.items.length };
+      this.fanWas = { slot: fan.slot, count: fan.items.length, spots: fan.layout?.spots ?? null };
     }
     this.fan.forEach((f, k) => {
-      const item = fan && k < fan.items.length ? fan.items[k] : null;
+      const item = fan && !listed && k < fan.items.length ? fan.items[k] : null;
       if (!item) {
         // Folds back the way it came out; `paint` puts it away once it has.
         f.shown.target = 0;
@@ -354,12 +383,94 @@ export class AppRingView {
       const key = this.fanKey(item);
       if (key !== f.key) {
         f.key = key;
-        f.el.replaceChildren(this.buildFanItem(item));
+        f.el.replaceChildren(item.window ? this.buildWindowTile(item, this.fanAppIcon(fan!)) : this.buildFanItem(item));
       }
+      f.el.classList.toggle("window", item.window != null);
+      f.el.classList.toggle("minimized", item.window?.minimized ?? false);
       f.el.classList.toggle("unavailable", !item.available);
       f.el.classList.toggle("focused", fan!.target === k);
       f.el.setAttribute("aria-label", item.translatable ? t(item.title) : item.title);
     });
+  }
+
+  /**
+   * A window on the arc: its picture once the controller has one, a card
+   * with its app and its title until then — `AppRingWindowTile`.
+   */
+  private buildWindowTile(item: RingFanItem, appIcon: string | null): HTMLElement {
+    if (item.window?.preview) {
+      const img = h("img", { class: "ring-window-preview" });
+      img.src = item.window.preview;
+      img.alt = "";
+      img.draggable = false;
+      return h("div", { class: "ring-window has-preview" }, img);
+    }
+    const head = h("div", { class: "ring-window-head" });
+    if (appIcon) {
+      const icon = h("img");
+      icon.src = appIcon;
+      icon.alt = "";
+      icon.draggable = false;
+      head.append(icon);
+    }
+    return h("div", { class: "ring-window" },
+      h("div", { class: "ring-window-card" }, head, h("div", { class: "ring-window-title", text: item.title })));
+  }
+
+  /** The list beside the ring: the rows it shows, scrolled where the controller says. */
+  private syncColumn(fan: RingFan | null) {
+    const layout = fan?.layout;
+    if (!fan || !layout?.frame) {
+      this.column.style.display = "none";
+      this.column.replaceChildren();
+      this.columnKey = "";
+      return;
+    }
+    const f = layout.frame;
+    const at = this.at({ dx: f.x, dy: f.y });
+    this.column.style.display = "";
+    this.column.style.left = px(at.x);
+    this.column.style.top = px(at.y);
+    this.column.style.width = px(f.width);
+    this.column.style.height = px(f.height);
+    const end = Math.min(layout.scroll + layout.rows, fan.items.length);
+    const visible = fan.items.slice(layout.scroll, end);
+    const key = `${fan.slot}|${layout.scroll}|${fan.target}|${visible.map((i) => this.fanKey(i)).join(",")}`;
+    if (key === this.columnKey) return;
+    const fresh = this.columnKey === "";
+    this.columnKey = key;
+    const appIcon = this.fanAppIcon(fan);
+    const rows = visible.map((item, i) => {
+      const k = layout.scroll + i;
+      const preview = h("div", { class: "ring-row-preview" });
+      const src = item.window?.preview ?? appIcon;
+      if (src) {
+        const img = h("img", { class: item.window?.preview ? "picture" : "icon" });
+        img.src = src;
+        img.alt = "";
+        img.draggable = false;
+        preview.append(img);
+      }
+      const row = h("div", { class: "ring-row" }, preview, h("div", { class: "ring-row-title", text: item.title }));
+      if (item.window?.minimized) row.append(ringGlyph("minus.rectangle", 10));
+      row.classList.toggle("focused", fan.target === k);
+      row.classList.toggle("minimized", item.window?.minimized ?? false);
+      row.setAttribute("aria-label", item.title);
+      return row;
+    });
+    const children: HTMLElement[] = [h("div", { class: "ring-rows" }, ...rows)];
+    if (fan.items.length > layout.rows) {
+      // Where the rows shown sit in the whole list.
+      const track = f.height - 16;
+      const thumb = Math.max(18, track * layout.rows / fan.items.length);
+      const bar = h("div", { class: "ring-column-bar" });
+      bar.style.height = px(thumb);
+      bar.style.top = px(8 + (track - thumb) * layout.scroll / Math.max(fan.items.length - layout.rows, 1));
+      children.push(bar);
+    }
+    this.column.replaceChildren(...children);
+    this.column.classList.toggle("ring-row-in", fresh);
+    this.column.classList.toggle("left", !layout.onRight);
   }
 
   private buildFanItem(item: RingFanItem): HTMLElement {
@@ -566,10 +677,17 @@ export class AppRingView {
     this.place(this.glow, this.glowAt, glow);
     this.place(this.marker, this.markerAt, null);
 
-    const fan = s.fan ? { slot: s.fan.slot, count: s.fan.items.length } : this.fanWas;
+    const live = s.fan && s.fan.layout?.kind !== "column"
+      ? { slot: s.fan.slot, count: s.fan.items.length, spots: s.fan.layout?.spots ?? null }
+      : null;
+    const fan = s.fan ? live : this.fanWas;
     if (fan) {
       const size = { width: APP_RING.fanItemSize, height: APP_RING.fanItemSize };
-      const spots = g.fanArc(g.angleOfSlot(fan.slot), fan.count, size);
+      // A window's tile stands where the controller laid it out; a button
+      // on the arc the Mac draws buttons on.
+      const spots = fan.spots
+        ? fan.spots.map((p) => ({ dx: p.x, dy: p.y }))
+        : g.fanArc(g.angleOfSlot(fan.slot), fan.count, size);
       let showing = false;
       this.fan.forEach((f, k) => {
         if (k >= spots.length || !f.key) return;

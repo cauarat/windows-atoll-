@@ -217,6 +217,29 @@ function contentGroup(): HTMLElement {
   return groupBox(t("On the ring"), stack(12, grid, pinsSection(), hiddenSection()));
 }
 
+// ── Windows ──────────────────────────────────────────────────────────────────
+
+/**
+ * Each app's windows: AppRingSettingsView's "Windows" box. Its two Mac rows
+ * have no twin here — browser tabs are the Mac's only (the owner's choice),
+ * and nothing asks for leave to picture a window — and under Wayland, which
+ * shows nobody else's windows, there is no box at all (docs/parity).
+ */
+function windowsGroup(): HTMLElement | null {
+  if (!triggers.mouse) return null;
+  const on = ring().showWindows;
+  return groupBox(t("Windows"), stack(10,
+    checkbox(t("Show each app's windows"), on, (value) => {
+      ring().showWindows = value;
+      changed(true);
+    }),
+    hint(t("A number on each open app says how many windows it has. Rest the pointer on an app to see its windows, and choose one to bring it forward.")),
+    on ? hint(ON_LINUX
+      ? t("Only the windows of the current desktop are counted. Their previews need a compositing window manager; without one, each window shows as a card with its title.")
+      : t("Only the windows of the current desktop are counted. A minimized window shows as a card with its title.")) : null,
+  ));
+}
+
 /** "Your apps": kept on the ring even when closed, in an order of one's own. */
 function pinsSection(): HTMLElement {
   const pins = ring().pinned;
@@ -415,5 +438,5 @@ function lookGroup(): HTMLElement {
 
 export function renderRadial(): Node[] {
   const show = pushButton(t("Show the ring"), () => void Bridge.ringShow(), { disabled: !ring().enabled });
-  return [stack(12, switchGroup(), triggerGroup(), contentGroup(), actionsGroup(), lookGroup(), inlineRow(show))];
+  return [stack(12, switchGroup(), triggerGroup(), contentGroup(), windowsGroup(), actionsGroup(), lookGroup(), inlineRow(show))];
 }

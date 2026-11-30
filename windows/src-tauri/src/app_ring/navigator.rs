@@ -49,6 +49,11 @@ impl Navigator {
         self.focus
     }
 
+    /// The fan the keyboard went into, if it did.
+    pub fn fan_slot(&self) -> Option<usize> {
+        self.fan_slot
+    }
+
     /// The pointer moved onto a slot: the keyboard carries on from there.
     pub fn pointer_focused(&mut self, slot: Option<usize>) {
         if self.fan_slot.is_none() {

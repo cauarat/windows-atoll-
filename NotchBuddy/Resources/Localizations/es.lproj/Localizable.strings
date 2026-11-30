@@ -1157,6 +1157,8 @@
 "Open it to allow its tabs" = "Ábrelo para permitir sus pestañas";
 "Minimized" = "Minimizada";
 "Only the windows of the current Space are counted. A browser's tabs are counted wherever its windows are." = "Solo se cuentan las ventanas del Espacio actual. Las pestañas de un navegador se cuentan estén donde estén sus ventanas.";
+"Only the windows of the current desktop are counted. Their previews need a compositing window manager; without one, each window shows as a card with its title." = "Solo se cuentan las ventanas del escritorio actual. Sus miniaturas necesitan un gestor de ventanas con composición; sin él, cada ventana se muestra como una tarjeta con su título.";
+"Only the windows of the current desktop are counted. A minimized window shows as a card with its title." = "Solo se cuentan las ventanas del escritorio actual. Una ventana minimizada se muestra como una tarjeta con su título.";
 "Mascots" = "Mascotas";
 "Volume down" = "Bajar volumen";
 "Volume up" = "Subir volumen";

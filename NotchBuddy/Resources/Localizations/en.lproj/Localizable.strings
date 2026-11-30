@@ -1157,6 +1157,8 @@
 "Open it to allow its tabs" = "Open it to allow its tabs";
 "Minimized" = "Minimized";
 "Only the windows of the current Space are counted. A browser's tabs are counted wherever its windows are." = "Only the windows of the current Space are counted. A browser's tabs are counted wherever its windows are.";
+"Only the windows of the current desktop are counted. Their previews need a compositing window manager; without one, each window shows as a card with its title." = "Only the windows of the current desktop are counted. Their previews need a compositing window manager; without one, each window shows as a card with its title.";
+"Only the windows of the current desktop are counted. A minimized window shows as a card with its title." = "Only the windows of the current desktop are counted. A minimized window shows as a card with its title.";
 "Mascots" = "Mascots";
 "Volume down" = "Volume down";
 "Volume up" = "Volume up";

@@ -1654,6 +1654,7 @@ pub fn run() {
             app_ring::controller::ring_key,
             app_ring::controller::ring_painted,
             app_ring::controller::ring_click,
+            app_ring::controller::ring_wheel,
             autostart_error,
             set_collapsed,
             set_language,

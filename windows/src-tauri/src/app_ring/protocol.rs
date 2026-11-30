@@ -51,6 +51,8 @@ pub struct RingSlot {
     pub pill: Option<String>,
     /// Typing has narrowed the ring past this one.
     pub dimmed: bool,
+    /// How many windows the app has, as its icon says it; None without any.
+    pub badge: Option<String>,
 }
 
 /// One button of a fan.
@@ -69,6 +71,42 @@ pub struct RingFanItem {
     /// A person without a picture: their initials on `accent`.
     pub initials: Option<String>,
     pub accent: Option<String>,
+    /// One of an app's windows.
+    pub window: Option<RingWindow>,
+}
+
+/// A window on its app's fan.
+#[derive(Clone, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RingWindow {
+    pub minimized: bool,
+    /// Its picture, as an image address, once it has been taken; until
+    /// then, and where none can be, a card with its title.
+    pub preview: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct RingRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Where an app's windows go: tiles on an arc, or a list beside the ring.
+#[derive(Clone, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RingWindowLayout {
+    /// "arc" or "column".
+    pub kind: &'static str,
+    /// The arc: each tile's centre, from the ring's centre.
+    pub spots: Vec<RingPoint>,
+    /// The list: its frame from the ring's centre, the rows it shows at once,
+    /// the side it is on, and how far down it is scrolled.
+    pub frame: Option<RingRect>,
+    pub rows: usize,
+    pub on_right: bool,
+    pub scroll: usize,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize)]
@@ -77,6 +115,8 @@ pub struct RingFan {
     pub slot: usize,
     pub items: Vec<RingFanItem>,
     pub target: Option<usize>,
+    /// For an app's windows, where they go; None for a fan of buttons.
+    pub layout: Option<RingWindowLayout>,
 }
 
 /// A line in the centre: a catalogue key, or words that are already the user's.
@@ -176,6 +216,7 @@ mod tests {
         let slot = RingSlot {
             id: "mascot:integration_music".into(), kind: RingKind::Mascot, title: "Now Playing".into(), icon: None,
             running: false, frontmost: false, count: 0, pill: Some("integration_music".into()), dimmed: false,
+            badge: None,
         };
         let snapshot = RingSnapshot {
             seq: 1, slots: vec![Some(slot), None], end_count: 1, center: RingPoint { x: 10.0, y: 20.0 },
@@ -189,6 +230,6 @@ mod tests {
         assert_eq!(json["slots"][0]["kind"], "mascot");
         assert_eq!(json["slots"][1], serde_json::Value::Null);
         let slot_keys: Vec<&str> = json["slots"][0].as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(slot_keys, ["id", "kind", "title", "icon", "running", "frontmost", "count", "pill", "dimmed"]);
+        assert_eq!(slot_keys, ["id", "kind", "title", "icon", "running", "frontmost", "count", "pill", "dimmed", "badge"]);
     }
 }

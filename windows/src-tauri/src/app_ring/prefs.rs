@@ -43,6 +43,9 @@ pub struct RingSettings {
     pub show_trash: bool,
     pub show_notchy: bool,
     pub show_mascots: bool,
+    /// Each open app's window count on its icon, and its windows fanned out
+    /// when the pointer rests on it.
+    pub show_windows: bool,
     pub pinned: Vec<RingPin>,
     /// Ids of what the user removed from the ring.
     pub hidden: Vec<String>,
@@ -72,6 +75,7 @@ impl Default for RingSettings {
             show_trash: true,
             show_notchy: true,
             show_mascots: true,
+            show_windows: true,
             pinned: Vec::new(),
             hidden: Vec::new(),
             notchy_actions: super::actions::DEFAULTS.iter().map(|a| a.to_string()).collect(),

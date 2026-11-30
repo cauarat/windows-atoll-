@@ -28,6 +28,7 @@ use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, Event
 
 use super::input::{x, X};
 use super::items::{Home, PinnedApp, RunningApp};
+use super::windows::{self as ring_windows, Window as RingWindow};
 use crate::{i18n, log, platform};
 
 /// The name an app is known by: its launcher entry's, as it is.
@@ -323,6 +324,26 @@ fn entry_for<'a>(known: &'a [Entry], instance: &str, class: &str) -> Option<&'a 
 /// The windows each app had when it was last listed, front to back.
 static WINDOWS: Mutex<Option<HashMap<String, Vec<Window>>>> = Mutex::new(None);
 
+/// The same windows as the ring counts and fans them out: those of the
+/// current desktop — the Mac counts the current Space's — with their titles,
+/// the ones on screen front to back, then the minimised ones.
+static LISTED: Mutex<Option<HashMap<String, Vec<RingWindow>>>> = Mutex::new(None);
+
+/// A window's own title: the UTF-8 one EWMH asks for, else the old one.
+fn title_of(x: &X, window: Window) -> String {
+    let utf8 = bytes(x, window, atom(x, "_NET_WM_NAME"));
+    let raw = if utf8.is_empty() { bytes(x, window, AtomEnum::WM_NAME.into()) } else { utf8 };
+    String::from_utf8_lossy(&raw).trim_end_matches('\0').to_string()
+}
+
+/// Whether a window is on the desktop in front: its own, or every desktop.
+fn on_current_desktop(x: &X, window: Window, current: Option<u32>) -> bool {
+    match (numbers(x, window, "_NET_WM_DESKTOP").first().copied(), current) {
+        (Some(d), Some(c)) => d == c || d == 0xFFFF_FFFF,
+        _ => true,
+    }
+}
+
 /// A window that stands for an app, with the app it stands for.
 struct Seen {
     window: Window,
@@ -364,9 +385,23 @@ pub fn running() -> Vec<RunningApp> {
     // The order windows were first shown in, which is the order apps came up.
     let opened = numbers(x, x.root, "_NET_CLIENT_LIST");
     let mut by_app: HashMap<String, Vec<Window>> = HashMap::new();
+    let mut listed: HashMap<String, (Vec<RingWindow>, Vec<RingWindow>)> = HashMap::new();
+    let current = numbers(x, x.root, "_NET_CURRENT_DESKTOP").first().copied();
+    let hidden = atom(x, "_NET_WM_STATE_HIDDEN");
     let mut apps: Vec<(usize, RunningApp)> = Vec::new();
     for seen in &windows {
         by_app.entry(seen.id.clone()).or_default().push(seen.window);
+        if on_current_desktop(x, seen.window, current) {
+            let minimized = numbers(x, seen.window, "_NET_WM_STATE").contains(&hidden);
+            let ring = RingWindow {
+                id: format!("w{}", seen.window),
+                title: title_of(x, seen.window),
+                minimized,
+                handle: seen.window as u64,
+            };
+            let (shown, folded) = listed.entry(seen.id.clone()).or_default();
+            if minimized { folded.push(ring) } else { shown.push(ring) }
+        }
         let active = seen.window == front;
         let at = opened.iter().position(|w| *w == seen.window).unwrap_or(usize::MAX);
         if let Some((first, app)) = apps.iter_mut().find(|(_, a)| a.app_id == seen.id) {
@@ -379,8 +414,79 @@ pub fn running() -> Vec<RunningApp> {
     if let Ok(mut guard) = WINDOWS.lock() {
         *guard = Some(by_app);
     }
+    if let Ok(mut guard) = LISTED.lock() {
+        *guard = Some(listed.into_iter().map(|(id, (mut shown, folded))| {
+            shown.extend(folded);
+            (id, shown)
+        }).collect());
+    }
     apps.sort_by_key(|(at, _)| *at);
     apps.into_iter().map(|(_, app)| app).collect()
+}
+
+/// Each running app's windows, by app id, as `running` last listed them.
+/// Empty under Wayland, which shows nobody else's windows.
+pub fn windows() -> HashMap<String, Vec<RingWindow>> {
+    LISTED.lock().ok().and_then(|g| g.clone()).unwrap_or_default()
+}
+
+/// Brings one window forward, as a taskbar would: back from minimised too.
+pub fn raise_window(handle: u64) {
+    if let Some(x) = x() {
+        bring_forward(x, handle as Window);
+    }
+}
+
+/// A picture of a window, twice the size of its tile, as an image address.
+///
+/// Only while a compositing manager runs: then every window keeps all of
+/// itself off screen, covered or not, and X hands it over whole. Without
+/// one, the covered parts of a window are whatever covers them, and a
+/// minimised window is nowhere at all — each is left to its card.
+pub fn picture(handle: u64) -> Option<String> {
+    use x11rb::protocol::xproto::{ImageFormat, MapState};
+    let x = x()?;
+    let screen = x.conn.setup().roots.iter().position(|r| r.root == x.root)?;
+    let manager = atom(x, &format!("_NET_WM_CM_S{screen}"));
+    let owner = x.conn.get_selection_owner(manager).ok()?.reply().ok()?.owner;
+    if owner == x11rb::NONE {
+        return None;
+    }
+    let window = handle as Window;
+    let attributes = x.conn.get_window_attributes(window).ok()?.reply().ok()?;
+    if attributes.map_state != MapState::VIEWABLE {
+        return None;
+    }
+    let geometry = x.conn.get_geometry(window).ok()?.reply().ok()?;
+    let (w, h) = (u32::from(geometry.width), u32::from(geometry.height));
+    if w == 0 || h == 0 || geometry.depth < 24 {
+        return None;
+    }
+    let got = x.conn.get_image(ImageFormat::Z_PIXMAP, window, 0, 0, geometry.width, geometry.height, !0).ok()?.reply().ok()?;
+    if got.data.len() < (w * h * 4) as usize {
+        return None;
+    }
+    // 24 and 32 bits deep, as every TrueColor visual a desktop uses: blue,
+    // green, red, padding, a pixel to four bytes.
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    for p in got.data.chunks_exact(4).take((w * h) as usize) {
+        rgba.extend_from_slice(&[p[2], p[1], p[0], 255]);
+    }
+    if rgba.chunks(4).all(|p| p[0] < 6 && p[1] < 6 && p[2] < 6) {
+        return None;
+    }
+    let full = image::RgbaImage::from_raw(w, h, rgba)?;
+    let (bw, bh) = (ring_windows::TILE_WIDTH * 2.0, ring_windows::TILE_HEIGHT * 2.0);
+    let scale = (bw / f64::from(w)).min(bh / f64::from(h)).min(1.0);
+    let small = image::imageops::resize(
+        &full,
+        ((f64::from(w) * scale).round() as u32).max(1),
+        ((f64::from(h) * scale).round() as u32).max(1),
+        image::imageops::FilterType::Triangle,
+    );
+    let mut png = Vec::new();
+    small.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+    Some(format!("data:image/png;base64,{}", crate::claude::base64_for(&png)))
 }
 
 fn windows_of(id: &str) -> Vec<Window> {
