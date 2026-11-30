@@ -1,6 +1,6 @@
-//! What the ring hears on Linux, under X11.
+//! What the ring hears on Linux.
 //!
-//! A passive grab of the middle button, or a side button, on the root window:
+//! Under X11, a passive grab of the middle button, or a side button, on the root window:
 //! the one way X lets a program take a click away from the app under the
 //! pointer. The press and its release then come here and nowhere else, which
 //! is exactly what the ring needs — and unlike a hook that swallows, the
@@ -13,8 +13,14 @@
 //! (apps_linux.rs). Nothing runs while nothing is pressed.
 //!
 //! Under Wayland there is no such grab, and no asking where the pointer is:
-//! `x()` answers None there and the ring listens for nothing, until the
-//! portal's shortcut is what opens it (docs/parity, IC-G07).
+//! `x()` answers None there. What opens the ring is the desktop's own global
+//! shortcut (portal_linux.rs), its window is a layer surface over the whole
+//! output, and that window says where the pointer is and its page which
+//! keys were typed — a surface is told both while it is on the screen, and
+//! nothing else is.
+//! That takes a compositor with layer surfaces (`Way::Desktop`) and a desktop
+//! whose portal offers global shortcuts (`available`); where either is
+//! missing the ring cannot be opened and Settings keeps its pane away.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -27,7 +33,8 @@ use x11rb::rust_connection::RustConnection;
 use super::controller::{self, Message};
 use super::gesture::Source;
 use super::navigator::Key;
-use crate::log;
+use super::portal;
+use crate::{log, platform};
 
 /// The X server, as the ring knows it.
 pub(super) struct X {
@@ -46,17 +53,46 @@ pub(super) fn x() -> Option<&'static X> {
     X11.get_or_init(connect).as_ref()
 }
 
-/// Whether there is anything to listen with here.
+/// How the ring hears on this machine.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// X's grabs.
+    X,
+    /// The desktop's shortcut and the ring's own page.
+    Desktop,
+    /// Neither: no ring.
+    Nothing,
+}
+
+fn way() -> Way {
+    if x().is_some() {
+        Way::X
+    } else if on_wayland() && platform::has_layer_surfaces() {
+        Way::Desktop
+    } else {
+        Way::Nothing
+    }
+}
+
+/// Whether there is anything to listen with here: X, or under Wayland a
+/// desktop whose portal binds shortcuts. Asks the session bus the first
+/// time, so it is for a thread that may wait (`ring_available`).
 pub fn available() -> bool {
-    x().is_some()
+    match way() {
+        Way::X => true,
+        Way::Desktop => portal::available(),
+        Way::Nothing => false,
+    }
+}
+
+fn on_wayland() -> bool {
+    std::env::var("XDG_SESSION_TYPE").map(|t| t == "wayland").unwrap_or(false) || std::env::var_os("WAYLAND_DISPLAY").is_some()
 }
 
 fn connect() -> Option<X> {
     // A Wayland session often has an X server too, for old apps, and a grab
     // there hears only those apps' windows: not what the ring needs.
-    let wayland = std::env::var("XDG_SESSION_TYPE").map(|t| t == "wayland").unwrap_or(false)
-        || std::env::var_os("WAYLAND_DISPLAY").is_some();
-    if wayland {
+    if on_wayland() {
         return None;
     }
     let (conn, screen) = x11rb::connect(None).ok()?;
@@ -183,37 +219,159 @@ pub fn trigger_down(source: Source) -> bool {
     match source {
         Source::Middle => HELD.load(Ordering::Relaxed) & 1 != 0,
         Source::Side => HELD.load(Ordering::Relaxed) & 2 != 0,
-        // The shortcut's release is the plugin's to report.
-        _ => true,
+        // Under X the shortcut's release is the plugin's to report; under
+        // Wayland the desktop says whether it is still down.
+        _ => x().is_some() || portal::held(),
     }
 }
 
-/// Where the pointer is, in the screen's pixels.
+/// Where the pointer is: in the screen's pixels under X, and under Wayland
+/// in the ring's own, as its page last said.
 pub fn cursor() -> Option<(f64, f64)> {
-    let x = x()?;
+    let Some(x) = x() else { return POINTER.lock().ok().and_then(|p| *p) };
     let pointer = x.conn.query_pointer(x.root).ok()?.reply().ok()?;
     Some((pointer.root_x as f64, pointer.root_y as f64))
 }
 
+// MARK: What the ring's own window says, under Wayland
+
+/// Where the pointer was last seen over the ring's window, in its pixels.
+static POINTER: Mutex<Option<(f64, f64)>> = Mutex::new(None);
+
+/// Whether the ring's own window is what says where the pointer is, and its
+/// page which keys were typed.
+pub fn page_says() -> bool {
+    way() == Way::Desktop
+}
+
+/// The ring's window takes the pointer, or lets it through: a rehearsal on
+/// the screen is in nobody's way.
+pub fn takes_pointer(takes: bool) {
+    if way() != Way::Desktop {
+        return;
+    }
+    let Some(win) = WINDOW.lock().ok().and_then(|w| w.clone()) else { return };
+    let target = win.clone();
+    let _ = win.run_on_main_thread(move || {
+        use tauri::Manager;
+        if let Some(window) = target.app_handle().get_window(target.label()) {
+            platform::ring_takes_pointer(&window, takes);
+        }
+    });
+}
+
+fn pointer_said(x: f64, y: f64) {
+    if let Ok(mut pointer) = POINTER.lock() {
+        *pointer = Some((x, y));
+    }
+}
+
+/// Before the ring's surface is put up again: where the pointer was the last
+/// time says nothing of where it is now.
+pub fn forget_pointer() {
+    if let Ok(mut pointer) = POINTER.lock() {
+        *pointer = None;
+    }
+}
+
+/// Whether the ring's shortcut is the desktop's to bind rather than the
+/// plugin's to register.
+pub fn desktop_owns_shortcut() -> bool {
+    way() == Way::Desktop
+}
+
+/// Asks the desktop for the ring's shortcut, or lets go of it. `description`
+/// is what the desktop shows the user beside it.
+pub fn ask_desktop(accelerator: Option<&str>, description: String) {
+    if way() == Way::Desktop {
+        portal::want(accelerator.is_some(), accelerator, description);
+    }
+}
+
+/// How the desktop's shortcut stands: the keys it bound, in its own words,
+/// and why it bound none.
+pub fn shortcut_standing() -> (Option<String>, Option<String>) {
+    if way() != Way::Desktop {
+        return (None, None);
+    }
+    let standing = portal::standing();
+    (standing.described, standing.refused)
+}
+
 // MARK: The keyboard
+
+/// The ring's window, for what has to be asked of it later.
+static WINDOW: Mutex<Option<tauri::WebviewWindow>> = Mutex::new(None);
 
 /// The ring takes the keyboard, or gives it back.
 pub fn keys(on: bool) {
-    let Some(x) = x() else { return };
+    let Some(x) = x() else {
+        // Under Wayland the keyboard is the surface's to be given: asked of
+        // the compositor, and the page says what was typed.
+        let Some(win) = WINDOW.lock().ok().and_then(|w| w.clone()) else { return };
+        let target = win.clone();
+        let _ = win.run_on_main_thread(move || {
+            use tauri::Manager;
+            let Some(window) = target.app_handle().get_window(target.label()) else { return };
+            platform::ring_takes_keyboard(&window, on);
+            if on {
+                let _ = target.set_focus();
+            }
+        });
+        return;
+    };
+    KEYS_WANTED.store(on, Ordering::Relaxed);
     if on {
         hear();
-        match x.conn.grab_keyboard(false, x.root, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC) {
-            Ok(cookie) => match cookie.reply() {
-                Ok(reply) if reply.status == GrabStatus::SUCCESS => {}
-                Ok(reply) => log::line(format!("app ring: the keyboard was not given — {:?}", reply.status)),
-                Err(err) => log::line(format!("app ring: the keyboard was not given — {err}")),
-            },
-            Err(err) => log::line(format!("app ring: the keyboard was not given — {err}")),
+        if let Err(why) = grab_keyboard(x) {
+            // Opened by its shortcut, the ring asks while those keys are
+            // still down, and they are the shortcut's own grab: the server
+            // gives the keyboard to nobody else until they come up. Asked
+            // again until then, for as long as the ring still wants it.
+            let spawned = std::thread::Builder::new().name("app-ring-keys".into()).spawn(move || {
+                let mut why = why;
+                for _ in 0..60 {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    if !KEYS_WANTED.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    match grab_keyboard(x) {
+                        Ok(()) => {
+                            // Given just as the ring stopped wanting it.
+                            if !KEYS_WANTED.load(Ordering::Relaxed) {
+                                let _ = x.conn.ungrab_keyboard(x11rb::CURRENT_TIME);
+                                let _ = x.conn.flush();
+                            }
+                            return;
+                        }
+                        Err(again) => why = again,
+                    }
+                }
+                log::line(format!("app ring: the keyboard was not given — {why}"));
+            });
+            if let Err(err) = spawned {
+                log::line(format!("app ring: the keyboard was not given — {err}"));
+            }
         }
     } else {
         let _ = x.conn.ungrab_keyboard(x11rb::CURRENT_TIME);
     }
     let _ = x.conn.flush();
+}
+
+/// Whether the ring still wants the keyboard: what a grab that had to wait
+/// asks before it takes it.
+static KEYS_WANTED: AtomicBool = AtomicBool::new(false);
+
+fn grab_keyboard(x: &X) -> Result<(), String> {
+    let cookie = x.conn.grab_keyboard(false, x.root, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC).map_err(|e| e.to_string())?;
+    let reply = cookie.reply().map_err(|e| e.to_string())?;
+    if reply.status == GrabStatus::SUCCESS {
+        let _ = x.conn.flush();
+        Ok(())
+    } else {
+        Err(format!("{:?}", reply.status))
+    }
 }
 
 // The keys the ring knows by name, as X names them.
@@ -308,6 +466,24 @@ pub fn beep() {
 /// window's own pixels. Asked before the window is first shown.
 pub fn prepare(win: &tauri::WebviewWindow) {
     if x().is_none() {
+        // Under Wayland: a layer surface over the whole of its output, which
+        // has to be decided before it is first shown too.
+        if let Ok(mut window) = WINDOW.lock() {
+            *window = Some(win.clone());
+        }
+        let target = win.clone();
+        let _ = win.run_on_main_thread(move || {
+            use tauri::Manager;
+            let Some(window) = target.app_handle().get_window(target.label()) else { return };
+            if !platform::make_ring_surface(&window) {
+                log::line("app ring: its window could not be made a layer surface");
+            }
+        });
+        // And where the pointer is over it, from the compositor's own mouth.
+        platform::watch_ring_pointer(win, |x, y, width, height| {
+            pointer_said(x, y);
+            controller::send(Message::SurfacePointer { x, y, width, height });
+        });
         return;
     }
     let target = win.clone();
@@ -321,16 +497,20 @@ pub fn prepare(win: &tauri::WebviewWindow) {
     });
 }
 
-/// Whether a page that has just loaded draws a ring out of sight before the
-/// first press asks for one (controller.rs `rehearse`). Under X it does: the
-/// window is ours to put anywhere, and the first ring WebKit draws costs
-/// seconds where the second costs a fraction of one.
+/// Whether a page that has just loaded draws a ring nobody sees before the
+/// first press asks for one (controller.rs `rehearse`): the first ring
+/// WebKit draws costs seconds where the second costs a fraction of one.
+/// Under X it is drawn off the screen, under Wayland on it and transparent.
 pub fn rehearses() -> bool {
-    x().is_some()
+    way() != Way::Nothing
 }
 
 /// Over everything: a window the manager does not manage is raised by hand.
 pub fn above(win: &tauri::WebviewWindow) {
+    // A layer surface is above everything by the compositor's own rules.
+    if x().is_none() {
+        return;
+    }
     let target = win.clone();
     let _ = win.run_on_main_thread(move || {
         use gtk::prelude::*;

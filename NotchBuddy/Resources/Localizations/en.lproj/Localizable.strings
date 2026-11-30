@@ -1081,6 +1081,11 @@
 "Keyboard shortcut" = "Keyboard shortcut";
 "Shortcuts with only ⌥ use Accessibility and do not work while a password field is active." = "Shortcuts with only ⌥ use Accessibility and do not work while a password field is active.";
 "Another app already uses this shortcut." = "Another app already uses this shortcut.";
+"Hold the shortcut to open your apps in a ring around the pointer. Flick toward one and let go, or press it briefly and choose with a click." = "Hold the shortcut to open your apps in a ring around the pointer. Flick toward one and let go, or press it briefly and choose with a click.";
+"The desktop keeps this shortcut: change it in the system's keyboard settings." = "The desktop keeps this shortcut: change it in the system's keyboard settings.";
+"The desktop did not set this shortcut." = "The desktop did not set this shortcut.";
+"Not set" = "Not set";
+"Open the radial menu" = "Open the radial menu";
 "Press twice to go back to the previous app" = "Press twice to go back to the previous app";
 "On the ring" = "On the ring";
 "Dock apps" = "Dock apps";

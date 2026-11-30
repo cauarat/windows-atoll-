@@ -141,3 +141,8 @@ webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
 # Already in the lock — the global shortcut is built on it — so no new code
 # comes in with it.
 x11rb = "0.13"
+# The session bus, for the app ring under Wayland: the desktop's portal binds
+# its shortcut and says when it is pressed (app_ring/portal_linux.rs). Already
+# in the lock — the keyring speaks to the Secret Service through it — and
+# libdbus is what that already links.
+dbus = "0.9"

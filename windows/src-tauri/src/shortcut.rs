@@ -61,14 +61,24 @@ fn register_ring(app: &AppHandle, settings: &Settings) -> Result<(), String> {
     use crate::app_ring::gesture::Source;
 
     let ring = &settings.app_ring;
+    let wanted = settings.enabled && ring.enabled && ring.shortcut_enabled;
+    if controller::desktop_owns_shortcut() {
+        // Wayland: no program registers a key there. The desktop binds the
+        // shortcut and says when it is pressed (app_ring/portal_linux.rs);
+        // what is stored here is only what the ring would like it to be.
+        controller::ask_desktop_for_shortcut(wanted.then_some(ring.shortcut.as_str()));
+        return Ok(());
+    }
     controller::set_shortcut(None);
-    if !settings.enabled || !ring.enabled || !ring.shortcut_enabled {
+    if !wanted {
         return Ok(());
     }
     let shortcut: Shortcut = ring.shortcut.parse().map_err(|e| format!("{e}"))?;
     app.global_shortcut()
         .on_shortcut(shortcut, |_app, _shortcut, event| {
-            let Some((x, y)) = crate::platform::cursor_physical() else { return };
+            // The ring's own account of where the pointer is: on Linux the
+            // platform layer has none, and the shortcut opened nothing.
+            let Some((x, y)) = controller::pointer() else { return };
             let down = event.state() == ShortcutState::Pressed;
             controller::send(Message::Trigger { source: Source::Shortcut, down, x, y, t: controller::now() });
         })

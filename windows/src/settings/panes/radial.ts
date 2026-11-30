@@ -19,7 +19,7 @@
 //   is "Show in File Explorer".
 
 import "./radial.css";
-import { Bridge } from "../../core/bridge";
+import { Bridge, type RingTriggers } from "../../core/bridge";
 import { RADIAL_ACTIONS, RADIAL_ACTION_ICON, RADIAL_ACTION_TITLE, sanitizedRadialActions } from "../../core/appRing/actions";
 import {
   APP_RING, APP_RING_ACCENTS, APP_RING_ACCENT_HEX, APP_RING_LOOK_TITLE, APP_RING_SIDE_BUTTONS,
@@ -44,6 +44,18 @@ const LABEL_WIDTH = 130;
  */
 const ON_LINUX = /\b(Linux|X11)\b/.test(navigator.userAgent);
 
+/**
+ * How the ring is opened on this machine. Under Wayland no program hears a
+ * mouse button or registers a key: the desktop binds the shortcut, and the
+ * rows that depend on a button, or on knowing which app is in front, are not
+ * there. Asked once before Settings draws (settings/main.ts).
+ */
+let triggers: RingTriggers = { mouse: true, desktopShortcut: false, described: null, refused: null };
+
+export function setRingTriggers(now: RingTriggers): void {
+  triggers = now;
+}
+
 /** The ring's settings, the one object every control here writes into. */
 const ring = (): AppRingSettings => settings.appRing;
 
@@ -64,13 +76,16 @@ function switchGroup(): HTMLElement {
       ring().enabled = on;
       changed(true);
     }),
-    hint(t("Press the middle mouse button to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click.")),
+    hint(triggers.mouse
+      ? t("Press the middle mouse button to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click.")
+      : t("Hold the shortcut to open your apps in a ring around the pointer. Flick toward one and let go, or press it briefly and choose with a click.")),
   );
 }
 
 // ── Open it with ─────────────────────────────────────────────────────────────
 
 function triggerGroup(): HTMLElement {
+  if (!triggers.mouse) return groupBox(t("Open it with"), desktopShortcutRow());
   return groupBox(t("Open it with"), stack(12,
     stack(6,
       checkbox(t("Middle button"), ring().middleButton, (on) => {
@@ -148,6 +163,41 @@ function shortcutRow(): HTMLElement {
   return stack(6, inlineRow(toggle, recorder), taken);
 }
 
+/**
+ * The same row where the desktop binds the shortcut: what it bound, in its
+ * own words, in place of a recorder — recording one here would change
+ * nothing — and where to change it.
+ */
+function desktopShortcutRow(): HTMLElement {
+  const bound = h("span", { class: "radial-hidden" });
+  const refused = h("div", { class: "radial-taken", text: t("The desktop did not set this shortcut.") });
+  const show = () => {
+    const on = ring().enabled && ring().shortcutEnabled;
+    bound.textContent = triggers.described || t("Not set");
+    bound.hidden = !on;
+    refused.hidden = !(on && triggers.refused);
+  };
+  // The desktop answers in its own time: it may be asking the user.
+  const ask = async () => {
+    const now = await Bridge.ringTriggers();
+    if (now) triggers = now;
+    show();
+  };
+  const toggle = checkbox(t("Keyboard shortcut"), ring().shortcutEnabled, (on) => {
+    ring().shortcutEnabled = on;
+    show();
+    void save().then(() => window.setTimeout(() => void ask(), 1500));
+  });
+  toggle.style.width = "150px";
+  show();
+  void ask();
+  return stack(6,
+    inlineRow(toggle, bound),
+    refused,
+    hint(t("The desktop keeps this shortcut: change it in the system's keyboard settings.")),
+  );
+}
+
 // ── On the ring ──────────────────────────────────────────────────────────────
 
 function contentGroup(): HTMLElement {
@@ -158,7 +208,8 @@ function contentGroup(): HTMLElement {
     });
   const grid = h("div", { class: "radial-grid" },
     toggle(ON_LINUX ? t("Dock apps") : t("Taskbar apps"), "showDock"),
-    toggle(t("Other open apps"), "showOtherApps"),
+    // Which apps are open is not something a program is told under Wayland.
+    triggers.mouse ? toggle(t("Other open apps"), "showOtherApps") : null,
     toggle(t("Trash"), "showTrash"),
     toggle("Notchy", "showNotchy"),
     toggle(t("Mascots"), "showMascots"),
