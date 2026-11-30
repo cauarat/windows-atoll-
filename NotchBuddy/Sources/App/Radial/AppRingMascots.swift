@@ -11,6 +11,11 @@ enum AppRingMascotAction: String, CaseIterable, Sendable {
     case volumeDown, previousTrack, seekBack, playPause, seekForward, nextTrack, volumeUp
     // The message services and the queue over them
     case openInbox, reconnect, showQR, markAllRead
+    /// Write to somebody new, picked from a list.
+    case newMessage
+    /// Write to one of the people most recently written with. There is one
+    /// of these per person, and what it is called is that person's name.
+    case person
 
     var title: String {
         switch self {
@@ -25,6 +30,9 @@ enum AppRingMascotAction: String, CaseIterable, Sendable {
         case .reconnect:     return "Reconnect"
         case .showQR:        return "Show QR code"
         case .markAllRead:   return "Mark all as read"
+        case .newMessage:    return "New message…"
+        // Never drawn: a person's button is called by their name.
+        case .person:        return ""
         }
     }
 
@@ -43,6 +51,9 @@ enum AppRingMascotAction: String, CaseIterable, Sendable {
         case .reconnect:     return "arrow.clockwise"
         case .showQR:        return "qrcode"
         case .markAllRead:   return "checkmark.circle"
+        case .newMessage:    return "square.and.pencil"
+        // Under a person's picture or initials, which is what is drawn.
+        case .person:        return "person.fill"
         }
     }
 
@@ -53,7 +64,7 @@ enum AppRingMascotAction: String, CaseIterable, Sendable {
         switch self {
         case .volumeDown, .previousTrack, .seekBack, .playPause, .seekForward, .nextTrack, .volumeUp:
             return true
-        case .openInbox, .reconnect, .showQR, .markAllRead:
+        case .openInbox, .reconnect, .showQR, .markAllRead, .newMessage, .person:
             return false
         }
     }
@@ -102,12 +113,22 @@ enum AppRingMascots {
         var needsQR = false
         /// Messages waiting in the inbox.
         var unread = 0
+        /// The service can be written to from here: it knows its people.
+        var composes = false
+        /// How many recent people are known, as of when the fan opened.
+        var people = 0
     }
 
     struct Entry: Equatable, Sendable {
         let action: AppRingMascotAction
+        /// Which of the recent people, for `.person`.
+        var index = 0
         var available = true
     }
+
+    /// The most people a fan shows: with "New message…", the inbox and the
+    /// reconnect it still fits the arc.
+    static let peopleOnFan = 5
 
     /// A pill's fan, in arc order — the first entry sits counter-clockwise.
     /// Empty for a pill that has none.
@@ -128,20 +149,24 @@ enum AppRingMascots {
                 Entry(action: .volumeUp, available: c.hasVolume),
             ]
         }
-        if pillID == whatsapp {
+        if messageServices.contains(pillID) {
+            var out: [Entry] = []
+            if c.composes {
+                // Writing needs the service: offline, the people are still
+                // there to see and cannot be written to.
+                let reachable = c.presence != .offline
+                out.append(Entry(action: .newMessage, available: reachable))
+                for k in 0..<min(max(c.people, 0), peopleOnFan) {
+                    out.append(Entry(action: .person, index: k, available: reachable))
+                }
+            }
+            out.append(Entry(action: .openInbox))
             // One slot for "get it connected": the QR code while WhatsApp asks
             // for one, a plain reconnect otherwise.
-            return [
-                Entry(action: .openInbox),
-                c.needsQR ? Entry(action: .showQR)
-                          : Entry(action: .reconnect, available: c.presence == .offline),
-            ]
-        }
-        if messageServices.contains(pillID) {
-            return [
-                Entry(action: .openInbox),
-                Entry(action: .reconnect, available: c.presence == .offline),
-            ]
+            out.append(pillID == whatsapp && c.needsQR
+                       ? Entry(action: .showQR)
+                       : Entry(action: .reconnect, available: c.presence == .offline))
+            return out
         }
         if pillID == notifications {
             return [
@@ -187,7 +212,9 @@ extension AppRingMascots {
             ["action", $0.rawValue, $0.title, $0.icon, $0.keepsOpen ? "1" : "0"].joined(separator: "\t")
         }
         func line(_ pill: String, _ label: String, _ c: Context) {
-            let said = fan(pill, c).map { "\($0.action.rawValue)\($0.available ? "" : "!")" }
+            let said = fan(pill, c).map {
+                "\($0.action.rawValue)\($0.action == .person ? String($0.index) : "")\($0.available ? "" : "!")"
+            }
             out.append(["fan", pill, label, said.isEmpty ? "-" : said.joined(separator: ",")].joined(separator: "\t"))
         }
         line(music, "nothing", Context(presence: .asleep))
@@ -197,6 +224,10 @@ extension AppRingMascots {
             line(service, "awake", Context())
             line(service, "offline", Context(presence: .offline))
             line(service, "qr", Context(presence: .offline, needsQR: true))
+            line(service, "people", Context(composes: true, people: 3))
+            line(service, "people-offline", Context(presence: .offline, composes: true, people: 2))
+            line(service, "people-many", Context(composes: true, people: 9))
+            line(service, "people-none", Context(composes: true))
         }
         line(notifications, "empty", Context())
         line(notifications, "unread", Context(unread: 3))

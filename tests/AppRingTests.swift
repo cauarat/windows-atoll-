@@ -484,6 +484,26 @@ enum AppRingTests {
               "WhatsApp waiting for its QR code offers the code in the reconnect slot")
         check(AppRingMascots.fan(AppRingMascots.whatsapp, C(presence: .offline)).map(\.action) == [.openInbox, .reconnect],
               "and a plain reconnect otherwise")
+        // Writing to somebody: "New message…" and the recent people, ahead of the rest.
+        let writes = AppRingMascots.fan(mattermost, C(composes: true, people: 3))
+        check(writes.map(\.action) == [.newMessage, .person, .person, .person, .openInbox, .reconnect]
+              && writes.filter { $0.action == .person }.map(\.index) == [0, 1, 2],
+              "a service that knows its people offers \"New message…\" and each recent one, in order")
+        check(AppRingMascots.fan(mattermost, C(composes: true)).map(\.action) == [.newMessage, .openInbox, .reconnect],
+              "with nobody recent yet, \"New message…\" is still there")
+        check(AppRingMascots.fan(mattermost, C(composes: true, people: 40)).filter { $0.action == .person }.count == AppRingMascots.peopleOnFan,
+              "never more people than the fan has room for")
+        check(AppRingMascots.fan(mattermost, C(composes: true, people: 40)).count <= AppRingCatalog.fanArcMax,
+              "and a full fan of people still fits the arc")
+        let cut = AppRingMascots.fan(mattermost, C(presence: .offline, composes: true, people: 2))
+        check(cut.filter { $0.action == .newMessage || $0.action == .person }.allSatisfy { !$0.available }
+              && cut.last?.action == .reconnect && cut.last?.available == true,
+              "offline, the people are still there to see and cannot be written to; reconnect answers")
+        check(AppRingMascots.fan(AppRingMascots.whatsapp, C(presence: .offline, needsQR: true, composes: true, people: 1)).map(\.action)
+              == [.newMessage, .person, .openInbox, .showQR], "WhatsApp's QR code keeps the last slot")
+        check(!AppRingMascotAction.newMessage.keepsOpen && !AppRingMascotAction.person.keepsOpen,
+              "writing to somebody leaves the ring for the island")
+
         check(AppRingMascots.fan(AppRingMascots.notifications, C()).map(\.available) == [true, false]
               && AppRingMascots.fan(AppRingMascots.notifications, C(unread: 2)).map(\.available) == [true, true],
               "Notifications: the queue, and \"mark all as read\" once something waits")
@@ -518,7 +538,7 @@ enum AppRingTests {
         // Every title is a catalogue key: translated where it is drawn.
         if let data = FileManager.default.contents(atPath: "i18n/catalog.json"),
            let strings = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            let missing = AppRingMascotAction.allCases.map(\.title).filter { strings[$0] == nil }
+            let missing = AppRingMascotAction.allCases.map(\.title).filter { !$0.isEmpty && strings[$0] == nil }
             check(missing.isEmpty, "every title is in i18n/catalog.json\(missing.isEmpty ? "" : " — missing: \(missing)")")
         } else {
             check(false, "i18n/catalog.json loads")

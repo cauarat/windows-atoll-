@@ -974,6 +974,151 @@ final class MattermostClient: ObservableObject {
         return components.url
     }
 
+    // MARK: - People (writing to somebody new)
+
+    /// A JSON call with the stored session, logging in again once on a 401,
+    /// the way `sendMessage` and `authorizedGET` do.
+    private func authorizedJSON(_ method: String, _ path: String, query: [URLQueryItem] = [],
+                                body: Any? = nil, limit: Int = 4 * 1024 * 1024) async throws -> Data {
+        guard let base = baseURL ?? Self.normalizedBaseURL(MattermostSettings.serverURL) else {
+            throw ClientError(L("No server configured"))
+        }
+        var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)
+        if !query.isEmpty { components?.queryItems = query }
+        guard let url = components?.url else { throw ClientError(L("Unexpected response from server")) }
+        let payload = try body.map { try JSONSerialization.data(withJSONObject: $0) }
+
+        func attempt(token: String) async throws -> Data {
+            guard !token.isEmpty else { throw ClientError(L("Not signed in"), isUnauthorized: true) }
+            var request = URLRequest(url: url)
+            request.httpMethod = method
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.timeoutInterval = 20
+            if let payload {
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = payload
+            }
+            let (data, response) = try await session.data(for: request, delegate: TokenStaysOnServer())
+            guard let http = response as? HTTPURLResponse else {
+                throw ClientError(L("Unexpected response from server"))
+            }
+            switch http.statusCode {
+            case 200, 201:
+                guard data.count <= limit else { throw ClientError(L("Unexpected response from server")) }
+                return data
+            case 401:
+                throw ClientError(L("Session expired"), isUnauthorized: true)
+            default:
+                throw ClientError(L("Server returned \(http.statusCode)"), status: http.statusCode)
+            }
+        }
+        do {
+            return try await attempt(token: MattermostTokenStore.shared.sessionToken)
+        } catch let error as ClientError where error.isUnauthorized {
+            let (token, _) = try await logIn(base: base)
+            return try await attempt(token: token)
+        }
+    }
+
+    /// The signed-in user's id: known once connected, asked for otherwise.
+    private func myUserID() async throws -> String {
+        if let id = currentUserID, !id.isEmpty { return id }
+        let data = try await authorizedJSON("GET", "api/v4/users/me")
+        guard let me = try? JSONDecoder().decode(WireUser.self, from: data) else {
+            throw ClientError(L("Unexpected response from server"))
+        }
+        currentUserID = me.id
+        return me.id
+    }
+
+    private func recipient(_ person: WirePerson, channelID: String? = nil) -> ComposeRecipient {
+        ComposeRecipient(source: .mattermost, id: person.id,
+                         name: ComposeRules.mattermostDisplayName(first: person.first_name ?? "",
+                                                                  last: person.last_name ?? "",
+                                                                  nickname: person.nickname ?? "",
+                                                                  username: person.username),
+                         detail: "@" + person.username,
+                         conversationID: channelID,
+                         avatarKey: person.id)
+    }
+
+    /// The people most recently written with, newest first: the direct
+    /// channels that have had a post, each with the person on its other end
+    /// (`ComposeRules.mattermostRecents`).
+    func recentPeople(limit: Int = ComposeRules.peopleOnFan) async throws -> [ComposeRecipient] {
+        let me = try await myUserID()
+        // Every channel the user is in, direct ones included. A large server
+        // answers with a long list, hence the room.
+        let room = 16 * 1024 * 1024
+        let data: Data
+        do {
+            data = try await authorizedJSON("GET", "api/v4/users/me/channels",
+                                            query: [URLQueryItem(name: "include_deleted", value: "false")],
+                                            limit: room)
+        } catch let error as ClientError where error.status == 404 {
+            // Before 6.1 the list is per team, and any team answers with the
+            // direct channels too.
+            guard let team = teamNames.keys.sorted().first else { throw error }
+            data = try await authorizedJSON("GET", "api/v4/users/me/teams/\(team)/channels", limit: room)
+        }
+        let channels = (try? JSONDecoder().decode([WireChannel].self, from: data)) ?? []
+        let recent = ComposeRules.mattermostRecents(
+            channels: channels.map { .init(id: $0.id, name: $0.name, type: $0.type, lastPostAt: $0.last_post_at ?? 0) },
+            me: me, limit: limit)
+        guard !recent.isEmpty else { return [] }
+
+        let body = try await authorizedJSON("POST", "api/v4/users/ids", body: recent.map(\.userID))
+        let people = (try? JSONDecoder().decode([WirePerson].self, from: body)) ?? []
+        let byID = Dictionary(people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return recent.compactMap { r in
+            guard let person = byID[r.userID], (person.delete_at ?? 0) == 0 else { return nil }
+            return recipient(person, channelID: r.channelID)
+        }
+    }
+
+    /// People whose name or handle answers to `term`, as the server ranks
+    /// them. Not the signed-in user, not a deactivated account, not a bot.
+    func searchPeople(_ term: String) async throws -> [ComposeRecipient] {
+        let me = try await myUserID()
+        let data = try await authorizedJSON("POST", "api/v4/users/search", body: [
+            "term": term,
+            "allow_inactive": false,
+            "limit": ComposeRules.searchLimit,
+        ] as [String: Any])
+        let people = (try? JSONDecoder().decode([WirePerson].self, from: data)) ?? []
+        return people
+            .filter { $0.id != me && ($0.delete_at ?? 0) == 0 && $0.is_bot != true }
+            .map { recipient($0) }
+    }
+
+    /// The direct channel with somebody, made by the server if there was none
+    /// (the same call answers with the one that exists).
+    func directChannel(with userID: String) async throws -> String {
+        let me = try await myUserID()
+        let data = try await authorizedJSON("POST", "api/v4/channels/direct", body: [me, userID])
+        guard let channel = try? JSONDecoder().decode(WireChannel.self, from: data), !channel.id.isEmpty else {
+            throw ClientError(L("Unexpected response from server"))
+        }
+        return channel.id
+    }
+
+    /// Writes to a person rather than into a conversation: the channel is the
+    /// one they already share, or is made now.
+    func sendMessage(to recipient: ComposeRecipient, message: String, attachments: [URL] = []) async throws {
+        let channel: String
+        if let known = recipient.conversationID, !known.isEmpty {
+            channel = known
+        } else {
+            channel = try await directChannel(with: recipient.id)
+        }
+        try await sendMessage(channelID: channel, message: message, attachments: attachments)
+    }
+
+    /// Somebody's profile picture, as the server has it.
+    func avatar(of userID: String) async throws -> Data {
+        try await authorizedGET("api/v4/users/\(userID)/image", limit: 4 * 1024 * 1024)
+    }
+
     // MARK: - Errors
 
     struct ClientError: Error, LocalizedError {
@@ -1100,6 +1245,26 @@ private final class HTTPSOnly: NSObject, URLSessionTaskDelegate, Sendable {
 private struct WireUser: Decodable {
     let id: String
     let username: String
+}
+
+/// A person, as `/users/ids` and `/users/search` describe one.
+private struct WirePerson: Decodable {
+    let id: String
+    let username: String
+    let first_name: String?
+    let last_name: String?
+    let nickname: String?
+    /// Zero for an account that is still there.
+    let delete_at: Int64?
+    let is_bot: Bool?
+}
+
+/// A channel, as far as finding the direct ones needs.
+private struct WireChannel: Decodable {
+    let id: String
+    let name: String
+    let type: String
+    let last_post_at: Int64?
 }
 
 private struct WireTeam: Decodable {

@@ -17,6 +17,10 @@ struct AppRingFanItem: Identifiable, Equatable {
     var mascot: AppRingMascotAction? = nil
     /// Runs without closing the ring: the player's buttons, pressed in runs.
     var keepsOpen = false
+    /// Somebody to write to: drawn as their picture, or their initials on
+    /// their service's colour until it has one.
+    var person: ComposeRecipient? = nil
+    var avatar: NSImage? = nil
 }
 
 /// What the ring panel draws. Changed only while the ring is open.
@@ -300,7 +304,15 @@ struct AppRingFanView: View {
 
     var body: some View {
         ZStack {
-            if let icon = item.icon {
+            if let person = item.person {
+                // A face: the picture when there is one, the initials on the
+                // service's colour otherwise, in the same disc as the buttons.
+                ComposeAvatar(person: person, image: item.avatar,
+                              accent: Color(hex: person.source.accentHex), size: AppRingCatalog.fanItemSize)
+                    .overlay(Circle().strokeBorder(focused ? accent : (dark ? Color.white.opacity(0.28) : Color.black.opacity(0.14)),
+                                                   lineWidth: focused ? 2 : 1))
+                    .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+            } else if let icon = item.icon {
                 Image(nsImage: icon)
                     .resizable()
                     .interpolation(.high)

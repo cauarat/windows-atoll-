@@ -54,6 +54,7 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [ ] **MSG-33** · low · extra on windows · S — Pointer cursors and hover fills that macOS does not have — _Phase 4_
 - [ ] **MSG-34** · low · behaviour · S — Messages ignored entirely while Coucou is switched off — _Phase 6_
 - [ ] **MSG-35** · low · platform forced · M — Voice note file format — _not done — AAC encoding is invisible to users_
+- [ ] **MSG-36** · high · missing on windows · L — No "New message" card: a conversation cannot be started, only answered — _Phase 7, with the app ring_
 
 ## How each side is built
 
@@ -413,6 +414,13 @@ WINDOWS (Tauri, vanilla TS). views/chat.ts buildPrompt: .card.wash.chat-card (--
 - **Windows:** `windows/src/island/voiceNote.ts:25-29, 124-145; windows/src/island/wav.ts` — WebView2 usually only records WebM/Opus, re-encoded to 16 kHz mono WAV (~9.6 MB / 5 min).
 - **Fix:** Closest equivalent possible on Windows: send the decoded PCM to Rust and encode AAC .m4a with Media Foundation's built-in AAC encoder (IMFSinkWriter), keeping WAV as the Linux fallback.
 - **Phase:** not done — AAC encoding is invisible to users
+
+### MSG-36 — No "New message" card
+
+- **Mac:** `NotchBuddy/Sources/App/MessageComposeView.swift, MessageComposer.swift, MessageCompose.swift (the rules, scripts/test-message-compose.sh); MattermostClient.swift "People" (recentPeople, searchPeople, directChannel, avatar); IslandTypes.swift (IslandView.compose, 240 pt, the list's geometry)` — The `compose` view writes a new message to somebody: a search field over the recent people, then a recipient chip and a multi-line field built from the reply box's pieces. Reached from a service's mascot on the app ring (`AppRingMascots`: "New message…" and up to five recent people on the fan). Mattermost lists its people through `/users/me/channels`, `/users/ids`, `/users/search`, and makes the direct channel on send; WhatsApp offers the chats that wrote during the run.
+- **Windows:** `none` — Every send is `mattermost_send_reply` / `ato_send_reply` / `whatsapp_send_reply` to the conversation id of a message that arrived; `mattermost.rs` calls no users or channels route.
+- **Fix:** with the app ring's port (IC-G07), which is the card's only way in: `mattermost.rs` `recents` / `search` / `send_to` / `avatar` and their commands, payload types in `message_proto.rs` tested against the fixtures the Swift rules use, a `compose` entry in `IslandViewName` / `VIEW_LAYOUTS` / `buildViews`, and `views/compose.ts` built from the reply bar's classes.
+- **Phase:** Phase 7
 
 ## Already matches
 

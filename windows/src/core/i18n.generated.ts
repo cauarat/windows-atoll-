@@ -1141,4 +1141,11 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Reconnect": { "es": "Reconectar", "pt-BR": "Reconectar" },
   "Show QR code": { "es": "Mostrar código QR", "pt-BR": "Mostrar código QR" },
   "Mark all as read": { "es": "Marcar todo como leído", "pt-BR": "Marcar tudo como lido" },
+  "New message…": { "es": "Nuevo mensaje…", "pt-BR": "Nova mensagem…" },
+  "New message": { "es": "Nuevo mensaje", "pt-BR": "Nova mensagem" },
+  "Search by name…": { "es": "Buscar por nombre…", "pt-BR": "Buscar por nome…" },
+  "Nobody recent yet. Search by name.": { "es": "Nadie reciente todavía. Busca por nombre.", "pt-BR": "Ninguém recente ainda. Busque pelo nome." },
+  "No one found.": { "es": "No se encontró a nadie.", "pt-BR": "Ninguém encontrado." },
+  "To": { "es": "Para", "pt-BR": "Para" },
+  "Message %@…": { "es": "Mensaje para %@…", "pt-BR": "Mensagem para %@…" },
 };

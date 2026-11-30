@@ -825,9 +825,11 @@ final class IslandWindowController: NSWindowController {
                 // Coucou's drop view sits in front of everything, so it has to stand down
                 // for the page to ever see the file.
                 self.dropView?.setDropEnabled(newView != .webchat)
-                guard newView == .prompt || newView == .webchat else { return }
+                // A new message is opened by picking somebody on the ring: a
+                // request, like the chat tab, and not something that arrived.
+                guard newView == .prompt || newView == .webchat || newView == .compose else { return }
                 #else
-                guard newView == .prompt else { return }
+                guard newView == .prompt || newView == .compose else { return }
                 #endif
                 self.islandPanel.makeKey()
             }

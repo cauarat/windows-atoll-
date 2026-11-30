@@ -42,6 +42,9 @@ final class AppRingController: NSObject {
     /// A line a button just earned — the volume it set — shown in the centre
     /// until the pointer moves on.
     private var flash: AppRingMascotFans.Line?
+    /// The recent people the open fan was built with. Kept until it closes:
+    /// a list refreshed meanwhile is for the next time it opens.
+    private var fanPeople: [ComposeRecipient] = []
     private var closeWork: DispatchWorkItem?
     /// The displays as they were when the ring opened.
     fileprivate var screensAtOpen: [CGRect] = []
@@ -247,6 +250,9 @@ final class AppRingController: NSObject {
         if slot != nil { tick() }
         flash = nil
         refreshStatus()
+        // The people a message service's fan shows are asked for as the
+        // pointer arrives, so they are there when it opens.
+        if let pill = mascotPill(slot) { AppRingMascotFans.warm(pill) }
     }
 
     /// A light tick on a Force Touch trackpad as the aim lands on something.
@@ -273,6 +279,8 @@ final class AppRingController: NSObject {
         case .more: return model.composition.overflow.count
         case .mascot:
             guard let pill = AppRingMascots.pillID(ofItem: item.id) else { return nil }
+            // An open fan is as long as it was opened.
+            if model.fanSlot == slot { return model.fanItems.isEmpty ? nil : model.fanItems.count }
             let count = AppRingMascots.fan(pill, AppRingMascotFans.context(for: pill)).count
             return count > 0 ? count : nil
         default: return nil
@@ -302,7 +310,9 @@ final class AppRingController: NSObject {
     /// buttons, same slots, each as it stands now.
     private func refreshMascots() {
         model.presence = AppState.shared.pillPresence
-        if let pill = mascotPill(model.fanSlot) { model.fanItems = AppRingMascotFans.items(for: pill) }
+        if let pill = mascotPill(model.fanSlot) {
+            model.fanItems = AppRingMascotFans.items(for: pill, people: fanPeople)
+        }
         refreshStatus()
     }
 
@@ -341,8 +351,10 @@ final class AppRingController: NSObject {
             }
         case .mascot:
             guard let pill = AppRingMascots.pillID(ofItem: item.id) else { return }
-            let items = AppRingMascotFans.items(for: pill)
+            let people = AppRingMascotFans.people(for: pill)
+            let items = AppRingMascotFans.items(for: pill, people: people)
             guard !items.isEmpty else { return }
+            fanPeople = people
             model.fanItems = items
         default:
             return
@@ -358,6 +370,7 @@ final class AppRingController: NSObject {
         model.fanSlot = nil
         model.fanItems = []
         model.fanTarget = nil
+        fanPeople = []
         flash = nil
         refreshStatus()
     }
@@ -414,7 +427,7 @@ final class AppRingController: NSObject {
         guard index < model.fanItems.count else { return }
         let fan = model.fanItems[index]
         if let button = fan.mascot, let pill = mascotPill(slot) {
-            guard fan.available else { NSSound.beep(); return }
+            guard fan.available else { refuse(); return }
             if fan.keepsOpen {
                 // The player's buttons are pressed in runs: the ring stays,
                 // in click mode, with the same buttons under the pointer.
@@ -423,14 +436,25 @@ final class AppRingController: NSObject {
                 refreshMascots()
                 stayOpen()
             } else {
-                finish { AppRingMascotFans.perform(button, pillID: pill) }
+                let person = fan.person
+                finish { AppRingMascotFans.perform(button, pillID: pill, person: person) }
             }
         } else if let action = fan.action {
-            guard fan.available else { NSSound.beep(); return }
+            guard fan.available else { refuse(); return }
             finish { action.perform() }
         } else if let item = fan.item {
             finish { AppRingActivation.open(item) }
         }
+    }
+
+    /// A button that cannot be pressed right now — nothing loaded to skip, a
+    /// service that is down. The ring stays, for clicking: a held trigger let
+    /// go over one had already ended the gesture, and a ring nobody is
+    /// holding and nothing follows would sit on the screen, taking every
+    /// click, until the trigger was pressed again.
+    private func refuse() {
+        NSSound.beep()
+        stayOpen()
     }
 
     /// The machine let go (a commit), but the ring has more to offer: back
