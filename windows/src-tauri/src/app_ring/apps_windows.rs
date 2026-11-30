@@ -36,8 +36,9 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
-    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow,
-    ShowWindow, GWL_EXSTYLE, GW_OWNER, SW_RESTORE, WS_EX_TOOLWINDOW,
+    GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PeekMessageW,
+    SetForegroundWindow, ShowWindow, SwitchToThisWindow, GWL_EXSTYLE, GW_OWNER, MSG, PM_NOREMOVE, SW_RESTORE,
+    WM_USER, WS_EX_TOOLWINDOW,
 };
 
 use super::items::{PinnedApp, RunningApp};
@@ -56,10 +57,14 @@ pub fn app_id(path: &str) -> String {
     path.to_lowercase()
 }
 
-/// Once per thread that calls in here: the shell's objects are COM's.
+/// Once per thread that calls in here: the shell's objects are COM's, and
+/// borrowing another thread's input state (`bring_forward`) takes a message
+/// queue, which a thread only has once it has asked for a message.
 pub fn init_thread() {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let mut msg = MSG::default();
+        let _ = PeekMessageW(&mut msg, None, WM_USER, WM_USER, PM_NOREMOVE);
     }
 }
 
@@ -141,8 +146,38 @@ fn position(record: &[u8], name: &str) -> Option<usize> {
     record.windows(needle.len()).position(|w| w == needle.as_slice())
 }
 
+/// What was read from a file, kept for as long as the file has not changed:
+/// a shortcut's target, a program's name for itself. Both are asked for every
+/// time the ring opens.
+static READ: Mutex<Option<HashMap<(String, u64), Option<String>>>> = Mutex::new(None);
+
+fn kept(kind: &str, path: &str, read: impl FnOnce() -> Option<String>) -> Option<String> {
+    let changed = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let key = (format!("{kind}|{path}"), changed);
+    if let Ok(guard) = READ.lock() {
+        if let Some(known) = guard.as_ref().and_then(|m| m.get(&key)) {
+            return known.clone();
+        }
+    }
+    let value = read();
+    if let Ok(mut guard) = READ.lock() {
+        guard.get_or_insert_with(HashMap::new).insert(key, value.clone());
+    }
+    value
+}
+
 /// The program a shortcut points at.
 fn shortcut_target(link: &std::path::Path) -> Option<String> {
+    let path = link.to_string_lossy().to_string();
+    kept("target", &path, || read_shortcut_target(link))
+}
+
+fn read_shortcut_target(link: &std::path::Path) -> Option<String> {
     unsafe {
         let shell: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
         let file: IPersistFile = shell.cast().ok()?;
@@ -291,6 +326,10 @@ fn stem(path: &str) -> Option<String> {
 
 /// What a program calls itself: "Google Chrome" for chrome.exe.
 fn description(path: &str) -> Option<String> {
+    kept("name", path, || read_description(path))
+}
+
+fn read_description(path: &str) -> Option<String> {
     let file = wide(path);
     unsafe {
         let size = GetFileVersionInfoSizeW(PCWSTR(file.as_ptr()), None);
@@ -338,10 +377,22 @@ pub fn icon(path: &str) -> Option<String> {
     address
 }
 
-/// The bin's icon, full or empty as it stands. Not kept, for that reason.
+/// The bin's icon, full or empty as it stands: kept for a few seconds only,
+/// for that reason.
 pub fn bin_icon() -> Option<String> {
-    let png = shell_image(BIN)?;
-    Some(format!("data:image/png;base64,{}", crate::claude::base64_for(&png)))
+    static BIN_ICON: Mutex<Option<(std::time::Instant, Option<String>)>> = Mutex::new(None);
+    if let Ok(guard) = BIN_ICON.lock() {
+        if let Some((at, known)) = guard.as_ref() {
+            if at.elapsed().as_secs() < 10 {
+                return known.clone();
+            }
+        }
+    }
+    let address = shell_image(BIN).map(|png| format!("data:image/png;base64,{}", crate::claude::base64_for(&png)));
+    if let Ok(mut guard) = BIN_ICON.lock() {
+        *guard = Some((std::time::Instant::now(), address.clone()));
+    }
+    address
 }
 
 /// Notchy's own icon.
@@ -382,38 +433,53 @@ fn shell_image(name: &str) -> Option<Vec<u8>> {
 ///
 /// Windows refuses the foreground to a process that does not have it and was
 /// not the last to be given input — and the click that chose the app went to
-/// the hook, not to a window of ours. Borrowing the foreground thread's input
-/// state for the moment of the call is what lets it through.
+/// the hook, not to a window of ours. So, in turn: ask; ask again while
+/// borrowing the foreground thread's input state, which is what lets it
+/// through; and last, switch the way Alt+Tab does. What counts is where the
+/// foreground is afterwards, not what each call answered.
 fn bring_forward(hwnd: isize) -> bool {
-    let hwnd = HWND(hwnd as *mut core::ffi::c_void);
+    let window = HWND(hwnd as *mut core::ffi::c_void);
+    let is_front = || unsafe { GetForegroundWindow() }.0 as isize == hwnd;
     unsafe {
-        if IsIconic(hwnd).as_bool() {
-            let _ = ShowWindow(hwnd, SW_RESTORE);
+        if IsIconic(window).as_bool() {
+            let _ = ShowWindow(window, SW_RESTORE);
         }
-        if SetForegroundWindow(hwnd).as_bool() {
+        let _ = SetForegroundWindow(window);
+        if is_front() {
             return true;
         }
         let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
         let me = GetCurrentThreadId();
-        if front == 0 || front == me {
-            return false;
+        if front != 0 && front != me && AttachThreadInput(me, front, true).as_bool() {
+            let _ = SetForegroundWindow(window);
+            let _ = BringWindowToTop(window);
+            let _ = AttachThreadInput(me, front, false);
+            if is_front() {
+                return true;
+            }
         }
-        let _ = AttachThreadInput(me, front, true);
-        let ok = SetForegroundWindow(hwnd).as_bool();
-        let _ = BringWindowToTop(hwnd);
-        let _ = AttachThreadInput(me, front, false);
-        ok
+        SwitchToThisWindow(window, true);
     }
+    // The switch is asked for, not done: give it a moment before believing it.
+    for _ in 0..10 {
+        if is_front() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    false
 }
 
-/// Brings an app forward by its front window, or starts it.
+/// Brings an app forward by its front window, or starts it when it has none.
+/// An app that is open and will not come forward is left where it is: a
+/// second copy of it is nobody's idea of "bring it forward".
 pub fn activate(id: &str, path: Option<&str>) {
     let window = WINDOWS.lock().ok().and_then(|g| g.as_ref().and_then(|w| w.get(id).and_then(|h| h.first().copied())));
     if let Some(hwnd) = window {
-        if bring_forward(hwnd) {
-            return;
+        if !bring_forward(hwnd) {
+            log::line(format!("app ring: {id} would not come forward"));
         }
-        log::line(format!("app ring: {id} would not come forward"));
+        return;
     }
     match path {
         Some(path) => open(path),

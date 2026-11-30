@@ -605,6 +605,11 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
     };
     host.read_prefs();
     core.set_double_press(host.prefs.double_press);
+    // The first press should not be the one that draws every icon: listing
+    // the apps once now fills what `apps` keeps.
+    for item in host.compose().slots.iter().flatten() {
+        let _ = host.icon(item);
+    }
     apps::init_thread();
     // Built ahead of the first press, which would otherwise wait for a webview.
     host.ensure_window();
