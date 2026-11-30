@@ -28,7 +28,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 ];
 
 /** Panes Windows does not have yet: their rows are hidden until they land. */
-export const PENDING: ReadonlySet<string> = new Set(["radial", "aiagents"]);
+export const PENDING: ReadonlySet<string> = new Set(["aiagents"]);
 
 /** Where Settings opens when nothing else is asked for. */
 export const DEFAULT_SECTION = "general";

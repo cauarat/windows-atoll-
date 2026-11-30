@@ -307,8 +307,8 @@ How Windows should be organised to mirror the Mac: split main.ts (2512 lines, on
 ### W-32 — Radial menu pane missing
 
 - **Mac:** `NotchBuddy/Sources/App/Radial/AppRingSettingsView.swift` — the toggle and its Accessibility row; "Open it with" (middle button + the apps that keep their middle click, side button, trackpad — three fingers, Mac only, with its three-finger-drag and Look up warnings — keyboard shortcut, press twice for the previous app); "On the ring" (Dock apps, other open apps, Dock folders, Trash, Notchy, Mascots; your apps; hidden from the ring, a removed mascot named for its pill); "In the Notchy slot" (1–9 actions, ⌃ ⌄ ⊖); "Look" (style, accent colour, haptic feedback — Mac only); "Show the ring".
-- **Windows:** `none` — No radial menu exists on Windows.
-- **Fix:** a row-for-row port with the settings in `settings.rs`/`state.ts`. Windows has no Accessibility permission, so its row becomes the trigger-status row (touchpad three-finger tap → middle button on Windows, the portal shortcut on Wayland) — platform-forced.
+- **Windows:** `windows/src/settings/panes/radial.ts` — The pane exists since 2026-11-30, group for group: the switch, "Open it with" (middle button, side button, press twice), "On the ring" (the five switches, "Your apps" with "Add App…", what was hidden once something is), "In the Notchy slot", "Look" (style and accent) and "Show the ring". **Still missing:** the keyboard shortcut row and the list of apps that keep their middle click — neither exists on this side yet. Platform-forced: see "The app ring on a PC" in README.md.
+- **Fix:** the two rows above, with what they set (IC-G07).
 - **Phase:** Phase 7
 
 ### W-33 — AI Agents pane missing (and no AI Agents panel at all on Windows)

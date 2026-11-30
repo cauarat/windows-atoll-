@@ -274,6 +274,17 @@ pub fn running() -> Vec<RunningApp> {
     apps.into_iter().map(|(_, app)| app).collect()
 }
 
+/// A program or a shortcut on disk, as the ring would know it: its id, where
+/// it is opened from, and its name. For "Add App…" in Settings.
+pub fn describe(path: &str) -> Option<(String, String, String)> {
+    if path.to_lowercase().ends_with(".lnk") {
+        let target = shortcut_target(std::path::Path::new(path))?;
+        return Some((app_id(&target), path.to_string(), stem(path)?));
+    }
+    let title = description(path).or_else(|| stem(path))?;
+    Some((app_id(path), path.to_string(), title))
+}
+
 fn stem(path: &str) -> Option<String> {
     std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().to_string())
 }

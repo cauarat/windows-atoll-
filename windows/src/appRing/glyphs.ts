@@ -104,11 +104,14 @@ export function ringGlyph(symbol: string, size = 18): Element {
   // The skips carry their distance: "goforward.10", "gobackward" for any
   // distance the Mac has no numbered dial for.
   const skip = /^go(forward|backward)(?:\.(\d+))?$/.exec(symbol);
-  if (skip) return centred(skipGlyph(skip[2] ? Number(skip[2]) : null, skip[1] === "forward"), size + 4, FIT_SKIP);
-  if (symbol === "play.fill") return centred(playGlyph(), size);
-  if (symbol === "pause.fill") return centred(pauseGlyph(), size);
-  if (symbol === "forward.fill") return centred(forwardGlyph(), size + 2, FIT_TRANSPORT);
-  if (symbol === "backward.fill") return centred(backwardGlyph(), size + 2, FIT_TRANSPORT);
+  // The borrowed transport is drawn at the Now Playing card's own sizes,
+  // which are the fan's 17: any other size is that, scaled.
+  const k = size / 17;
+  if (skip) return centred(skipGlyph(skip[2] ? Number(skip[2]) : null, skip[1] === "forward"), size + 4, FIT_SKIP * k);
+  if (symbol === "play.fill") return centred(playGlyph(), size, k);
+  if (symbol === "pause.fill") return centred(pauseGlyph(), size, k);
+  if (symbol === "forward.fill") return centred(forwardGlyph(), size + 2, FIT_TRANSPORT * k);
+  if (symbol === "backward.fill") return centred(backwardGlyph(), size + 2, FIT_TRANSPORT * k);
   const path = PATHS[symbol] ?? BORROWED[symbol];
   if (!path) {
     const none = document.createElement("span");

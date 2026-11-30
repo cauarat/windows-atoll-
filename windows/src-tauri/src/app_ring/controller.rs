@@ -703,6 +703,44 @@ pub fn ring_boot(shared: tauri::State<crate::Shared>, webview: tauri::Webview) -
     (webview.label() == WINDOW_LABEL).then(|| shared.settings.lock().unwrap().clone())
 }
 
+/// An app as Settings lists it: `AppRingPin` in the page's catalogue.
+#[derive(serde::Serialize)]
+pub struct RingApp {
+    id: String,
+    path: Option<String>,
+    title: String,
+}
+
+/// Settings › Radial menu, "Add App…": the apps that are open now. Off the
+/// main thread: it asks every window whose it is.
+#[tauri::command]
+pub async fn ring_running_apps() -> Vec<RingApp> {
+    tauri::async_runtime::spawn_blocking(|| {
+        apps::init_thread();
+        apps::running().into_iter().map(|a| RingApp { id: a.app_id, path: a.path, title: a.title }).collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// "Choose…": a program or a shortcut picked on disk, as the ring would know it.
+#[tauri::command]
+pub async fn ring_describe_app(path: String) -> Option<RingApp> {
+    tauri::async_runtime::spawn_blocking(move || {
+        apps::init_thread();
+        apps::describe(&path).map(|(id, path, title)| RingApp { id, path: Some(path), title })
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// "Show the ring": in the middle of the main display, for clicking.
+#[tauri::command]
+pub fn ring_show() {
+    send(Message::Preview);
+}
+
 /// The island's page: its pills and what is playing, whenever they change.
 #[tauri::command]
 pub fn ring_pills(webview: tauri::Webview, pills: serde_json::Value) {

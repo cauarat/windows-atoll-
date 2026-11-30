@@ -19,6 +19,10 @@ pub fn running() -> Vec<RunningApp> {
     Vec::new()
 }
 
+pub fn describe(_path: &str) -> Option<(String, String, String)> {
+    None
+}
+
 pub fn icon(_path: &str) -> Option<String> {
     None
 }

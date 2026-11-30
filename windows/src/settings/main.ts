@@ -9,6 +9,7 @@ import { listenForSections, mountShell, registerPane, selectSection } from "./sh
 import * as general from "./panes/general";
 import * as activePills from "./panes/activePills";
 import * as island from "./panes/island";
+import { renderRadial } from "./panes/radial";
 import * as chat from "./panes/chat";
 import * as integrations from "./panes/integrations";
 import * as characters from "./panes/characters";
@@ -33,6 +34,7 @@ async function main() {
   registerPane("general", general.render);
   registerPane("activepills", activePills.render);
   registerPane("island", island.render);
+  registerPane("radial", renderRadial);
   registerPane("chat", chat.render);
   registerPane("integrations", integrations.render);
   registerPane("characters", characters.render);

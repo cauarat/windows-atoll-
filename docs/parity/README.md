@@ -50,6 +50,20 @@ Gap ids repeat between some reports, so three surfaces are prefixed: `SC-` (Clau
   - Platform-forced: the update card. Sparkle downloads and verifies a new Mac version in the background before the card appears, so the Mac's Update now goes straight to "Restarting…", and a version nobody clicks installs when Notchy quits. Tauri's updater downloads on the click, so the Windows and Linux card has a "Downloading…" bar between the two (a candy cane from 15 November to 6 January, the festive season), plus the states Sparkle answers with its own window: a copy that cannot replace itself (portable .zip, .deb/.rpm, a replaced signing key) and a failed install. Same card, same strings, same layout otherwise (`UpdateCardView.swift`, `views/update.ts`).
   - Platform-forced: Copy on a message card puts one form on the Windows and Linux clipboard — words as text, a photo as the image (or the file, for a format the decoder there does not read: HEIC, WebP, GIF), a voice message as the file, a PDF or any other file as the files, and a photo that came with other files as every one of those files — because arboard writes one kind per copy. The Mac lays a photo down as the file, its bytes, TIFF/PNG and its caption at once, with the post's other files after it as files; a voice message as the file with its transcript as the text; and other files as the files with what was written beside them as the text. So a message with words and a PDF copies the PDF alone on Windows and Linux.
 
+## The app ring on a PC (2026-11-30)
+
+The radial menu's app ring is the Mac's (`NotchBuddy/Sources/App/Radial/`), ported as one controller in Rust and a page that draws (IC-G07, W-32). What a PC forces to be different:
+
+- **The taskbar where the Mac has the Dock.** "Taskbar apps" in Settings; no "Dock folders" switch, the taskbar keeping none; Explorer at 12 o'clock where the Mac has Finder; the bin opens in an Explorer window.
+- **What is pinned comes from the taskbar's shortcut files**, in the order Explorer's own record names them. A Store app pinned there keeps no shortcut file, so it shows once it is running, among the other open apps. A window hosted by ApplicationFrameHost is listed by its title, one app per window.
+- **No Accessibility row**, nothing having to be granted; **no trackpad row and no haptics**, three fingers and the Force Touch tick being the Mac's.
+- **No Liquid Glass**, which is macOS 26's: Style offers Automatic, Glass and Outline, and glass is paint — a window cannot blur what is behind another app's here.
+- **The ring never takes the keyboard's focus.** Its window is unfocusable; keys reach it through a keyboard hook that exists only while the ring has asked for them, so the app underneath keeps its caret. A key the ring has no use for goes on to that app, where the Mac's panel would beep.
+- **The shortcut's default is Ctrl+Alt+Space** (when it lands): Alt+Space, the Mac's ⌥Space, is Windows's own window menu.
+- **Not over an elevated window.** Windows keeps a low-level hook of an ordinary program out of what an administrator's window receives, so the trigger is not heard while one has the pointer.
+- **The mouse hook costs a little while a mouse button is a trigger.** Windows offers no mask for it: every move of the pointer crosses into Notchy's hook, which returns at once. With both buttons switched off there is no hook.
+- **Whether the trigger is still held is the hook's own record**, not the system's: a press the hook swallows never reaches the system's key state.
+
 ## The phone link (2026-11-25)
 
 Settings → General → **Phone** (`PhoneLink/PhoneLinkSettings.swift`) and the link behind it are Mac-only for

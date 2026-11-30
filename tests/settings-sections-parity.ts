@@ -61,7 +61,7 @@ console.log("\nOnly the panes not ported yet are hidden");
 // Phase 1 of docs/parity: the radial menu is reworked on the Mac first
 // (Phase 7) and AI Agents comes with its panel (Phase 5). Take an id out of
 // here in the change that ports its pane, and out of PENDING with it.
-const NOT_PORTED = ["radial", "aiagents"];
+const NOT_PORTED = ["aiagents"];
 
 const pending = [...PENDING].sort();
 check(
