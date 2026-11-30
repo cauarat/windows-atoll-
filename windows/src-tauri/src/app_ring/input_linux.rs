@@ -321,21 +321,12 @@ pub fn prepare(win: &tauri::WebviewWindow) {
     });
 }
 
-/// Shows the ring's window once, far off the screen, and puts it away again.
-///
-/// A page that has never been on screen has drawn nothing, and the first
-/// press would wait for all of it: on a virtual display the first ring took
-/// two and a half seconds to appear, and a fifth of one after that. Done as
-/// the ring's thread starts, which is nobody's wait.
-pub fn warm(win: &tauri::WebviewWindow) {
-    if x().is_none() {
-        return;
-    }
-    let _ = win.set_position(tauri::PhysicalPosition::new(-8000, -8000));
-    let _ = win.set_size(tauri::PhysicalSize::new(240u32, 240u32));
-    let _ = win.show();
-    std::thread::sleep(std::time::Duration::from_millis(700));
-    let _ = win.hide();
+/// Whether a page that has just loaded draws a ring out of sight before the
+/// first press asks for one (controller.rs `rehearse`). Under X it does: the
+/// window is ours to put anywhere, and the first ring WebKit draws costs
+/// seconds where the second costs a fraction of one.
+pub fn rehearses() -> bool {
+    x().is_some()
 }
 
 /// Over everything: a window the manager does not manage is raised by hand.

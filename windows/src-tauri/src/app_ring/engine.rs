@@ -191,6 +191,65 @@ impl Default for RingCore {
 
 const FAN_ITEM: Size = Size { width: c::FAN_ITEM_SIZE, height: c::FAN_ITEM_SIZE };
 
+/// The slots as the page draws them.
+fn faces(composition: &Composition, icons: &[Option<String>], filter: &str) -> Vec<Option<RingSlot>> {
+    composition
+        .slots
+        .iter()
+        .enumerate()
+        .map(|(k, slot)| {
+            slot.as_ref().map(|item| RingSlot {
+                id: item.id.clone(),
+                kind: item.kind.into(),
+                title: item.title.clone(),
+                icon: icons.get(k).cloned().flatten(),
+                running: item.is_running,
+                frontmost: item.is_frontmost,
+                count: item.count,
+                pill: (item.kind == Kind::Mascot).then(|| items::pill_of_mascot(&item.id).map(str::to_string)).flatten(),
+                dimmed: !filter.is_empty() && !navigator::matches(&item.title, filter),
+            })
+        })
+        .collect()
+}
+
+/// The sequence no opening has: a rehearsal's, so that the page's answer to
+/// one is never taken for an answer to a press.
+pub const REHEARSAL: u64 = 0;
+
+/// What a press in the middle of `work` would show, for a page to draw once
+/// where nobody sees it. It opens nothing: no ring's state is touched, no
+/// sound is asked for and the keyboard stays where it is.
+///
+/// It is aimed at Notchy with his fan out, so that the marker, the glow and
+/// a fan's buttons have been drawn once too, and not only the slots.
+pub fn rehearsal<H: Host>(host: &mut H, work: Rect) -> RingSnapshot {
+    let composition = host.compose();
+    let icons: Vec<Option<String>> = composition.slots.iter().map(|s| s.as_ref().and_then(|item| host.icon(item))).collect();
+    let look = host.appearance();
+    let notchy = composition.slots.iter().position(|s| s.as_ref().is_some_and(|item| item.kind == Kind::Notchy));
+    let fan = notchy.and_then(|slot| {
+        let items: Vec<RingFanItem> = host.notchy_fan().into_iter().map(|b| b.face).collect();
+        (!items.is_empty()).then_some(RingFan { slot, items, target: Some(0) })
+    });
+    RingSnapshot {
+        seq: REHEARSAL,
+        slots: faces(&composition, &icons, ""),
+        end_count: composition.end_count,
+        center: RingPoint { x: work.x + work.width / 2.0, y: work.y + work.height / 2.0 },
+        look: look.look,
+        dark: look.dark,
+        accent: look.accent,
+        reduce_motion: look.reduce_motion,
+        target: notchy.or_else(|| composition.slots.iter().position(Option::is_some)),
+        fan,
+        filter: String::new(),
+        hint: String::new(),
+        detail: None,
+        artwork: None,
+    }
+}
+
 impl RingCore {
     pub fn is_open(&self) -> bool {
         self.machine.is_open()
@@ -784,27 +843,8 @@ impl RingCore {
     // MARK: Telling the page
 
     fn told_now(&self) -> Told {
-        let slots = self
-            .composition
-            .slots
-            .iter()
-            .enumerate()
-            .map(|(k, slot)| {
-                slot.as_ref().map(|item| RingSlot {
-                    id: item.id.clone(),
-                    kind: item.kind.into(),
-                    title: item.title.clone(),
-                    icon: self.icons.get(k).cloned().flatten(),
-                    running: item.is_running,
-                    frontmost: item.is_frontmost,
-                    count: item.count,
-                    pill: (item.kind == Kind::Mascot).then(|| items::pill_of_mascot(&item.id).map(str::to_string)).flatten(),
-                    dimmed: !self.filter.is_empty() && !navigator::matches(&item.title, &self.filter),
-                })
-            })
-            .collect();
         Told {
-            slots,
+            slots: faces(&self.composition, &self.icons, &self.filter),
             end_count: self.composition.end_count,
             target: self.target,
             fan: self.fan_slot.map(|slot| RingFan {
@@ -1006,6 +1046,21 @@ mod tests {
         assert_eq!(shown.slots[5].as_ref().unwrap().pill.as_deref(), Some(MUSIC));
         assert_eq!(shown.hint, "");
         assert_eq!(host.sounds, ["peek"]);
+    }
+
+    #[test]
+    fn a_rehearsal_is_what_a_press_would_show_and_opens_nothing() {
+        let mut host = Fake::new();
+        let drawn = rehearsal(&mut host, Rect { x: 0.0, y: 0.0, width: 1600.0, height: 1000.0 });
+        assert_eq!((drawn.seq, drawn.center), (REHEARSAL, RingPoint { x: 800.0, y: 500.0 }));
+        assert!(host.shown.is_empty() && host.sounds.is_empty() && host.keys.is_empty());
+        let (_, pressed) = held();
+        assert_eq!(drawn.slots, pressed.shown[0].slots);
+        // Aimed at Notchy, with his fan out.
+        let fan = drawn.fan.expect("a fan");
+        assert_eq!((drawn.target, fan.slot, fan.items.len(), fan.target), (Some(6), 6, 2, Some(0)));
+        // No opening is ever numbered as one.
+        assert_ne!(pressed.shown[0].seq, REHEARSAL);
     }
 
     #[test]

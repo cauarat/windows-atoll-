@@ -17,9 +17,7 @@
 //! one step rather than a negotiation.
 //!
 //! It listens when Settings says so (`appRing` in settings.json, `apply`),
-//! and in a debug build when NOTCHY_RING names a trigger. Explorer, the bin,
-//! Notchy and the pills' mascots stand on it so far; the taskbar's apps and
-//! the running ones follow.
+//! and in a debug build when NOTCHY_RING names a trigger.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -29,7 +27,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
 use super::catalog as c;
-use super::engine::{Appearance, Choice, FanButton, FanRun, Host, RingCore};
+use super::engine::{self, Appearance, Choice, FanButton, FanRun, Host, RingCore};
 use super::fans::{self, MascotAction, Presence};
 use super::input;
 use super::geometry::{Point, Rect};
@@ -60,6 +58,8 @@ pub enum Message {
     InputReset,
     /// The page has drawn the ring it was last shown.
     Painted(u64),
+    /// The ring's page has loaded and is listening.
+    PageReady,
     /// The island's pills, or what is playing, changed.
     Pills,
     /// An entry of the menu was chosen, by its id, or the menu was put away.
@@ -247,6 +247,10 @@ struct Machine {
     hide_at: Option<Instant>,
     /// The press that opened the ring, to say how long the first frame took.
     pressed_at: Option<Instant>,
+    /// How much of that had gone when the page was told what to draw.
+    told_after: Option<Duration>,
+    /// A ring being drawn out of sight: since when, and until when at most.
+    rehearsing: Option<(Instant, Instant)>,
     showing: u64,
     pills: Pills,
     /// Whether the output has a volume to set, asked when the pointer
@@ -262,7 +266,62 @@ struct Machine {
     fan_people: Vec<Person>,
 }
 
+/// How long a rehearsal may wait for the page to say it has drawn.
+const REHEARSAL_LIMIT: Duration = Duration::from_secs(6);
+/// And how long it goes on after that: the frames of a ring arriving.
+const REHEARSAL_TAIL: Duration = Duration::from_millis(400);
+
 impl Machine {
+    /// Has the page draw a ring where nobody sees it, as soon as it says it
+    /// is listening.
+    ///
+    /// The first ring a page draws costs what no later one does. Under X, on
+    /// a display with no graphics card, that was 2.2 s against a sixth of a
+    /// second for the next, and showing the empty window ahead of time
+    /// changed nothing: it is the drawing that is slow, not the window. So
+    /// the page draws what a press would show, on a window the size it will
+    /// have, beyond the corner every display starts from. Windows' first ring
+    /// is as quick as its tenth and rehearses nothing (`input::rehearses`).
+    fn rehearse(&mut self, core: &RingCore) {
+        if !input::rehearses() || core.is_open() || self.hide_at.is_some() || self.rehearsing.is_some() {
+            return;
+        }
+        let attached = monitors::attached(&self.app);
+        let Some(main) = attached.first() else { return };
+        let frame = main.frame();
+        let Some(space) = space_at(&self.app, frame.x + frame.w / 2.0, frame.y + frame.h / 2.0) else { return };
+        let Some(win) = self.window() else { return };
+        let snapshot = engine::rehearsal(self, space.work);
+        let (width, height) = (space.width.round().max(1.0), space.height.round().max(1.0));
+        let _ = win.set_position(PhysicalPosition::new(-(width as i32) - 64, -(height as i32) - 64));
+        let _ = win.set_size(PhysicalSize::new(width as u32, height as u32));
+        let _ = win.show();
+        self.tell_pills();
+        self.emit("ring-show", snapshot);
+        let now = Instant::now();
+        self.rehearsing = Some((now, now + REHEARSAL_LIMIT));
+    }
+
+    /// Puts a rehearsal away, drawn or not: a press does not wait for one.
+    fn end_rehearsal(&mut self) {
+        if self.rehearsing.take().is_none() {
+            return;
+        }
+        self.emit("ring-hide", false);
+        if let Some(win) = self.window() {
+            let _ = win.hide();
+        }
+    }
+
+    /// Hands the page the island's pills as they were last said.
+    fn tell_pills(&self) {
+        if let Ok(guard) = PILLS.lock() {
+            if let Some((raw, _)) = guard.as_ref() {
+                self.emit("ring-pills", raw.clone());
+            }
+        }
+    }
+
     fn put_menu_away(&mut self) {
         if self.menu.take().is_some() {
             MENU.store(false, Ordering::Relaxed);
@@ -660,12 +719,9 @@ impl Host for Machine {
         input::above(&win);
         // The pills first, each time: a page that loaded after the island
         // last spoke would otherwise draw mascots it knows nothing about.
-        if let Ok(guard) = PILLS.lock() {
-            if let Some((raw, _)) = guard.as_ref() {
-                self.emit("ring-pills", raw.clone());
-            }
-        }
+        self.tell_pills();
         self.emit("ring-show", snapshot.clone());
+        self.told_after = self.pressed_at.map(|at| at.elapsed());
         OPEN.store(true, Ordering::Relaxed);
     }
 
@@ -769,6 +825,8 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
         space: None,
         hide_at: None,
         pressed_at: None,
+        told_after: None,
+        rehearsing: None,
         showing: 0,
         pills: Pills::default(),
         has_volume: false,
@@ -785,14 +843,12 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
     }
     apps::init_thread();
     // Built ahead of the first press, which would otherwise wait for a webview.
-    if let Some(win) = host.ensure_window() {
-        input::warm(&win);
-    }
+    host.ensure_window();
     host.read_pills();
 
     loop {
         // Asleep on the channel while there is nothing to follow or to hide.
-        let message = if core.is_open() || host.hide_at.is_some() {
+        let message = if core.is_open() || host.hide_at.is_some() || host.rehearsing.is_some() {
             match rx.recv_timeout(Duration::from_millis(16)) {
                 Ok(m) => Some(m),
                 Err(RecvTimeoutError::Timeout) => None,
@@ -818,10 +874,18 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
         if host.hide_at.is_some_and(|at| Instant::now() >= at) {
             host.hide_window();
         }
+        if host.rehearsing.is_some_and(|(_, until)| Instant::now() >= until) {
+            host.end_rehearsal();
+        }
     }
 }
 
 fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
+    // A press does not wait for a rehearsal, and a ring that is turned off
+    // has none to finish.
+    if matches!(message, Message::Trigger { down: true, .. } | Message::Preview | Message::Close) {
+        host.end_rehearsal();
+    }
     match message {
         Message::Trigger { source, down, x, y, t } => {
             if down && !core.is_open() {
@@ -858,13 +922,24 @@ fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
         Message::Menu(choice) => chose(core, host, choice),
         Message::OpenSettings => core.open_settings(host),
         Message::InputReset => core.input_was_reset(host),
+        Message::Painted(engine::REHEARSAL) => {
+            if let Some((began, _)) = host.rehearsing {
+                log::line(format!("app ring: rehearsed, drawn {} ms after it was asked for", began.elapsed().as_millis()));
+                host.rehearsing = Some((began, Instant::now() + REHEARSAL_TAIL));
+            }
+        }
         Message::Painted(seq) => {
             if seq == host.showing {
                 if let Some(at) = host.pressed_at.take() {
-                    log::line(format!("app ring: painted {} ms after the press", at.elapsed().as_millis()));
+                    let told = host.told_after.take().unwrap_or_default().as_millis();
+                    log::line(format!(
+                        "app ring: painted {} ms after the press, {told} of them before the page was told",
+                        at.elapsed().as_millis()
+                    ));
                 }
             }
         }
+        Message::PageReady => host.rehearse(core),
         Message::Pills => {
             host.read_pills();
             core.pills_changed(host);
@@ -952,7 +1027,13 @@ fn chose(core: &mut RingCore, host: &mut Machine, choice: Option<String>) {
 /// characters the pills wear.
 #[tauri::command]
 pub fn ring_boot(shared: tauri::State<crate::Shared>, webview: tauri::Webview) -> Option<crate::settings::Settings> {
-    (webview.label() == WINDOW_LABEL).then(|| shared.settings.lock().unwrap().clone())
+    if webview.label() != WINDOW_LABEL {
+        return None;
+    }
+    // Asked once the page's listeners are in place: from here on, a ring it
+    // is shown is a ring it draws.
+    send(Message::PageReady);
+    Some(shared.settings.lock().unwrap().clone())
 }
 
 /// An app as Settings lists it: `AppRingPin` in the page's catalogue.
