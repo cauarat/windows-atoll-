@@ -48,6 +48,11 @@ final class IslandWindowController: NSWindowController {
     /// arm of `onTransition` hands it on once the canvas has folded.
     private var pendingNotifyView: IslandView?
 
+    /// The view `openByRequest(_:)` was asked for, for the length of the click
+    /// that opens the island: the `.home` arm of `onTransition` lands there
+    /// instead of on `defaultView()`.
+    private var requestedLanding: IslandView?
+
     /// Slack around the island that still counts as reaching it.
     private static let enterMargin: CGFloat = 6
 
@@ -362,7 +367,12 @@ final class IslandWindowController: NSWindowController {
     func openByRequest(_ view: IslandView?) {
         guard state.isEnabled, !grab.isCarrying else { return }
         state.tabPickerOpen = false
+        // The island opens on the view asked for, not on Home and then over
+        // to it: the cards the opening inserts start from the first view they
+        // see, and Home would fade out of a card that was never Home.
+        requestedLanding = view
         if fsm.state != .home { fsm.click() }
+        requestedLanding = nil
         if let view { expand(to: view) }
         // `fsm.click()` expands synchronously, through `onTransition`.
         if state.mode == .expanded { hoverGate.afterClickOpen() }
@@ -940,8 +950,9 @@ final class IslandWindowController: NSWindowController {
                 // anything that expanded it without going through the machine
                 // leaves exactly that — and `defaultView()` there threw away
                 // whatever the user had opened the moment the pointer arrived.
+                // A request (`openByRequest`) lands on the view it asked for.
                 let landing = self.state.mode == .expanded ? self.state.view
-                                                           : self.defaultView()
+                                                           : self.requestedLanding ?? self.defaultView()
                 self.expand(to: landing)
 
             case .coucou:
@@ -1342,7 +1353,11 @@ final class IslandWindowController: NSWindowController {
             cancelTabDrag()
         }
         let shrinking = modeLevel(mode) < modeLevel(prev)
-        withAnimation(IslandMotion.forGrowing(!shrinking)) { state.mode = mode }
+        // Committed on the spot: callers go on changing `AppState` in the same
+        // turn — `openByRequest` sets the view it was asked for — and a plain
+        // `withAnimation` left the cards this opening inserts built from the
+        // values before that change (`IslandMotion.animate`).
+        IslandMotion.animate(IslandMotion.forGrowing(!shrinking), committing: state) { state.mode = mode }
         // Nothing keeps a web view alive behind a folded island. After the
         // mode change, not before: `onChange(of: state.view)` guards on
         // `.expanded`, so this way the island shrinks once instead of twice.
@@ -1357,7 +1372,7 @@ final class IslandWindowController: NSWindowController {
         // `.webchat` went on holding itself open through `viewHoldsIslandOpen`
         // while showing nothing at all.
         if shrinking && state.view.isScreen {
-            withAnimation(.easeOut(duration: 0.12)) { state.view = defaultView() }
+            IslandMotion.animate(.easeOut(duration: 0.12), committing: state) { state.view = defaultView() }
         }
         // A heads-up's mark is for the opening it caused; the next time the
         // Agenda is opened by hand it leads with whatever is next.
