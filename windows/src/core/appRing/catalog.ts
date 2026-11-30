@@ -154,6 +154,8 @@ export interface AppRingSettings {
   showTrash: boolean;
   showNotchy: boolean;
   showMascots: boolean;
+  /** Each open app's window count on its icon, and its windows fanned out when the pointer rests on it. */
+  showWindows: boolean;
   pinned: AppRingPin[];
   /** Ids of what the user removed from the ring. */
   hidden: string[];
@@ -180,6 +182,7 @@ export const APP_RING_DEFAULTS = {
   showTrash: true,
   showNotchy: true,
   showMascots: true,
+  showWindows: true,
   look: "auto" as AppRingLook,
   accent: "system" as AppRingAccent,
 } as const;
@@ -198,6 +201,7 @@ export const APP_RING_SETTINGS: AppRingSettings = {
   showTrash: APP_RING_DEFAULTS.showTrash,
   showNotchy: APP_RING_DEFAULTS.showNotchy,
   showMascots: APP_RING_DEFAULTS.showMascots,
+  showWindows: APP_RING_DEFAULTS.showWindows,
   pinned: [],
   hidden: [],
   notchyActions: ["openIsland", "clipboard", "playPause", "nextTrack", "timer", "settings"],

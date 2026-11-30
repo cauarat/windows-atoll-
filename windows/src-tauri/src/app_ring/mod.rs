@@ -37,3 +37,4 @@ pub mod navigator;
 mod portal;
 pub mod prefs;
 pub mod protocol;
+pub mod windows;

@@ -44,6 +44,8 @@ use super::prefs::{RingPin, RingSettings};
 use super::actions;
 use super::apps;
 use super::protocol::{RingFanItem, RingLine, RingPatch, RingSnapshot};
+use super::windows::Window as RingWindow;
+use std::collections::HashMap;
 use crate::{i18n, log, monitors};
 
 /// The ring's window and webview. Named in capabilities/default.json.
@@ -74,6 +76,10 @@ pub enum Message {
     SurfacePointer { x: f64, y: f64, width: f64, height: f64 },
     /// The island's pills, or what is playing, changed.
     Pills,
+    /// A window's picture, taken for opening `generation`.
+    Picture { handle: u64, url: String, generation: u64 },
+    /// The wheel turned over the ring's page, in rows (positive: down).
+    Wheel(f64),
     /// An entry of the menu was chosen, by its id, or the menu was put away.
     Menu(Option<String>),
     /// Debug: open the ring in the middle of the main display, for clicking.
@@ -537,6 +543,7 @@ impl Machine {
                             available: entry.available,
                             initials: Some(person.initials.clone()),
                             accent: person.accent.clone(),
+                            window: None,
                         },
                         keeps_open: false,
                         run: FanRun::Mascot { action: entry.action.raw().to_string(), person: Some(person.id.clone()) },
@@ -568,6 +575,7 @@ impl Machine {
                 available: entry.available,
                 initials: None,
                 accent: None,
+                window: None,
             },
             keeps_open: entry.action.keeps_open(),
             run: FanRun::Mascot { action: entry.action.raw().to_string(), person: None },
@@ -646,6 +654,37 @@ impl Host for Machine {
         // arrived in (`Space`).
         self.ensure_window()?;
         self.space.map(|s| s.work)
+    }
+
+    fn windows(&mut self, composition: &Composition) -> HashMap<String, Vec<RingWindow>> {
+        if !self.prefs.show_windows {
+            return HashMap::new();
+        }
+        // Listed by `compose` a moment ago, with the running apps.
+        let listed = apps::windows();
+        let mut out = HashMap::new();
+        for item in composition.slots.iter().flatten().filter(|i| i.kind == Kind::App && i.is_running) {
+            if let Some(windows) = listed.get(item.app_id.as_deref().unwrap_or(&item.id)) {
+                if !windows.is_empty() {
+                    out.insert(item.id.clone(), windows.clone());
+                }
+            }
+        }
+        out
+    }
+
+    fn capture(&mut self, windows: &[RingWindow], generation: u64) {
+        let handles: Vec<u64> = windows.iter().map(|w| w.handle).collect();
+        // One thread per fan: a picture can take a window a while to draw,
+        // and the ring follows the pointer meanwhile.
+        let _ = std::thread::Builder::new().name("app-ring-pictures".into()).spawn(move || {
+            apps::init_thread();
+            for handle in handles {
+                if let Some(url) = apps::picture(handle) {
+                    send(Message::Picture { handle, url, generation });
+                }
+            }
+        });
     }
 
     fn compose(&mut self) -> Composition {
@@ -729,6 +768,7 @@ impl Host for Machine {
                     available: name != "agents" && (!actions::needs_music(name) || music),
                     initials: None,
                     accent: None,
+                    window: None,
                 },
                 keeps_open: false,
                 run: FanRun::Action(name.to_string()),
@@ -845,6 +885,7 @@ impl Host for Machine {
                 Kind::Trash => apps::open_bin(),
                 _ => apps::activate(item.app_id.as_deref().unwrap_or(&item.id), item.path.as_deref()),
             },
+            Choice::Window { window, .. } => apps::raise_window(window.handle),
             // The island runs what belongs to it: its actions, its cards.
             Choice::Action(action) => {
                 let _ = self.app.emit_to(crate::island::WINDOW_LABEL, "ring-do", serde_json::json!({ "action": action }));
@@ -1092,6 +1133,8 @@ fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
             host.read_pills();
             core.pills_changed(host);
         }
+        Message::Picture { handle, url, generation } => core.preview_arrived(host, handle, url, generation),
+        Message::Wheel(rows) => core.wheel(host, rows),
         Message::Preview => {
             if core.is_open() {
                 core.close(host, false, "preview");
@@ -1255,6 +1298,14 @@ pub fn ring_pills(webview: tauri::Webview, pills: serde_json::Value) {
         *guard = Some((pills, parsed));
     }
     send(Message::Pills);
+}
+
+/// The wheel turned over the ring's page: the list of an app's windows scrolls.
+#[tauri::command]
+pub fn ring_wheel(webview: tauri::Webview, rows: f64) {
+    if webview.label() == WINDOW_LABEL && rows.is_finite() {
+        send(Message::Wheel(rows));
+    }
 }
 
 /// The ring's page says it has drawn opening `seq`.

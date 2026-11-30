@@ -28,6 +28,8 @@ export interface RingSlot {
   pill: string | null;
   /** Typing has narrowed the ring past this one. */
   dimmed: boolean;
+  /** How many windows the app has, as its icon says it; null without any. */
+  badge: string | null;
 }
 
 /** One button of a fan. */
@@ -44,12 +46,35 @@ export interface RingFanItem {
   /** A person without a picture: their initials on `accent`. */
   initials: string | null;
   accent: string | null;
+  /** One of an app's windows. */
+  window: RingWindow | null;
+}
+
+/** A window on its app's fan. */
+export interface RingWindow {
+  minimized: boolean;
+  /** Its picture, once taken; until then, and where none can be, a card with its title. */
+  preview: string | null;
+}
+
+/** Where an app's windows go: tiles on an arc, or a list beside the ring. */
+export interface RingWindowLayout {
+  kind: "arc" | "column";
+  /** The arc: each tile's centre, from the ring's centre. */
+  spots: { x: number; y: number }[];
+  /** The list: its frame from the ring's centre, the rows it shows at once, its side and its scroll. */
+  frame: { x: number; y: number; width: number; height: number } | null;
+  rows: number;
+  onRight: boolean;
+  scroll: number;
 }
 
 export interface RingFan {
   slot: number;
   items: RingFanItem[];
   target: number | null;
+  /** For an app's windows, where they go; null for a fan of buttons. */
+  layout: RingWindowLayout | null;
 }
 
 /** A line in the centre: a catalogue key, or words that are already the user's. */

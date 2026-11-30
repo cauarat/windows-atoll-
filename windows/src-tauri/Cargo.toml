@@ -94,6 +94,9 @@ windows = { version = "0.61", features = [
   "Win32_Graphics_Dwm",
   # CreateRoundRectRgn and SetWindowRgn: the page's rounded corners.
   "Win32_Graphics_Gdi",
+  # PrintWindow: a picture of a window for the app ring's fan, taken whether
+  # or not other windows cover it (app_ring/apps_windows.rs).
+  "Win32_Storage_Xps",
   # QueryDisplayConfig and DisplayConfigGetDeviceInfo: each monitor's device
   # path, which is what a display's own spot for the island is stored by
   # (monitors.rs) — the GDI name tao reports is only a number.

@@ -42,6 +42,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::items::{Home, PinnedApp, RunningApp};
+use super::windows::{self as ring_windows, Window as RingWindow};
 use crate::media_app::imp::{bitmap_pixels, encode_png, file_icon, image_path};
 use crate::{log, platform};
 
@@ -227,6 +228,11 @@ struct Seen {
 /// bringing it forward acts on.
 static WINDOWS: Mutex<Option<HashMap<String, Vec<isize>>>> = Mutex::new(None);
 
+/// The same windows as the ring counts and fans them out: with their titles,
+/// those on screen front to back and then the minimised ones, as the Mac
+/// lists an app's windows.
+static LISTED: Mutex<Option<HashMap<String, Vec<RingWindow>>>> = Mutex::new(None);
+
 unsafe extern "system" fn collect(hwnd: HWND, data: LPARAM) -> BOOL {
     let seen = &mut *(data.0 as *mut Vec<Seen>);
     if !IsWindowVisible(hwnd).as_bool() {
@@ -308,11 +314,21 @@ pub fn running() -> Vec<RunningApp> {
     let front = unsafe { GetForegroundWindow() }.0 as isize;
     let mut paths: HashMap<u32, Option<String>> = HashMap::new();
     let mut by_app: HashMap<String, Vec<isize>> = HashMap::new();
+    let mut listed: HashMap<String, (Vec<RingWindow>, Vec<RingWindow>)> = HashMap::new();
     let mut apps: Vec<(u64, RunningApp)> = Vec::new();
     for window in &windows {
         let Some((id, path, name)) = identity(window, &mut paths) else { continue };
         let handles = by_app.entry(id.clone()).or_default();
         handles.push(window.hwnd);
+        let minimized = unsafe { IsIconic(HWND(window.hwnd as *mut core::ffi::c_void)) }.as_bool();
+        let ring = RingWindow {
+            id: format!("w{}", window.hwnd),
+            title: window.title.clone(),
+            minimized,
+            handle: window.hwnd as u64,
+        };
+        let (shown, folded) = listed.entry(id.clone()).or_default();
+        if minimized { folded.push(ring) } else { shown.push(ring) }
         let active = window.hwnd == front;
         if let Some((_, app)) = apps.iter_mut().find(|(_, a)| a.app_id == id) {
             app.is_active |= active;
@@ -327,8 +343,99 @@ pub fn running() -> Vec<RunningApp> {
     if let Ok(mut guard) = WINDOWS.lock() {
         *guard = Some(by_app);
     }
+    if let Ok(mut guard) = LISTED.lock() {
+        *guard = Some(listed.into_iter().map(|(id, (mut shown, folded))| {
+            shown.extend(folded);
+            (id, shown)
+        }).collect());
+    }
     apps.sort_by_key(|(at, _)| *at);
     apps.into_iter().map(|(_, app)| app).collect()
+}
+
+/// Each running app's windows, by app id, as `running` last listed them.
+pub fn windows() -> HashMap<String, Vec<RingWindow>> {
+    LISTED.lock().ok().and_then(|g| g.clone()).unwrap_or_default()
+}
+
+/// Brings one window forward, restored if it was minimised.
+pub fn raise_window(handle: u64) {
+    if !bring_forward(handle as isize) {
+        log::line(format!("app ring: window {handle} would not come forward"));
+    }
+}
+
+/// A picture of a window, twice the size of its tile on the ring, as an
+/// image address. None for a minimised window — Windows keeps nothing drawn
+/// of one to take — and for one that comes back black, which is a window
+/// that would not draw itself for anybody else.
+pub fn picture(handle: u64) -> Option<String> {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS;
+    use windows::Win32::Graphics::Gdi::{CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, GetDC, ReleaseDC, SelectObject};
+    use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+
+    let hwnd = HWND(handle as isize as *mut core::ffi::c_void);
+    let (outer, visible) = unsafe {
+        if IsIconic(hwnd).as_bool() {
+            return None;
+        }
+        let mut outer = RECT::default();
+        GetWindowRect(hwnd, &mut outer).ok()?;
+        // Without the invisible borders Windows 10 and 11 draw nothing in.
+        let mut visible = outer;
+        let _ = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&mut visible as *mut RECT).cast(),
+            std::mem::size_of::<RECT>() as u32,
+        );
+        (outer, visible)
+    };
+    let (w, h) = (outer.right - outer.left, outer.bottom - outer.top);
+    if w < 1 || h < 1 {
+        return None;
+    }
+    let pixels = unsafe {
+        let screen = GetDC(None);
+        let dc = CreateCompatibleDC(Some(screen));
+        let bitmap = CreateCompatibleBitmap(screen, w, h);
+        let old = SelectObject(dc, HGDIOBJ(bitmap.0));
+        // 2: PW_RENDERFULLCONTENT, which is what draws a browser's or a
+        // game's content and not only its frame.
+        let drawn = PrintWindow(hwnd, dc, PRINT_WINDOW_FLAGS(2)).as_bool();
+        SelectObject(dc, old);
+        let _ = DeleteDC(dc);
+        ReleaseDC(None, screen);
+        let pixels = if drawn { bitmap_pixels(bitmap) } else { None };
+        let _ = DeleteObject(HGDIOBJ(bitmap.0));
+        pixels
+    };
+    let (pw, ph, mut bgra) = pixels?;
+    for p in bgra.chunks_mut(4) {
+        p.swap(0, 2);
+        p[3] = 255;
+    }
+    if bgra.chunks(4).all(|p| p[0] < 6 && p[1] < 6 && p[2] < 6) {
+        return None;
+    }
+    let full = image::RgbaImage::from_raw(pw, ph, bgra)?;
+    let left = (visible.left - outer.left).clamp(0, w - 1) as u32;
+    let top = (visible.top - outer.top).clamp(0, h - 1) as u32;
+    let cw = ((visible.right - visible.left) as u32).min(pw - left).max(1);
+    let ch = ((visible.bottom - visible.top) as u32).min(ph - top).max(1);
+    let cropped = image::imageops::crop_imm(&full, left, top, cw, ch).to_image();
+    let (bw, bh) = (ring_windows::TILE_WIDTH * 2.0, ring_windows::TILE_HEIGHT * 2.0);
+    let scale = (bw / cw as f64).min(bh / ch as f64).min(1.0);
+    let small = image::imageops::resize(
+        &cropped,
+        ((cw as f64 * scale).round() as u32).max(1),
+        ((ch as f64 * scale).round() as u32).max(1),
+        image::imageops::FilterType::Triangle,
+    );
+    let png = encode_png(small)?;
+    Some(format!("data:image/png;base64,{}", crate::claude::base64_for(&png)))
 }
 
 /// A program or a shortcut on disk, as the ring would know it: its id, where
