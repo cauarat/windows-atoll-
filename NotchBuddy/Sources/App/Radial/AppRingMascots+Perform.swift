@@ -177,11 +177,15 @@ enum AppRingMascotFans {
 
     /// Opens the island on a new message: already addressed to `person`, or
     /// on the list of people to pick from.
-    static func compose(_ source: MessageSource, to person: ComposeRecipient?) {
+    ///
+    /// Somebody on Mattermost's or Ato's fan is written to on the direct card,
+    /// the incoming message's own shape (`ComposeRules.writesOnCard`); the
+    /// list, and WhatsApp's people, are the compose card.
+    static func compose(_ source: MessageSource, to person: ComposeRecipient?, draft: String? = nil) {
         guard let island = AppDelegate.shared?.islandController else { return }
-        MessageComposer.shared.begin(source, recipient: person)
+        MessageComposer.shared.begin(source, recipient: person, draft: draft)
         AppState.shared.setFocus(source.pillID)
-        island.openByRequest(.compose)
+        island.openByRequest(person != nil && ComposeRules.writesOnCard(source) ? .direct : .compose)
     }
 
     /// Opens the island on a pill's own card: its queue for a message

@@ -1160,6 +1160,7 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "No one found.": { "es": "No se encontró a nadie.", "pt-BR": "Ninguém encontrado." },
   "To": { "es": "Para", "pt-BR": "Para" },
   "Message %@…": { "es": "Mensaje para %@…", "pt-BR": "Mensagem para %@…" },
+  "Return sends · Shift-Return adds a line": { "es": "Intro envía · Mayús-Intro añade una línea", "pt-BR": "Enter envia · Shift-Enter quebra a linha" },
   "Open in %@": { "es": "Abrir en %@", "pt-BR": "Abrir no %@" },
   "Open it in Ato to start the conversation.": { "es": "Ábrelo en Ato para iniciar la conversación.", "pt-BR": "Abra no Ato para iniciar a conversa." },
 };

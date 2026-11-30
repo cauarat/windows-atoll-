@@ -1039,7 +1039,17 @@ final class MattermostClient: ObservableObject {
                                                                   username: person.username),
                          detail: "@" + person.username,
                          conversationID: channelID,
-                         avatarKey: person.id)
+                         avatarKey: person.id,
+                         externalURL: directURL(username: person.username))
+    }
+
+    /// The direct conversation with somebody in Mattermost's own app — the
+    /// direct card's Open. Nil until the teams are known.
+    private func directURL(username: String) -> URL? {
+        guard let base = baseURL, let team = fallbackTeamName,
+              let link = ComposeRules.mattermostDirectURL(base: base.absoluteString, team: team,
+                                                         username: username) else { return nil }
+        return URL(string: link)
     }
 
     /// The people most recently written with, newest first: the direct

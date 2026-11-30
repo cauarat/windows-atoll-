@@ -26,6 +26,9 @@ struct ComposeRecipient: Equatable, Identifiable, Sendable {
     /// an Ato contact with no conversation of yours. `externalURL` is then
     /// where it can be done.
     var canWrite = true
+    /// The conversation in the service's own app: what the direct card's Open
+    /// button opens, and where picking somebody who cannot be written to from
+    /// here sends you instead. Nil when the service has not said where yet.
     var externalURL: URL?
 }
 
@@ -54,6 +57,22 @@ enum ComposeRules {
         return (String(first.prefix(1)) + String(words[words.count - 1].prefix(1))).uppercased()
     }
 
+    // MARK: Which card
+
+    /// Whether writing to somebody picked happens on the direct card — the
+    /// incoming message's own shape, with the words being written in its
+    /// middle — rather than on the list's "To" row.
+    ///
+    /// Mattermost and Ato, by the owner's choice (2026-11-30); WhatsApp keeps
+    /// the list's card. Spelled out per service so a fourth one is a decision
+    /// and not a default.
+    static func writesOnCard(_ source: MessageSource) -> Bool {
+        switch source {
+        case .mattermost, .ato: return true
+        case .whatsapp:         return false
+        }
+    }
+
     // MARK: Mattermost
 
     /// What Mattermost shows for a person, in the order its own "full name"
@@ -74,6 +93,20 @@ enum ComposeRules {
         guard ids.count == 2, !me.isEmpty, ids.contains(me) else { return nil }
         let other = ids[0] == me ? ids[1] : ids[0]
         return other.isEmpty || other == me ? nil : other
+    }
+
+    /// A direct conversation in Mattermost's own app,
+    /// `{server}/{team}/messages/@{username}` — what its web app opens when a
+    /// person is clicked. Nil without a team to put in the path (they are
+    /// loaded on connecting) or without a handle.
+    static func mattermostDirectURL(base: String, team: String, username: String) -> String? {
+        var server = base.trimmingCharacters(in: .whitespaces)
+        while server.hasSuffix("/") { server.removeLast() }
+        let slug = team.trimmingCharacters(in: .whitespaces)
+        var handle = username.trimmingCharacters(in: .whitespaces)
+        while handle.hasPrefix("@") { handle.removeFirst() }
+        guard !server.isEmpty, !slug.isEmpty, !handle.isEmpty else { return nil }
+        return "\(server)/\(slug)/messages/@\(handle)"
     }
 
     struct MattermostChannel: Equatable, Sendable {
