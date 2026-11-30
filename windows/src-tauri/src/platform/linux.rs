@@ -698,19 +698,27 @@ pub fn ring_takes_pointer(win: &Window, takes: bool) {
 }
 
 /// Says where the pointer is over the ring's page, and how large the page
-/// is, each time the compositor says so: when the surface comes up under the
-/// pointer, and as the pointer moves over it.
+/// is: when the window comes up under the pointer, and as the pointer moves
+/// over it.
 ///
 /// Heard from GDK, not from the page, and only what the compositor itself
 /// said. A window that comes back on screen is first handed a crossing GDK
 /// makes up from the last position it knew, which the page then sees as a
 /// `mousemove` like any other: a ring asked for with the pointer somewhere
 /// new opened where the pointer had been the time before. The made-up one
-/// carries no time; the compositor's does.
+/// carries no time, and is left alone.
+///
+/// The compositor's own word that the pointer is over the window again never
+/// arrives as an event, though: GDK already believes the pointer is there —
+/// nobody told it otherwise when the surface went away — and passes nothing
+/// on. So each time the window comes up, the pointer is asked for once the
+/// window has been drawn, which is what puts its surface on the screen, and
+/// after a round trip to the compositor, which is what brings its answer.
 pub fn watch_ring_pointer(win: &WebviewWindow, said: impl Fn(f64, f64, f64, f64) + Send + 'static) {
     let _ = win.with_webview(move |webview| {
         let view = webview.inner();
         let said = Rc::new(said);
+
         let entered = said.clone();
         view.connect_enter_notify_event(move |w, event| {
             if event.time() != 0 {
@@ -719,10 +727,47 @@ pub fn watch_ring_pointer(win: &WebviewWindow, said: impl Fn(f64, f64, f64, f64)
             }
             gtk::glib::Propagation::Proceed
         });
+        let moved = said.clone();
         view.connect_motion_notify_event(move |w, event| {
             let (x, y) = event.position();
-            said(x, y, w.allocated_width() as f64, w.allocated_height() as f64);
+            moved(x, y, w.allocated_width() as f64, w.allocated_height() as f64);
             gtk::glib::Propagation::Proceed
+        });
+
+        let Some(top) = view.toplevel() else { return };
+        // Set by each map, taken by the first frame painted after it.
+        let fresh = Rc::new(Cell::new(false));
+        let mapped = fresh.clone();
+        top.connect_map_event(move |_, _| {
+            mapped.set(true);
+            gtk::glib::Propagation::Proceed
+        });
+        let page = view.clone();
+        top.connect_realize(move |top| {
+            let Some(clock) = top.window().and_then(|w| w.frame_clock()) else { return };
+            let fresh = fresh.clone();
+            let page = page.clone();
+            let said = said.clone();
+            clock.connect_after_paint(move |_| {
+                if !fresh.replace(false) {
+                    return;
+                }
+                let page = page.clone();
+                let said = said.clone();
+                // A compositor that answers a moment after it maps the
+                // surface, rather than as it does, still answers by then.
+                gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(25), move || {
+                    let Some(window) = page.window() else { return };
+                    let display = window.display();
+                    display.sync();
+                    let Some(pointer) = display.default_seat().and_then(|seat| seat.pointer()) else { return };
+                    let (_, x, y, _) = window.device_position_double(&pointer);
+                    let (width, height) = (page.allocated_width() as f64, page.allocated_height() as f64);
+                    if (0.0..=width).contains(&x) && (0.0..=height).contains(&y) {
+                        said(x, y, width, height);
+                    }
+                });
+            });
         });
     });
 }
