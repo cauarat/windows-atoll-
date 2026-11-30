@@ -446,6 +446,63 @@ enum AtoRulesTests {
         check("a page that is not one reads as nothing",
               AtoRules.readStates(inPage: Data("nope".utf8)).isEmpty ? "empty" : "rows", "empty")
 
+        print("Ato — writing to somebody")
+        func said(_ q: [URLQueryItem]) -> String {
+            q.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
+        }
+        check("your own open conversations, the console's \"Minha caixa\", newest first",
+              said(AtoRules.mineQuery(workspaceID: workspace, agentID: me, top: 10)),
+              "$filter=WorkspaceId eq \(workspace) and StatusType ne 'Closed' and StatusType ne 'Archived'"
+                  + " and AssignedToAgentId eq \(me)"
+                  + " and SnoozedUntilUtc eq null and SnoozedUntilCustomerReplies eq false"
+                  + "&$orderby=LastMessageOnUtc desc,ConversationId desc"
+                  + "&$select=ConversationId,ContactId,AssignedToAgentId,LastMessageOnUtc"
+                  + "&$expand=Contact($select=DisplayName,PhoneE164)&$top=10")
+        check("a contact is found by a piece of their name, whatever its case",
+              said(AtoRules.contactSearchQuery(term: "MaRia", top: 20)),
+              "$filter=contains(tolower(DisplayName),'maria')&$orderby=DisplayName"
+                  + "&$select=ContactId,DisplayName,PhoneE164&$top=20")
+        check("a quote in what was typed cannot end the string",
+              AtoRules.odataString("d'avila"), "'d''avila'")
+        let ana = "11111111-1111-7111-8111-111111111111"
+        let bia = "22222222-2222-7222-8222-222222222222"
+        let caio = "33333333-3333-7333-8333-333333333333"
+        check("the open conversations of several contacts, in one question",
+              said(AtoRules.openConversationsQuery(workspaceID: workspace, contactIDs: [ana, bia])),
+              "$filter=WorkspaceId eq \(workspace) and (ContactId eq \(ana) or ContactId eq \(bia))"
+                  + " and StatusType ne 'Closed' and StatusType ne 'Archived'"
+                  + "&$orderby=LastMessageOnUtc desc&$select=ConversationId,ContactId,AssignedToAgentId")
+
+        typealias Open = AtoRules.OpenConversation
+        let reach = AtoRules.reach(
+            contactIDs: [ana, bia, caio],
+            conversations: [
+                Open(id: "c-colleague", contactID: ana, assignedTo: colleague),   // newest, not yours
+                Open(id: "c-mine", contactID: ana.uppercased(), assignedTo: me.uppercased()),
+                Open(id: "c-waiting", contactID: bia, assignedTo: nil),
+                Open(id: "c-stranger", contactID: "99999999-9999-7999-8999-999999999999", assignedTo: me),
+            ],
+            myAgentIDs: [me])
+        func way(_ id: String) -> String {
+            switch reach[id.lowercased()] {
+            case .write(let c)?: return "write \(c)"
+            case .open(let c)?:  return "open \(c)"
+            case .start?:        return "start"
+            case nil:            return "nobody"
+            }
+        }
+        check("a conversation of yours is written into, even behind a colleague's newer one",
+              way(ana), "write c-mine")
+        check("somebody else's or nobody's is opened in the console, not written into",
+              way(bia), "open c-waiting")
+        check("no open conversation: one has to be started, in the console",
+              way(caio), "start")
+        check("a conversation of a contact nobody asked about is ignored",
+              String(reach.count), "3")
+        check("the console's own new-conversation page, with the contact chosen",
+              AtoEndpoints.newConversationLink(contactID: ana).absoluteString,
+              "https://novo.actuar.com/support/workspace?newConversation=1&contact=\(ana)")
+
         print("Ato — SignalR records")
         check("a frame splits on the record separator",
               SignalRConnection.records(in: "{}\u{1E}{\"type\":6}\u{1E}").joined(separator: "|"),

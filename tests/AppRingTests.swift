@@ -6,7 +6,7 @@
 // point: these are the rules muscle memory depends on, and the Windows twin is
 // held to the same answers through tests/fixtures/app-ring/.
 //
-// Run with scripts/test-app-ring.sh. `--dump catalog|geometry|mascots` prints
+// Run with scripts/test-app-ring.sh. `--dump catalog|geometry|actions|mascots` prints
 // the tables the parity test compares.
 
 import CoreGraphics
@@ -31,8 +31,15 @@ enum AppRingTests {
             case "catalog": AppRingCatalog.dumpLines().forEach { print($0) }
             case "geometry": AppRingGeometry.dumpLines().forEach { print($0) }
             case "mascots": AppRingMascots.dumpLines().forEach { print($0) }
+            case "actions": RadialAction.dumpLines().forEach { print($0) }
             default: print("unknown table \(args[i + 1])"); exit(2)
             }
+            return
+        }
+        // `--fill items` prints tests/fixtures/app-ring/items.json again with
+        // every 'expect' as these rules answer it today.
+        if let i = args.firstIndex(of: "--fill"), i + 1 < args.count, args[i + 1] == "items" {
+            fillItems()
             return
         }
 
@@ -40,9 +47,11 @@ enum AppRingTests {
         geometry()
         dockPlist()
         items()
+        itemsFixture()
         gestures()
         gate()
         navigator()
+        navigatorFixture()
         access()
         actions()
         mascots()
@@ -247,6 +256,97 @@ enum AppRingTests {
         check(full.slots[23]?.id == "trash", "Trash keeps its place")
     }
 
+    // MARK: - Compositions shared with the Windows and Linux ring
+
+    static let itemsPath = "tests/fixtures/app-ring/items.json"
+
+    static func strings(_ a: Any?) -> [String] { (a as? [Any] ?? []).compactMap { $0 as? String } }
+
+    /// One scenario's inputs, composed.
+    static func compose(_ s: [String: Any]) -> AppRingComposition {
+        func rows(_ key: String) -> [[String: Any]] { s[key] as? [[String: Any]] ?? [] }
+        let dock = rows("dock").map {
+            DockApp(bundleID: $0["bundleID"] as? String, path: $0["path"] as? String ?? "", label: $0["label"] as? String ?? "")
+        }
+        let folders = rows("folders").map {
+            DockFolder(path: $0["path"] as? String ?? "", label: $0["label"] as? String ?? "")
+        }
+        var running = rows("running").map {
+            RunningAppInfo(bundleID: $0["bundleID"] as? String ?? "", path: $0["path"] as? String,
+                           title: $0["title"] as? String ?? "",
+                           isActive: $0["active"] as? Bool ?? false, isHidden: $0["hidden"] as? Bool ?? false)
+        }
+        for k in 0..<((s["manyRunning"] as? NSNumber)?.intValue ?? 0) {
+            running.append(RunningAppInfo(bundleID: "com.example.app\(k)", path: nil, title: "App \(k)"))
+        }
+        let pins = rows("pins").map {
+            AppRingPin(id: $0["id"] as? String ?? "", path: nil, title: $0["title"] as? String ?? "")
+        }
+        let mascots = rows("mascots").map {
+            AppRingMascot(pillID: $0["pillID"] as? String ?? "", title: $0["title"] as? String ?? "")
+        }
+        var options = AppRingItems.Options()
+        if let o = s["options"] as? [String: Any] {
+            func flag(_ key: String, _ d: Bool) -> Bool { o[key] as? Bool ?? d }
+            options.showDock = flag("showDock", true)
+            options.showOtherApps = flag("showOtherApps", true)
+            options.showDockFolders = flag("showDockFolders", true)
+            options.showTrash = flag("showTrash", true)
+            options.showNotchy = flag("showNotchy", true)
+            options.showMascots = flag("showMascots", true)
+        }
+        return AppRingItems.compose(dock: dock, folders: folders, running: running, pins: pins,
+                                    hidden: Set(strings(s["hidden"])), options: options, mascots: mascots)
+    }
+
+    /// What a composition is, as the fixture writes it down.
+    static func expectation(_ c: AppRingComposition) -> [String: Any] {
+        var e: [String: Any] = [
+            "tier": c.tier,
+            "endCount": c.endCount,
+            "slots": c.slots.map { $0?.id ?? "-" },
+            "overflow": c.overflow.map(\.id),
+            "running": c.items.filter(\.isRunning).map(\.id),
+            "frontmost": c.items.filter(\.isFrontmost).map(\.id),
+            "hiddenApps": c.items.filter(\.isHidden).map(\.id),
+            "titles": c.items.map(\.title),
+        ]
+        if let more = c.items.first(where: { $0.kind == .more }) { e["more"] = more.count }
+        return e
+    }
+
+    static func loadItems() -> [String: Any]? {
+        guard let data = FileManager.default.contents(atPath: itemsPath) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    static func fillItems() {
+        guard var file = loadItems(), var scenarios = file["scenarios"] as? [[String: Any]] else {
+            print("cannot read \(itemsPath)")
+            exit(2)
+        }
+        for k in scenarios.indices { scenarios[k]["expect"] = expectation(compose(scenarios[k])) }
+        file["scenarios"] = scenarios
+        let data = try! JSONSerialization.data(withJSONObject: file,
+                                               options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        print(String(decoding: data, as: UTF8.self))
+    }
+
+    static func itemsFixture() {
+        print("\nCompositions (tests/fixtures/app-ring/items.json)")
+        guard let file = loadItems(), let scenarios = file["scenarios"] as? [[String: Any]] else {
+            check(false, "\(itemsPath) loads")
+            return
+        }
+        check(scenarios.count >= 8, "it holds the compositions the Windows and Linux ring answers to")
+        for s in scenarios {
+            let name = s["name"] as? String ?? "?"
+            let got = expectation(compose(s)) as NSDictionary
+            let want = (s["expect"] as? [String: Any] ?? [:]) as NSDictionary
+            check(got == want, name + (got == want ? "" : " — the fixture is stale: bash scripts/test-app-ring.sh --fill items"))
+        }
+    }
+
     // MARK: - Gestures
 
     static func gestures() {
@@ -368,6 +468,74 @@ enum AppRingTests {
         check(n.handle(.text("zz"), titles: titles, fanCount: fans) == .focus(slot: nil), "no match, no focus")
         check(AppRingNavigator.matches("Visual Studio Code", "co"), "the start of any word counts")
         check(!AppRingNavigator.matches("Calendário", "end"), "the middle of a word does not")
+    }
+
+    static func navigatorFixture() {
+        print("\nKeyboard (tests/fixtures/app-ring/navigator.json)")
+        guard let data = FileManager.default.contents(atPath: "tests/fixtures/app-ring/navigator.json"),
+              let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let scenarios = file["scenarios"] as? [[String: Any]] else {
+            check(false, "tests/fixtures/app-ring/navigator.json loads")
+            return
+        }
+        func key(_ v: Any?) -> AppRingNavigator.Key? {
+            if let pair = v as? [Any], pair.count == 2, let text = pair[1] as? String { return .text(text) }
+            switch v as? String {
+            case "left": return .left
+            case "right": return .right
+            case "up": return .up
+            case "down": return .down
+            case "enter": return .enter
+            case "escape": return .escape
+            case "tab": return .tab
+            case "backspace": return .backspace
+            default: return nil
+            }
+        }
+        func int(_ v: Any?) -> Int? { v is NSNull ? nil : (v as? NSNumber)?.intValue }
+        func effect(_ a: [Any]) -> AppRingNavigator.Effect? {
+            switch a.first as? String {
+            case "none": return AppRingNavigator.Effect.none
+            case "focus": return .focus(slot: a.count > 1 ? int(a[1]) : nil)
+            case "openFan": return int(a[1]).map { .openFan(slot: $0) }
+            case "focusFan": return int(a[1]).map { .focusFan(index: $0) }
+            case "closeFan": return .closeFan
+            case "commit": return int(a[1]).map { .commit(slot: $0) }
+            case "commitFan": return .commitFan(slot: int(a[1]) ?? -1, index: int(a[2]) ?? -1)
+            case "close": return .close
+            default: return nil
+            }
+        }
+        for s in scenarios {
+            let name = s["name"] as? String ?? "?"
+            let titles: [String?] = (s["titles"] as? [Any] ?? []).map { $0 as? String }
+            let fans = s["fans"] as? [String: Any] ?? [:]
+            let fanCount: (Int) -> Int? = { (fans[String($0)] as? NSNumber)?.intValue }
+            var n = AppRingNavigator()
+            var ok = true
+            var why = ""
+            for (k, step) in (s["steps"] as? [[String: Any]] ?? []).enumerated() {
+                if let p = step["pointer"] {
+                    n.pointerFocused(int(p))
+                    continue
+                }
+                guard let pressed = key(step["key"]), let want = effect(step["effect"] as? [Any] ?? []) else {
+                    ok = false; why = "step \(k): unreadable"; break
+                }
+                let got = n.handle(pressed, titles: titles, fanCount: fanCount)
+                if got != want { ok = false; why = "step \(k): got \(got), want \(want)"; break }
+                if let filter = step["filter"] as? String, n.filter != filter {
+                    ok = false; why = "step \(k): typed \"\(n.filter)\", want \"\(filter)\""; break
+                }
+            }
+            check(ok, name + (ok ? "" : " — " + why))
+        }
+        for row in file["matches"] as? [[Any]] ?? [] {
+            guard row.count == 3, let title = row[0] as? String, let typed = row[1] as? String,
+                  let want = row[2] as? Bool else { check(false, "a readable 'matches' row"); continue }
+            check(AppRingNavigator.matches(title, typed) == want,
+                  "\"\(typed)\" \(want ? "finds" : "does not find") \"\(title)\"")
+        }
     }
 
     // MARK: - Accessibility

@@ -1,0 +1,55 @@
+ring.1	tier=8 radius=112.000 inner=78.000 outer=146.000 reach=254.000 placement=219.920
+ring.6	tier=8 radius=112.000 inner=78.000 outer=146.000 reach=254.000 placement=219.920
+ring.8	tier=8 radius=112.000 inner=78.000 outer=146.000 reach=254.000 placement=219.920
+ring.9	tier=12 radius=118.411 inner=84.411 outer=152.411 reach=260.411 placement=226.331
+ring.12	tier=12 radius=118.411 inner=84.411 outer=152.411 reach=260.411 placement=226.331
+ring.13	tier=16 radius=157.882 inner=123.882 outer=191.882 reach=299.882 placement=265.802
+ring.15	tier=16 radius=157.882 inner=123.882 outer=191.882 reach=299.882 placement=265.802
+ring.16	tier=16 radius=157.882 inner=123.882 outer=191.882 reach=299.882 placement=265.802
+ring.20	tier=20 radius=197.352 inner=163.352 outer=231.352 reach=339.352 placement=305.272
+ring.24	tier=24 radius=236.823 inner=202.823 outer=270.823 reach=378.823 placement=344.743
+ring.30	tier=24 radius=236.823 inner=202.823 outer=270.823 reach=378.823 placement=344.743
+slot.16.0	angle=0.000 x=0.000 y=-157.882
+slot.16.1	angle=22.500 x=60.419 y=-145.864
+slot.16.2	angle=45.000 x=111.639 y=-111.639
+slot.16.3	angle=67.500 x=145.864 y=-60.419
+slot.16.4	angle=90.000 x=157.882 y=-0.000
+slot.16.5	angle=112.500 x=145.864 y=60.419
+slot.16.6	angle=135.000 x=111.639 y=111.639
+slot.16.7	angle=157.500 x=60.419 y=145.864
+slot.16.8	angle=180.000 x=0.000 y=157.882
+slot.16.9	angle=202.500 x=-60.419 y=145.864
+slot.16.10	angle=225.000 x=-111.639 y=111.639
+slot.16.11	angle=247.500 x=-145.864 y=60.419
+slot.16.12	angle=270.000 x=-157.882 y=0.000
+slot.16.13	angle=292.500 x=-145.864 y=-60.419
+slot.16.14	angle=315.000 x=-111.639 y=-111.639
+slot.16.15	angle=337.500 x=-60.419 y=-145.864
+scale.16.target7.0	1.000
+scale.16.target7.1	1.000
+scale.16.target7.2	1.000
+scale.16.target7.3	1.000
+scale.16.target7.4	1.000
+scale.16.target7.5	1.013
+scale.16.target7.6	1.153
+scale.16.target7.7	1.350
+scale.16.target7.8	1.153
+scale.16.target7.9	1.013
+scale.16.target7.10	1.000
+scale.16.target7.11	1.000
+scale.16.target7.12	1.000
+scale.16.target7.13	1.000
+scale.16.target7.14	1.000
+scale.16.target7.15	1.000
+magnified.16.7	x=63.633 y=153.624
+separator.16.3	281.250
+fan.16.14.0	x=-235.250 y=-17.246
+fan.16.14.1	x=-224.596 y=-72.089
+fan.16.14.2	x=-201.342 y=-122.888
+fan.16.14.3	x=-166.794 y=-166.794
+fan.16.14.4	x=-122.888 y=-201.342
+fan.16.14.5	x=-72.089 y=-224.596
+fan.16.14.6	x=-17.246 y=-235.250
+clamp.10.000,10.000	203.882,203.882
+clamp.720.000,450.000	720.000,450.000
+clamp.1430.000,890.000	1236.118,696.118

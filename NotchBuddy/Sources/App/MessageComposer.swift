@@ -39,6 +39,34 @@ struct MattermostDirectory: ComposeDirectory {
     }
 }
 
+/// Ato's people: your own open conversations, and its contacts by name.
+///
+/// A message can only be written into a conversation that is yours. A contact
+/// found by name who has none comes back unwritable, with the console's own
+/// page for it: starting a WhatsApp conversation takes one of the company's
+/// approved templates, which is that page's job.
+@MainActor
+struct AtoDirectory: ComposeDirectory {
+    let searchesServer = true
+
+    func recents() async throws -> [ComposeRecipient] {
+        try await AtoClient.shared.recentPeople()
+    }
+
+    func search(_ query: String) async throws -> [ComposeRecipient] {
+        try await AtoClient.shared.searchPeople(query)
+    }
+
+    func send(to recipient: ComposeRecipient, text: String, attachments: [URL]) async throws {
+        guard let conversation = recipient.conversationID, recipient.canWrite else {
+            throw AtoClient.AtoError(L("Open it in Ato to start the conversation."))
+        }
+        try await AtoClient.shared.sendMessage(conversationID: conversation, message: text, attachments: attachments)
+    }
+
+    func avatar(for recipient: ComposeRecipient) async -> NSImage? { nil }
+}
+
 /// WhatsApp's people: the chats that wrote during this run, and nobody else.
 ///
 /// WhatsApp Web hands out no list of chats or contacts, and the page can only
@@ -123,7 +151,7 @@ final class MessageComposer: ObservableObject {
         switch source {
         case .mattermost: return MattermostDirectory()
         case .whatsapp:   return WhatsAppDirectory()
-        case .ato:        return nil
+        case .ato:        return AtoDirectory()
         }
     }
 
@@ -201,6 +229,11 @@ final class MessageComposer: ObservableObject {
     }
 
     func pick(_ person: ComposeRecipient) {
+        // Somebody who cannot be written to from here is opened where they can.
+        guard person.canWrite else {
+            if let url = person.externalURL { NSWorkspace.shared.open(url) }
+            return
+        }
         recipient = person
         sendProblem = nil
         opened += 1

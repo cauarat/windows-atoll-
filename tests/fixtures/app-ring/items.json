@@ -1,0 +1,818 @@
+{
+  "about" : "Compositions of the app ring. Read by tests/AppRingTests.swift and by windows/src-tauri/src/app_ring/items.rs. Each scenario gives what the system reports — the pinned apps and folders, what is running, the user's pins, what they removed, the switches, the pills' mascots ('manyRunning': n adds com.example.app0…n-1) — and 'expect' what stands in each slot ('-': empty). The Mac wrote 'expect' (bash scripts/test-app-ring.sh --fill items), so Finder is the app at 12 o'clock.",
+  "scenarios" : [
+    {
+      "dock" : [
+        {
+          "bundleID" : "com.apple.Safari",
+          "label" : "Safari",
+          "path" : "/Applications/Safari.app"
+        },
+        {
+          "bundleID" : "com.apple.finder",
+          "label" : "Finder",
+          "path" : "/System/Library/CoreServices/Finder.app"
+        },
+        {
+          "bundleID" : "com.apple.mail",
+          "label" : "Mail",
+          "path" : "/System/Applications/Mail.app"
+        }
+      ],
+      "expect" : {
+        "endCount" : 3,
+        "frontmost" : [
+          "com.apple.mail"
+        ],
+        "hiddenApps" : [
+          "com.example.Video"
+        ],
+        "overflow" : [
+
+        ],
+        "running" : [
+          "com.apple.mail",
+          "com.example.Design",
+          "com.example.Video"
+        ],
+        "slots" : [
+          "com.apple.finder",
+          "com.apple.Safari",
+          "com.apple.mail",
+          "com.example.Sheets",
+          "com.example.Design",
+          "com.example.Video",
+          "-",
+          "-",
+          "-",
+          "folder:/Users/someone/Downloads",
+          "notchy",
+          "trash"
+        ],
+        "tier" : 12,
+        "titles" : [
+          "Finder",
+          "Safari",
+          "Mail",
+          "Sheets",
+          "Design",
+          "Video",
+          "Downloads",
+          "Notchy",
+          "Trash"
+        ]
+      },
+      "folders" : [
+        {
+          "label" : "Downloads",
+          "path" : "/Users/someone/Downloads"
+        }
+      ],
+      "name" : "the Dock's apps, the pins, the open apps, then folders, Notchy and Trash at the end",
+      "pins" : [
+        {
+          "id" : "com.example.Sheets",
+          "title" : "Sheets"
+        },
+        {
+          "id" : "com.apple.Safari",
+          "title" : "Safari"
+        }
+      ],
+      "running" : [
+        {
+          "active" : true,
+          "bundleID" : "com.apple.mail",
+          "title" : "Mail"
+        },
+        {
+          "bundleID" : "com.example.Design",
+          "title" : "Design"
+        },
+        {
+          "bundleID" : "com.example.Video",
+          "hidden" : true,
+          "title" : "Video"
+        }
+      ]
+    },
+    {
+      "dock" : [
+        {
+          "bundleID" : "com.apple.Safari",
+          "label" : "Safari",
+          "path" : "/Applications/Safari.app"
+        },
+        {
+          "bundleID" : "com.apple.finder",
+          "label" : "Finder",
+          "path" : "/System/Library/CoreServices/Finder.app"
+        },
+        {
+          "bundleID" : "com.apple.mail",
+          "label" : "Mail",
+          "path" : "/System/Applications/Mail.app"
+        }
+      ],
+      "expect" : {
+        "endCount" : 3,
+        "frontmost" : [
+          "com.apple.mail"
+        ],
+        "hiddenApps" : [
+          "com.example.Video"
+        ],
+        "overflow" : [
+
+        ],
+        "running" : [
+          "com.apple.mail",
+          "com.example.Design",
+          "com.example.Video",
+          "com.example.Late"
+        ],
+        "slots" : [
+          "com.apple.finder",
+          "com.apple.Safari",
+          "com.apple.mail",
+          "com.example.Sheets",
+          "com.example.Design",
+          "com.example.Video",
+          "com.example.Late",
+          "-",
+          "-",
+          "folder:/Users/someone/Downloads",
+          "notchy",
+          "trash"
+        ],
+        "tier" : 12,
+        "titles" : [
+          "Finder",
+          "Safari",
+          "Mail",
+          "Sheets",
+          "Design",
+          "Video",
+          "Late",
+          "Downloads",
+          "Notchy",
+          "Trash"
+        ]
+      },
+      "folders" : [
+        {
+          "label" : "Downloads",
+          "path" : "/Users/someone/Downloads"
+        }
+      ],
+      "name" : "an app opening takes the next free slot and moves nothing else",
+      "pins" : [
+        {
+          "id" : "com.example.Sheets",
+          "title" : "Sheets"
+        },
+        {
+          "id" : "com.apple.Safari",
+          "title" : "Safari"
+        }
+      ],
+      "running" : [
+        {
+          "active" : true,
+          "bundleID" : "com.apple.mail",
+          "title" : "Mail"
+        },
+        {
+          "bundleID" : "com.example.Design",
+          "title" : "Design"
+        },
+        {
+          "bundleID" : "com.example.Video",
+          "hidden" : true,
+          "title" : "Video"
+        },
+        {
+          "bundleID" : "com.example.Late",
+          "title" : "Late"
+        }
+      ]
+    },
+    {
+      "dock" : [
+        {
+          "bundleID" : "com.apple.Safari",
+          "label" : "Safari",
+          "path" : "/Applications/Safari.app"
+        },
+        {
+          "bundleID" : "com.apple.mail",
+          "label" : "Mail",
+          "path" : "/System/Applications/Mail.app"
+        }
+      ],
+      "expect" : {
+        "endCount" : 2,
+        "frontmost" : [
+
+        ],
+        "hiddenApps" : [
+
+        ],
+        "overflow" : [
+
+        ],
+        "running" : [
+
+        ],
+        "slots" : [
+          "com.apple.finder",
+          "com.apple.mail",
+          "-",
+          "-",
+          "-",
+          "-",
+          "notchy",
+          "trash"
+        ],
+        "tier" : 8,
+        "titles" : [
+          "Finder",
+          "Mail",
+          "Notchy",
+          "Trash"
+        ]
+      },
+      "folders" : [
+        {
+          "label" : "Downloads",
+          "path" : "/Users/someone/Downloads"
+        }
+      ],
+      "hidden" : [
+        "com.apple.Safari",
+        "folder:/Users/someone/Downloads",
+        "com.apple.finder",
+        "com.example.Design"
+      ],
+      "name" : "what the user removed stays off; the app at 12 o'clock cannot be removed",
+      "running" : [
+        {
+          "bundleID" : "com.example.Design",
+          "title" : "Design"
+        }
+      ]
+    },
+    {
+      "dock" : [
+        {
+          "bundleID" : "com.apple.Safari",
+          "label" : "Safari",
+          "path" : "/Applications/Safari.app"
+        },
+        {
+          "bundleID" : "com.apple.mail",
+          "label" : "Mail",
+          "path" : "/System/Applications/Mail.app"
+        }
+      ],
+      "expect" : {
+        "endCount" : 0,
+        "frontmost" : [
+
+        ],
+        "hiddenApps" : [
+
+        ],
+        "overflow" : [
+
+        ],
+        "running" : [
+
+        ],
+        "slots" : [
+          "com.apple.finder",
+          "com.example.Sheets",
+          "-",
+          "-",
+          "-",
+          "-",
+          "-",
+          "-"
+        ],
+        "tier" : 8,
+        "titles" : [
+          "Finder",
+          "Sheets"
+        ]
+      },
+      "folders" : [
+        {
+          "label" : "Downloads",
+          "path" : "/Users/someone/Downloads"
+        }
+      ],
+      "mascots" : [
+        {
+          "pillID" : "integration_music",
+          "title" : "Now Playing"
+        }
+      ],
+      "name" : "every group can be switched off; the home app and the user's pins stay",
+      "options" : {
+        "showDock" : false,
+        "showDockFolders" : false,
+        "showMascots" : false,
+        "showNotchy" : false,
+        "showOtherApps" : false,
+        "showTrash" : false
+      },
+      "pins" : [
+        {
+          "id" : "com.example.Sheets",
+          "title" : "Sheets"
+        }
+      ],
+      "running" : [
+        {
+          "bundleID" : "com.example.Design",
+          "title" : "Design"
+        }
+      ]
+    },
+    {
+      "dock" : [
+        {
+          "bundleID" : "com.apple.Safari",
+          "label" : "Safari",
+          "path" : "/Applications/Safari.app"
+        },
+        {
+          "bundleID" : "com.apple.mail",
+          "label" : "Mail",
+          "path" : "/System/Applications/Mail.app"
+        }
+      ],
+      "expect" : {
+        "endCount" : 3,
+        "frontmost" : [
+
+        ],
+        "hiddenApps" : [
+
+        ],
+        "more" : 23,
+        "overflow" : [
+          "com.example.app17",
+          "com.example.app18",
+          "com.example.app19",
+          "com.example.app20",
+          "com.example.app21",
+          "com.example.app22",
+          "com.example.app23",
+          "com.example.app24",
+          "com.example.app25",
+          "com.example.app26",
+          "com.example.app27",
+          "com.example.app28",
+          "com.example.app29",
+          "com.example.app30",
+          "com.example.app31",
+          "com.example.app32",
+          "com.example.app33",
+          "com.example.app34",
+          "com.example.app35",
+          "com.example.app36",
+          "com.example.app37",
+          "com.example.app38",
+          "com.example.app39"
+        ],
+        "running" : [
+          "com.example.app0",
+          "com.example.app1",
+          "com.example.app2",
+          "com.example.app3",
+          "com.example.app4",
+          "com.example.app5",
+          "com.example.app6",
+          "com.example.app7",
+          "com.example.app8",
+          "com.example.app9",
+          "com.example.app10",
+          "com.example.app11",
+          "com.example.app12",
+          "com.example.app13",
+          "com.example.app14",
+          "com.example.app15",
+          "com.example.app16"
+        ],
+        "slots" : [
+          "com.apple.finder",
+          "com.apple.Safari",
+          "com.apple.mail",
+          "com.example.app0",
+          "com.example.app1",
+          "com.example.app2",
+          "com.example.app3",
+          "com.example.app4",
+          "com.example.app5",
+          "com.example.app6",
+          "com.example.app7",
+          "com.example.app8",
+          "com.example.app9",
+          "com.example.app10",
+          "com.example.app11",
+          "com.example.app12",
+          "com.example.app13",
+          "com.example.app14",
+          "com.example.app15",
+          "com.example.app16",
+          "more",
+          "folder:/Users/someone/Downloads",
+          "notchy",
+          "trash"
+        ],
+        "tier" : 24,
+        "titles" : [
+          "Finder",
+          "Safari",
+          "Mail",
+          "App 0",
+          "App 1",
+          "App 2",
+          "App 3",
+          "App 4",
+          "App 5",
+          "App 6",
+          "App 7",
+          "App 8",
+          "App 9",
+          "App 10",
+          "App 11",
+          "App 12",
+          "App 13",
+          "App 14",
+          "App 15",
+          "App 16",
+          "+23",
+          "Downloads",
+          "Notchy",
+          "Trash"
+        ]
+      },
+      "folders" : [
+        {
+          "label" : "Downloads",
+          "path" : "/Users/someone/Downloads"
+        }
+      ],
+      "manyRunning" : 40,
+      "name" : "too many: the last free slot is \"+n\", and nothing is lost"
+    },
+    {
+      "dock" : [
+        {
+          "bundleID" : "com.apple.Safari",
+          "label" : "Safari",
+          "path" : "/Applications/Safari.app"
+        }
+      ],
+      "expect" : {
+        "endCount" : 6,
+        "frontmost" : [
+          "com.apple.Safari"
+        ],
+        "hiddenApps" : [
+
+        ],
+        "overflow" : [
+
+        ],
+        "running" : [
+          "com.apple.Safari"
+        ],
+        "slots" : [
+          "com.apple.finder",
+          "com.apple.Safari",
+          "folder:/Users/someone/Downloads",
+          "mascot:integration_ato",
+          "mascot:integration_mattermost",
+          "mascot:integration_music",
+          "notchy",
+          "trash"
+        ],
+        "tier" : 8,
+        "titles" : [
+          "Finder",
+          "Safari",
+          "Downloads",
+          "Ato",
+          "Mattermost",
+          "Now Playing",
+          "Notchy",
+          "Trash"
+        ]
+      },
+      "folders" : [
+        {
+          "label" : "Downloads",
+          "path" : "/Users/someone/Downloads"
+        }
+      ],
+      "mascots" : [
+        {
+          "pillID" : "integration_music",
+          "title" : "Now Playing"
+        },
+        {
+          "pillID" : "integration_mattermost",
+          "title" : "Mattermost"
+        },
+        {
+          "pillID" : "integration_ato",
+          "title" : "Ato"
+        }
+      ],
+      "name" : "the mascots stand beside Notchy, the first against it, before the folders; Trash and Notchy keep their slots",
+      "running" : [
+        {
+          "active" : true,
+          "bundleID" : "com.apple.Safari",
+          "title" : "Safari"
+        }
+      ]
+    },
+    {
+      "dock" : [
+        {
+          "bundleID" : "com.apple.Safari",
+          "label" : "Safari",
+          "path" : "/Applications/Safari.app"
+        }
+      ],
+      "expect" : {
+        "endCount" : 4,
+        "frontmost" : [
+
+        ],
+        "hiddenApps" : [
+
+        ],
+        "overflow" : [
+
+        ],
+        "running" : [
+
+        ],
+        "slots" : [
+          "com.apple.finder",
+          "com.apple.Safari",
+          "-",
+          "-",
+          "mascot:integration_ato",
+          "mascot:integration_music",
+          "notchy",
+          "trash"
+        ],
+        "tier" : 8,
+        "titles" : [
+          "Finder",
+          "Safari",
+          "Ato",
+          "Now Playing",
+          "Notchy",
+          "Trash"
+        ]
+      },
+      "hidden" : [
+        "mascot:integration_mattermost"
+      ],
+      "mascots" : [
+        {
+          "pillID" : "integration_music",
+          "title" : "Now Playing"
+        },
+        {
+          "pillID" : "integration_mattermost",
+          "title" : "Mattermost"
+        },
+        {
+          "pillID" : "integration_ato",
+          "title" : "Ato"
+        }
+      ],
+      "name" : "a mascot removed from the ring stays off, the others stay on"
+    },
+    {
+      "dock" : [
+        {
+          "bundleID" : "com.apple.Safari",
+          "label" : "Safari",
+          "path" : "/Applications/Safari.app"
+        }
+      ],
+      "expect" : {
+        "endCount" : 7,
+        "frontmost" : [
+
+        ],
+        "hiddenApps" : [
+
+        ],
+        "more" : 26,
+        "overflow" : [
+          "com.example.app14",
+          "com.example.app15",
+          "com.example.app16",
+          "com.example.app17",
+          "com.example.app18",
+          "com.example.app19",
+          "com.example.app20",
+          "com.example.app21",
+          "com.example.app22",
+          "com.example.app23",
+          "com.example.app24",
+          "com.example.app25",
+          "com.example.app26",
+          "com.example.app27",
+          "com.example.app28",
+          "com.example.app29",
+          "com.example.app30",
+          "com.example.app31",
+          "com.example.app32",
+          "com.example.app33",
+          "com.example.app34",
+          "com.example.app35",
+          "com.example.app36",
+          "com.example.app37",
+          "com.example.app38",
+          "com.example.app39"
+        ],
+        "running" : [
+          "com.example.app0",
+          "com.example.app1",
+          "com.example.app2",
+          "com.example.app3",
+          "com.example.app4",
+          "com.example.app5",
+          "com.example.app6",
+          "com.example.app7",
+          "com.example.app8",
+          "com.example.app9",
+          "com.example.app10",
+          "com.example.app11",
+          "com.example.app12",
+          "com.example.app13"
+        ],
+        "slots" : [
+          "com.apple.finder",
+          "com.apple.Safari",
+          "com.example.app0",
+          "com.example.app1",
+          "com.example.app2",
+          "com.example.app3",
+          "com.example.app4",
+          "com.example.app5",
+          "com.example.app6",
+          "com.example.app7",
+          "com.example.app8",
+          "com.example.app9",
+          "com.example.app10",
+          "com.example.app11",
+          "com.example.app12",
+          "com.example.app13",
+          "more",
+          "folder:/Users/someone/Downloads",
+          "mascot:integration_whatsapp",
+          "mascot:integration_ato",
+          "mascot:integration_mattermost",
+          "mascot:integration_music",
+          "notchy",
+          "trash"
+        ],
+        "tier" : 24,
+        "titles" : [
+          "Finder",
+          "Safari",
+          "App 0",
+          "App 1",
+          "App 2",
+          "App 3",
+          "App 4",
+          "App 5",
+          "App 6",
+          "App 7",
+          "App 8",
+          "App 9",
+          "App 10",
+          "App 11",
+          "App 12",
+          "App 13",
+          "+26",
+          "Downloads",
+          "WhatsApp",
+          "Ato",
+          "Mattermost",
+          "Now Playing",
+          "Notchy",
+          "Trash"
+        ]
+      },
+      "folders" : [
+        {
+          "label" : "Downloads",
+          "path" : "/Users/someone/Downloads"
+        }
+      ],
+      "manyRunning" : 40,
+      "mascots" : [
+        {
+          "pillID" : "integration_music",
+          "title" : "Now Playing"
+        },
+        {
+          "pillID" : "integration_mattermost",
+          "title" : "Mattermost"
+        },
+        {
+          "pillID" : "integration_ato",
+          "title" : "Ato"
+        },
+        {
+          "pillID" : "integration_whatsapp",
+          "title" : "WhatsApp"
+        }
+      ],
+      "name" : "a full ring keeps every mascot: \"+n\" takes apps, never one of Notchy's own"
+    },
+    {
+      "dock" : [
+        {
+          "label" : "Odd Tool",
+          "path" : "/Applications/Odd Tool.app"
+        },
+        {
+          "bundleID" : "com.apple.mail",
+          "label" : "Mail",
+          "path" : "/System/Applications/Mail.app"
+        },
+        {
+          "bundleID" : "com.apple.mail",
+          "label" : "Mail again",
+          "path" : "/System/Applications/Mail.app"
+        }
+      ],
+      "expect" : {
+        "endCount" : 2,
+        "frontmost" : [
+
+        ],
+        "hiddenApps" : [
+
+        ],
+        "overflow" : [
+
+        ],
+        "running" : [
+          "com.apple.finder",
+          "com.example.Twice"
+        ],
+        "slots" : [
+          "com.apple.finder",
+          "/Applications/Odd Tool.app",
+          "com.apple.mail",
+          "com.example.Twice",
+          "-",
+          "-",
+          "notchy",
+          "trash"
+        ],
+        "tier" : 8,
+        "titles" : [
+          "Arquivos",
+          "Odd Tool",
+          "Mail",
+          "Twice",
+          "Notchy",
+          "Trash"
+        ]
+      },
+      "name" : "an app with no identity of its own is known by its path; an app running twice counts once",
+      "running" : [
+        {
+          "bundleID" : "com.example.Twice",
+          "path" : "/Applications/Twice.app",
+          "title" : "Twice"
+        },
+        {
+          "active" : true,
+          "bundleID" : "com.example.Twice",
+          "title" : "Twice (2)"
+        },
+        {
+          "bundleID" : "com.apple.finder",
+          "title" : "Arquivos"
+        }
+      ]
+    }
+  ]
+}

@@ -106,7 +106,7 @@ struct MessageComposeView: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .focused($focus, equals: .search)
-                    .onSubmit { if let first = composer.people.first { composer.pick(first) } }
+                    .onSubmit { if let first = composer.people.first(where: \.canWrite) { composer.pick(first) } }
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(Color.white.opacity(focus == .search ? 0.12 : 0.07))
@@ -298,9 +298,21 @@ struct ComposePersonRow: View {
                     .lineLimit(1).truncationMode(.tail)
             }
             Spacer(minLength: 4)
+            if !person.canWrite {
+                // Found, but not somebody a message can be written to from
+                // here: the row opens the service's own page instead.
+                HStack(spacing: 3) {
+                    Text(verbatim: L("Open in %@").replacingOccurrences(of: "%@", with: person.source.displayName))
+                    Image(systemName: "arrow.up.right")
+                }
+                .font(.system(size: 10, weight: .medium))
+                .foregroundColor(Color(hex: hovering ? "#C5C8CD" : "#8E939C"))
+                .fixedSize()
+            }
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .opacity(person.canWrite ? 1 : 0.78)
         .background(accent.opacity(hovering ? 0.16 : 0.08))
         .clipShape(RoundedRectangle(cornerRadius: 5))
         .contentShape(Rectangle())

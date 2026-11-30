@@ -3,6 +3,7 @@
 mod agenda;
 mod agenda_proto;
 mod anchor;
+mod app_ring;
 mod claude;
 mod clipboard;
 mod ato;

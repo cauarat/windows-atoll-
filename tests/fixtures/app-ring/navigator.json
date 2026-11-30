@@ -1,0 +1,128 @@
+{
+  "about": "Scenarios for the app ring's keyboard. Read by tests/AppRingTests.swift and by windows/src-tauri/src/app_ring/navigator.rs. 'titles' are the slots' names (null: empty), 'fans' how many items a slot fans out into. A step is a key and the effect expected, or a 'pointer' landing on a slot; 'filter', where given, is what has been typed after the step.",
+  "scenarios": [
+    {
+      "name": "the arrows walk the ring, skipping empty slots",
+      "titles": ["Finder", "Safari", "Câmera", null, "Calendário", "Notchy", "Trash", null],
+      "fans": { "5": 6 },
+      "steps": [
+        { "key": "right", "effect": ["focus", 0] },
+        { "key": "left", "effect": ["focus", 6] },
+        { "key": "left", "effect": ["focus", 5] },
+        { "key": "right", "effect": ["focus", 6] },
+        { "key": "right", "effect": ["focus", 0] }
+      ]
+    },
+    {
+      "name": "left from nothing starts just left of the first slot; up opens a fan, Return runs its item, Esc steps back a level at a time",
+      "titles": ["Finder", "Safari", "Câmera", null, "Calendário", "Notchy", "Trash", null],
+      "fans": { "5": 6 },
+      "steps": [
+        { "key": "left", "effect": ["focus", 6] },
+        { "key": "left", "effect": ["focus", 5] },
+        { "key": "up", "effect": ["openFan", 5] },
+        { "key": "right", "effect": ["focusFan", 1] },
+        { "key": "enter", "effect": ["commitFan", 5, 1] },
+        { "key": "escape", "effect": ["closeFan"] },
+        { "key": "escape", "effect": ["close"] }
+      ]
+    },
+    {
+      "name": "typing jumps to the first match, accents ignored; more letters narrow it, backspace widens it, Tab goes on, Esc clears it first",
+      "titles": ["Finder", "Safari", "Câmera", null, "Calendário", "Notchy", "Trash", null],
+      "fans": { "5": 6 },
+      "steps": [
+        { "key": ["text", "c"], "effect": ["focus", 2], "filter": "c" },
+        { "key": ["text", "al"], "effect": ["focus", 4], "filter": "cal" },
+        { "key": "backspace", "effect": ["focus", 2], "filter": "ca" },
+        { "key": "tab", "effect": ["focus", 4] },
+        { "key": "tab", "effect": ["focus", 2] },
+        { "key": "tab", "effect": ["focus", 4] },
+        { "key": "escape", "effect": ["focus", 4], "filter": "" },
+        { "key": "enter", "effect": ["commit", 4] },
+        { "key": ["text", "zz"], "effect": ["focus", null], "filter": "zz" }
+      ]
+    },
+    {
+      "name": "a fan is walked both ways and round its ends, ignores typing, and Return runs what it has in focus",
+      "titles": ["Finder", "Safari", "Câmera", null, "Calendário", "Notchy", "Trash", null],
+      "fans": { "5": 6 },
+      "steps": [
+        { "pointer": 5 },
+        { "key": "enter", "effect": ["openFan", 5] },
+        { "key": "left", "effect": ["focusFan", 5] },
+        { "key": "right", "effect": ["focusFan", 0] },
+        { "key": "tab", "effect": ["focusFan", 1] },
+        { "key": "up", "effect": ["focusFan", 0] },
+        { "key": ["text", "s"], "effect": ["none"], "filter": "" },
+        { "key": "backspace", "effect": ["none"] },
+        { "key": "down", "effect": ["closeFan"] },
+        { "key": "down", "effect": ["none"] },
+        { "key": "enter", "effect": ["openFan", 5] },
+        { "key": "enter", "effect": ["commitFan", 5, 0] }
+      ]
+    },
+    {
+      "name": "the pointer hands its slot to the keyboard, but not while a fan is open",
+      "titles": ["Finder", "Safari", "Câmera", null, "Calendário", "Notchy", "Trash", null],
+      "fans": { "5": 6 },
+      "steps": [
+        { "pointer": 1 },
+        { "key": "right", "effect": ["focus", 2] },
+        { "pointer": 5 },
+        { "key": "up", "effect": ["openFan", 5] },
+        { "pointer": 0 },
+        { "key": "escape", "effect": ["closeFan"] },
+        { "key": "enter", "effect": ["openFan", 5] }
+      ]
+    },
+    {
+      "name": "with nothing in focus only Esc does anything",
+      "titles": ["Finder", "Safari", "Câmera", null, "Calendário", "Notchy", "Trash", null],
+      "fans": { "5": 6 },
+      "steps": [
+        { "key": "up", "effect": ["none"] },
+        { "key": "down", "effect": ["none"] },
+        { "key": "enter", "effect": ["none"] },
+        { "key": "backspace", "effect": ["none"] },
+        { "key": "tab", "effect": ["none"] },
+        { "key": ["text", "\n"], "effect": ["none"], "filter": "" },
+        { "key": "escape", "effect": ["close"] }
+      ]
+    },
+    {
+      "name": "an empty ring has nowhere to walk",
+      "titles": [null, null, null, null, null, null, null, null],
+      "steps": [
+        { "key": "right", "effect": ["none"] },
+        { "key": "left", "effect": ["none"] },
+        { "key": ["text", "a"], "effect": ["focus", null] }
+      ]
+    },
+    {
+      "name": "the start of any word counts; backspace back to nothing keeps the focus; a slot without a fan is run by Return and ignores up",
+      "titles": ["Finder", "Visual Studio Code", "Mail", "x-ray.app"],
+      "steps": [
+        { "key": ["text", "co"], "effect": ["focus", 1], "filter": "co" },
+        { "key": "backspace", "effect": ["focus", 1], "filter": "c" },
+        { "key": "backspace", "effect": ["focus", 1], "filter": "" },
+        { "key": "up", "effect": ["none"] },
+        { "key": ["text", "ray"], "effect": ["focus", 3] },
+        { "key": "escape", "effect": ["focus", 3], "filter": "" },
+        { "key": "enter", "effect": ["commit", 3] }
+      ]
+    }
+  ],
+  "matches": [
+    ["Visual Studio Code", "co", true],
+    ["Visual Studio Code", "STU", true],
+    ["Calendário", "end", false],
+    ["Câmera", "ca", true],
+    ["Camera", "CÂ", true],
+    ["São Paulo", "sao p", true],
+    ["x-ray.app", "ray", true],
+    ["x-ray.app", "app", true],
+    ["Mail", "", false],
+    ["Mail", "il", false]
+  ]
+}

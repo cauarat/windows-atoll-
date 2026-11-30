@@ -1135,6 +1135,8 @@ pub fn lookup(lang: &str, key: &str) -> Option<&'static str> {
             "No one found." => Some("No se encontró a nadie."),
             "To" => Some("Para"),
             "Message %@…" => Some("Mensaje para %@…"),
+            "Open in %@" => Some("Abrir en %@"),
+            "Open it in Ato to start the conversation." => Some("Ábrelo en Ato para iniciar la conversación."),
             _ => None,
         },
         "pt-BR" => match key {
@@ -2263,6 +2265,8 @@ pub fn lookup(lang: &str, key: &str) -> Option<&'static str> {
             "No one found." => Some("Ninguém encontrado."),
             "To" => Some("Para"),
             "Message %@…" => Some("Mensagem para %@…"),
+            "Open in %@" => Some("Abrir no %@"),
+            "Open it in Ato to start the conversation." => Some("Abra no Ato para iniciar a conversa."),
             _ => None,
         },
         _ => None,

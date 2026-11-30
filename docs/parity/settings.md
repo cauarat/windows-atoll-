@@ -548,7 +548,6 @@ An adversarial review of the Phase 1 port, before it merged, compared each pane 
 - AppLanguage raw values and labels vs LANGUAGES/LANGUAGE_LABEL.
 - AgendaRules.leadChoices/defaultLeadMinutes vs the [5,10,15,30,60] literal in main.ts:975.
 - Hydration UI bounds not covered by hydration-parity: goal step 500…4000 ±100, manual target 100…6000 (Windows accepts up to 9999).
-- RadialAction ids, titles, icons and defaults, and AppRingCatalog (`scripts/test-app-ring.sh --dump catalog`: metrics, timings, defaults, 1…9 actions in the Notchy slot), once a TS twin exists.
 - Connection chip strings: Mac 'Connected as %@', 'Connecting…', 'Not connected', 'Waiting for the QR code to be scanned' and the agenda status texts vs CONNECTION_LABEL and the Windows status mapping.
 - Character tile metrics (preview sizes 42/46, name 9.5, colours #16222E/#3B9EFF/#CFE3F7, badge colours) as a small shared constants table.
 - Settings window geometry (720×560, min 640×420) vs lib.rs create_settings_window.
