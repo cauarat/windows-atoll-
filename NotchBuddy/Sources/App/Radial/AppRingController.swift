@@ -169,6 +169,7 @@ final class AppRingController: NSObject {
         model.artwork = nil
         model.windows = [:]
         model.thumbnails = [:]
+        model.notifications = [:]
         model.windowLayout = nil
         model.columnScroll = 0
         self.visibleCG = visibleCG
@@ -653,7 +654,7 @@ final class AppRingController: NSObject {
             }
             // Beside the list, but not on a row: nothing, rather than the
             // ring underneath deciding what a click far from it meant.
-            if case .column(let c) = model.windowLayout,
+            if let c = model.windowLayout,
                c.frame.insetBy(dx: -AppRingCatalog.screenMargin, dy: -AppRingCatalog.screenMargin)
                 .contains(CGPoint(x: p.x - centerCG.x, y: p.y - centerCG.y)) {
                 return
@@ -721,8 +722,8 @@ final class AppRingController: NSObject {
             return true
         }
         var key2 = key
-        if case .column = model.windowLayout, navigator.fanSlot != nil {
-            // A list reads down: ↓ is the next row, Esc the way out.
+        if model.windowLayout != nil, navigator.fanSlot != nil {
+            // A column reads down: ↓ is the next card, Esc the way out.
             if key == .down { key2 = .right }
         }
         let titles = model.composition.slots.map { $0?.title }
@@ -760,7 +761,10 @@ final class AppRingController: NSObject {
         windowGeneration += 1
         pictured.removeAll()
         let prefs = AppRingPreferences.shared
-        guard prefs.showWindows, AXIsProcessTrusted() else { return }
+        guard AXIsProcessTrusted() else { return }
+        // The Dock's badges: what each app has waiting, as the Dock shows it.
+        AppRingWindowCensus.shared.dockBadges(generation: windowGeneration)
+        guard prefs.showWindows else { return }
         let apps = composition.items.compactMap { item -> AppRingWindowCensus.App? in
             guard item.kind == .app, item.isRunning, let id = item.bundleID else { return nil }
             let pids = NSRunningApplication.runningApplications(withBundleIdentifier: id).map(\.processIdentifier)
@@ -779,6 +783,12 @@ final class AppRingController: NSObject {
         }
     }
 
+    /// The Dock's badges, by bundle id. The ring's apps are known by theirs.
+    func notificationsArrived(_ labels: [String: String], generation: Int) {
+        guard generation == windowGeneration, machine.isOpen else { return }
+        model.notifications = labels
+    }
+
     func thumbnailArrived(_ number: UInt32, _ image: CGImage, generation: Int) {
         guard generation == windowGeneration, machine.isOpen else { return }
         model.thumbnails[number] = NSImage(cgImage: image, size: NSSize(width: image.width / 2, height: image.height / 2))
@@ -794,17 +804,15 @@ final class AppRingController: NSObject {
             AppRingFanItem(id: w.id, title: w.title.isEmpty ? item.title : w.title, translatable: false,
                            symbol: nil, icon: nil, available: true, action: nil, item: nil, window: w)
         }
-        model.windowLayout = AppRingWindows.layout(geometry: model.geometry, slot: slot, count: windows.count,
+        model.windowLayout = AppRingWindows.column(geometry: model.geometry, slot: slot, count: windows.count,
                                                    center: centerCG, frame: visibleCG)
         if let previous { model.fanTarget = model.fanItems.firstIndex { $0.id == previous } }
         if let t = model.fanTarget, t >= model.fanItems.count { model.fanTarget = nil }
         // Rebuilt in place (a browser's tabs arriving) keeps where the list
         // was scrolled to, as far as the new list goes.
         if model.fanSlot != slot { model.columnScroll = 0 }
-        if case .column(let c) = model.windowLayout {
+        if let c = model.windowLayout {
             model.columnScroll = min(model.columnScroll, max(windows.count - c.rows, 0))
-        } else {
-            model.columnScroll = 0
         }
         keepRowInView()
         picture(windows)
@@ -837,19 +845,13 @@ final class AppRingController: NSObject {
 
     /// The window fan's item under a point (event tap space).
     private func windowHit(_ p: CGPoint) -> Int? {
-        let v = vector(fromCentreTo: p)
-        switch model.windowLayout {
-        case .arc(let spots):
-            return AppRingWindows.arcItem(at: v, spots: spots, outer: model.geometry.outer)
-        case .column(let c):
-            return AppRingWindows.row(at: v, column: c, scroll: model.columnScroll, count: model.fanItems.count)
-        case nil:
-            return nil
-        }
+        guard let c = model.windowLayout else { return nil }
+        return AppRingWindows.row(at: vector(fromCentreTo: p), column: c, scroll: model.columnScroll,
+                                  count: model.fanItems.count)
     }
 
     private func keepRowInView() {
-        guard case .column(let c) = model.windowLayout, let t = model.fanTarget else { return }
+        guard let c = model.windowLayout, let t = model.fanTarget else { return }
         model.columnScroll = AppRingWindows.scroll(keeping: t, from: model.columnScroll, rows: c.rows,
                                                    count: model.fanItems.count)
     }
@@ -858,7 +860,7 @@ final class AppRingController: NSObject {
     /// on the first, the one before: a list can be read to its end with the
     /// trigger still held.
     private func scrollColumnAtEdge() {
-        guard case .column(let c) = model.windowLayout, let t = model.fanTarget else { return }
+        guard let c = model.windowLayout, let t = model.fanTarget else { return }
         let now = ProcessInfo.processInfo.systemUptime
         // Resting there, not passing through on the way in.
         guard now - columnScrolledAt >= AppRingWindows.columnScrollInterval,
@@ -877,8 +879,8 @@ final class AppRingController: NSObject {
 
     /// The wheel, or two fingers, over the ring: the list beside it scrolls.
     func scrollWheel(_ event: NSEvent) {
-        guard machine.isOpen, case .column(let c) = model.windowLayout else { return }
-        wheel += event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / AppRingWindows.rowHeight : event.scrollingDeltaY
+        guard machine.isOpen, let c = model.windowLayout else { return }
+        wheel += event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / AppRingWindows.card.height : event.scrollingDeltaY
         let rows = Int(wheel.rounded(.towardZero))
         guard rows != 0 else { return }
         wheel -= CGFloat(rows)
@@ -1014,7 +1016,7 @@ final class AppRingController: NSObject {
         let titles = ["Quarterly report — draft", "Inbox (12)", "Design review", "notchy — main.swift",
                       "Flight to Lisbon", "Recipes", "Untitled", "Budget 2027.numbers", "Notes from the call",
                       "Release checklist", "Photos — Summer", "Terminal — zsh", "Invoice #4411", "Calendar"]
-        let count = seed == "column" ? 14 : (seed == "tabs" ? 5 : 4)
+        let count = seed == "column" ? 14 : (seed == "tabs" ? 5 : 3)
         var windows: [AppRingWindow] = []
         for k in 0..<count {
             let number = UInt32(990_000 + k)
@@ -1031,6 +1033,10 @@ final class AppRingController: NSObject {
             if seed != "windows" { model.thumbnails[number] = Self.fakeWindow(k) }
         }
         model.windows[item.id] = windows
+        // The Dock's red badges, on two other apps.
+        for (n, (_, other)) in apps.enumerated() where other.id != item.id && n < 6 && n % 2 == 1 {
+            model.notifications[other.id] = n == 1 ? "11" : "•"
+        }
         setTarget(slot)
         openFan(slot)
         model.fanTarget = target ?? 1

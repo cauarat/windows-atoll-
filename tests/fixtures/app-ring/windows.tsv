@@ -1,19 +1,16 @@
 minSide	40.000
-arcMax	6
-tile	116.000x76.000
-tileGap	12.000
-tileCorner	9.000
-columnWidth	264.000
-columnGap	16.000
-columnPad	6.000
-rowHeight	40.000
-rowGap	2.000
-rowPreview	48.000x30.000
-columnRowsMax	10
+card	128.000x80.000
+cardGap	8.000
+cardCorner	10.000
+columnGap	18.000
+columnCardsMax	8
 columnScrollInterval	0.150
 badgeHeight	16.000
 badgeOffset	18.000
 badgeMax	99
+notificationHeight	18.000
+notificationOffset	18.000
+notificationColor	#FF3B30
 minimizedOpacity	0.450
 badge.0	-
 badge.1	1
@@ -21,6 +18,18 @@ badge.9	9
 badge.99	99
 badge.100	99+
 badge.250	99+
+notification.	-
+notification. 	-
+notification.0	-
+notification.3	3
+notification.11	11
+notification.99	99
+notification.100	99+
+notification.1,234	99+
+notification.•	•
+notification.!	!
+notification.New	New
+notification.Updated	•
 qualifies.standard	1
 qualifies.dialog	0
 qualifies.floating	0
@@ -35,65 +44,33 @@ host.https://www.example.com/x	example.com
 host.http://sub.example.org:8080/	sub.example.org
 host.about:blank	-
 host.file:///tmp/a.html	-
-arc.8.0.1	0.000,-206.000
-arc.8.0.2	-67.840,-211.288 67.840,-211.288
-arc.8.0.6	-228.376,-23.416 -193.859,-136.855 -67.840,-211.288 67.840,-211.288 193.859,-136.855 228.376,-23.416
-arc.8.2.1	226.000,-0.000
-arc.8.2.2	227.868,-44.933 227.868,44.933
-arc.8.2.6	37.408,-212.220 174.333,-159.717 227.868,-44.933 227.868,44.933 174.333,159.717 37.408,212.220
-arc.8.4.1	0.000,206.000
-arc.8.4.2	-67.840,211.288 67.840,211.288
-arc.8.4.6	-228.376,23.416 -193.859,136.855 -67.840,211.288 67.840,211.288 193.859,136.855 228.376,23.416
-arc.8.6.1	-226.000,0.000
-arc.8.6.2	-227.868,-44.933 -227.868,44.933
-arc.8.6.6	-37.408,-212.220 -174.333,-159.717 -227.868,-44.933 -227.868,44.933 -174.333,159.717 -37.408,212.220
-arc.16.0.1	0.000,-251.882
-arc.16.0.2	-66.672,-256.725 66.672,-256.725
-arc.16.0.6	-268.348,-81.369 -202.189,-196.520 -66.672,-256.725 66.672,-256.725 202.189,-196.520 268.348,-81.369
-arc.16.4.1	271.882,-0.000
-arc.16.4.2	273.624,-44.673 273.624,44.673
-arc.16.4.6	115.987,-247.056 233.709,-159.958 273.624,-44.673 273.624,44.673 233.709,159.958 115.987,247.056
-arc.16.8.1	0.000,251.882
-arc.16.8.2	-66.672,256.725 66.672,256.725
-arc.16.8.6	-268.348,81.369 -202.189,196.520 -66.672,256.725 66.672,256.725 202.189,196.520 268.348,81.369
-arc.16.12.1	-271.882,0.000
-arc.16.12.2	-273.624,-44.673 -273.624,44.673
-arc.16.12.6	-115.987,-247.056 -233.709,-159.958 -273.624,-44.673 -273.624,44.673 -233.709,159.958 -115.987,247.056
-arc.24.0.1	0.000,-330.823
-arc.24.0.2	-65.609,-334.898 65.609,-334.898
-arc.24.0.6	-309.035,-188.769 -206.790,-291.471 -65.609,-334.898 65.609,-334.898 206.790,-291.471 309.035,-188.769
-arc.24.6.1	350.823,-0.000
-arc.24.6.2	352.331,-44.422 352.331,44.422
-arc.24.6.6	240.061,-268.038 325.740,-156.922 352.331,-44.422 352.331,44.422 325.740,156.922 240.061,268.038
-arc.24.12.1	0.000,330.823
-arc.24.12.2	-65.609,334.898 65.609,334.898
-arc.24.12.6	-309.035,188.769 -206.790,291.471 -65.609,334.898 65.609,334.898 206.790,291.471 309.035,188.769
-arc.24.18.1	-350.823,0.000
-arc.24.18.2	-352.331,-44.422 -352.331,44.422
-arc.24.18.6	-240.061,-268.038 -325.740,-156.922 -352.331,-44.422 -352.331,44.422 -325.740,156.922 -240.061,268.038
-arcItem.on1	1
-arcItem.between	-
-arcItem.inside	-
-arcItem.far	-
-readsClockwise	0:1,45:1,90:1,135:1,180:0,225:0,270:0,315:1
-layout.mid.right.3	arc 3
-layout.mid.right.9	column right rows=9 x=207.882 y=-194.000 w=264.000 h=388.000
-layout.mid.left.9	column left rows=9 x=-471.882 y=-194.000 w=264.000 h=388.000
-layout.mid.top.6	arc 6
-layout.edge.right.4	column left rows=4 x=-471.882 y=-89.000 w=264.000 h=178.000
-layout.edge.right.12	column left rows=10 x=-471.882 y=-215.000 w=264.000 h=430.000
-layout.low.left.30	column right rows=10 x=207.882 y=-182.000 w=264.000 h=430.000
+column.mid.right.1	right rows=1 x=209.882 y=-40.000 w=128.000 h=80.000
+column.mid.right.2	right rows=2 x=209.882 y=-84.000 w=128.000 h=168.000
+column.mid.right.30	right rows=8 x=209.882 y=-348.000 w=128.000 h=696.000
+column.mid.left.3	left rows=3 x=-337.882 y=-128.000 w=128.000 h=256.000
+column.mid.top.5	right rows=5 x=209.882 y=-373.882 w=128.000 h=432.000
+column.mid.bottom.5	right rows=5 x=209.882 y=-58.118 w=128.000 h=432.000
+column.edge.right.4	left rows=4 x=-337.882 y=-172.000 w=128.000 h=344.000
+column.edge.left.4	right rows=4 x=209.882 y=-172.000 w=128.000 h=344.000
+column.low.right.6	right rows=6 x=209.882 y=-392.000 w=128.000 h=520.000
+column.short.right.12	right rows=4 x=209.882 y=-406.000 w=128.000 h=344.000
 row.first.0	0
 row.first.5	5
 row.third.0	2
 row.third.5	7
-row.gap.0	-
-row.gap.5	-
-row.outside.0	-
-row.outside.5	-
+row.gap.0	0
+row.gap.5	5
+row.short.0	1
+row.short.5	6
+row.beyond.0	-
+row.beyond.5	-
+row.above.0	-
+row.above.5	-
+row.last.0	7
+row.last.5	12
 scroll.0.0	0
-scroll.9.0	0
-scroll.10.0	1
-scroll.29.0	20
+scroll.7.0	0
+scroll.8.0	1
+scroll.29.0	22
 scroll.3.12	3
-scroll.25.25	20
+scroll.25.25	22

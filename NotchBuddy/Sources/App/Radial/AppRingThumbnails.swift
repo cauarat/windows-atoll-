@@ -59,7 +59,7 @@ enum AppRingThumbnails {
     private static func picture(of window: SCWindow) async -> CGImage? {
         let frame = window.frame
         guard frame.width >= 1, frame.height >= 1 else { return nil }
-        let box = CGSize(width: AppRingWindows.tile.width * 2, height: AppRingWindows.tile.height * 2)
+        let box = CGSize(width: AppRingWindows.card.width * 2, height: AppRingWindows.card.height * 2)
         let scale = min(box.width / frame.width, box.height / frame.height, 1)
         let config = SCStreamConfiguration()
         config.width = max(1, Int((frame.width * scale).rounded()))

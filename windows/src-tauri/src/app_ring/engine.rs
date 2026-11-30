@@ -18,7 +18,7 @@ use super::navigator::{self, Effect, Key, Navigator};
 use super::protocol::{
     RingFan, RingFanItem, RingLine, RingPatch, RingPoint, RingRect, RingSlot, RingSnapshot, RingWindow, RingWindowLayout,
 };
-use super::windows::{self as win, Layout, Window};
+use super::windows::{self as win, Column, Window};
 use std::collections::{HashMap, HashSet};
 
 /// The catalogue key the centre shows under a minimised window's title.
@@ -113,6 +113,9 @@ pub trait Host {
     /// Every open app's windows, front to back, by item id, as they are
     /// when the ring opens. Empty when Settings says not to show them.
     fn windows(&mut self, composition: &Composition) -> HashMap<String, Vec<Window>>;
+    /// Each app's own badge — its notifications — by item id, where the
+    /// system says it. Empty where nothing does.
+    fn notifications(&mut self, composition: &Composition) -> HashMap<String, String>;
     /// Asks for pictures of these windows. Each arrives, when it can be
     /// taken, through `RingCore::preview_arrived` with this `generation`.
     fn capture(&mut self, windows: &[Window], generation: u64);
@@ -176,8 +179,10 @@ pub struct RingCore {
     previews: HashMap<u64, String>,
     /// Windows whose picture has been asked for at this opening.
     pictured: HashSet<u64>,
+    /// Each app's notification badge, by item id.
+    notifications: HashMap<String, String>,
     /// Where the open fan's windows go, when the fan is an app's windows.
-    layout: Option<Layout>,
+    layout: Option<Column>,
     column_scroll: usize,
     column_scrolled_at: f64,
     fan_target_since: f64,
@@ -218,6 +223,7 @@ impl Default for RingCore {
             windows: HashMap::new(),
             previews: HashMap::new(),
             pictured: HashSet::new(),
+            notifications: HashMap::new(),
             layout: None,
             column_scroll: 0,
             column_scrolled_at: 0.0,
@@ -238,6 +244,7 @@ fn faces(
     icons: &[Option<String>],
     filter: &str,
     windows: &HashMap<String, Vec<Window>>,
+    notifications: &HashMap<String, String>,
 ) -> Vec<Option<RingSlot>> {
     composition
         .slots
@@ -255,6 +262,11 @@ fn faces(
                 pill: (item.kind == Kind::Mascot).then(|| items::pill_of_mascot(&item.id).map(str::to_string)).flatten(),
                 dimmed: !filter.is_empty() && !navigator::matches(&item.title, filter),
                 badge: if item.kind == Kind::App { win::badge(windows.get(&item.id).map_or(0, Vec::len)) } else { None },
+                notification: if item.kind == Kind::App {
+                    win::notification_badge(notifications.get(&item.id).map(String::as_str))
+                } else {
+                    None
+                },
             })
         })
         .collect()
@@ -281,7 +293,7 @@ pub fn rehearsal<H: Host>(host: &mut H, work: Rect) -> RingSnapshot {
     });
     RingSnapshot {
         seq: REHEARSAL,
-        slots: faces(&composition, &icons, "", &HashMap::new()),
+        slots: faces(&composition, &icons, "", &HashMap::new(), &HashMap::new()),
         end_count: composition.end_count,
         center: RingPoint { x: work.x + work.width / 2.0, y: work.y + work.height / 2.0 },
         look: look.look,
@@ -388,6 +400,7 @@ impl RingCore {
         self.icons = composition.slots.iter().map(|s| s.as_ref().and_then(|item| host.icon(item))).collect();
         // Counted as the ring opens: what each open app has, now.
         self.windows = host.windows(&composition);
+        self.notifications = host.notifications(&composition);
         self.previews.clear();
         self.pictured.clear();
         self.layout = None;
@@ -854,6 +867,7 @@ impl RingCore {
         // Other apps' pictures live only while the ring is up.
         self.previews.clear();
         self.windows.clear();
+        self.notifications.clear();
         if self.showing {
             self.showing = false;
             host.log(format!("ring closed: {reason}"));
@@ -876,21 +890,19 @@ impl RingCore {
             self.flush(host);
             return Some(slot);
         }
-        if let (Some(slot), Some(layout)) = (self.fan_slot, self.layout.clone()) {
+        if let (Some(slot), Some(col)) = (self.fan_slot, self.layout) {
             if let Some(index) = self.window_hit(p) {
                 self.run_fan(host, slot, index);
                 self.flush(host);
                 return None;
             }
-            // Beside the list, but not on a row: nothing, rather than the
+            // Beside the column, but not on a card: nothing, rather than the
             // ring underneath deciding what a click far from it meant.
-            if let Layout::Column(col) = layout {
-                let v = self.from_centre(p);
-                let m = c::SCREEN_MARGIN;
-                let f = col.frame;
-                if v.dx >= f.x - m && v.dx <= f.x + f.width + m && v.dy >= f.y - m && v.dy <= f.y + f.height + m {
-                    return None;
-                }
+            let v = self.from_centre(p);
+            let m = c::SCREEN_MARGIN;
+            let f = col.frame;
+            if v.dx >= f.x - m && v.dx <= f.x + f.width + m && v.dy >= f.y - m && v.dy <= f.y + f.height + m {
+                return None;
             }
         } else if let Some(slot) = self.fan_slot {
             if let Some(index) = self.fan_hover(p) {
@@ -973,7 +985,7 @@ impl RingCore {
             }
         }
         // A list reads down: ↓ is the next row.
-        let key = if key == Key::Down && self.navigator.fan_slot().is_some() && matches!(self.layout, Some(Layout::Column(_))) {
+        let key = if key == Key::Down && self.navigator.fan_slot().is_some() && self.layout.is_some() {
             Key::Right
         } else {
             key
@@ -1047,7 +1059,7 @@ impl RingCore {
                 run: FanRun::Window(w.clone()),
             })
             .collect();
-        self.layout = Some(win::layout(&self.geometry, slot, windows.len(), self.center, self.work));
+        self.layout = Some(win::column(&self.geometry, slot, windows.len(), self.center, self.work));
         self.column_scroll = 0;
         self.picture(host, &windows);
         true
@@ -1062,24 +1074,12 @@ impl RingCore {
         face
     }
 
-    fn wire_layout(&self, layout: &Layout) -> RingWindowLayout {
-        match layout {
-            Layout::Arc(spots) => RingWindowLayout {
-                kind: "arc",
-                spots: spots.iter().map(|s| RingPoint { x: s.dx, y: s.dy }).collect(),
-                frame: None,
-                rows: 0,
-                on_right: false,
-                scroll: 0,
-            },
-            Layout::Column(col) => RingWindowLayout {
-                kind: "column",
-                spots: Vec::new(),
-                frame: Some(RingRect { x: col.frame.x, y: col.frame.y, width: col.frame.width, height: col.frame.height }),
-                rows: col.rows,
-                on_right: col.on_right,
-                scroll: self.column_scroll,
-            },
+    fn wire_layout(&self, col: &Column) -> RingWindowLayout {
+        RingWindowLayout {
+            frame: RingRect { x: col.frame.x, y: col.frame.y, width: col.frame.width, height: col.frame.height },
+            rows: col.rows,
+            on_right: col.on_right,
+            scroll: self.column_scroll,
         }
     }
 
@@ -1119,15 +1119,12 @@ impl RingCore {
 
     /// The window fan's item under a point.
     fn window_hit(&self, p: Point) -> Option<usize> {
-        let v = self.from_centre(p);
-        match self.layout.as_ref()? {
-            Layout::Arc(spots) => win::arc_item(v, spots, self.geometry.outer()),
-            Layout::Column(col) => win::row(v, col, self.column_scroll, self.fan.len()),
-        }
+        let col = self.layout.as_ref()?;
+        win::row(self.from_centre(p), col, self.column_scroll, self.fan.len())
     }
 
     fn keep_row_in_view(&mut self) {
-        if let (Some(Layout::Column(col)), Some(t)) = (self.layout.as_ref(), self.fan_target) {
+        if let (Some(col), Some(t)) = (self.layout.as_ref(), self.fan_target) {
             self.column_scroll = win::scroll_keeping(t, self.column_scroll, col.rows, self.fan.len());
         }
     }
@@ -1135,7 +1132,7 @@ impl RingCore {
     /// Resting on the last row shown of a longer list shows the next one,
     /// and on the first, the one before.
     fn scroll_column_at_edge<H: Host>(&mut self, host: &mut H) {
-        let (Some(Layout::Column(col)), Some(t)) = (self.layout.as_ref(), self.fan_target) else { return };
+        let (Some(col), Some(t)) = (self.layout.as_ref(), self.fan_target) else { return };
         let rows = col.rows;
         let now = host.now();
         if now - self.column_scrolled_at < win::COLUMN_SCROLL_INTERVAL
@@ -1159,7 +1156,7 @@ impl RingCore {
     /// The wheel over the ring, in rows (positive: towards the end): the
     /// list beside it scrolls.
     pub fn wheel<H: Host>(&mut self, host: &mut H, rows: f64) {
-        let Some(Layout::Column(col)) = self.layout.as_ref() else { return };
+        let Some(col) = self.layout.as_ref() else { return };
         let top = self.fan.len().saturating_sub(col.rows);
         self.wheel += rows;
         let steps = self.wheel.trunc();
@@ -1178,7 +1175,7 @@ impl RingCore {
 
     fn told_now(&self) -> Told {
         Told {
-            slots: faces(&self.composition, &self.icons, &self.filter, &self.windows),
+            slots: faces(&self.composition, &self.icons, &self.filter, &self.windows, &self.notifications),
             end_count: self.composition.end_count,
             target: self.target,
             fan: self.fan_slot.map(|slot| RingFan {
@@ -1242,6 +1239,7 @@ mod tests {
         kept: Vec<String>,
         warmed: Vec<String>,
         windows: HashMap<String, Vec<Window>>,
+        notifications: HashMap<String, String>,
         captured: Vec<u64>,
     }
 
@@ -1271,7 +1269,7 @@ mod tests {
                 volume: 50,
                 shown: vec![], patches: vec![], hidden: vec![], keys: vec![], sounds: vec![],
                 beeps: 0, ran: vec![], kept: vec![], warmed: vec![],
-                windows: HashMap::new(), captured: vec![],
+                windows: HashMap::new(), notifications: HashMap::new(), captured: vec![],
             }
         }
 
@@ -1331,6 +1329,7 @@ mod tests {
         fn mascot_artwork(&mut self, _pill: &str) -> Option<String> { Some("cover".into()) }
         fn warm(&mut self, pill: &str) { self.warmed.push(pill.into()); }
         fn windows(&mut self, _composition: &Composition) -> HashMap<String, Vec<Window>> { self.windows.clone() }
+        fn notifications(&mut self, _composition: &Composition) -> HashMap<String, String> { self.notifications.clone() }
         fn capture(&mut self, windows: &[Window], _generation: u64) {
             self.captured.extend(windows.iter().map(|w| w.handle));
         }
@@ -1408,13 +1407,26 @@ mod tests {
     }
 
     #[test]
+    fn an_app_with_notifications_wears_them_in_red() {
+        let mut host = Fake::new();
+        host.notifications.insert("safari".into(), "1,234".into());
+        host.notifications.insert("chrome".into(), "0".into());
+        let mut core = RingCore::default();
+        press_at(&mut core, &mut host, AT);
+        let slots = &host.shown[0].slots;
+        assert_eq!(slots[1].as_ref().unwrap().notification.as_deref(), Some("99+"));
+        assert_eq!(slots[2].as_ref().unwrap().notification, None, "nothing waiting, no badge");
+    }
+
+    #[test]
     fn resting_on_an_app_fans_out_its_windows() {
         let (mut core, mut host) = with_windows(3);
         rest_on_chrome(&mut core, &mut host);
         let fan = host.last(|p| p.fan.clone()).flatten().expect("a fan");
         assert_eq!(fan.slot, 2);
         assert_eq!(fan.items.len(), 3);
-        assert_eq!(fan.layout.as_ref().map(|l| l.kind), Some("arc"));
+        let layout = fan.layout.as_ref().expect("a column");
+        assert!(layout.on_right && layout.rows == 3, "a card each, beside the ring on Chrome's side");
         assert!(fan.items[2].window.as_ref().unwrap().minimized);
         assert_eq!(host.captured, vec![100, 101, 102], "their pictures are asked for once");
         // A picture arrives and the tile shows it.
@@ -1442,9 +1454,9 @@ mod tests {
         let (mut core, mut host) = with_windows(3);
         rest_on_chrome(&mut core, &mut host);
         let Some(Some(fan)) = host.last(|p| p.fan.clone()) else { panic!("a fan") };
-        let spot = &fan.layout.unwrap().spots[2];
-        // Out past where "never mind" begins, on the tile's far edge.
-        let p = Point { x: AT.x + spot.x * 1.25, y: AT.y + spot.y * 1.25 };
+        let f = fan.layout.unwrap().frame;
+        // Out past where "never mind" begins, on the third card's far edge.
+        let p = Point { x: AT.x + f.x + f.width + win::COLUMN_GAP - 1.0, y: AT.y + f.y + win::row_top(2) + 10.0 };
         assert!(geometry::length(p.minus(AT)) > 146.0 + c::CANCEL_BEYOND);
         core.tick(&mut host, p);
         release_at(&mut core, &mut host, p);
@@ -1465,13 +1477,13 @@ mod tests {
         rest_on_chrome(&mut core, &mut host);
         let fan = host.last(|p| p.fan.clone()).flatten().unwrap();
         let layout = fan.layout.unwrap();
-        assert_eq!((layout.kind, layout.rows, layout.scroll), ("column", win::COLUMN_ROWS_MAX, 0));
+        assert_eq!((layout.rows, layout.scroll), (win::COLUMN_CARDS_MAX, 0));
         core.wheel(&mut host, 3.4);
         let layout = host.last(|p| p.fan.clone()).flatten().unwrap().layout.unwrap();
         assert_eq!(layout.scroll, 3, "whole rows, the rest kept for the next turn");
         core.wheel(&mut host, 100.0);
         let layout = host.last(|p| p.fan.clone()).flatten().unwrap().layout.unwrap();
-        assert_eq!(layout.scroll, 25 - win::COLUMN_ROWS_MAX, "never past the end");
+        assert_eq!(layout.scroll, 25 - win::COLUMN_CARDS_MAX, "never past the end");
     }
 
     #[test]

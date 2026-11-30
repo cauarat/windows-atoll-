@@ -24,7 +24,7 @@ import {
   mascotActionKeepsOpen, mascotFan, mascotItemId, mascotSeekSymbol, mascotSlots, mascotVolume, pillIdOfItem,
   type MascotContext,
 } from "../windows/src/core/appRing/mascots.ts";
-import { RING_WINDOWS, windowBadge } from "../windows/src/core/appRing/windows.ts";
+import { RING_WINDOWS, notificationBadge, windowBadge } from "../windows/src/core/appRing/windows.ts";
 
 const DIR = process.env.DIR!;
 const rows = (name: string) => readFileSync(join(DIR, name), "utf8").trimEnd().split("\n").map((l) => l.split("\t"));
@@ -207,32 +207,33 @@ const deg = (v: number) => (v * 180 / Math.PI).toFixed(3);
 }
 
 // ── An app's windows ─────────────────────────────────────────────────────────
-// The numbers the page draws the badge, the tiles and the list with. Where
-// each goes is Rust's (app_ring/windows.rs holds the rest of the table), and
-// which windows count, and a browser's tabs, are the Mac's own.
+// The numbers the page draws the badges and the column of cards with, and
+// how a badge's text is put. Where the column goes is Rust's
+// (app_ring/windows.rs holds the rest of the table), and which windows
+// count, and a browser's tabs, are the Mac's own.
 {
   const W = RING_WINDOWS;
   const mine = [
-    `arcMax\t${W.arcMax}`,
-    `tile\t${n3(W.tileWidth)}x${n3(W.tileHeight)}`,
-    `tileGap\t${n3(W.tileGap)}`,
-    `tileCorner\t${n3(W.tileCorner)}`,
-    `columnWidth\t${n3(W.columnWidth)}`,
+    `card\t${n3(W.cardWidth)}x${n3(W.cardHeight)}`,
+    `cardGap\t${n3(W.cardGap)}`,
+    `cardCorner\t${n3(W.cardCorner)}`,
     `columnGap\t${n3(W.columnGap)}`,
-    `columnPad\t${n3(W.columnPad)}`,
-    `rowHeight\t${n3(W.rowHeight)}`,
-    `rowGap\t${n3(W.rowGap)}`,
-    `rowPreview\t${n3(W.rowPreviewWidth)}x${n3(W.rowPreviewHeight)}`,
-    `columnRowsMax\t${W.columnRowsMax}`,
+    `columnCardsMax\t${W.columnCardsMax}`,
     `columnScrollInterval\t${n3(W.columnScrollInterval)}`,
     `badgeHeight\t${n3(W.badgeHeight)}`,
     `badgeOffset\t${n3(W.badgeOffset)}`,
     `badgeMax\t${W.badgeMax}`,
+    `notificationHeight\t${n3(W.notificationHeight)}`,
+    `notificationOffset\t${n3(W.notificationOffset)}`,
+    `notificationColor\t${W.notificationColor}`,
     `minimizedOpacity\t${n3(W.minimizedOpacity)}`,
   ];
   const all = rows("windows.tsv");
-  const badges = all.filter((r) => r[0].startsWith("badge."));
-  for (const r of badges) mine.push(`${r[0]}\t${windowBadge(Number(r[0].slice(6))) ?? "-"}`);
+  for (const r of all.filter((r) => r[0].startsWith("badge."))) {
+    mine.push(`${r[0]}\t${windowBadge(Number(r[0].slice(6))) ?? "-"}`);
+  }
+  const labels = all.filter((r) => r[0].startsWith("notification.") && !/^notification(Height|Offset|Color)/.test(r[0]));
+  for (const r of labels) mine.push(`${r[0]}\t${notificationBadge(r[0].slice("notification.".length)) ?? "-"}`);
   const named = new Set(mine.map((l) => l.split("\t")[0]));
   const theirs = all.filter((r) => named.has(r[0])).map((r) => r.join("\t"));
   report("an app's windows", mine, theirs);

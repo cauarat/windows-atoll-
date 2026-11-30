@@ -53,6 +53,8 @@ pub struct RingSlot {
     pub dimmed: bool,
     /// How many windows the app has, as its icon says it; None without any.
     pub badge: Option<String>,
+    /// The app's own badge — its notifications — red on the icon's top right.
+    pub notification: Option<String>,
 }
 
 /// One button of a fan.
@@ -93,17 +95,14 @@ pub struct RingRect {
     pub height: f64,
 }
 
-/// Where an app's windows go: tiles on an arc, or a list beside the ring.
+/// Where an app's windows go: a column of cards beside the ring.
 #[derive(Clone, PartialEq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RingWindowLayout {
-    /// "arc" or "column".
-    pub kind: &'static str,
-    /// The arc: each tile's centre, from the ring's centre.
-    pub spots: Vec<RingPoint>,
-    /// The list: its frame from the ring's centre, the rows it shows at once,
-    /// the side it is on, and how far down it is scrolled.
-    pub frame: Option<RingRect>,
+    /// The column, from the ring's centre.
+    pub frame: RingRect,
+    /// How many cards show at once, which side of the ring it is on, and how
+    /// far down it is scrolled.
     pub rows: usize,
     pub on_right: bool,
     pub scroll: usize,
@@ -217,6 +216,7 @@ mod tests {
             id: "mascot:integration_music".into(), kind: RingKind::Mascot, title: "Now Playing".into(), icon: None,
             running: false, frontmost: false, count: 0, pill: Some("integration_music".into()), dimmed: false,
             badge: None,
+            notification: None,
         };
         let snapshot = RingSnapshot {
             seq: 1, slots: vec![Some(slot), None], end_count: 1, center: RingPoint { x: 10.0, y: 20.0 },
@@ -230,6 +230,6 @@ mod tests {
         assert_eq!(json["slots"][0]["kind"], "mascot");
         assert_eq!(json["slots"][1], serde_json::Value::Null);
         let slot_keys: Vec<&str> = json["slots"][0].as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(slot_keys, ["id", "kind", "title", "icon", "running", "frontmost", "count", "pill", "dimmed", "badge"]);
+        assert_eq!(slot_keys, ["id", "kind", "title", "icon", "running", "frontmost", "count", "pill", "dimmed", "badge", "notification"]);
     }
 }

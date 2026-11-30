@@ -789,66 +789,41 @@ enum AppRingTests {
                           windows: [], frames: [:], numbered: false, app: "c")
         check(mini.map(\.title) == ["F", "M"] && mini[1].minimized, "a minimised window's tabs come last, dimmed")
 
-        // The arc: as many tiles as asked, outside the band, none overlapping.
-        for tier in AppRingCatalog.tiers {
-        let ring = AppRingGeometry(slotCount: tier)
-        for slot in 0..<tier {
-            let spots = W.arc(anchor: ring.angle(ofSlot: slot), count: W.arcMax, outer: ring.outer)
-            var ok = spots.count == W.arcMax
-            for (k, s) in spots.enumerated() {
-                // Nearest point of the tile to the centre is past the band.
-                let nx = max(abs(s.dx) - W.tile.width / 2, 0)
-                let ny = max(abs(s.dy) - W.tile.height / 2, 0)
-                if hypot(nx, ny) < ring.outer - 1 { ok = false }
-                for t in spots[(k + 1)...] where abs(s.dx - t.dx) < W.tile.width + 1 && abs(s.dy - t.dy) < W.tile.height + 1 {
-                    ok = false
-                }
-            }
-            if !ok || slot == 0 { check(ok, "\(tier) slots, slot \(slot): six tiles outside the band, none on another") }
-        }
-        }
-        let g = AppRingGeometry(slotCount: 16)
-        let right = W.arc(anchor: .pi / 2, count: 3, outer: g.outer)
-        check(right[0].dy < right[1].dy && right[1].dy < right[2].dy, "on the right, the front window is on top")
-        let left = W.arc(anchor: 1.5 * .pi, count: 3, outer: g.outer)
-        check(left[0].dy < left[1].dy && left[1].dy < left[2].dy, "and on the left too")
-        let top = W.arc(anchor: 0, count: 3, outer: g.outer)
-        check(top[0].dx < top[1].dx && top[1].dx < top[2].dx, "along the top, the front window is on the left")
-        check(abs(right[1].dy) < 0.01 && close(right[1].dx, g.outer + AppRingCatalog.fanGap + W.tile.width / 2),
-              "a tile beside the ring stands its full width out")
-        check(W.arcItem(at: right[2], spots: right, outer: g.outer) == 2, "pointing at a tile chooses it")
-        check(W.arcItem(at: CGVector(dx: g.outer - 1, dy: 0), spots: right, outer: g.outer) == nil,
-              "still inside the band, no tile is chosen")
-        check(W.arcItem(at: CGVector(dx: 2000, dy: 0), spots: right, outer: g.outer) == nil,
-              "far past the tiles, none is")
+        check(W.notificationBadge(nil) == nil && W.notificationBadge("") == nil && W.notificationBadge("0") == nil,
+              "no label, no red badge")
+        check(W.notificationBadge("11") == "11" && W.notificationBadge("1,234") == "99+", "the Dock's count, 99+ past 99")
+        check(W.notificationBadge("•") == "•" && W.notificationBadge("!") == "!", "a dot or a mark as the Dock has it")
 
+        // The column: beside the ring on the slot's side, centred on its height.
+        let g = AppRingGeometry(slotCount: 16)
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let mid = CGPoint(x: 720, y: 450)
-        if case .arc(let s) = W.layout(geometry: g, slot: 4, count: 6, center: mid, frame: screen) {
-            check(s.count == 6, "six windows: an arc")
-        } else { check(false, "six windows: an arc") }
-        if case .column(let c) = W.layout(geometry: g, slot: 4, count: 7, center: mid, frame: screen) {
-            check(c.onRight && c.rows == 7 && close(c.frame.minX, g.outer + W.columnGap), "seven: a list, beside the slot's side")
-        } else { check(false, "seven: a list") }
-        if case .column(let c) = W.layout(geometry: g, slot: 12, count: 40, center: mid, frame: screen) {
-            check(!c.onRight && c.rows == W.columnRowsMax && close(c.frame.maxX, -(g.outer + W.columnGap)),
-                  "on the left side the list goes left, ten rows at a time")
-        } else { check(false, "forty on the left: a list") }
-        if case .column(let c) = W.layout(geometry: g, slot: 4, count: 3, center: CGPoint(x: 1180, y: 450), frame: screen) {
-            check(!c.onRight, "an arc that would leave the screen becomes a list, on the side with room")
-        } else { check(false, "an arc against the edge becomes a list") }
-        let low = W.column(anchor: g.angle(ofSlot: 8), count: 10, outer: g.outer, radius: g.radius,
-                           center: CGPoint(x: 720, y: 800), frame: screen)
-        check(close(800 + low.frame.maxY, 900 - AppRingCatalog.screenMargin), "a list stops at the screen's bottom")
+        let right = W.column(geometry: g, slot: 4, count: 2, center: mid, frame: screen)
+        check(right.onRight && close(right.frame.minX, g.outer + W.columnGap), "a slot on the right: the column on the right")
+        check(close(right.frame.midY, 0) && right.rows == 2, "centred on the slot's height, a card per window")
+        check(close(right.frame.height, 2 * W.card.height + W.cardGap), "cards a gap apart")
+        let left = W.column(geometry: g, slot: 12, count: 3, center: mid, frame: screen)
+        check(!left.onRight && close(left.frame.maxX, -(g.outer + W.columnGap)), "on the left, on the left")
+        let many = W.column(geometry: g, slot: 4, count: 30, center: mid, frame: screen)
+        check(many.rows == W.columnCardsMax, "eight cards at most; the rest scroll")
+        let edge = W.column(geometry: g, slot: 4, count: 3, center: CGPoint(x: 1180, y: 450), frame: screen)
+        check(!edge.onRight, "no room on its side: the other side")
+        let top = W.column(geometry: g, slot: 2, count: 6, center: CGPoint(x: 720, y: 220), frame: screen)
+        check(close(220 + top.frame.minY, AppRingCatalog.screenMargin), "kept on the screen at the top")
+        let short = W.column(geometry: g, slot: 4, count: 12, center: mid, frame: CGRect(x: 0, y: 0, width: 1440, height: 400))
+        check(short.rows == 4, "as many as the screen holds")
 
-        let c = W.column(anchor: .pi / 2, count: 30, outer: g.outer, radius: g.radius, center: mid, frame: screen)
-        let third = CGVector(dx: c.frame.midX, dy: c.frame.minY + W.rowTop(2) + 5)
-        check(W.row(at: third, column: c, scroll: 0, count: 30) == 2
-              && W.row(at: third, column: c, scroll: 5, count: 30) == 7, "a row is found under the pointer, scrolled or not")
-        check(W.row(at: CGVector(dx: c.frame.maxX + 1, dy: c.frame.midY), column: c, scroll: 0, count: 30) == nil,
-              "beside the list is no row")
-        check(W.scroll(keeping: 12, from: 0, rows: 10, count: 30) == 3, "scrolled just enough to show a row below")
-        check(W.scroll(keeping: 2, from: 8, rows: 10, count: 30) == 2, "or one above")
-        check(W.scroll(keeping: 29, from: 0, rows: 10, count: 30) == 20, "never past the end")
+        let third = CGVector(dx: many.frame.midX, dy: many.frame.minY + W.rowTop(2) + 10)
+        check(W.row(at: third, column: many, scroll: 0, count: 30) == 2
+              && W.row(at: third, column: many, scroll: 5, count: 30) == 7, "a card is found under the pointer, scrolled or not")
+        let shy = CGVector(dx: many.frame.minX - W.columnGap + 2, dy: many.frame.minY + W.rowTop(1) + 10)
+        check(W.row(at: shy, column: many, scroll: 0, count: 30) == 1, "a flick that stops just short of a card lands on it")
+        check(W.row(at: CGVector(dx: many.frame.midX, dy: many.frame.maxY), column: many, scroll: 0, count: 30) == 7,
+              "the last edge is the last card")
+        check(W.row(at: CGVector(dx: many.frame.maxX + W.columnGap + 2, dy: many.frame.midY), column: many,
+                     scroll: 0, count: 30) == nil, "well past the column is no card")
+        check(W.scroll(keeping: 12, from: 0, rows: 8, count: 30) == 5, "scrolled just enough to show a card below")
+        check(W.scroll(keeping: 2, from: 8, rows: 8, count: 30) == 2, "or one above")
+        check(W.scroll(keeping: 29, from: 0, rows: 8, count: 30) == 22, "never past the end")
     }
 }

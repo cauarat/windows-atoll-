@@ -353,6 +353,15 @@ pub fn running() -> Vec<RunningApp> {
     apps.into_iter().map(|(_, app)| app).collect()
 }
 
+/// Each app's own badge. Windows lets no program read what another shows
+/// on the taskbar — its overlay icons and badges have no reader — so there
+/// is none to show (docs/parity).
+pub fn notifications() -> HashMap<String, String> {
+    HashMap::new()
+}
+
+pub fn watch_notifications() {}
+
 /// Each running app's windows, by app id, as `running` last listed them.
 pub fn windows() -> HashMap<String, Vec<RingWindow>> {
     LISTED.lock().ok().and_then(|g| g.clone()).unwrap_or_default()
@@ -426,7 +435,7 @@ pub fn picture(handle: u64) -> Option<String> {
     let cw = ((visible.right - visible.left) as u32).min(pw - left).max(1);
     let ch = ((visible.bottom - visible.top) as u32).min(ph - top).max(1);
     let cropped = image::imageops::crop_imm(&full, left, top, cw, ch).to_image();
-    let (bw, bh) = (ring_windows::TILE_WIDTH * 2.0, ring_windows::TILE_HEIGHT * 2.0);
+    let (bw, bh) = (ring_windows::CARD_WIDTH * 2.0, ring_windows::CARD_HEIGHT * 2.0);
     let scale = (bw / cw as f64).min(bh / ch as f64).min(1.0);
     let small = image::imageops::resize(
         &cropped,
