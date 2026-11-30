@@ -30,21 +30,6 @@ final class PillPresenceWatcher {
         guard !started else { return }
         started = true
 
-        #if DEBUG
-        // `NOTCHY_SEED_PRESENCE=integration_music=asleep,integration_mattermost=offline`
-        // pins who sleeps, for looking at the pose without unplugging anything.
-        // Nothing is observed after it: the seed stays.
-        if let seed = ProcessInfo.processInfo.environment["NOTCHY_SEED_PRESENCE"] {
-            var pinned: [String: PillPresence] = [:]
-            for pair in seed.split(separator: ",") {
-                let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
-                if parts.count == 2, let p = PillPresence(rawValue: parts[1]) { pinned[parts[0]] = p }
-            }
-            AppState.shared.pillPresence = pinned
-            return
-        }
-        #endif
-
         let state = AppState.shared
         inputs.active = state.activeIntegrations
         inputs.links[MessageSource.mattermost.pillID] = Self.link(MattermostClient.shared.state)
@@ -78,12 +63,45 @@ final class PillPresenceWatcher {
         #endif
 
         recompute()
+
+        #if DEBUG
+        // `NOTCHY_SEED_PRESENCE=integration_music=asleep,integration_mattermost=offline`
+        // pins who sleeps, for looking at the pose without unplugging anything.
+        if let seed = ProcessInfo.processInfo.environment["NOTCHY_SEED_PRESENCE"] { pin(seed) }
+        #endif
     }
+
+    #if DEBUG
+    /// Who sleeps, pinned by hand; what the services really do is still
+    /// heard, and shown again once the pin is let go.
+    private var pinned = false
+
+    /// `integration_music=asleep,integration_ato=offline` (or `+` between
+    /// them) pins those pills; `live`, or nothing, lets go.
+    func pin(_ spec: String) {
+        var asked: [String: PillPresence] = [:]
+        for pair in spec.split(whereSeparator: { $0 == "," || $0 == "+" }) {
+            let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            if parts.count == 2, let p = PillPresence(rawValue: parts[1]) { asked[parts[0]] = p }
+        }
+        for (_, work) in falling { work.cancel() }
+        falling.removeAll()
+        pinned = !asked.isEmpty
+        if pinned {
+            AppState.shared.pillPresence = asked
+        } else {
+            AppState.shared.pillPresence = raw
+        }
+    }
+    #endif
 
     private func recompute() {
         for id in Self.watched {
             let next = PillPresenceRules.presence(of: id, inputs, previous: raw[id] ?? .awake)
             raw[id] = next
+            #if DEBUG
+            if pinned { continue }
+            #endif
             show(id, next)
         }
     }

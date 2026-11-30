@@ -82,6 +82,9 @@ struct AppRingSettingsView: View {
                         Toggle("Dock folders", isOn: $prefs.showDockFolders)
                         Toggle("Trash", isOn: $prefs.showTrash)
                         Toggle(isOn: $prefs.showNotchy) { Text(verbatim: "Notchy") }
+                        #if !APPSTORE
+                        Toggle("Mascots", isOn: $prefs.showMascots)
+                        #endif
                     }
                     pinsSection
                     hiddenSection
@@ -407,6 +410,9 @@ struct AppRingSettingsView: View {
 
     static func displayName(hiddenID id: String) -> String {
         if id.hasPrefix("folder:") { return (String(id.dropFirst(7)) as NSString).lastPathComponent }
+        if let pill = AppRingMascots.pillID(ofItem: id) {
+            return PillCatalog.definition(for: pill).map { L(key: $0.name) } ?? pill
+        }
         return appName(id)
     }
 }

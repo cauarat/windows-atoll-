@@ -101,7 +101,8 @@ final class AppRingData {
         titles.trash = FileManager.default.displayName(atPath: NSHomeDirectory() + "/.Trash")
         return AppRingItems.compose(dock: dock.apps, folders: dock.folders, running: running,
                                     pins: prefs.pins, hidden: Set(prefs.hidden),
-                                    options: prefs.options, titles: titles)
+                                    options: prefs.options, titles: titles,
+                                    mascots: AppRingMascotFans.slots())
     }
 
     /// Reads the Dock's lists again when its plist changed since last time.
@@ -165,7 +166,8 @@ final class AppRingData {
             return NSImage(named: full ? "NSTrashFull" : "NSTrashEmpty")
         case .notchy:
             return NSApp.applicationIconImage
-        case .more:
+        case .mascot, .more:
+            // A mascot is drawn live, on its tile (`AppRingMascotTile`).
             return nil
         }
     }

@@ -82,6 +82,7 @@
 		6697436AA05A3F92C1DD85C3 /* DiffEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DB24C2469551040FBAA4DBF /* DiffEngine.swift */; };
 		682BE08F814384D679519EF7 /* IslandAnchor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C2D7CDC64E31EC76CF423F4 /* IslandAnchor.swift */; };
 		69BD9DC6EDE73A7FCB0AB4F6 /* PhoneLinkHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0303157B06C089E0D7658276 /* PhoneLinkHub.swift */; };
+		6A2664B9833C01CA4FD5FA43 /* AppRingMascots+Perform.swift in Sources */ = {isa = PBXBuildFile; fileRef = B08E17042D903B78A6D4273C /* AppRingMascots+Perform.swift */; };
 		6D158183870434FEDF07E050 /* LocalChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8790ACE9F73BD74640A0F20C /* LocalChat.swift */; };
 		6D6517EFDC1DB9E337528022 /* IslandMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF96B784133C8903CCE5018 /* IslandMotion.swift */; };
 		6FC65C190ED614C664C9BC17 /* SafeWebURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2FDED98F7F6C755A72C97A3 /* SafeWebURL.swift */; };
@@ -113,6 +114,7 @@
 		9C2607279C960B9BA78CF0EF /* PhoneLinkIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39800B207F4E53378A48036B /* PhoneLinkIdentity.swift */; };
 		9EFC0B439A30E20D06B7FC5F /* AppRingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6A2C320A271D06334D09F0F /* AppRingController.swift */; };
 		9FA008C065878ED438AE8ADE /* OnboardingWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9879BB3F7936347CDD449D8 /* OnboardingWindow.swift */; };
+		A5BF209403CC275128CFD2EE /* AppRingMascots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60D5CB03C349E66A0E8AEEA3 /* AppRingMascots.swift */; };
 		A68934B7DA3E948F8FBBE8CD /* AgentsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DF778203C1F1A329116742C /* AgentsPanel.swift */; };
 		A6E5A29B81D699C1F1967BE1 /* AccessibilityTrust.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09B6C5B2EF8D4CFDB11D919D /* AccessibilityTrust.swift */; };
 		A7BDB10D98ADD5C12D3CD9A5 /* AppRingTouch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2ECC0F23C2257ECD15D2495 /* AppRingTouch.swift */; };
@@ -258,6 +260,7 @@
 		5675B8EC97971005F3C6CAF6 /* MochiFestive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MochiFestive.swift; sourceTree = "<group>"; };
 		5AF1E417AE8B9335B7A0A1DF /* PillOpen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillOpen.swift; sourceTree = "<group>"; };
 		607FE3375B829B78AF33FD86 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		60D5CB03C349E66A0E8AEEA3 /* AppRingMascots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingMascots.swift; sourceTree = "<group>"; };
 		6427935493EBB6B6D3AA9723 /* MattermostTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MattermostTokenStore.swift; sourceTree = "<group>"; };
 		6459B03ADEE263C103127B8D /* ChatSparkleIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSparkleIcon.swift; sourceTree = "<group>"; };
 		68784EB429BFA2E74455D929 /* SettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSection.swift; sourceTree = "<group>"; };
@@ -306,6 +309,7 @@
 		A950401169672B957B1463AD /* ChristmasAlbumView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChristmasAlbumView.swift; sourceTree = "<group>"; };
 		AC613D431F1E3EA3DD75891F /* PillActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillActions.swift; sourceTree = "<group>"; };
 		B08DAA351BEA6A1E92B63883 /* WhatsAppWebController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsAppWebController.swift; sourceTree = "<group>"; };
+		B08E17042D903B78A6D4273C /* AppRingMascots+Perform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppRingMascots+Perform.swift"; sourceTree = "<group>"; };
 		B241B043223AFBBFB7418A5E /* UploadCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadCanvasView.swift; sourceTree = "<group>"; };
 		B2FDED98F7F6C755A72C97A3 /* SafeWebURL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafeWebURL.swift; sourceTree = "<group>"; };
 		B34EAEA7784E01F5507ACEFF /* whatsapp-bridge.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "whatsapp-bridge.js"; sourceTree = "<group>"; };
@@ -413,6 +417,8 @@
 				40F151269D5C2A28415891DA /* AppRingGeometry.swift */,
 				A34F852240A2B6C497272759 /* AppRingInput.swift */,
 				69C4E9525CA38164B96FC581 /* AppRingItems.swift */,
+				60D5CB03C349E66A0E8AEEA3 /* AppRingMascots.swift */,
+				B08E17042D903B78A6D4273C /* AppRingMascots+Perform.swift */,
 				BCBA6B4F43DF7B9193E7BB72 /* AppRingNavigator.swift */,
 				45EB1EA5932EA8405CE8D939 /* AppRingPreferences.swift */,
 				4EABA2B0F4CFB6E9CD3AC46C /* AppRingPreview.swift */,
@@ -810,6 +816,8 @@
 				111420E4AD75249B66B406FF /* AppRingGeometry.swift in Sources */,
 				8FAC015EB481CE99352EBC0E /* AppRingInput.swift in Sources */,
 				F9F108DC7D152484C481A5DC /* AppRingItems.swift in Sources */,
+				6A2664B9833C01CA4FD5FA43 /* AppRingMascots+Perform.swift in Sources */,
+				A5BF209403CC275128CFD2EE /* AppRingMascots.swift in Sources */,
 				65717457519836967B3A682B /* AppRingNavigator.swift in Sources */,
 				C441A3ACC453A320327D5537 /* AppRingPreferences.swift in Sources */,
 				3362F9CAF29FF096A645784D /* AppRingPreview.swift in Sources */,

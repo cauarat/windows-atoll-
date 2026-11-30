@@ -48,10 +48,13 @@ extension RadialAction {
             #endif
         case .playPause, .nextTrack, .previousTrack:
             #if !APPSTORE
+            // Through the card's own controller rather than the system's
+            // player directly: Notchy's Christmas music is a player too, and
+            // these used to reach past it to whatever else was loaded.
             switch self {
-            case .playPause:     NowPlayingController.shared.togglePlay()
-            case .nextTrack:     NowPlayingController.shared.nextTrack()
-            case .previousTrack: NowPlayingController.shared.previousTrack()
+            case .playPause:     MusicController.shared.playPause()
+            case .nextTrack:     MusicController.shared.nextTrack()
+            case .previousTrack: MusicController.shared.previousTrack()
             default: break
             }
             #endif

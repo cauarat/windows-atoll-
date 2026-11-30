@@ -322,27 +322,27 @@ final class IslandWindowController: NSWindowController {
         guard let i = IslandTabLayout.slot(at: p, slots: slots.count) else { return }
         switch slots[i] {
         case .mochi:
-            openFromTab(.overview)
+            openByRequest(.overview)
         case .cue:
             if FocusTimer.shared.isActive {
-                openFromTab(.timer)
+                openByRequest(.timer)
             } else {
-                openFromTab(nil)
+                openByRequest(nil)
                 IslandEdgeAction.hydration.perform()
             }
         case .character(let id):
-            openFromTab(nil)
+            openByRequest(nil)
             openPill(id)
         case .pinned(let action):
             if let builtIn = IslandEdgeAction(rawValue: action) {
                 // Hydration and the Agenda only set the view, so the island
                 // has to be up first; the rest open panels of their own.
-                if builtIn == .hydration || builtIn == .agenda { openFromTab(nil) }
+                if builtIn == .hydration || builtIn == .agenda { openByRequest(nil) }
                 builtIn.perform()
             } else {
                 // `openPill` sets the view and assumes an open island: the
                 // ring, where it was written, only exists while one is.
-                openFromTab(nil)
+                openByRequest(nil)
                 openPill(action)
             }
         case .add:
@@ -351,14 +351,15 @@ final class IslandWindowController: NSWindowController {
         }
     }
 
-    /// Opens the island from its tab, as a click on the resting bar does —
-    /// by hand, so leaving folds it back — then shows `view` if one is asked.
+    /// Opens the island because something outside it was clicked — a slot of
+    /// its tab, a mascot on the app ring — as a click on the resting bar does:
+    /// by hand, so leaving folds it back. Then shows `view` if one is asked.
     ///
     /// The card is centred on the tab, so a slot near either end of a tall
     /// tab is outside it, and the pointer that clicked is not on the card it
     /// opened. `HoverGate` holds the card until the pointer has been on it;
     /// without that the next poll read a leave and folded it at once.
-    private func openFromTab(_ view: IslandView?) {
+    func openByRequest(_ view: IslandView?) {
         guard state.isEnabled, !grab.isCarrying else { return }
         state.tabPickerOpen = false
         if fsm.state != .home { fsm.click() }

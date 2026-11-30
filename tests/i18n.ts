@@ -64,6 +64,7 @@ const PARITY_TABLES = [
   "NotchBuddy/Sources/App/MochiCharacter.swift",
   "NotchBuddy/Sources/App/Radial/RadialAction.swift",
   "NotchBuddy/Sources/App/Radial/AppRingCatalog.swift",
+  "NotchBuddy/Sources/App/Radial/AppRingMascots.swift",
   "NotchBuddy/Sources/App/IslandEdgeAction.swift",
   "NotchBuddy/Sources/App/PillCatalog.swift",
   "NotchBuddy/Sources/App/PillPresence.swift",

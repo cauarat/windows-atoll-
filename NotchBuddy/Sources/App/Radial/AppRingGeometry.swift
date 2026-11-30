@@ -161,6 +161,15 @@ struct AppRingGeometry: Equatable, Sendable {
     /// window tiles, the magnified icons and a margin for their shadows.
     var reach: CGFloat { outer + AppRingCatalog.fanGap + 52 + 34 }
 
+    /// How far from its centre the ring needs the screen to go on: the band,
+    /// and a fan's depth beyond it with its focused item grown. The ring is
+    /// placed by this rather than by `outer`, or one opened against an edge
+    /// fans out off the screen — and the Notchy slot and the mascots, the
+    /// slots that have fans, stand together on its left.
+    var placementRadius: CGFloat {
+        outer + AppRingCatalog.fanGap + AppRingCatalog.fanItemSize * AppRingCatalog.fanAnchorScale
+    }
+
     // MARK: Placement
 
     /// Moves a centre just enough for the ring to stay `screenMargin` inside
@@ -192,7 +201,7 @@ extension AppRingGeometry {
         var out: [String] = []
         for count in [1, 6, 8, 9, 12, 13, 15, 16, 20, 24, 30] {
             let g = AppRingGeometry(slotCount: count)
-            out.append("ring.\(count)\ttier=\(g.tier) radius=\(n(g.radius)) inner=\(n(g.inner)) outer=\(n(g.outer)) reach=\(n(g.reach))")
+            out.append("ring.\(count)\ttier=\(g.tier) radius=\(n(g.radius)) inner=\(n(g.inner)) outer=\(n(g.outer)) reach=\(n(g.reach)) placement=\(n(g.placementRadius))")
         }
         let g = AppRingGeometry(slotCount: 15)
         for i in 0..<g.tier {
