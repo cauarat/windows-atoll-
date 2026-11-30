@@ -1194,6 +1194,39 @@ final class AppState: ObservableObject {
         stateOverride ?? focusTask?.state ?? .idle
     }
 
+    /// Who is awake, pill by pill, as `PillPresenceWatcher` last worked it out.
+    /// A pill that is not in here is awake.
+    @Published var pillPresence: [String: PillPresence] = [:]
+
+    func presence(of pillID: String?) -> PillPresence {
+        guard let pillID else { return .awake }
+        return pillPresence[pillID] ?? .awake
+    }
+
+    /// Whether the island's own Mochi follows the pill he is wearing to sleep
+    /// right now, and whose sleep that is.
+    var wornPresence: PillPresence {
+        guard stateOverride == nil,
+              IslandOwner.wearsPresence(view: view, expanded: mode == .expanded) else { return .awake }
+        return presence(of: characterOwnerID)
+    }
+
+    /// What the island's own Mochi shows: `effectiveState`, asleep when the
+    /// pill he is wearing is not in use and has nothing to say.
+    ///
+    /// `effectiveState` stays the pill's real state — hit-testing, the hooks
+    /// and Home read that. This is only what is drawn.
+    var displayState: BotState {
+        effectiveState.shown(wornPresence)
+    }
+
+    /// The colour that goes with `displayState`: `characterOwnerColor`, faded
+    /// while that pill's service cannot be reached.
+    var displayOwnerColor: String? {
+        guard let brand: String = characterOwnerColor else { return nil }
+        return PillPresenceRules.bodyHex(brand, wornPresence)
+    }
+
     // MARK: - Task management
 
     func addTask(_ task: AgentTask) {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A mascot nobody is using sleeps.** Now Playing closes its eyes while nothing plays. Mattermost, Ato and WhatsApp sleep, and turn grey, while they are disconnected — so a service that dropped is visible at a glance, in the side tab, the bar and the notch, on every platform. A message waiting still shows, connected or not, and a mascot is given three seconds before it nods off, so a track change is not a nap.
 - **A card opened from the side tab stays open.** Clicking a mascot or button near the top or bottom of the tab opened its card and folded it again at once: the card opens centred on the tab, away from the pointer that clicked. It now stays until the pointer has been on it and left, or until its X or Escape closes it.
 
 ## 0.1.35 — November 29, 2026

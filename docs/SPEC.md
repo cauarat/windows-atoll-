@@ -243,7 +243,22 @@ de ces tables.
 
 Halo derrière le bonhomme : dégradé radial couleur de l'état, opacité 0,2 à 0,6 selon l'état (`glow`, `go`), flou 6.
 
-Correspondance avec les vrais événements : voir `INTEGRATIONS.md`. `sleeping` = aucune tâche depuis 10 min et island ouverte manuellement ; `ratelimit` = limite d'usage signalée par Claude Code.
+Correspondance avec les vrais événements : voir `INTEGRATIONS.md`. `ratelimit` = limite d'usage signalée par Claude Code. `sleeping` n'est jamais l'état d'une pastille : c'est ce qu'on dessine quand elle ne sert pas (ci-dessous).
+
+### Qui dort (`PillPresence`)
+
+Un personnage dont personne ne se sert dort : yeux fermés, respiration, « z ». Règle pure, `PillPresence.swift` et son jumeau `windows/src/core/pillPresence.ts`, tenus à la même table (`tests/fixtures/pill-presence.tsv`, `scripts/test-pill-presence.sh`).
+
+- **En cours de lecture** dort quand rien ne joue.
+- **Mattermost, Ato, WhatsApp** dorment quand le service est injoignable (déconnecté, en échec, QR à scanner) ; le corps vire alors au gris (55 % vers `#6B7079`), ce qui distingue « déconnecté » de « rien à faire ». Pendant une reconnexion le personnage reste comme il était : les clients alternent « échec » et « connexion » en reculant, et un personnage qui se réveillerait à chaque essai ne dirait rien.
+- **Notifications** dort quand aucun service de messages actif n'est connecté.
+- Les sessions d'agents et les personnages du minuteur, du site et de l'eau ne dorment jamais par cette règle : leur état dit déjà tout.
+- Seule une pastille `idle` dort. Un message en attente ou une erreur se voient, connecté ou non.
+- **3 s de grâce** avant de s'endormir (un changement de piste est un instant sans lecture, un socket qui tombe revient souvent en une seconde) ; le réveil est immédiat.
+- L'état de la pastille (`task.state`) n'est jamais modifié : les hooks, la boîte de messages, `IslandOwner` et l'Accueil le lisent. `AppState.displayState` et `MiniBotCanvasView` ne changent que le dessin.
+- Partout où un personnage est dessiné : onglet latéral, grille de la barre compacte, disques du bord, badge de la carte de lecture, copies sur les autres écrans. Le grand Mochi dort avec la pastille qu'il porte au repos et dans les cartes qui sont les siennes (Accueil, message, liste) ; jamais dans le chat, sur le minuteur, ni devant une approbation ou une question (`IslandOwner.wearsPresence`).
+- Ato garde son propre corps : hors ligne (gris, affaissé), paupières closes, avec les « z » du moteur.
+- Debug : `NOTCHY_SEED_PRESENCE=integration_music=asleep,integration_mattermost=offline` fige qui dort.
 
 ### Émotes (`EMOTES`) et déclencheurs réels
 

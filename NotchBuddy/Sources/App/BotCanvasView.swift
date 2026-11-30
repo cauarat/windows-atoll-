@@ -30,7 +30,7 @@ struct BotCanvasView: View {
         guard state.characterOwnerID == MessageSource.ato.pillID,
               state.view != .upload, state.view != .uploading, engine.morph < 0.05 else { return nil }
         let pill: BotState = state.tasks.first { $0.id == MessageSource.ato.pillID }?.state ?? .idle
-        return AtoState.current(state.stateOverride ?? pill)
+        return AtoState.current(state.stateOverride ?? pill, presence: state.wornPresence)
     }
 
     var body: some View {
@@ -55,7 +55,8 @@ struct BotCanvasView: View {
                 // Spelled out rather than `.map(cgColorFromHex)`: a function
                 // reference through Optional.map inside this closure is enough
                 // to tip the type checker over its own time limit.
-                if let hex: String = state.characterOwnerColor {
+                // Faded while that pill's service cannot be reached.
+                if let hex: String = state.displayOwnerColor {
                     engine.bodyColor = cgColorFromHex(hex)
                 } else {
                     engine.bodyColor = nil
@@ -84,7 +85,7 @@ struct BotCanvasView: View {
                     guard AppState.shared.musicPlaying else { return false }
                     guard AppState.shared.activeIntegrations.contains("integration_music") else { return false }
                     let allowed: Set<BotState> = [.idle, .working, .thinking, .searching, .finished]
-                    guard allowed.contains(state.effectiveState) else { return false }
+                    guard allowed.contains(state.displayState) else { return false }
                     if state.mode == .compact { return true }
                     return state.mode == .expanded && state.view == .overview && state.focusId == "integration_music"
                     #else
@@ -112,7 +113,9 @@ struct BotCanvasView: View {
                 engine.drawHandsAndExtras(context: ctx, size: size)
             }
         }
-        .onChange(of: state.effectiveState) { _, newState in
+        // What is drawn, not the pill's own state: asleep when the pill he is
+        // wearing is not in use (`AppState.displayState`).
+        .onChange(of: state.displayState) { _, newState in
             engine.setState(newState)
         }
         .onChange(of: state.view) { _, newView in
@@ -168,7 +171,7 @@ struct BotCanvasView: View {
             engine.greet()
         }
         .onAppear {
-            engine.setState(state.effectiveState, force: true)
+            engine.setState(state.displayState, force: true)
         }
     }
 
@@ -223,12 +226,24 @@ struct MiniBotCanvasView: View {
     /// A level 0…1 turns him to a glass of water at that height — the tab's
     /// water button, the one mini bot with a level. Nil for everyone else.
     var waterLevel: Double? = nil
+    /// Stops the ticker, for a mascot that is mounted but not on screen.
+    var paused: Bool = false
     @StateObject private var engine: BotEngine
 
-    init(task: AgentTask, isDancing: Bool = false, waterLevel: Double? = nil) {
+    /// What the mascot was last dressed for, so its colour is mixed when its
+    /// pill falls asleep or wakes rather than sixty times a second. A class,
+    /// written from inside the canvas without asking SwiftUI to draw again.
+    private final class Worn {
+        var presence: PillPresence?
+        var color = ""
+    }
+    @State private var worn = Worn()
+
+    init(task: AgentTask, isDancing: Bool = false, waterLevel: Double? = nil, paused: Bool = false) {
         self.task = task
         self.isDancing = isDancing
         self.waterLevel = waterLevel
+        self.paused = paused
         _engine = StateObject(wrappedValue: {
             let e = BotEngine()
             e.isMini = true
@@ -241,11 +256,23 @@ struct MiniBotCanvasView: View {
     @StateObject private var ato = AtoBotDriver(lively: false)
 
     var body: some View {
-        TimelineView(.animation) { timeline in
+        TimelineView(.animation(paused: paused)) { timeline in
             Canvas { context, size in
                 let now = timeline.date.timeIntervalSinceReferenceDate
                 let dt = min(0.05, now - engine.lastTime)
                 engine.setDancing(isDancing)
+                // Asleep when the pill is not in use and has nothing to say,
+                // faded when its service cannot be reached (`PillPresence`).
+                // Asked every frame, like the character below — a no-op until
+                // it changes — so every place a mini mascot is drawn sleeps
+                // together: the tab, the bar's grid, the edge discs, the ring.
+                let presence = AppState.shared.presence(of: task.id)
+                engine.setState(task.state.shown(presence))
+                if worn.presence != presence || worn.color != task.color {
+                    worn.presence = presence
+                    worn.color = task.color
+                    engine.bodyColor = cgColorFromHex(PillPresenceRules.bodyHex(task.color, presence))
+                }
                 // Every frame, not in `init` where `bodyColor` is set: a mini
                 // bot's canvas is only rebuilt when the pill list changes, so a
                 // character chosen in Settings would otherwise not show up until
@@ -258,20 +285,19 @@ struct MiniBotCanvasView: View {
                 // Ato wears its own mascot, not a Mochi in Ato's colour — but
                 // looks around, blinks and reacts as this engine does.
                 if task.id == MessageSource.ato.pillID {
-                    let frame = ato.frame(now: now, state: AtoState.current(task.state),
+                    let frame = ato.frame(now: now, state: AtoState.current(task.state, presence: presence),
                                           reaction: AtoReaction.from(engine))
                     AtoBotView.draw(frame, in: ctx, size: size,
                                     festive: engine.character.festive, time: now)
+                    // The engine's own "z"s over Ato's body, as on the big one.
+                    engine.drawParticlesOnly(context: ctx, size: size)
                     return
                 }
                 engine.draw(context: ctx, size: size)
             }
         }
-        .onChange(of: task.state) { _, newState in
-            engine.setState(newState)
-        }
         .onAppear {
-            engine.setState(task.state, force: true)
+            engine.setState(task.state.shown(AppState.shared.presence(of: task.id)), force: true)
             if let emote = task.emote {
                 engine.setPermanentEmote(emote)
             }

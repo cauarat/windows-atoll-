@@ -63,6 +63,17 @@ enum IslandOwnerTests {
         }
     }
 
+    /// Where the one Mochi sleeps with his pill, for the TypeScript twin.
+    static func dumpWears() {
+        for view in IslandView.allCases {
+            for expanded in [false, true] {
+                print([view.rawValue, expanded ? "1" : "0",
+                       IslandOwner.wearsPresence(view: view, expanded: expanded) ? "1" : "0"]
+                        .joined(separator: "\t"))
+            }
+        }
+    }
+
     static func dump() {
         for attachments in [0, 1, 3] {
             for notice in [false, true] {
@@ -78,7 +89,21 @@ enum IslandOwnerTests {
 
     static func main() {
         if CommandLine.arguments.contains("--dump-owner") { dumpOwner(); return }
+        if CommandLine.arguments.contains("--dump-wears") { dumpWears(); return }
         if CommandLine.arguments.contains("--dump") { dump(); return }
+
+        print("")
+        print("He sleeps with his pill at rest, and only in the pill's own cards when open")
+        checkTrue("at rest he is his pill's mascot, whatever view is underneath",
+                  IslandView.allCases.allSatisfy { IslandOwner.wearsPresence(view: $0, expanded: false) })
+        checkTrue("Home, open", IslandOwner.wearsPresence(view: .overview, expanded: true))
+        checkTrue("a message card", IslandOwner.wearsPresence(view: .message, expanded: true))
+        checkTrue("a message list", IslandOwner.wearsPresence(view: .messages, expanded: true))
+        checkTrue("never beside an approval", !IslandOwner.wearsPresence(view: .approval, expanded: true))
+        checkTrue("never beside a question", !IslandOwner.wearsPresence(view: .question, expanded: true))
+        checkTrue("never in the chat", !IslandOwner.wearsPresence(view: .prompt, expanded: true))
+        checkTrue("never on the timer", !IslandOwner.wearsPresence(view: .timer, expanded: true))
+        checkTrue("never while he greets", !IslandOwner.wearsPresence(view: .greeting, expanded: true))
 
         print("")
         print("A message list wears the service it is showing")

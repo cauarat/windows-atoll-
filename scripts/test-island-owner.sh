@@ -43,4 +43,7 @@ TABLE="$TEST_DIR/swift-heights.tsv" node --no-warnings --experimental-strip-type
 
 # Whose face the island wears: an Ato card has to wear Ato on Windows too.
 "$TEST_DIR/island-owner-tests" --dump-owner > "$TEST_DIR/swift-owners.tsv"
-OWNERS="$TEST_DIR/swift-owners.tsv" node --no-warnings --experimental-strip-types tests/island-owner-parity.ts
+# …and where he sleeps with the pill he is wearing (`wearsPresence`).
+"$TEST_DIR/island-owner-tests" --dump-wears > "$TEST_DIR/swift-wears.tsv"
+OWNERS="$TEST_DIR/swift-owners.tsv" WEARS="$TEST_DIR/swift-wears.tsv" \
+    node --no-warnings --experimental-strip-types tests/island-owner-parity.ts

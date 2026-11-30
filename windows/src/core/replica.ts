@@ -16,6 +16,7 @@ import { drawModeFor } from "./fold";
 import { islandSize, type BotEmoteName, type BotStateName, type IslandMode, DEFAULT_TAB_SLOTS } from "./layout";
 import type { TimerKind } from "./timer";
 import type { ConnectionState } from "./bridge";
+import type { PillPresence } from "./pillPresence";
 import type { AtoState } from "../ato/bot";
 import type { EyeShape } from "../mochi/engine";
 
@@ -90,6 +91,8 @@ export interface RestingState {
   others: RestingTask[];
   /** Ato's connection, which its mini orb shows. */
   atoConnection: ConnectionState | null;
+  /** Who is asleep, pill by pill (`State.pillPresence`): the copies' mascots sleep with the island's. */
+  presence: Record<string, PillPresence>;
   /**
    * Docked, the column the tab holds — `AppState.tabSlots` — with the task a
    * character slot draws; empty elsewhere. A copy draws the same column.
@@ -129,6 +132,7 @@ export const QUIET: RestingState = {
   sip: null,
   others: [],
   atoConnection: null,
+  presence: {},
 };
 
 /** What a copy draws, and how big. */

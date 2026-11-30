@@ -678,7 +678,7 @@ struct BotPlacement: View {
                 Circle()
                     .fill(RadialGradient(
                         gradient: Gradient(stops: [
-                            .init(color: botGlowColor(state.effectiveState), location: 0),
+                            .init(color: botGlowColor(state.displayState), location: 0),
                             .init(color: .clear, location: 0.62)
                         ]),
                         center: .center,
@@ -687,9 +687,9 @@ struct BotPlacement: View {
                     ))
                     .frame(width: diameter * 2.2, height: diameter * 2.2)
                     .blur(radius: 6)
-                    .opacity(botGlowOpacity(state.effectiveState))
+                    .opacity(botGlowOpacity(state.displayState))
                     .position(x: cx, y: cy)
-                    .animation(.easeInOut(duration: 0.4), value: state.effectiveState)
+                    .animation(.easeInOut(duration: 0.4), value: state.displayState)
             }
 
             // Uploading: no particle overhang (no hearts during upload), positioned directly at cy.

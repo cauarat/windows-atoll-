@@ -3109,7 +3109,7 @@ export class Island {
     this.confusedRecovery = window.setTimeout(() => {
       this.confusedRecovery = null;
       State.stateOverride = null;
-      this.engine.setState(State.effectiveState);
+      this.engine.setState(State.displayState);
       if (State.view === "confused") {
         const fallback = State.defaultView();
         this.setView(this.prevViewBeforeConfused === "confused" ? fallback : this.prevViewBeforeConfused);
@@ -3291,14 +3291,14 @@ export class Island {
     if (State.mode === "expanded" && State.view !== "uploading" && !greetingActive
         && !this.uploadActive && !this.charactersOff && !screen) {
       const d = p.diameter;
-      const color = botGlowColor(State.effectiveState);
+      const color = botGlowColor(State.displayState);
       this.botGlow.style.display = "block";
       this.botGlow.style.width = `${d * 2.2}px`;
       this.botGlow.style.height = `${d * 2.2}px`;
       this.botGlow.style.left = `${this.botCx.value - d * 1.1}px`;
       this.botGlow.style.top = `${this.botCy.value - d * 1.1}px`;
       this.botGlow.style.background = `radial-gradient(circle, ${color} 0%, transparent 62%)`;
-      this.botGlow.style.opacity = String(botGlowOpacity(State.effectiveState));
+      this.botGlow.style.opacity = String(botGlowOpacity(State.displayState));
     } else {
       this.botGlow.style.display = "none";
     }
@@ -3357,7 +3357,7 @@ export class Island {
     if (exists && !this.rowLive) {
       this.rowEngine = new BotEngine();
       this.rowAto = new AtoDriver(true);
-      this.rowEngine.setState(State.effectiveState, true);
+      this.rowEngine.setState(State.displayState, true);
     }
     this.rowLive = exists;
     return exists ? this.rowEngine : null;
@@ -3405,7 +3405,8 @@ export class Island {
     // The owner of the *view*, not whoever holds focus — `characterOwnerId`.
     // An Ato card is Ato's whichever pill was clicked last, as on the Mac.
     const owner = State.characterOwnerId;
-    const ownerColor = State.characterOwnerColor;
+    // Faded while that pill's service cannot be reached.
+    const ownerColor = State.displayOwnerColor;
     engine.bodyColor = ownerColor ? hexToRGB(ownerColor) : null;
     // Pushed every frame, like bodyColor above: the user can change characters
     // in Settings while the island is open, and a value read once would go stale.
@@ -3440,7 +3441,7 @@ export class Island {
       // Ato's own state, as on the Mac: the pill's, unless something overrides
       // the island (a dizzy spell), whatever else holds focus.
       const pill = State.tasks.find((t) => t.id === ATO_PILL)?.state ?? "idle";
-      const asked = atoStateFor(State.stateOverride ?? pill, State.messageStatus.ato?.state);
+      const asked = atoStateFor(State.stateOverride ?? pill, State.messageStatus.ato?.state, State.wornPresence);
       // Reacting as Mochi would: the engine above has run every hover, slap and emote.
       const nowS = performance.now() / 1000;
       // Asked even when nothing is drawn: the orb keeps its own clock, and one
@@ -3476,7 +3477,7 @@ export class Island {
     const calm: BotStateName[] = ["idle", "working", "thinking", "searching", "finished"];
     return State.media.isPlaying
       && State.settings.activeIntegrations.includes("integration_music")
-      && calm.includes(State.effectiveState)
+      && calm.includes(State.displayState)
       && (State.mode === "compact"
         || (State.mode === "expanded" && State.view === "overview" && State.focusId === "integration_music"));
   }
@@ -3653,11 +3654,13 @@ export class Island {
     if (this.tabPress && !tab) this.cancelTabDrag();
 
     syncMiniBotStates(State.tasks);
-    this.engine.setState(State.effectiveState);
+    // What is drawn, not the pill's own state: asleep when the pill he is
+    // wearing is not in use (`State.displayState`).
+    this.engine.setState(State.displayState);
     // The row's Mochi follows the same state for as long as he exists, as the
     // Mac's `BotCanvasView` does from the moment the island builds its views —
     // a "finished" while folded is no spark kept for later.
-    this.liveRow()?.setState(State.effectiveState);
+    this.liveRow()?.setState(State.displayState);
     this.publishResting();
   }
 
@@ -3676,11 +3679,12 @@ export class Island {
     const ato = State.tasks.find((t) => t.id === ATO_PILL)?.state ?? "idle";
     const resting: RestingState = {
       mode: State.mode,
-      botState: State.effectiveState,
+      botState: State.displayState,
       owner,
-      ownerColor: State.characterOwnerColor,
+      ownerColor: State.displayOwnerColor,
       dancing: this.dancing,
-      ato: owner === ATO_PILL ? atoStateFor(State.stateOverride ?? ato, State.messageStatus.ato?.state) : null,
+      ato: owner === ATO_PILL
+        ? atoStateFor(State.stateOverride ?? ato, State.messageStatus.ato?.state, State.wornPresence) : null,
       water: this.glass ? { level: Hydration.level, paused: Hydration.paused } : null,
       // The moment it ends rather than what is left, so nothing changes from
       // one second to the next while it runs.
@@ -3697,6 +3701,7 @@ export class Island {
         id: t.id, color: t.color, state: t.state, emote: t.emote ?? null, miniEye: t.miniEye ?? null,
       })),
       atoConnection: State.messageStatus.ato?.state ?? null,
+      presence: { ...State.pillPresence },
       tabSlots: this.anchorGeom.dock ? this.restingTabSlots() : [],
       tabWearer: State.settings.tabCharacter === "automatic" ? null : State.settings.tabCharacter,
       tabMascots: State.settings.tabMascots ?? [],

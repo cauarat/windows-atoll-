@@ -7,6 +7,7 @@
 
 import type { BotStateName } from "../core/layout";
 import type { ConnectionState } from "../core/bridge";
+import type { PillPresence } from "../core/pillPresence";
 import type { BotEngine } from "../mochi/engine";
 import { isFestiveEyewear, type MochiFestive } from "../mochi/character";
 import { atoPaint, drawFestive, festiveBody, festiveClip } from "../mochi/festive";
@@ -22,7 +23,12 @@ export const ATO_PILL = "integration_ato";
  * not an error here: a dizzy Ato is itself, with a Mochi's spiral eyes and its
  * tumble (`reactionFrom`).
  */
-export function atoStateFor(state: BotStateName, connection: ConnectionState | undefined): AtoState {
+export function atoStateFor(
+  state: BotStateName, connection: ConnectionState | undefined, presence: PillPresence = "awake",
+): AtoState {
+  // Once the mascot is shown as offline it stays offline through the retries
+  // too: the client alternates "failed" and "connecting" while it backs off.
+  if (presence === "offline") return "offline";
   // Unreachable is offline whatever the pill says; connecting is thinking.
   if (connection === "connecting") return "thinking";
   if (connection && connection !== "connected") return "offline";
@@ -65,7 +71,10 @@ export function reactionFrom(e: BotEngine): AtoReaction {
   // The engine turns its look into a head turn of 0.62 and a nod of 0.5, eyes
   // up for a positive nod; Ato's look is ±1, +y down.
   return {
-    look: { x: e.yaw / 0.62, y: -e.pitch / 0.5 }, lid: e.open, eye, blush: e.blush, eyeScale: e.es,
+    look: { x: e.yaw / 0.62, y: -e.pitch / 0.5 },
+    // A sleeping engine draws closed eyes of its own and leaves `open` alone;
+    // Ato has only its lids.
+    lid: e.state === "sleeping" ? 0 : e.open, eye, blush: e.blush, eyeScale: e.es,
     ox: e.ox, oy: e.oy, sx: e.sx, sy: e.sy, tilt: e.tilt, roll: e.roll,
   };
 }
