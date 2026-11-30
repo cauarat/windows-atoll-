@@ -283,6 +283,7 @@
 "%lld selected displays are not connected right now — the choice is kept for when it is back." = "%lld pantallas seleccionadas no están conectadas ahora mismo — la elección se guarda para cuando vuelvan.";
 "Mochi rests at the top of every display you allow. She opens, and shows notifications, on the one your pointer is on." = "Mochi descansa en la parte de arriba de cada pantalla que permitas. Se abre, y muestra las notificaciones, en aquella donde esté tu puntero.";
 "Last message" = "Último mensaje";
+"Pill in focus" = "Píldora en foco";
 "Notifications" = "Notificaciones";
 "Timer" = "Temporizador";
 "Home is the focus timer." = "Inicio es el temporizador de concentración.";

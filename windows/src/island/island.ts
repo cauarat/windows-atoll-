@@ -31,7 +31,7 @@ import { PageHost } from "./pageHost";
 import { Sound } from "../core/sound";
 import { opensTarget, opensTargetAt, type PillClick } from "../core/pillOpen";
 import {
-  ALWAYS_LOADED_PILL, INTEGRATION_AGENTS, NOTIFICATIONS_PILL, State, sourceForPill, type AgentTask } from "../core/state";
+  CLAUDE_CODE_PILL, INTEGRATION_AGENTS, NOTIFICATIONS_PILL, State, sourceForPill, type AgentTask } from "../core/state";
 import * as ReplyAttachments from "./replyAttachments";
 import { BotEngine, hexToRGB } from "../mochi/engine";
 import { Greeting, GREETING_COLLAPSE_MS } from "../mochi/greeting";
@@ -1566,7 +1566,7 @@ export class Island {
    * resolved in Rust, which is where their address is kept.
    */
   private openPillTarget(id: string) {
-    if (id === ALWAYS_LOADED_PILL) {
+    if (id === CLAUDE_CODE_PILL) {
       void Bridge.openInVSCode(State.focusTask?.sessionCwd ?? null);
       return;
     }

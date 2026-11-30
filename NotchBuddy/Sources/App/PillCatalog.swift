@@ -71,11 +71,11 @@ enum PillCatalog {
     // All declared pills in display order.
     static let all: [PillDefinition] = [
         // ── Where you code ───────────────────────────────────────────────────
-        // Always loaded, and the only one that is. `HookServer` routes every
-        // Claude Code session to this id, and the session card reads its name
-        // and colour from here — without an entry a live session draws as an
-        // unconfigured stranger. It used to be loaded because it happened to
-        // be `mainPillId`; now it is loaded because it is this one.
+        // `HookServer` routes every Claude Code session to this id, and the
+        // session card reads its name and colour from here — without an entry
+        // a live session draws as an unconfigured stranger. On the App Store
+        // build it is always loaded; everywhere else it is not a pill at all,
+        // only where a session lands while it lasts (`available`, below).
         //
         // Named for what it is. "VS Code" was the editor it was first wired
         // to, and it has not meant that for a long time.
@@ -110,22 +110,38 @@ enum PillCatalog {
     /// every other pill id: never rename it.
     static let notificationsID = "integration_notifications"
 
-    /// Pills available in the current build target.
+    /// Where `HookServer` puts a Claude Code session. A contract value.
+    static let claudeCodeID = "integration_claude"
+
+    /// Pills available in the current build target: the ones Settings offers,
+    /// the tab and the edge ring can hold, and a character can be chosen for.
+    ///
+    /// Outside the App Store, Claude Code is not one of them (the owner's
+    /// call, 2026-11-30). It used to sit in the island for good — the default
+    /// Mochi, a row in Settings marked "Always on", a face in the tab — for
+    /// somebody whose Notchy is their messages and their music and who never
+    /// ran a session through it. Its definition stays in `all`: a session the
+    /// hooks announce still appears while it lasts, named and coloured from
+    /// it, the way Cursor's and Codex's do, and leaves when it ends.
     static var available: [PillDefinition] {
         #if APPSTORE
         all.filter { !$0.githubOnly }
         #else
-        all
+        all.filter { $0.id != claudeCodeID }
         #endif
     }
 
-    /// The pill that loads whether or not it was switched on, because the
-    /// hook server needs somewhere to put a session that just arrived.
-    ///
-    /// This replaces `mainPillId`, which was a choice between four editors
-    /// when there were four. With one, the choice was a picker with a single
-    /// option — so it is a constant, and it costs none of the four slots.
-    static let alwaysLoadedID = "integration_claude"
+    /// The pill that loads whether or not it was switched on — on the App
+    /// Store build, where Claude Code is the only pill there is and an island
+    /// without it would be empty. Nil everywhere else: nothing is loaded that
+    /// the user did not switch on.
+    static var alwaysLoadedID: String? {
+        #if APPSTORE
+        return claudeCodeID
+        #else
+        return nil
+        #endif
+    }
 
     /// Looks up a definition by task ID (nil if not in catalog).
     static func definition(for id: String) -> PillDefinition? {

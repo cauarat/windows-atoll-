@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Claude Code is no longer a pill.** It sat in the island for good — the default Mochi, a row in Settings marked "Always on" — whether or not you ever ran a session through Notchy. It is gone from the tab, the bar and Settings. A Claude Code session still appears while it runs, with its approvals and questions, and leaves when it ends. At rest Mochi wears your Notifications pill, or the first pill you have on; Home's "Claude Code" choice is now called "Pill in focus" and shows what it always did. The last pill that is on cannot be switched off.
 - **A mascot nobody is using sleeps.** Now Playing closes its eyes while nothing plays. Mattermost, Ato and WhatsApp sleep, and turn grey, while they are disconnected — so a service that dropped is visible at a glance, in the side tab, the bar and the notch, on every platform. A message waiting still shows, connected or not, and a mascot is given three seconds before it nods off, so a track change is not a nap.
 - **A card opened from the side tab stays open.** Clicking a mascot or button near the top or bottom of the tab opened its card and folded it again at once: the card opens centred on the tab, away from the pointer that clicked. It now stays until the pointer has been on it and left, or until its X or Escape closes it.
 

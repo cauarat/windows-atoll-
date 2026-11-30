@@ -126,20 +126,13 @@ function approvalTarget(tool: string, input: Record<string, unknown>): string {
   return tool;
 }
 
+/**
+ * The session's task, made by its first event: Claude Code is not a pill, so
+ * nothing is waiting for it (`State.upsertWorkspaceTask`). It used to be, and
+ * an event for a task that was not there was dropped without a word.
+ */
 function upsert(projectName: string, cwd: string) {
-  const t = State.tasks.find((x) => x.id === CLAUDE_ID);
-  if (!t) return;
-  t.name = projectName;
-  if (cwd) t.sessionCwd = cwd;
-}
-
-function clearSession() {
-  const t = State.tasks.find((x) => x.id === CLAUDE_ID);
-  if (!t) return;
-  t.steps = [];
-  t.stepIndex = 0;
-  t.name = "VS Code";
-  t.pillBadge = null;
+  State.upsertWorkspaceTask(projectName, cwd);
 }
 
 export function registerHookHandlers(island: Island) {
@@ -263,12 +256,9 @@ function handleHook(island: Island, payload: HookPayload) {
       break;
 
     case "SessionEnd":
-      if (isExternalAgent) {
-        State.removeTask(agentId);
-      } else {
-        State.updateTask(agentId, "idle");
-        clearSession();
-      }
+      // The session is over and its task goes with it, an agent's or Claude
+      // Code's alike — `HookServer`'s `SessionEnd`.
+      State.removeTask(agentId);
       break;
 
     case "SubagentStart":
