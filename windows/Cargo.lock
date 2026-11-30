@@ -667,6 +667,7 @@ name = "coucou"
 version = "0.1.35"
 dependencies = [
  "arboard",
+ "dbus",
  "futures-util",
  "gtk",
  "image",

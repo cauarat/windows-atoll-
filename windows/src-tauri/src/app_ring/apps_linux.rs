@@ -193,13 +193,46 @@ fn quoted(list: &str) -> Vec<String> {
 
 /// What the desktop keeps pinned, in its order.
 pub fn pinned() -> Vec<PinnedApp> {
-    let Some(list) = said("gsettings", &["get", "org.gnome.shell", "favorite-apps"]) else { return Vec::new() };
+    // Each desktop keeps its pins its own way: GNOME's dash in its settings,
+    // Plasma's task manager in the panel's own file.
+    let plasma = std::env::var("XDG_CURRENT_DESKTOP").map(|d| d.to_uppercase().contains("KDE")).unwrap_or(false);
+    let ids = if plasma {
+        let config = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_absolute())
+            .unwrap_or_else(|| platform::home_dir().join(".config"));
+        std::fs::read_to_string(config.join("plasma-org.kde.plasma.desktop-appletsrc")).map(|text| plasma_launchers(&text)).unwrap_or_default()
+    } else {
+        said("gsettings", &["get", "org.gnome.shell", "favorite-apps"]).map(|list| quoted(&list)).unwrap_or_default()
+    };
     let known = entries();
-    quoted(&list)
-        .into_iter()
+    ids.into_iter()
         .filter_map(|id| known.iter().find(|e| e.id == id))
         .map(|e| PinnedApp { app_id: Some(e.id.clone()), path: e.file.clone(), label: e.name.clone() })
         .collect()
+}
+
+/// The launchers Plasma's task manager keeps pinned, as its panel's settings
+/// file lists them (`launchers=applications:firefox.desktop,…`): the entries'
+/// ids, in its order. A role — `preferred://browser` — names no app and is
+/// left out, and a panel that was never changed lists nothing.
+fn plasma_launchers(text: &str) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let Some(list) = line.trim().strip_prefix("launchers=") else { continue };
+        for item in list.split(',') {
+            let item = item.trim().split('?').next().unwrap_or_default();
+            let id = match item.strip_prefix("applications:") {
+                Some(id) => id,
+                None if item.starts_with("file://") && item.ends_with(".desktop") => item.rsplit('/').next().unwrap_or_default(),
+                None => continue,
+            };
+            if !id.is_empty() && !ids.iter().any(|known| known == id) {
+                ids.push(id.to_string());
+            }
+        }
+    }
+    ids
 }
 
 /// The app that is always on the ring, at 12 o'clock: the file manager the
@@ -711,6 +744,13 @@ mod tests {
         assert_eq!(inherited("[Icon Theme]\nName=Yaru\nInherits=Humanity,hicolor\nDirectories=16x16/apps\n"), ["Humanity", "hicolor"]);
         assert_eq!(inherited("[Icon Theme]\nInherits = Adwaita , hicolor ,\n"), ["Adwaita", "hicolor"]);
         assert!(inherited("[Icon Theme]\nName=hicolor\n").is_empty());
+    }
+
+    #[test]
+    fn plasmas_panel_lists_its_pinned_launchers() {
+        let file = "[Containments][2][Applets][5]\nplugin=org.kde.plasma.icontasks\n\n[Containments][2][Applets][5][Configuration][General]\nlaunchers=applications:org.kde.dolphin.desktop,preferred://browser,file:///usr/share/applications/org.kde.konsole.desktop,applications:firefox.desktop?wmClass=firefox,applications:org.kde.dolphin.desktop\nshowOnlyCurrentDesktop=false\n";
+        assert_eq!(plasma_launchers(file), ["org.kde.dolphin.desktop", "org.kde.konsole.desktop", "firefox.desktop"]);
+        assert!(plasma_launchers("[General]\nfoo=bar\n").is_empty());
     }
 
     #[test]

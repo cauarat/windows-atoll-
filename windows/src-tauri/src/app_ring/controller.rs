@@ -16,6 +16,12 @@
 //! was in keeps the caret it had, and bringing another forward afterwards is
 //! one step rather than a negotiation.
 //!
+//! Under Wayland nothing outside a window says where the pointer is, so the
+//! order is the other way round there (`Message::Summon`): the desktop's
+//! shortcut puts the window up empty, the page says where the pointer is the
+//! moment its surface is under it, and the ring opens at that point. From
+//! then on the window reports the pointer and its page the keys.
+//!
 //! It listens when Settings says so (`appRing` in settings.json, `apply`),
 //! and in a debug build when NOTCHY_RING names a trigger.
 
@@ -60,6 +66,12 @@ pub enum Message {
     Painted(u64),
     /// The ring's page has loaded and is listening.
     PageReady,
+    /// The desktop's shortcut went down or came up, where nothing says where
+    /// the pointer is (Wayland): when.
+    Summon { down: bool, t: f64 },
+    /// Where the pointer is over the ring's own window, and how large that
+    /// is, in its pixels (Wayland).
+    SurfacePointer { x: f64, y: f64, width: f64, height: f64 },
     /// The island's pills, or what is playing, changed.
     Pills,
     /// An entry of the menu was chosen, by its id, or the menu was put away.
@@ -251,6 +263,11 @@ struct Machine {
     told_after: Option<Duration>,
     /// A ring being drawn out of sight: since when, and until when at most.
     rehearsing: Option<(Instant, Instant)>,
+    /// A ring asked for and not yet opened: its window is up, waiting to be
+    /// told where the pointer is.
+    summons: Option<Summons>,
+    /// The page's own size, as it last said.
+    page_size: Option<(f64, f64)>,
     showing: u64,
     pills: Pills,
     /// Whether the output has a volume to set, asked when the pointer
@@ -265,6 +282,20 @@ struct Machine {
     /// changed under the pointer would move every button after it.
     fan_people: Vec<Person>,
 }
+
+/// A press that came without a place (`Message::Summon`).
+struct Summons {
+    source: Source,
+    /// When it went down, and when it came back up if it already has.
+    t: f64,
+    up: Option<f64>,
+    since: Instant,
+}
+
+/// How long a summoned ring waits to be told where the pointer is before it
+/// opens in the middle of its window: a pointer that is on another display
+/// will never be reported by this one.
+const SUMMONS_WAIT: Duration = Duration::from_millis(300);
 
 /// How long a rehearsal may wait for the page to say it has drawn.
 const REHEARSAL_LIMIT: Duration = Duration::from_secs(6);
@@ -287,24 +318,42 @@ impl Machine {
     /// nor by leaving a pixel of the rehearsal on the screen: both were tried
     /// and measured. Windows' first ring is as quick as its tenth and
     /// rehearses nothing (`input::rehearses`).
+    ///
+    /// Under Wayland a window cannot be put off the screen, and there the
+    /// first ring was worse: asked for and held three seconds, it never
+    /// appeared. So the rehearsal is on the screen and is not seen — the page
+    /// draws it all but transparent (appRing/main.ts) and the window lets the
+    /// pointer through for as long as it lasts.
     fn rehearse(&mut self, core: &RingCore) {
-        if !input::rehearses() || core.is_open() || self.hide_at.is_some() || self.rehearsing.is_some() {
+        if !input::rehearses() || core.is_open() || self.hide_at.is_some() || self.rehearsing.is_some() || self.summons.is_some() {
             return;
         }
-        let attached = monitors::attached(&self.app);
-        let Some(main) = attached.first() else { return };
-        let frame = main.frame();
-        let Some(space) = space_at(&self.app, frame.x + frame.w / 2.0, frame.y + frame.h / 2.0) else { return };
         let Some(win) = self.window() else { return };
+        let on_screen = input::page_says();
+        let space = if on_screen {
+            self.page_space()
+        } else {
+            let attached = monitors::attached(&self.app);
+            let Some(main) = attached.first() else { return };
+            let frame = main.frame();
+            let Some(space) = space_at(&self.app, frame.x + frame.w / 2.0, frame.y + frame.h / 2.0) else { return };
+            space
+        };
         let snapshot = engine::rehearsal(self, space.work);
-        let (width, height) = (space.width.round().max(1.0), space.height.round().max(1.0));
-        let _ = win.set_position(PhysicalPosition::new(-(width as i32) - 64, -(height as i32) - 64));
-        let _ = win.set_size(PhysicalSize::new(width as u32, height as u32));
+        if on_screen {
+            input::takes_pointer(false);
+        } else {
+            let (width, height) = (space.width.round().max(1.0), space.height.round().max(1.0));
+            let _ = win.set_position(PhysicalPosition::new(-(width as i32) - 64, -(height as i32) - 64));
+            let _ = win.set_size(PhysicalSize::new(width as u32, height as u32));
+        }
         let _ = win.show();
         self.tell_pills();
         self.emit("ring-show", snapshot);
         let now = Instant::now();
-        self.rehearsing = Some((now, now + REHEARSAL_LIMIT));
+        // Nobody waits on one that is in nobody's way: it gets longer there.
+        let limit = if on_screen { REHEARSAL_LIMIT * 4 } else { REHEARSAL_LIMIT };
+        self.rehearsing = Some((now, now + limit));
     }
 
     /// Puts a rehearsal away, drawn or not: a press does not wait for one.
@@ -316,6 +365,32 @@ impl Machine {
         if let Some(win) = self.window() {
             let _ = win.hide();
         }
+        if input::page_says() {
+            input::takes_pointer(true);
+        }
+    }
+
+    /// A press with no place: the window goes up empty, and the ring opens
+    /// when it is told where the pointer is (`begin`).
+    fn summon(&mut self, source: Source, t: f64) {
+        self.pressed_at = Some(Instant::now());
+        self.read_prefs();
+        input::forget_pointer();
+        self.summons = Some(Summons { source, t, up: None, since: Instant::now() });
+        self.hide_at = None;
+        if let Some(win) = self.ensure_window() {
+            let _ = win.show();
+        }
+    }
+
+    /// The ring's window as the space the ring is laid out in: the page's
+    /// own pixels, from its own corner.
+    fn page_space(&self) -> Space {
+        let (width, height) = self.page_size.unwrap_or_else(|| {
+            let main = monitors::attached(&self.app).first().map(|m| (m.frame(), m.scale().max(0.1)));
+            main.map(|(f, scale)| (f.w / scale, f.h / scale)).unwrap_or((1280.0, 800.0))
+        });
+        Space { x: 0.0, y: 0.0, width, height, scale: 1.0, work: Rect { x: 0.0, y: 0.0, width, height } }
     }
 
     /// Hands the page the island's pills as they were last said.
@@ -554,6 +629,7 @@ impl Machine {
 
     fn hide_window(&mut self) {
         self.hide_at = None;
+        self.summons = None;
         if let Some(win) = self.window() {
             let _ = win.hide();
         }
@@ -719,8 +795,12 @@ impl Host for Machine {
         let (Some(space), Some(win)) = (self.space, self.ensure_window()) else { return };
         self.hide_at = None;
         self.showing = snapshot.seq;
-        let _ = win.set_position(PhysicalPosition::new(space.x.round() as i32, space.y.round() as i32));
-        let _ = win.set_size(PhysicalSize::new(space.width.round().max(1.0) as u32, space.height.round().max(1.0) as u32));
+        // Where the page says where the pointer is, the window is a surface
+        // the compositor sized and placed: there is nothing to move.
+        if !input::page_says() {
+            let _ = win.set_position(PhysicalPosition::new(space.x.round() as i32, space.y.round() as i32));
+            let _ = win.set_size(PhysicalSize::new(space.width.round().max(1.0) as u32, space.height.round().max(1.0) as u32));
+        }
         // Shown before it is told what to draw: a hidden page draws nothing,
         // and it emptied itself when it was last put away, so there is no
         // old ring to flash.
@@ -836,6 +916,8 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
         pressed_at: None,
         told_after: None,
         rehearsing: None,
+        summons: None,
+        page_size: None,
         showing: 0,
         pills: Pills::default(),
         has_volume: false,
@@ -857,7 +939,8 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
 
     loop {
         // Asleep on the channel while there is nothing to follow or to hide.
-        let message = if core.is_open() || host.hide_at.is_some() || host.rehearsing.is_some() {
+        let busy = core.is_open() || host.hide_at.is_some() || host.rehearsing.is_some() || host.summons.is_some();
+        let message = if busy {
             match rx.recv_timeout(Duration::from_millis(16)) {
                 Ok(m) => Some(m),
                 Err(RecvTimeoutError::Timeout) => None,
@@ -886,13 +969,43 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
         if host.rehearsing.is_some_and(|(_, until)| Instant::now() >= until) {
             host.end_rehearsal();
         }
+        if host.summons.as_ref().is_some_and(|s| s.since.elapsed() >= SUMMONS_WAIT) {
+            begin(&mut core, &mut host, None);
+        }
+
     }
+}
+
+/// Opens a summoned ring: where the page says the pointer is, or in the
+/// middle of the window when nobody said. A release that came meanwhile
+/// follows the press, so that a tap is still a tap.
+fn begin(core: &mut RingCore, host: &mut Machine, at: Option<Point>) {
+    let Some(summons) = host.summons.take() else { return };
+    let space = host.page_space();
+    host.space = Some(space);
+    let p = at.unwrap_or(Point { x: space.width / 2.0, y: space.height / 2.0 });
+    core.set_double_press(host.prefs.double_press);
+    core.input(host, Input::Press(summons.source, p, summons.t));
+    if let Some(up) = summons.up {
+        core.input(host, Input::Release(summons.source, p, up));
+    }
+    // Nothing to open after all: the window does not stay up over the screen.
+    if !core.is_open() && host.hide_at.is_none() {
+        host.hide_window();
+    }
+}
+
+/// Where the pointer is in the ring's space, as far as anybody knows.
+fn pointer_now(host: &Machine) -> Option<Point> {
+    let space = host.space?;
+    let (x, y) = input::cursor()?;
+    Some(space.to_ring(x, y))
 }
 
 fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
     // A press does not wait for a rehearsal, and a ring that is turned off
     // has none to finish.
-    if matches!(message, Message::Trigger { down: true, .. } | Message::Preview | Message::Close) {
+    if matches!(message, Message::Trigger { down: true, .. } | Message::Summon { down: true, .. } | Message::Preview | Message::Close) {
         host.end_rehearsal();
     }
     match message {
@@ -949,6 +1062,32 @@ fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
             }
         }
         Message::PageReady => host.rehearse(core),
+        Message::Summon { down: true, t } => {
+            if core.is_open() {
+                // Pressed again while the ring waits for a click.
+                if let Some(p) = pointer_now(host).or(host.space.map(|s| Point { x: s.width / 2.0, y: s.height / 2.0 })) {
+                    core.input(host, Input::Press(Source::Shortcut, p, t));
+                }
+            } else if host.summons.is_none() {
+                host.summon(Source::Shortcut, t);
+            }
+        }
+        Message::Summon { down: false, t } => {
+            if let Some(summons) = host.summons.as_mut() {
+                // Let go before the ring could open: kept for `begin`.
+                summons.up = Some(t);
+                return;
+            }
+            if let Some(p) = pointer_now(host).or(host.space.map(|s| Point { x: s.width / 2.0, y: s.height / 2.0 })) {
+                core.input(host, Input::Release(Source::Shortcut, p, t));
+            }
+        }
+        Message::SurfacePointer { x, y, width, height } => {
+            host.page_size = Some((width, height));
+            if host.summons.is_some() {
+                begin(core, host, Some(Point { x, y }));
+            }
+        }
         Message::Pills => {
             host.read_pills();
             core.pills_changed(host);
@@ -956,6 +1095,11 @@ fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
         Message::Preview => {
             if core.is_open() {
                 core.close(host, false, "preview");
+            }
+            if input::page_says() {
+                // No place to put it yet: the page says where the pointer is.
+                host.summon(Source::Button, now());
+                return;
             }
             let attached = monitors::attached(&host.app);
             let Some(main) = attached.first() else { return };
@@ -1089,7 +1233,7 @@ pub fn ring_menu(webview: tauri::Webview, id: Option<String>) {
 /// Whether the ring can be opened on this machine at all: always on
 /// Windows; on Linux, where there is an X server to listen through.
 /// Settings keeps the pane away where it cannot.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ring_available() -> bool {
     input::available()
 }
@@ -1130,10 +1274,93 @@ pub fn ring_click(webview: tauri::Webview, x: f64, y: f64, right: bool) {
     }
 }
 
+/// A key went down on the ring's page, as the DOM names it. The same rule
+/// as the keyboard hook's and X's grab: Ctrl+, opens the ring's settings,
+/// any other chord is nobody's, and what is left is the ring's.
+#[tauri::command]
+pub fn ring_key(webview: tauri::Webview, key: String, ctrl: bool, alt: bool, meta: bool) {
+    if webview.label() != WINDOW_LABEL || !input::page_says() {
+        return;
+    }
+    if let Some(message) = key_said(&key, ctrl, alt || meta) {
+        send(message);
+    }
+}
+
+fn key_said(key: &str, ctrl: bool, other: bool) -> Option<Message> {
+    if ctrl && !other && key == "," {
+        return Some(Message::OpenSettings);
+    }
+    if ctrl || other {
+        return None;
+    }
+    let key = match key {
+        "ArrowLeft" => Key::Left,
+        "ArrowRight" => Key::Right,
+        "ArrowUp" => Key::Up,
+        "ArrowDown" => Key::Down,
+        "Enter" => Key::Enter,
+        "Escape" => Key::Escape,
+        "Tab" => Key::Tab,
+        "Backspace" => Key::Backspace,
+        // One character is what the key typed; a longer name is a key that
+        // types nothing (Shift, F5, Home).
+        typed if typed.chars().count() == 1 => Key::Text(typed.to_string()),
+        _ => return None,
+    };
+    Some(Message::Key(key))
+}
+
+/// What Settings needs to know of how the ring is opened on this machine.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RingTriggers {
+    /// A mouse button can open it, and the app in front can be told apart
+    /// and brought back.
+    mouse: bool,
+    /// The shortcut is the desktop's to bind: Settings shows it, and the
+    /// system's own settings change it.
+    desktop_shortcut: bool,
+    /// The keys the desktop bound, in its own words.
+    described: Option<String>,
+    /// Why it bound none.
+    refused: Option<String>,
+}
+
+/// Settings › Radial menu, before it draws its rows.
+#[tauri::command(async)]
+pub fn ring_triggers() -> RingTriggers {
+    let desktop = input::desktop_owns_shortcut();
+    let (described, refused) = input::shortcut_standing();
+    RingTriggers { mouse: !desktop, desktop_shortcut: desktop, described, refused }
+}
+
+/// Whether the ring's page is the one to say which keys were typed.
+#[tauri::command]
+pub fn ring_page_says(webview: tauri::Webview) -> bool {
+    webview.label() == WINDOW_LABEL && input::page_says()
+}
+
 /// The ring's shortcut was registered, or let go of: the input layer keeps
 /// its key, to tell whether it is still held.
 pub fn set_shortcut(accelerator: Option<&str>) {
     input::set_shortcut(accelerator);
+}
+
+/// Whether the desktop binds the ring's shortcut, rather than the plugin.
+pub fn desktop_owns_shortcut() -> bool {
+    input::desktop_owns_shortcut()
+}
+
+/// Asks the desktop for the ring's shortcut, or lets go of it.
+pub fn ask_desktop_for_shortcut(accelerator: Option<&str>) {
+    let description = i18n::t(&i18n::current(), "Open the radial menu");
+    input::ask_desktop(accelerator, description);
+}
+
+/// Where the pointer is, for a trigger that does not say: the shortcut's.
+pub fn pointer() -> Option<(f64, f64)> {
+    input::cursor()
 }
 
 /// Whether NOTCHY_RING took over what the ring listens for: a debug run keeps

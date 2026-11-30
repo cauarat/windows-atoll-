@@ -58,6 +58,27 @@ pub fn available() -> bool {
 /// The ring's window needs nothing more than how it is built.
 pub fn prepare(_win: &tauri::WebviewWindow) {}
 
+/// The hooks say where the pointer is and which keys were typed: the page
+/// has nothing to add (input_linux.rs, under Wayland).
+pub fn page_says() -> bool {
+    false
+}
+
+pub fn forget_pointer() {}
+
+pub fn takes_pointer(_takes: bool) {}
+
+/// The shortcut is the plugin's here, never a desktop's.
+pub fn desktop_owns_shortcut() -> bool {
+    false
+}
+
+pub fn ask_desktop(_accelerator: Option<&str>, _description: String) {}
+
+pub fn shortcut_standing() -> (Option<String>, Option<String>) {
+    (None, None)
+}
+
 /// Nor a ring drawn ahead of time (controller.rs `rehearse`): its first is on
 /// screen in under a tenth of a second as it is.
 pub fn rehearses() -> bool {
