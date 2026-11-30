@@ -16,10 +16,10 @@
 //! was in keeps the caret it had, and bringing another forward afterwards is
 //! one step rather than a negotiation.
 //!
-//! So far a shell: Explorer, the bin, Notchy and the pills' mascots stand on
-//! it, and it listens only when NOTCHY_RING names a trigger (debug builds).
-//! The taskbar's apps, the running ones, Settings and the fans' contents
-//! follow, each on this.
+//! It listens when Settings says so (`appRing` in settings.json, `apply`),
+//! and in a debug build when NOTCHY_RING names a trigger. Explorer, the bin,
+//! Notchy and the pills' mascots stand on it so far; the taskbar's apps and
+//! the running ones follow.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -34,8 +34,10 @@ use super::fans::{self, MascotAction, Presence};
 use super::input;
 use super::geometry::{Point, Rect};
 use super::gesture::{Input, Source};
-use super::items::{self, Composition, Home, Item, Kind, Mascot, Options, Titles};
+use super::items::{self, Composition, Home, Item, Kind, Mascot, Titles};
 use super::navigator::Key;
+use super::prefs::RingSettings;
+use super::actions;
 use super::protocol::{RingFanItem, RingLine, RingPatch, RingSnapshot};
 use crate::{i18n, log, monitors};
 
@@ -201,9 +203,20 @@ struct Machine {
     /// Whether the output has a volume to set, asked when the pointer
     /// arrives on Now Playing rather than for every frame it stays there.
     has_volume: bool,
+    /// The ring's settings as they were when it last opened.
+    prefs: RingSettings,
 }
 
 impl Machine {
+    /// The ring's settings as they are now.
+    fn read_prefs(&mut self) {
+        if let Some(shared) = self.app.try_state::<crate::Shared>() {
+            if let Ok(settings) = shared.settings.lock() {
+                self.prefs = settings.app_ring.clone();
+            }
+        }
+    }
+
     /// Takes in what the island last said, and hands the page its copy.
     fn read_pills(&mut self) {
         let Ok(guard) = PILLS.lock() else { return };
@@ -343,6 +356,7 @@ impl Host for Machine {
     }
 
     fn compose(&mut self) -> Composition {
+        self.read_prefs();
         let lang = self.language();
         let home = Home {
             app_id: input::HOME_ID.to_string(),
@@ -357,7 +371,8 @@ impl Host for Machine {
             .iter()
             .map(|p| Mascot { pill_id: p.id.clone(), title: if p.title.is_empty() { p.id.clone() } else { p.title.clone() } })
             .collect();
-        items::compose(&home, &[], &[], &[], &[], &Default::default(), Options::default(), &titles, &mascots)
+        let hidden = self.prefs.hidden.iter().cloned().collect();
+        items::compose(&home, &[], &[], &[], &[], &hidden, self.prefs.options(), &titles, &mascots)
     }
 
     fn icon(&mut self, _item: &Item) -> Option<String> {
@@ -365,7 +380,15 @@ impl Host for Machine {
     }
 
     fn appearance(&mut self) -> Appearance {
-        Appearance { look: "glass", dark: true, accent: None, reduce_motion: false }
+        // The system's own light or dark, as the Mac's ring follows the Mac's.
+        let dark = self.window().and_then(|w| w.theme().ok()).map(|t| t != tauri::Theme::Light).unwrap_or(true);
+        Appearance {
+            look: self.prefs.look(),
+            dark,
+            accent: self.prefs.accent_hex().map(str::to_string),
+            // The page asks the system itself (prefers-reduced-motion).
+            reduce_motion: false,
+        }
     }
 
     fn is_down(&mut self, source: Source) -> bool {
@@ -373,11 +396,30 @@ impl Host for Machine {
     }
 
     fn notchy_fan_count(&mut self) -> usize {
-        0
+        actions::sanitized(&self.prefs.notchy_actions).len()
     }
 
     fn notchy_fan(&mut self) -> Vec<FanButton> {
-        Vec::new()
+        let music = self.pill(fans::MUSIC).is_some();
+        actions::sanitized(&self.prefs.notchy_actions)
+            .into_iter()
+            .map(|name| FanButton {
+                face: RingFanItem {
+                    id: name.to_string(),
+                    title: actions::title(name).unwrap_or(name).to_string(),
+                    translatable: true,
+                    symbol: actions::icon(name).map(str::to_string),
+                    icon: None,
+                    // The player's three need Now Playing switched on; the
+                    // agents panel is the Mac's.
+                    available: name != "agents" && (!actions::needs_music(name) || music),
+                    initials: None,
+                    accent: None,
+                },
+                keeps_open: false,
+                run: FanRun::Action(name.to_string()),
+            })
+            .collect()
     }
 
     fn mascot_fan_count(&mut self, pill: &str) -> usize {
@@ -545,7 +587,10 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
         showing: 0,
         pills: Pills::default(),
         has_volume: false,
+        prefs: RingSettings::default(),
     };
+    host.read_prefs();
+    core.set_double_press(host.prefs.double_press);
     // Built ahead of the first press, which would otherwise wait for a webview.
     host.ensure_window();
     host.read_pills();
@@ -586,6 +631,8 @@ fn hear(core: &mut RingCore, host: &mut Machine, message: Message) {
                 // The display under the press becomes the ring's.
                 host.space = space_at(&host.app, x, y);
                 host.pressed_at = Some(Instant::now());
+                host.read_prefs();
+                core.set_double_press(host.prefs.double_press);
             }
             let Some(space) = host.space else { return };
             let p = space.to_ring(x, y);
@@ -671,6 +718,28 @@ pub fn ring_click(webview: tauri::Webview, x: f64, y: f64, right: bool) {
     }
 }
 
+/// Whether NOTCHY_RING took over what the ring listens for: a debug run keeps
+/// what it asked for, whatever settings.json says.
+static DEBUG_LISTENS: AtomicBool = AtomicBool::new(false);
+
+/// Makes the ring listen as the settings say: started the first time it is
+/// switched on, deaf — and put away — when it or Notchy is switched off.
+/// Called at launch and whenever the settings are saved.
+pub fn apply(app: &AppHandle, settings: &crate::settings::Settings) {
+    if DEBUG_LISTENS.load(Ordering::Relaxed) {
+        return;
+    }
+    let ring = &settings.app_ring;
+    let on = settings.enabled && ring.enabled;
+    if on {
+        start(app);
+        input::listen(ring.middle_button, ring.side());
+    } else {
+        input::listen(false, 0);
+        send(Message::Close);
+    }
+}
+
 /// Debug builds: NOTCHY_RING names what opens the ring — `middle`, `x1`,
 /// `x2` — and `preview` opens it once, a few seconds in, for a screenshot.
 pub fn debug_start(app: &AppHandle) {
@@ -678,6 +747,7 @@ pub fn debug_start(app: &AppHandle) {
         return;
     }
     let Ok(spec) = std::env::var("NOTCHY_RING") else { return };
+    DEBUG_LISTENS.store(true, Ordering::Relaxed);
     start(app);
     for word in spec.split(',') {
         match word.trim() {

@@ -14,6 +14,7 @@ import type { Mode as DisplayMode } from "./displays";
 import { defaults as ringDefaults, type EdgeButton } from "./edgeRing";
 import { characterFromStorage, type MochiCharacter } from "../mochi/character";
 import type { Language } from "./i18n";
+import { APP_RING_SETTINGS, type AppRingSettings } from "./appRing/catalog";
 
 export type AgentSource = "claudeCode" | "n8n" | "agent";
 export type PillBadge = "approval" | "finished" | "error";
@@ -352,6 +353,8 @@ export interface Settings {
   mattermostOpenTarget: string;
   atoOpenTarget: string;
   whatsappOpenTarget: string;
+  /** The app ring, the "Radial menu" (core/appRing/catalog.ts). */
+  appRing: AppRingSettings;
   autostart: boolean;
   hooksInstalled: boolean;
   /** Claude model used by the chat. */
@@ -478,6 +481,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mattermostOpenTarget: "website",
   atoOpenTarget: "website",
   whatsappOpenTarget: "website",
+  appRing: APP_RING_SETTINGS,
   autostart: false,
   hooksInstalled: false,
   model: "claude-opus-5",

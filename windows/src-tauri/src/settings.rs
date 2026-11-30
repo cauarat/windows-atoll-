@@ -153,6 +153,11 @@ pub struct Settings {
     pub ato_open_target: String,
     #[serde(default = "default_open_target")]
     pub whatsapp_open_target: String,
+    /// The app ring, the "Radial menu": everything `AppRingPreferences` holds
+    /// on the Mac, as one object (app_ring/prefs.rs). Off on a fresh install
+    /// and for every settings.json that predates it.
+    #[serde(default)]
+    pub app_ring: crate::app_ring::prefs::RingSettings,
     pub autostart: bool,
     pub hooks_installed: bool,
     /// Claude model used by the chat. Changeable in the settings window.
@@ -503,6 +508,7 @@ impl Default for Settings {
             mattermost_open_target: default_open_target(),
             ato_open_target: default_open_target(),
             whatsapp_open_target: default_open_target(),
+            app_ring: Default::default(),
             // Off, as the Mac's "Launch at Mac startup" is on a fresh install:
             // starting with the system is something to ask for, not something
             // to find out about. Only a fresh install starts here. A settings.json

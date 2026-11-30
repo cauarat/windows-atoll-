@@ -135,6 +135,8 @@ fn apply_enabled(app: &AppHandle, shared: &Shared, enabled: bool) {
     // which never goes through it, lets go of them too.
     let current = shared.settings.lock().unwrap().clone();
     shortcut::apply(app, &current);
+    // The app ring listens only while Notchy is on and it is switched on.
+    app_ring::controller::apply(app, &current);
     // The resting copies come and go with the island: none while it is off or
     // parked under the welcome (replicas.rs).
     replicas::request(app);
@@ -452,7 +454,7 @@ fn boot(app: AppHandle, shared: State<Shared>) -> BootInfo {
 
 #[tauri::command]
 fn save_settings(app: AppHandle, shared: State<Shared>, mut settings: Settings) {
-    let (placement_changed, autostart_changed, enabled_changed, standby_changed, resting_changed, shortcut_changed) = {
+    let (placement_changed, autostart_changed, enabled_changed, standby_changed, resting_changed, shortcut_changed, ring_changed) = {
         let mut current = shared.settings.lock().unwrap();
         // Rust's own field: which migrations this file has been through. A page
         // sends the whole object back, and one that booted from an older copy —
@@ -472,6 +474,7 @@ fn save_settings(app: AppHandle, shared: State<Shared>, mut settings: Settings) 
         // The master switch is apply_enabled's to carry across.
         let shortcut_changed = current.close_shortcut_enabled != settings.close_shortcut_enabled
             || current.close_shortcut != settings.close_shortcut;
+        let ring_changed = current.app_ring != settings.app_ring;
         *current = settings.clone();
         (
             placement_changed,
@@ -480,6 +483,7 @@ fn save_settings(app: AppHandle, shared: State<Shared>, mut settings: Settings) 
             standby_changed,
             resting_changed,
             shortcut_changed,
+            ring_changed,
         )
     };
     if autostart_changed {
@@ -533,6 +537,10 @@ fn save_settings(app: AppHandle, shared: State<Shared>, mut settings: Settings) 
     }
     if shortcut_changed {
         shortcut::apply(&app, &settings);
+    }
+    // The master switch is apply_enabled's to carry across here too.
+    if ring_changed && !enabled_changed {
+        app_ring::controller::apply(&app, &settings);
     }
     if standby_changed {
         // Turning standby off while the island is already folded has to hand the
@@ -1663,6 +1671,7 @@ pub fn run() {
             // start as it ends, the way the Mac holds its messaging back.
             integrations::apply_master(live);
             shortcut::apply(&handle, &loaded);
+            app_ring::controller::apply(&handle, &loaded);
             // The windows people open by hand are built here, at launch, so
             // they come up at once: one built later from a command — on the
             // main thread — deadlocks WebView2 or comes up blank. The island's
