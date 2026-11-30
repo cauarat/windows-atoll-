@@ -110,14 +110,19 @@ export function buildCompose(actions: ViewActions): ViewHost {
   /** What the list was last drawn from, so typing does not rebuild rows that did not change. */
   let drawn = "";
 
+  /** Who the field was last cleared for, so what is typed survives a re-sync. */
+  let writingTo: string | null = null;
+
   /**
-   * The card is here because it was asked for, so it takes the keyboard — the
-   * window first, then the field, once the field is there to be focused.
+   * The caret goes where the card is: the search while somebody is being
+   * picked, the message once they are. The window's keyboard is the island's
+   * to take as the card appears, which is being asked for (island.ts,
+   * `ASKED_FOR_VIEWS`).
    */
-  function takeKeyboard() {
-    void actions.focusField(true);
-    const field = Composer.recipient == null ? search : input;
-    window.setTimeout(() => { if (isOpen()) field.focus(); }, 0);
+  function focusField() {
+    window.setTimeout(() => {
+      if (isOpen()) (Composer.recipient == null ? search : input).focus();
+    }, 0);
   }
 
   function leave() {
@@ -132,6 +137,8 @@ export function buildCompose(actions: ViewActions): ViewHost {
     void actions.focusField(false);
     input.value = "";
     search.value = "";
+    writingTo = null;
+    seenOpened = -1;
     Composer.cancel();
     ReplyAttachments.clear();
   }
@@ -230,25 +237,29 @@ export function buildCompose(actions: ViewActions): ViewHost {
 
   return {
     el,
+    focus: focusField,
     sync() {
       const open = isOpen();
       if (open !== wasOpen) {
         wasOpen = open;
-        if (open) {
-          seenOpened = Composer.opened;
-          search.value = Composer.query;
-          input.value = "";
-          takeKeyboard();
-        } else {
-          closed();
-        }
+        // Folded away with the card still the island's view. Leaving for
+        // another view is the island's to tidy: this is not synced then.
+        if (!open) closed();
       }
       if (!open) return;
-      // Addressed to somebody else, or back to the list, while already up.
+      // Opened, addressed to somebody else, or back to the list.
       if (seenOpened !== Composer.opened) {
         seenOpened = Composer.opened;
         if (search.value !== Composer.query) search.value = Composer.query;
-        takeKeyboard();
+        const who = Composer.recipient?.id ?? null;
+        if (who !== writingTo) {
+          writingTo = who;
+          input.value = "";
+        }
+        // Asked for again while already up: the keyboard may have gone
+        // elsewhere since, and no change of view will bring it back.
+        void actions.focusField(true);
+        focusField();
       }
 
       const accent = SOURCE_COLOR[Composer.source];
