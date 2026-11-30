@@ -7,7 +7,7 @@
 import "./activePills.css";
 import { t } from "../../core/i18n";
 import {
-  ALWAYS_LOADED_PILL, HOME_CONTENTS, HOME_HINT, HOME_LABEL, INTEGRATION_AGENTS,
+  HOME_CONTENTS, HOME_HINT, HOME_LABEL, INTEGRATION_AGENTS,
   type AgentTask, type HomeContent,
 } from "../../core/state";
 import { h } from "../../views/dom";
@@ -30,11 +30,12 @@ type Category = (typeof CATEGORIES)[number]["id"];
 
 /**
  * PillCatalog's `category`. The TypeScript table has no such column yet, and
- * its answer is the always-loaded pill: Claude Code is where you code, every
- * other pill is a service.
+ * needs none: the one pill under "Where you code" was Claude Code, which is no
+ * longer a pill (`CLAUDE_CODE_SESSION`), so every pill offered is a service.
+ * The empty category draws nothing, as on the Mac.
  */
-function categoryOf(id: string): Category {
-  return id === ALWAYS_LOADED_PILL ? "workspace" : "service";
+function categoryOf(_id: string): Category {
+  return "service";
 }
 
 /**
@@ -47,13 +48,17 @@ function availablePills(): AgentTask[] {
 }
 
 /**
- * `AppState.toggleIntegration`: the always-loaded pill has no off state, and a
- * pill only goes on while one of the four slots is free.
+ * `AppState.toggleIntegration`: a pill only goes on while one of the four slots
+ * is free, and the last one stays on — an island with no pill has no Mochi.
  */
 function togglePill(id: string): void {
-  if (id === ALWAYS_LOADED_PILL) return;
   const active = settings.activeIntegrations;
   if (active.includes(id)) {
+    if (active.length <= 1) {
+      // Unreachable through the disabled checkbox; repaint so it stays ticked.
+      emit("active");
+      return;
+    }
     settings.activeIntegrations = active.filter((x) => x !== id);
   } else if (active.length < MAX_ACTIVE) {
     settings.activeIntegrations = [...active, id];
@@ -71,28 +76,19 @@ interface PillRow {
   id: string;
   row: HTMLElement;
   name: HTMLElement;
-  /** Null for the always-loaded pill, which says "Always on" instead. */
-  box: Checkbox | null;
+  box: Checkbox;
 }
 
 /**
- * `pillRow`: a 10px dot, the name at 12px, and on the far end a checkbox, or
- * "Always on" for the one pill that cannot be turned off. With all four slots
- * taken, a pill that is off greys its name and its checkbox stops answering.
+ * `pillRow`: a 10px dot, the name at 12px, and on the far end a checkbox. With
+ * all four slots taken, a pill that is off greys its name and its checkbox
+ * stops answering; so does the checkbox of the last pill that is on.
  */
 function pillRow(def: AgentTask): PillRow {
-  const alwaysOn = def.id === ALWAYS_LOADED_PILL;
   const name = h("span", { class: "ap-name", text: t(def.name) });
-  const box = alwaysOn
-    ? null
-    : checkbox("", settings.activeIntegrations.includes(def.id), () => togglePill(def.id),
-      { ariaLabel: t(def.name) });
-  const row = inlineRow(
-    colorDot(def.color, 10),
-    name,
-    spacer(),
-    box ?? h("span", { class: "ap-always", text: t("Always on") }),
-  );
+  const box = checkbox("", settings.activeIntegrations.includes(def.id), () => togglePill(def.id),
+    { ariaLabel: t(def.name) });
+  const row = inlineRow(colorDot(def.color, 10), name, spacer(), box);
   row.classList.add("ap-row");
   return { id: def.id, row, name, box };
 }
@@ -142,11 +138,12 @@ export function render(): Node[] {
     slots.textContent = t("%lld/4 slots used", count);
     slots.classList.toggle("full", count >= MAX_ACTIVE);
     for (const { id, name, box } of rows) {
-      if (!box) continue;
       const on = active.includes(id);
       const atMax = count >= MAX_ACTIVE && !on;
+      // The last one stays on: `togglePill` refuses it, so the box says so.
+      const isLast = on && count === 1;
       box.set(on);
-      box.setDisabled(atMax);
+      box.setDisabled(atMax || isLast);
       name.classList.toggle("at-max", atMax);
     }
     // Another window, or the island, may have changed it.

@@ -128,7 +128,7 @@ export const HOME_LABEL: Record<HomeContent, string> = {
   mattermost: "Mattermost",
   whatsapp: "WhatsApp",
   timer: "Timer",
-  claudeCode: "Claude Code",
+  claudeCode: "Pill in focus",
 };
 
 export const HOME_HINT: Record<HomeContent, string> = {
@@ -226,18 +226,25 @@ const task = (
 /** The pill that stands for both message services — `PillCatalog.notificationsID`. */
 export const NOTIFICATIONS_PILL = "integration_notifications";
 
+/** Where the hook relay puts a Claude Code session — `PillCatalog.claudeCodeID`. */
+export const CLAUDE_CODE_PILL = "integration_claude";
+
 /**
- * The pill that loads whether or not it was switched on, because the hook
- * relay needs somewhere to put a session that just arrived —
- * `PillCatalog.alwaysLoadedID`.
+ * A Claude Code session, as the island draws it while one lasts.
+ *
+ * Not a pill (the owner's call, 2026-11-30): it is not in `INTEGRATION_AGENTS`,
+ * so nothing loads it at rest, Settings does not offer it, and neither the tab
+ * nor the edge ring can hold it — `PillCatalog.available`. A session the hooks
+ * announce is built from this, the way an `agent_` pill is, and leaves when it
+ * ends (`upsertWorkspaceTask`, island/hooks.ts).
+ *
+ * Named for what it is. "VS Code" was the editor it was first wired to, and
+ * it has not meant that for a long time.
  */
-export const ALWAYS_LOADED_PILL = "integration_claude";
+export const CLAUDE_CODE_SESSION: AgentTask = task(CLAUDE_CODE_PILL, "Claude Code", "#F5F6F8", "claudeCode");
 
 /** AgentTask.integrationAgents — same ids, names and colours as macOS. */
 export const INTEGRATION_AGENTS: AgentTask[] = [
-  // Named for what it is. "VS Code" was the editor it was first wired to, and
-  // it has not meant that for a long time.
-  task("integration_claude", "Claude Code", "#F5F6F8", "claudeCode"),
   task("integration_music", "Now Playing", MUSIC_COLOR, "n8n"),
   task("integration_mattermost", "Mattermost", SOURCE_COLOR.mattermost, "n8n"),
   task("integration_ato", "Ato", SOURCE_COLOR.ato, "n8n"),
@@ -536,7 +543,7 @@ export function edgeButtonsFor(
   return ringDefaults(
     INTEGRATION_AGENTS
       .map((task) => task.id)
-      .filter((id) => id !== ALWAYS_LOADED_PILL && active.includes(id)),
+      .filter((id) => active.includes(id)),
   );
 }
 
@@ -934,50 +941,76 @@ class AppState {
     this.notify();
   }
 
-  /** loadIntegrationTasks() — VS Code always on, the rest opt-in (max 4). */
+  /** loadIntegrationTasks() — the pills that are switched on (max 4), nothing else. */
   loadIntegrationTasks() {
     for (const proto of INTEGRATION_AGENTS) {
       const shouldLoad =
         (proto.id !== "integration_music" || this.mediaAvailable)
-        && (proto.id === "integration_claude"
-          || this.settings.activeIntegrations.includes(proto.id));
+        && this.settings.activeIntegrations.includes(proto.id);
       const idx = this.tasks.findIndex((t) => t.id === proto.id);
       if (shouldLoad && idx < 0) this.tasks.push({ ...proto, steps: [] });
       if (!shouldLoad && idx >= 0) this.tasks.splice(idx, 1);
     }
-    // Order: integration_claude first, then agent_* pills (visible in slice(0,4)),
-    // then other integrations in declaration order.
+    // Order: a Claude Code session first while there is one, then agent_*
+    // pills (visible in slice(0,4)), then the pills in declaration order.
     const order = INTEGRATION_AGENTS.map((t) => t.id);
     this.tasks.sort((a, b) => {
       const isAgentA = a.id.startsWith("agent_");
       const isAgentB = b.id.startsWith("agent_");
-      // integration_claude always first
-      if (a.id === "integration_claude") return -1;
-      if (b.id === "integration_claude") return 1;
-      // agent_* before other integrations; preserve insertion order among themselves
+      if (a.id === CLAUDE_CODE_PILL) return -1;
+      if (b.id === CLAUDE_CODE_PILL) return 1;
+      // agent_* before the pills; preserve insertion order among themselves
       if (isAgentA && !isAgentB) return -1;
       if (isAgentB && !isAgentA) return 1;
       if (isAgentA && isAgentB) return 0;
-      // both known integrations → declaration order
+      // both declared pills → declaration order
       return order.indexOf(a.id) - order.indexOf(b.id);
     });
-    if (!this.focusId) this.focusId = "integration_claude";
+    if (!this.focusId || !this.tasks.some((t) => t.id === this.focusId)) this.focusId = this.restingFocusId;
     this.notify();
+  }
+
+  /**
+   * Who holds focus when nobody was asked for: the pill the resting Mochi
+   * wears — `AppState.restingFocusID`. The Notifications pill when it is on
+   * (white, the island's own, and what a fresh Home shows), otherwise the
+   * first pill there is.
+   */
+  get restingFocusId(): string | null {
+    return (this.tasks.find((t) => t.id === NOTIFICATIONS_PILL) ?? this.tasks[0])?.id ?? null;
   }
 
   removeTask(id: string) {
     const idx = this.tasks.findIndex((t) => t.id === id);
     if (idx < 0) return;
     this.tasks.splice(idx, 1);
-    if (this.focusId === id) this.focusId = this.tasks[0]?.id ?? "integration_claude";
+    if (this.focusId === id) this.focusId = this.restingFocusId;
+    this.notify();
+  }
+
+  /**
+   * A Claude Code session the hooks announced: its task, made on the first
+   * event and renamed for its project after that —
+   * `HookServer.upsertWorkspaceTask`. First in the list, where a session has
+   * always sat. It is not a pill, so nothing else ever creates it.
+   */
+  upsertWorkspaceTask(projectName: string, cwd: string) {
+    let session = this.tasks.find((t) => t.id === CLAUDE_CODE_PILL);
+    if (!session) {
+      session = { ...CLAUDE_CODE_SESSION, steps: [] };
+      this.tasks.unshift(session);
+      if (!this.focusId) this.focusId = session.id;
+    }
+    session.name = projectName;
+    if (cwd) session.sessionCwd = cwd;
     this.notify();
   }
 
   /** Creates a dynamic agent_ pill on first event; no-ops if it already exists.
-   *  Inserted right after integration_claude so it appears in the visible slice(0,4). */
+   *  Inserted right after a Claude Code session so it appears in the visible slice(0,4). */
   upsertExternalAgent(id: string, name: string, color: string) {
     if (this.tasks.some((t) => t.id === id)) return;
-    const at = this.tasks.findIndex((t) => t.id === "integration_claude") + 1;
+    const at = this.tasks.findIndex((t) => t.id === CLAUDE_CODE_PILL) + 1;
     this.tasks.splice(at, 0, {
       id, name, color,
       state: "idle", stepIndex: 0, steps: [],
@@ -988,11 +1021,13 @@ class AppState {
   }
 
   toggleIntegration(id: string) {
-    if (id === "integration_claude") return;
+    if (!INTEGRATION_AGENTS.some((p) => p.id === id)) return;
     const active = this.settings.activeIntegrations;
     if (active.includes(id)) {
+      // The last pill stays on: an island with no pill has no Mochi.
+      if (active.length <= 1) return;
       this.settings.activeIntegrations = active.filter((x) => x !== id);
-      if (this.focusId === id) this.focusId = "integration_claude";
+      if (this.focusId === id) this.focusId = null;
     } else {
       if (active.length >= 4) return;
       this.settings.activeIntegrations = [...active, id];

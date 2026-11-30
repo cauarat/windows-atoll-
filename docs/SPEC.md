@@ -150,10 +150,11 @@ Toutes les pastilles déclarées sont définies dans `PillCatalog.all` (source d
 Couleurs : Cursor `#C0C4CC`, Codex `#2DD4BF`, Gemini CLI `#8AB4F8`, Antigravity `#E879F9`, pastilles IA = `ChatProvider.accentHex` (Ollama `#FACC15`, LM Studio `#A3E635`).
 
 Règles :
-- **`mainPillId`** (défaut `integration_claude`) est la pastille workspace toujours chargée. Elle ne compte pas dans les 4 places. Modifiable via le sélecteur Main dans Settings.
-- Quand `mainPillId != "integration_claude"`, la pastille VS Code est chargée seulement si une session VS Code est active (transient) ou si elle est cochée dans `activeIntegrations`.
-- Max 4 pastilles autres que `mainPillId` actives à la fois (`activeIntegrations`, persisté).
-- `removeTask` sur `mainPillId` ou une pastille déclarée + active → reset à `.idle` + `pillBadge = nil` + nom du catalogue (pas de suppression). Sinon → suppression normale.
+- **Claude Code n'est pas une pastille** (décision du propriétaire, 30 novembre 2026), sauf dans le build App Store où c'est la seule (`PillCatalog.alwaysLoadedID`, toujours chargée). Ailleurs, `PillCatalog.available` ne la contient pas : rien ne la charge au repos, les Réglages ne la proposent pas, ni l'onglet ni l'anneau du bord ne peuvent la tenir, et on ne lui choisit pas de personnage. Sa définition reste dans `all` : une session annoncée par les hooks crée sa tâche (`integration_claude`, en tête de liste, nom du projet), comme Cursor et Codex, et `SessionEnd` la retire. Approbations, questions et panneau AI Agents sont inchangés.
+- **Focus au repos** (`AppState.restingFocusID`) : la pastille Notifications si elle est active — blanche, celle de l'island, et ce que montre l'Accueil par défaut — sinon la première pastille. C'est elle que porte Mochi tant que rien n'a été demandé.
+- De 1 à 4 pastilles actives à la fois (`activeIntegrations`, persisté) : la dernière ne s'éteint pas, une island sans pastille n'a plus de Mochi et se cache. (Build App Store : de 0 à 4, la pastille toujours chargée ne compte pas.)
+- Le choix d'Accueil « Pill in focus » (valeur stockée `claudeCode`, d'avant) montre la pastille au focus : sa carte d'intégration, ou le défilé d'une session.
+- `removeTask` sur la pastille toujours chargée ou une pastille déclarée + active → reset à `.idle` + `pillBadge = nil` + nom du catalogue (pas de suppression). Sinon → suppression normale.
 - `sortTasksByCatalog` : pastilles du catalogue dans l'ordre du catalogue ; pastilles hors catalogue juste après `integration_claude`.
 - Pastilles `githubOnly` : exclues des builds App Store (`#if APPSTORE`).
 - Hooks (Gemini CLI, Antigravity, Codex) : `isConfigured` = `HookServer.geminiHooksInstalled()` / `agyHooksInstalled()` / `codexHooksInstalled()` sous `#if !APPSTORE`. La section Codex Hooks dans Settings installe les hooks dans `~/.codex/hooks.json` avec le même flux backup + preview que Gemini CLI. Après l'installation, la carte affiche : « run /hooks in Codex or open Hooks in the app's settings to trust them ». Approbations Codex : carte avec Allow et Deny seulement (pas Always) ; updatedPermissions jamais envoyé ; notes « Handled in Codex. » / « Still waiting in Codex. ».

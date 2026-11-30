@@ -283,6 +283,7 @@
 "%lld selected displays are not connected right now — the choice is kept for when it is back." = "%lld selected displays are not connected right now — the choice is kept for when it is back.";
 "Mochi rests at the top of every display you allow. She opens, and shows notifications, on the one your pointer is on." = "Mochi rests at the top of every display you allow. She opens, and shows notifications, on the one your pointer is on.";
 "Last message" = "Last message";
+"Pill in focus" = "Pill in focus";
 "Notifications" = "Notifications";
 "Timer" = "Timer";
 "Home is the focus timer." = "Home is the focus timer.";

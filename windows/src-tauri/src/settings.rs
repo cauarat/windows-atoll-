@@ -418,17 +418,12 @@ fn default_screen() -> String {
     screen_for(Mode::Cursor).to_string()
 }
 
-/// Every pill that can be switched on — `PillCatalog.available` minus the one
-/// that loads whether or not it was chosen.
+/// Every pill that can be switched on — `PillCatalog.available`. Claude Code
+/// is not one: a session of it is a task the hooks make, not a pill.
 ///
 /// Here rather than only in the island because `load()` filters what it reads
 /// against it: seven pills were deleted when the Mac was cut down to what it is
 /// used for, and anyone upgrading has their ids in settings.json.
-/// The pill that loads whether or not it was switched on, because the hook
-/// relay needs somewhere to put a session that just arrived — it is a pill like
-/// any other to the ring, and it is never in `active_integrations`.
-pub const ALWAYS_LOADED_PILL: &str = "integration_claude";
-
 pub const KNOWN_PILLS: [&str; 5] = [
     "integration_notifications",
     "integration_mattermost",
@@ -694,13 +689,10 @@ pub fn load_from_disk() -> (Settings, bool) {
     // The ring was never filtered at all on the Mac when the seven pills went,
     // and a deleted pill left a grey button labelled with its raw id that did
     // nothing when clicked. A built-in is not a pill, so it is kept whatever
-    // the catalog says.
+    // the catalog says. Claude Code is not a pill any more (`PillCatalog
+    // .available`, 2026-11-30), so a button saved for it goes the same way.
     if let Some(buttons) = settings.island_edge_buttons.as_mut() {
-        buttons.retain(|b| {
-            !b.action.starts_with("integration_")
-                || b.action == ALWAYS_LOADED_PILL
-                || pill_available(&b.action)
-        });
+        buttons.retain(|b| !b.action.starts_with("integration_") || pill_available(&b.action));
     }
     // Last, so what is written back is the file as it now reads. Saved at
     // once: a step that runs is a step that has run, whatever happens next.

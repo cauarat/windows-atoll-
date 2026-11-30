@@ -23,7 +23,9 @@ enum HomeContent: String, CaseIterable, Codable {
     case mattermost
     case whatsapp
     case timer
-    /// The pill in focus — what Home did before this existed.
+    /// The pill in focus — what Home did before this existed. The raw value
+    /// is from when that pill was always Claude Code's; it is stored, so it
+    /// stays.
     case claudeCode
 
     /// What a fresh install shows, and what `AppState.homeContent` starts as.
@@ -39,7 +41,7 @@ enum HomeContent: String, CaseIterable, Codable {
         case .mattermost: return "Mattermost"
         case .whatsapp:   return "WhatsApp"
         case .timer:      return "Timer"
-        case .claudeCode: return "Claude Code"
+        case .claudeCode: return "Pill in focus"
         }
     }
 

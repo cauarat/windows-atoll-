@@ -710,7 +710,7 @@ final class AppState: ObservableObject {
     /// off is kept, not dropped.
     static func tabCanPin(_ id: String) -> Bool {
         if let a = IslandEdgeAction(rawValue: id) { return a.pinsToTab }
-        return id != PillCatalog.alwaysLoadedID && PillCatalog.definition(for: id) != nil
+        return id != PillCatalog.claudeCodeID && PillCatalog.definition(for: id) != nil
     }
 
     /// Whether a pinned button can wear a mascot: every pill, and the
@@ -1255,7 +1255,7 @@ final class AppState: ObservableObject {
         }
         // Undeclared or declared-but-not-active: remove
         tasks.removeAll { $0.id == id }
-        if focusId == id { focusId = tasks.first?.id }
+        if focusId == id { focusId = restingFocusID }
         syncMode()
         syncView()
     }
@@ -1324,7 +1324,7 @@ final class AppState: ObservableObject {
         }
         // The always-loaded pill never sits in `activeIntegrations`: it would
         // spend one of the four slots on something the user cannot turn off.
-        activeIntegrations.remove(PillCatalog.alwaysLoadedID)
+        if let always = PillCatalog.alwaysLoadedID { activeIntegrations.remove(always) }
         for def in catalog {
             let shouldLoad = def.id == PillCatalog.alwaysLoadedID || activeIntegrations.contains(def.id)
             let loaded = tasks.contains(where: { $0.id == def.id })
@@ -1338,20 +1338,32 @@ final class AppState: ObservableObject {
             }
         }
         sortTasksByCatalog()
-        if focusId == nil { focusId = tasks.first?.id }
+        if focusId == nil { focusId = restingFocusID }
         syncMode()
+    }
+
+    /// Who holds focus when nobody was asked for: the pill the resting Mochi
+    /// wears. The Notifications pill when it is on — white, the island's own,
+    /// and what a fresh Home shows — otherwise the first pill there is.
+    var restingFocusID: String? {
+        tasks.first { $0.id == PillCatalog.notificationsID }?.id ?? tasks.first?.id
     }
 
     /// Toggle a catalog pill on/off.
     /// The always-loaded pill is not toggleable: it has no off state.
-    /// Max 4 of the rest active at once.
+    /// Max 4 of the rest active at once, and — where nothing is always
+    /// loaded — never fewer than one.
     func toggleIntegration(_ id: String) {
         guard id != PillCatalog.alwaysLoadedID else { return }
         guard PillCatalog.available.contains(where: { $0.id == id }) else { return }
         if activeIntegrations.contains(id) {
+            // The last pill stays on where nothing is always loaded: an island
+            // with no pill has no Mochi and hides itself, and the way back
+            // would be a Settings window nobody thinks to open.
+            guard PillCatalog.alwaysLoadedID != nil || activeIntegrations.count > 1 else { return }
             activeIntegrations.remove(id)
             tasks.removeAll { $0.id == id }
-            if focusId == id { focusId = tasks.first?.id }
+            if focusId == id { focusId = restingFocusID }
         } else {
             guard activeIntegrations.count < 4 else { return }
             activeIntegrations.insert(id)

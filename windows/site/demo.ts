@@ -89,8 +89,10 @@ async function agentRun() {
   // The session the visitor watches is the pill in focus, as the one you are
   // working in is: a permission request then opens its card instead of only
   // badging the pill.
-  State.setFocus("integration_claude");
+  // After the session's first event: Claude Code is not a pill, so there is
+  // nothing to focus until a session has announced itself.
   hook({ hook_event_name: "SessionStart" });
+  State.setFocus("integration_claude");
   await sleep(1500);
   hook({ hook_event_name: "UserPromptSubmit", prompt: S.prompt });
   await sleep(2600);

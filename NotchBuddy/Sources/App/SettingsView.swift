@@ -1228,6 +1228,8 @@ struct SettingsView: View {
         let isAlwaysOn = def.id == PillCatalog.alwaysLoadedID
         let isOn   = state.activeIntegrations.contains(def.id)
         let atMax  = state.activeIntegrations.count >= 4 && !isOn && !isAlwaysOn
+        // The last one stays on: `toggleIntegration` refuses it, so the switch says so.
+        let isLast = isOn && state.activeIntegrations.count == 1 && PillCatalog.alwaysLoadedID == nil
         HStack(spacing: 8) {
             Circle()
                 .fill(Color(hex: def.color))
@@ -1246,7 +1248,7 @@ struct SettingsView: View {
                     set: { _ in state.toggleIntegration(def.id) }
                 ))
                 .labelsHidden()
-                .disabled(atMax)
+                .disabled(atMax || isLast)
             }
         }
     }
