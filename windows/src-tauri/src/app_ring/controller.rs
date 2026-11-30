@@ -276,12 +276,17 @@ impl Machine {
     /// is listening.
     ///
     /// The first ring a page draws costs what no later one does. Under X, on
-    /// a display with no graphics card, that was 2.2 s against a sixth of a
-    /// second for the next, and showing the empty window ahead of time
-    /// changed nothing: it is the drawing that is slow, not the window. So
-    /// the page draws what a press would show, on a window the size it will
-    /// have, beyond the corner every display starts from. Windows' first ring
-    /// is as quick as its tenth and rehearses nothing (`input::rehearses`).
+    /// a display with no graphics card, it was on screen 2.2 s after the
+    /// press, and the ones after it in 70 to 150 ms — as quick after half a
+    /// minute of nothing as straight away. Showing the empty window ahead of
+    /// time changed nothing: it is the drawing that is slow, not the window.
+    /// So the page draws what a press would show, on a window the size it
+    /// will have, beyond the corner every display starts from; the first
+    /// ring anyone sees then takes 0.5 to 0.7 s there. What is left of it was
+    /// not moved by keeping the window mapped out of sight instead of hidden,
+    /// nor by leaving a pixel of the rehearsal on the screen: both were tried
+    /// and measured. Windows' first ring is as quick as its tenth and
+    /// rehearses nothing (`input::rehearses`).
     fn rehearse(&mut self, core: &RingCore) {
         if !input::rehearses() || core.is_open() || self.hide_at.is_some() || self.rehearsing.is_some() {
             return;
