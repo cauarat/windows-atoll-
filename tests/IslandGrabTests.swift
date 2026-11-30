@@ -2,8 +2,9 @@ import CoreGraphics
 import Foundation
 
 /// Picking the island up, without a pointer: where a press can start it, when
-/// a press becomes a drag, and the island staying shut under the hand that
-/// just put it down. `core/grab.ts` is checked against the same cases by
+/// a press becomes a drag, the island staying shut under the hand that just
+/// put it down, and a card opened by a click staying open until the pointer
+/// has been on it. `core/grab.ts` is checked against the same cases by
 /// `tests/island-grab.ts`.
 @main
 enum IslandGrabTests {
@@ -71,6 +72,25 @@ enum IslandGrabTests {
         check("leaving does not open it either", gate.hovering(inside: false), false)
         check("coming back does", gate.hovering(inside: true), true)
         check("and leaving again is a leave", gate.hovering(inside: false), false)
+
+        print("\nIslandGrab — opened by a click")
+
+        var clicked = G.HoverGate()
+        clicked.afterClickOpen()
+        check("a click-opened card waits for the pointer", clicked.awaitingPointer, true)
+        check("a pointer off the card still counts as on it", clicked.hovering(inside: false), true)
+        check("…however long it stays off", clicked.hovering(inside: false), true)
+        check("reaching the card ends the wait", clicked.hovering(inside: true), true)
+        check("…and nothing is waiting any more", clicked.awaitingPointer, false)
+        check("leaving after that is a leave", clicked.hovering(inside: false), false)
+        clicked.afterClickOpen()
+        clicked.folded()
+        check("folded before the pointer got there, elsewhere is elsewhere",
+              clicked.hovering(inside: false), false)
+        clicked.afterDrop()
+        clicked.afterClickOpen()
+        check("a click after a drop ends the quiet", clicked.quiet, false)
+        check("…and the card it opened waits too", clicked.hovering(inside: false), true)
 
         print(failures == 0 ? "\nAll good." : "\n\(failures) failed.")
         exit(failures == 0 ? 0 : 1)

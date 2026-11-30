@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A card opened from the side tab stays open.** Clicking a mascot or button near the top or bottom of the tab opened its card and folded it again at once: the card opens centred on the tab, away from the pointer that clicked. It now stays until the pointer has been on it and left, or until its X or Escape closes it.
+
 ## 0.1.35 — November 29, 2026
 
 The side tab's buttons wear their mascots and go where you drag them, on every platform. On the Mac, the radial menu is rebuilt as your Dock in a ring around the pointer, opened with the middle mouse button, three fingers on the trackpad or ⌥Space, and the permissions you give Notchy stay given when it updates.
