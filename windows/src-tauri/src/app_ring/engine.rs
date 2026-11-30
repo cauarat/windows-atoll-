@@ -402,8 +402,10 @@ impl RingCore {
     fn fan_count<H: Host>(&self, host: &mut H, slot: usize) -> Option<usize> {
         let item = self.item(slot)?;
         match item.kind {
-            Kind::Notchy => Some(host.notchy_fan_count()),
-            Kind::More => Some(self.composition.overflow.len()),
+            // A fan with nothing in it is no fan: the slot is then chosen
+            // like any other, rather than opening on an empty arc.
+            Kind::Notchy => Some(host.notchy_fan_count()).filter(|n| *n > 0),
+            Kind::More => Some(self.composition.overflow.len()).filter(|n| *n > 0),
             Kind::Mascot => {
                 let pill = items::pill_of_mascot(&item.id)?;
                 // An open fan is as long as it was opened.
@@ -509,6 +511,9 @@ impl RingCore {
             }
             _ => return,
         };
+        if fan.is_empty() {
+            return;
+        }
         self.fan = fan;
         self.fan_target = None;
         self.fan_slot = Some(slot);
