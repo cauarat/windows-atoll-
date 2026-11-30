@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Notchy — the app ring</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      body { background: #5a5a5c; font: 12px system-ui; color: #ddd; }
+      body.light { background: #d9dde3; }
+      #root { position: fixed; inset: 0; }
+      #measure { position: fixed; left: 8px; bottom: 6px; margin: 0; font: 10px ui-monospace, monospace;
+                 color: #111; white-space: pre; pointer-events: none; opacity: 0.55; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <pre id="measure"></pre>
+    <script type="module" src="./app-ring-preview.ts"></script>
+  </body>
+</html>

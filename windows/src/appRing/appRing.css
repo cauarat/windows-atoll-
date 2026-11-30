@@ -1,0 +1,351 @@
+/* The app ring — AppRingView.swift's looks, value for value.
+ *
+ * The window is transparent and as big as its display; the ring is one
+ * positioned square inside it. Everything on the ring sits at (0, 0) and is
+ * moved by a transform the view writes each frame. */
+
+.ring {
+  position: absolute;
+  transform-origin: 50% 50%;
+  pointer-events: none;
+  user-select: none;
+  font-family: -apple-system, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --ink: #ffffff;
+  --rim: rgba(255, 255, 255, 0.16);
+  --band: rgba(32, 33, 38, 0.86);
+  /* The Mac blurs a solid shape at 0.32; a drop shadow takes the band's own
+     0.86 with it, so the glass looks ask for that much more. */
+  --band-shadow: rgba(0, 0, 0, 0.372);
+}
+
+/* The page it is drawn in may or may not bring a reset of its own. */
+.ring, .ring * { box-sizing: border-box; }
+
+[data-theme="light"] .ring {
+  --ink: #1d1d1f;
+  --rim: rgba(0, 0, 0, 0.1);
+  --band: rgba(246, 246, 248, 0.86);
+  --band-shadow: rgba(0, 0, 0, 0.186);
+}
+
+[data-look="outline"] .ring { --band: #1c1c1f; --rim: rgba(255, 255, 255, 0.18); --band-shadow: rgba(0, 0, 0, 0.32); }
+[data-look="outline"][data-theme="light"] .ring { --band: #f4f4f6; --rim: rgba(0, 0, 0, 0.14); --band-shadow: rgba(0, 0, 0, 0.16); }
+
+.ring-layer { position: absolute; inset: 0; }
+
+/* The band: a ring of border, so the middle stays empty. */
+.ring-band {
+  position: absolute;
+  border-style: solid;
+  border-color: var(--band);
+  border-radius: 50%;
+  /* The shadow the band casts, under everything: blur 16, 10 down. */
+  filter: drop-shadow(0 10px 16px var(--band-shadow));
+}
+
+.ring-rim {
+  position: absolute;
+  border: 1px solid var(--rim);
+  border-radius: 50%;
+}
+
+.ring-separator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1.5px;
+  height: 40px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.3);
+}
+[data-theme="light"] .ring-separator { background: rgba(0, 0, 0, 0.22); }
+
+/* The target's glow, and the marker that points at it. */
+.ring-glow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  /* Gone exactly at the disc's edge, as the Mac's ends at its radius. */
+  background: radial-gradient(circle closest-side, color-mix(in srgb, var(--ring-accent) 50%, transparent) 0%, transparent 100%);
+}
+
+.ring-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ring-accent);
+  /* SwiftUI's shadow radius is the blur's sigma; a box-shadow's blur is twice
+     its sigma (style.css says the same of the island's). Radius 4, then. */
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ring-accent) 90%, transparent);
+}
+
+.ring-dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+}
+.ring-dot.front { background: rgba(255, 255, 255, 0.95); }
+[data-theme="light"] .ring-dot { background: rgba(0, 0, 0, 0.42); }
+[data-theme="light"] .ring-dot.front { background: rgba(0, 0, 0, 0.85); }
+
+/* One app, folder, Notchy, mascot, Trash or "+n". */
+.ring-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--ring-icon);
+  height: var(--ring-icon);
+  display: grid;
+  /* One track the size of the slot: the outline is larger than it, and a
+     track left to grow would start at the slot's corner instead of sharing
+     its centre. */
+  grid-template: 100% / 100%;
+  place-items: center;
+  z-index: 1;
+  /* Dimming rides the aim, as it does on the Mac. */
+  transition: opacity 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.ring-slot.target { z-index: 2; }
+.ring-slot.dimmed { opacity: 0.28; }
+.ring-slot > * { grid-area: 1 / 1; }
+
+.ring-icon {
+  width: var(--ring-icon);
+  height: var(--ring-icon);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
+}
+
+.ring-placeholder {
+  width: var(--ring-icon);
+  height: var(--ring-icon);
+  border-radius: 11px;
+  /* The system's grey, half there. */
+  background: rgba(142, 142, 147, 0.5);
+}
+
+.ring-more {
+  width: var(--ring-fan);
+  height: var(--ring-fan);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+[data-theme="light"] .ring-more { background: rgba(0, 0, 0, 0.08); border-color: rgba(0, 0, 0, 0.12); }
+
+/* The Outline look says "this one" with a stroke rather than a glow. */
+.ring-outline {
+  display: none;
+  width: calc(var(--ring-icon) + 8px);
+  height: calc(var(--ring-icon) + 8px);
+  border: 2px solid var(--ring-accent);
+  border-radius: 13px;
+}
+[data-look="outline"] .ring-slot.target .ring-outline { display: block; }
+
+/* A pill's mascot: a dark tile the size and shape of an app icon's artwork,
+   always dark — a white mascot on a light ring was a mascot nobody could see. */
+.ring-tile {
+  position: relative;
+  width: var(--ring-tile);
+  height: var(--ring-tile);
+  border-radius: var(--ring-tile-corner);
+  background: #101114;
+  border: 1px solid color-mix(in srgb, var(--pill) 30%, transparent);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  display: grid;
+  place-items: center;
+}
+.ring-tile[data-presence="offline"] { border-color: color-mix(in srgb, var(--pill) 14%, transparent); }
+.ring-tile > * { grid-area: 1 / 1; }
+
+/* The shading behind him: a soft pool of his pill's colour. */
+.ring-tile-glow {
+  --pool: 32%;
+  width: calc(var(--ring-tile) - 4px);
+  height: calc(var(--ring-tile) - 4px);
+  border-radius: 50%;
+  /* Out to 0.46 of the tile's side, which is a little past this disc. */
+  background: radial-gradient(circle calc(var(--ring-tile) * 0.46), color-mix(in srgb, var(--pill) var(--pool), transparent) 0%, transparent 100%);
+}
+.ring-tile:not([data-presence="awake"]) .ring-tile-glow { --pool: 14%; }
+
+/* His shadow, cast after he is shrunk to the tile. */
+.ring-mascot-shade {
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 1.5px 2.5px rgba(0, 0, 0, 0.55));
+}
+.ring-mascot {
+  display: grid;
+  place-items: center;
+}
+.ring-mascot .mini { display: grid; place-items: center; overflow: visible; }
+.ring-mascot .mini canvas { flex: none; }
+
+/* Disconnected, said twice: he is asleep and greyed, and this says why. */
+.ring-badge {
+  display: none;
+  position: absolute;
+  /* Its centre 5 px in from the tile's corner, both ways; these count from
+     inside the tile's 1 px border. */
+  right: calc(4px - var(--ring-badge) / 2);
+  bottom: calc(4px - var(--ring-badge) / 2);
+  width: var(--ring-badge);
+  height: var(--ring-badge);
+  border-radius: 50%;
+  background: #101114;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: rgba(255, 255, 255, 0.88);
+  place-items: center;
+}
+.ring-tile[data-presence="offline"] .ring-badge { display: grid; }
+
+/* A fan's button. */
+.ring-fan-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--ring-fan);
+  height: var(--ring-fan);
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+.ring-fan-item.unavailable > * { opacity: 0.35; }
+
+.ring-disc {
+  width: var(--ring-fan);
+  height: var(--ring-fan);
+  border-radius: 50%;
+  transition: border-color 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
+  display: grid;
+  place-items: center;
+  background: rgba(58, 59, 64, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+[data-theme="light"] .ring-disc { background: rgba(240, 240, 242, 0.92); border-color: rgba(0, 0, 0, 0.12); }
+.ring-fan-item.focused .ring-disc { border: 2px solid var(--ring-accent); }
+
+.ring-glyph { display: grid; place-items: center; }
+
+.ring-fan-icon {
+  width: var(--ring-fan);
+  height: var(--ring-fan);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3));
+}
+
+/* A face: a picture, or initials on the service's colour. */
+.ring-face {
+  position: relative;
+  width: var(--ring-fan);
+  height: var(--ring-fan);
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  color: #ffffff;
+  font-family: ui-rounded, "SF Pro Rounded", -apple-system, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: var(--ring-initials);
+  font-weight: 700;
+}
+.ring-face img { width: 100%; height: 100%; object-fit: cover; }
+/* The stroke is drawn over the picture, which keeps its whole size. */
+.ring-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  transition: border-color 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+[data-theme="light"] .ring-face::after { border-color: rgba(0, 0, 0, 0.14); }
+.ring-fan-item.focused .ring-face::after { border: 2px solid var(--ring-accent); }
+
+/* The middle: what is typed, the target's name, what it is doing, a hint. */
+.ring-centre {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  color: var(--ink);
+}
+
+.ring-filter {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  /* The stroke is inside the Mac's padded box: one pixel of each padding is the border's. */
+  padding: 4px 11px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 19px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ring-accent) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ring-accent) 60%, transparent);
+}
+[data-theme="light"] .ring-filter { background: color-mix(in srgb, var(--ring-accent) 16%, transparent); }
+.ring-filter i { width: 1.5px; height: 16px; background: var(--ring-accent); }
+
+.ring-artwork {
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  object-fit: cover;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* A row that arrives in the centre fades in on the aim's time. */
+@keyframes ring-row-in { from { opacity: 0; } to { opacity: 1; } }
+.ring-row-in { animation: ring-row-in 0.18s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+
+.ring-label,
+.ring-detail {
+  max-width: var(--centre-width);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 999px;
+}
+
+.ring-label {
+  padding: 6px 13px;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  background: rgba(16, 17, 20, 0.76);
+}
+[data-theme="light"] .ring-label { background: rgba(255, 255, 255, 0.88); }
+
+.ring-detail {
+  max-width: var(--detail-width);
+  padding: 4px 10px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.86);
+  background: rgba(16, 17, 20, 0.62);
+}
+[data-theme="light"] .ring-detail { color: rgba(0, 0, 0, 0.78); background: rgba(255, 255, 255, 0.78); }
+
+.ring-hint { font-size: 11px; line-height: 14px; font-weight: 500; color: rgba(255, 255, 255, 0.7); }
+[data-theme="light"] .ring-hint { color: rgba(0, 0, 0, 0.68); }
+
+.ring-idle { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, 0.6); }
+[data-theme="light"] .ring-idle { background: rgba(0, 0, 0, 0.45); }
