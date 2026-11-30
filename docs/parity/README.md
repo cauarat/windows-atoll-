@@ -63,6 +63,9 @@ The radial menu's app ring is the Mac's (`NotchBuddy/Sources/App/Radial/`), port
 - **Not over an elevated window.** Windows keeps a low-level hook of an ordinary program out of what an administrator's window receives, so the trigger is not heard while one has the pointer.
 - **The mouse hook costs a little while a mouse button is a trigger.** Windows offers no mask for it: every move of the pointer crosses into Notchy's hook, which returns at once. With both buttons switched off there is no hook.
 - **Whether the trigger is still held is the hook's own record**, not the system's: a press the hook swallows never reaches the system's key state.
+- **A slot's menu is drawn in the ring's page**, where the Mac shows a system menu: the ring's window never takes the foreground, and a system menu wants its owner in front to be put away properly. "Hide" is "Minimize" and "Show in Finder" is "Show in File Explorer"; on Linux, where an app is a launcher entry, that last entry is left out.
+- **Linux, under X.** The trigger is a passive grab of the button on the root window, the keyboard is grabbed while the ring has it, and the ring's window is one the window manager does not manage, so no panel can push it aside. The pinned apps are the desktop's favourites (GNOME's), and a window is matched to its launcher entry by the class it declares. Its first ring is drawn ahead of time, far off the screen, since a page never shown has drawn nothing.
+- **Linux, under Wayland: no ring yet.** There is no grab there and nothing says where the pointer is; the pane is kept out of Settings.
 
 ## The phone link (2026-11-25)
 
