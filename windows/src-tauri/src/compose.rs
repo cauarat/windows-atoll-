@@ -45,6 +45,9 @@ pub struct Recipient {
     /// where it can be done.
     #[serde(default = "yes")]
     pub can_write: bool,
+    /// The conversation in the service's own app: what the direct card's
+    /// Open opens, and where picking somebody who cannot be written to from
+    /// here goes instead. None when the service has not said where yet.
     #[serde(default)]
     pub external_url: Option<String>,
 }
@@ -65,6 +68,20 @@ impl Recipient {
 }
 
 // MARK: Mattermost
+
+/// A direct conversation in Mattermost's own app,
+/// `{server}/{team}/messages/@{username}` — what its web app opens when a
+/// person is clicked. None without a team to put in the path (they are loaded
+/// on connecting) or without a handle. `ComposeRules.mattermostDirectURL`.
+pub fn mattermost_direct_url(base: &str, team: &str, username: &str) -> Option<String> {
+    let server: &str = base.trim().trim_end_matches('/');
+    let slug: &str = team.trim();
+    let handle: &str = username.trim().trim_start_matches('@');
+    if server.is_empty() || slug.is_empty() || handle.is_empty() {
+        return None;
+    }
+    Some(format!("{server}/{slug}/messages/@{handle}"))
+}
 
 /// What Mattermost shows for a person, in the order its own "full name"
 /// display falls back: the name, then the nickname, then the handle.
@@ -238,6 +255,22 @@ mod tests {
         assert_eq!(mattermost_display_name(" Ana ", "", "", "ana.s"), "Ana");
         assert_eq!(mattermost_display_name("", "", "Aninha", "ana.s"), "Aninha");
         assert_eq!(mattermost_display_name("", " ", "", "ana.s"), "ana.s");
+    }
+
+    #[test]
+    fn a_direct_conversation_in_mattermost_itself() {
+        let url = |base, team, user| mattermost_direct_url(base, team, user);
+        assert_eq!(url("https://chat.example.com", "acme", "ana.s").as_deref(),
+                   Some("https://chat.example.com/acme/messages/@ana.s"));
+        assert_eq!(url("https://chat.example.com//", "acme", "ana.s").as_deref(),
+                   Some("https://chat.example.com/acme/messages/@ana.s"));
+        assert_eq!(url("https://example.com/mm/", "acme", "ana.s").as_deref(),
+                   Some("https://example.com/mm/acme/messages/@ana.s"));
+        assert_eq!(url("https://chat.example.com", "acme", "@ana.s").as_deref(),
+                   Some("https://chat.example.com/acme/messages/@ana.s"));
+        assert_eq!(url("https://chat.example.com", " ", "ana.s"), None);
+        assert_eq!(url("https://chat.example.com", "acme", "@"), None);
+        assert_eq!(url("", "acme", "ana.s"), None);
     }
 
     #[test]

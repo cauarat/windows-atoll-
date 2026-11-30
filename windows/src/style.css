@@ -5094,3 +5094,58 @@ img.np-img {
 .compose .chat-bar:focus-within { background: rgba(255, 255, 255, 0.12); }
 .compose .chat-input { font-size: 12px; }
 .compose .send-btn:disabled { opacity: 0.4; }
+
+/* ── Writing to one person, on the message card's shape (views/direct.ts) ──
+   `DirectMessageView` on the Mac. The rows are the message card's; the body
+   is the field, which grows the card a line at a time and, past the cap,
+   scrolls with a slim bar that stays drawn — a custom one, because a page's
+   own scroll bar fades on some systems and the owner asked for one to see. */
+.direct-draft {
+  flex: 0 0 auto;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-break: break-word;
+  /* Always the bar's room, so the words never re-wrap when they reach the cap. */
+  overflow-y: scroll;
+  cursor: text;
+}
+.direct-draft::placeholder { color: var(--dim-3); }
+.direct-draft::-webkit-scrollbar { width: 8px; }
+.direct-draft::-webkit-scrollbar-track { background: transparent; }
+.direct-draft::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.3);
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background-clip: padding-box;
+}
+.direct-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: 400 11px var(--font);
+  color: var(--dim-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: text;
+}
+.chat-bar.recording .direct-hint { display: none; }
+.direct .chat-bar.focused { background: rgba(255, 255, 255, 0.12); }
+.direct-detail,
+.direct-problem {
+  margin-left: auto;
+  font: 400 11px var(--font);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.direct-detail { flex: 0 0 auto; color: var(--dim-3); }
+.direct-problem { flex: 0 1 auto; min-width: 0; color: #ff8d97; }

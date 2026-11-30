@@ -2,10 +2,11 @@
 // NotchBuddy/Sources/App/MessageComposeView.swift.
 //
 // The one card that starts a conversation rather than answering one. It is
-// reached from a service's mascot on the app ring — a recent person there
-// opens it already addressed, "New message…" opens it on the list — and it
-// takes the keyboard when it appears, because being asked for is the only way
-// it ever does.
+// reached from a service's mascot on the app ring — "New message…" opens it
+// on the list, and a recent person on WhatsApp's fan opens it already
+// addressed — and it takes the keyboard when it appears, because being asked
+// for is the only way it ever does. Mattermost and Ato people, from the fan
+// or picked here, are written to on the direct card instead (views/direct.ts).
 //
 // The list's geometry (`messages`): rows run the full width and Mochi rides
 // the header. The field is the reply box's own bar, so writing here looks
@@ -16,7 +17,7 @@ import { ICONS } from "./icons";
 import { card, stack, type ViewActions, type ViewHost } from "./views";
 import { CONNECTION_LABEL, PILL_FOR_SOURCE, SOURCE_COLOR, SOURCE_LABEL, State } from "../core/state";
 import { SUPPORTS_ATTACHMENTS, sizeLabel } from "../core/attachments";
-import { initials, type ComposeRecipient } from "../core/compose";
+import { initials, writesOnCard, type ComposeRecipient } from "../core/compose";
 import { t } from "../core/i18n";
 import { Sound } from "../core/sound";
 import { Composer } from "../island/composer";
@@ -199,7 +200,7 @@ export function buildCompose(actions: ViewActions): ViewHost {
     if (e.key === "Enter") {
       e.preventDefault();
       const first = Composer.people.find((p) => p.canWrite);
-      if (first) Composer.pick(first, actions.openUrl);
+      if (first) choose(first);
     } else if (e.key === "Escape") {
       e.preventDefault();
       leave();
@@ -220,6 +221,15 @@ export function buildCompose(actions: ViewActions): ViewHost {
     }
     e.stopPropagation();
   });
+
+  /**
+   * Somebody picked from the list. Mattermost and Ato are written to on the
+   * direct card, the incoming message's shape; WhatsApp stays here.
+   */
+  function choose(person: ComposeRecipient) {
+    Composer.pick(person, actions.openUrl);
+    if (person.canWrite && writesOnCard(person.source)) actions.setView("direct");
+  }
 
   /** Why the list is empty, in a catalogue key's words or the client's own. */
   function emptyLine(): { text: string; isProblem: boolean } {
@@ -286,7 +296,7 @@ export function buildCompose(actions: ViewActions): ViewHost {
         } else if (key !== drawn) {
           drawn = key;
           clear(list);
-          for (const p of people) list.append(personRow(p, () => Composer.pick(p, actions.openUrl)));
+          for (const p of people) list.append(personRow(p, () => choose(p)));
         }
         return;
       }
