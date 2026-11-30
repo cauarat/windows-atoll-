@@ -146,7 +146,7 @@ struct IslandContainer: View {
     /// drift `.prompt` has four copies of.
     private func resizeForAttachments() {
         guard state.mode == .expanded,
-              state.view == .message || state.view == .overview else { return }
+              state.view == .message || state.view == .overview || state.view == .direct else { return }
         let (_, h) = islandSize(mode: .expanded, view: state.view,
                                 progress: state.uploadProgress,
                                 nw: state.notchWidth, nh: state.notchHeight,
@@ -900,7 +900,7 @@ struct IslandContentView: View {
                     // has always been, so this is conditional rather than a
                     // new permanent member of the set.
                     let replyHasFiles = !state.replyAttachments.isEmpty
-                        && (v == .message || v == .overview)
+                        && (v == .message || v == .overview || v == .direct)
                     // And a message let out to its whole height needs it for the
                     // same reason. `islandSize` already grows the panel for this
                     // — `messageHeight` adds the overflow and stops at the cap —
@@ -910,7 +910,7 @@ struct IslandContentView: View {
                     // pushing out through the clipped frame instead of scrolling.
                     let bodyIsTall = IslandView
                         .messageBodyFillsIsland(bodyOverflow: state.messageBodyOverflow)
-                        && (v == .message || v == .overview)
+                        && (v == .message || v == .overview || v == .direct)
                     // A screen fills its island the way the tall cards do; the
                     // hand-written list below stays for the ones that are tall
                     // for their own reasons.

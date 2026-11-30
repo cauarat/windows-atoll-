@@ -827,9 +827,10 @@ final class IslandWindowController: NSWindowController {
                 self.dropView?.setDropEnabled(newView != .webchat)
                 // A new message is opened by picking somebody on the ring: a
                 // request, like the chat tab, and not something that arrived.
-                guard newView == .prompt || newView == .webchat || newView == .compose else { return }
+                guard newView == .prompt || newView == .webchat || newView == .compose
+                        || newView == .direct else { return }
                 #else
-                guard newView == .prompt || newView == .compose else { return }
+                guard newView == .prompt || newView == .compose || newView == .direct else { return }
                 #endif
                 self.islandPanel.makeKey()
             }
@@ -2425,7 +2426,10 @@ func islandSize(mode: IslandMode, view: IslandView,
         // here so every caller of islandSize gets the same answer without
         // knowing why. Home counts: it holds the same card, and `bodyOverflow`
         // is already zero unless it is actually showing a message.
-        if twin == .message || (twin == .overview && (attachments > 0 || bodyOverflow > 0)) {
+        // Writing to one person is the same card going the other way, grown
+        // by what is typed rather than by what arrived.
+        if twin == .message || twin == .direct
+            || (twin == .overview && (attachments > 0 || bodyOverflow > 0)) {
             return (layout.width,
                     IslandView.messageHeight(attachmentCount: attachments, notice: notice,
                                              bodyOverflow: bodyOverflow))

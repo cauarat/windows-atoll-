@@ -1153,5 +1153,6 @@
 "No one found." = "No se encontró a nadie.";
 "To" = "Para";
 "Message %@…" = "Mensaje para %@…";
+"Return sends · Shift-Return adds a line" = "Intro envía · Mayús-Intro añade una línea";
 "Open in %@" = "Abrir en %@";
 "Open it in Ato to start the conversation." = "Ábrelo en Ato para iniciar la conversación.";

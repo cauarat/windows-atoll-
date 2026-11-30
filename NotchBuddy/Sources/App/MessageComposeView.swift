@@ -3,10 +3,11 @@ import SwiftUI
 /// A new message to somebody: pick who, then write.
 ///
 /// The one card that starts a conversation rather than answering one. It is
-/// reached from a service's mascot on the app ring — a recent person there
-/// opens it already addressed, "New message…" opens it on the list — and it
-/// takes the keyboard when it appears, because being asked for is the only
-/// way it ever does.
+/// reached from a service's mascot on the app ring — "New message…" opens it
+/// on the list, and a recent person on WhatsApp's fan opens it already
+/// addressed — and it takes the keyboard when it appears, because being asked
+/// for is the only way it ever does. Mattermost and Ato people, from the fan
+/// or picked here, are written to on `DirectMessageView` instead.
 ///
 /// The list's geometry (`.messages`): rows run the full width and Mochi rides
 /// the header. Built from the reply box's own pieces, so writing here looks
@@ -106,7 +107,7 @@ struct MessageComposeView: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .focused($focus, equals: .search)
-                    .onSubmit { if let first = composer.people.first(where: \.canWrite) { composer.pick(first) } }
+                    .onSubmit { if let first = composer.people.first(where: \.canWrite) { choose(first) } }
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(Color.white.opacity(focus == .search ? 0.12 : 0.07))
@@ -129,12 +130,20 @@ struct MessageComposeView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(composer.people) { person in
                             ComposePersonRow(person: person, avatar: composer.avatar(for: person),
-                                             accent: accent) { composer.pick(person) }
+                                             accent: accent) { choose(person) }
                         }
                     }
                 }
             }
         }
+    }
+
+    /// Somebody picked from the list. Mattermost and Ato are written to on
+    /// the direct card, the incoming message's shape; WhatsApp stays here.
+    private func choose(_ person: ComposeRecipient) {
+        composer.pick(person)
+        guard person.canWrite, ComposeRules.writesOnCard(person.source) else { return }
+        state.view = .direct
     }
 
     /// Why the list is empty, in a catalogue key or the client's own words.
@@ -344,5 +353,584 @@ struct ComposeAvatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
+    }
+}
+
+// MARK: - Writing to one person, on the incoming card's shape
+
+/// Writing to one person, on the shape of the card a message arrives on.
+///
+/// Where somebody on the ring's Mattermost or Ato fan leads, and the list's
+/// pick for those two (`ComposeRules.writesOnCard`). The rows are
+/// `MessageView`'s, with its values: who at the top, the body, the reply bar
+/// with Open beside it, Mochi in the gutter — so a message going out reads as
+/// the same card as one coming in. The difference is the body: here it is
+/// the words being written, in an editor that grows the card a line at a time
+/// the way a long message does (`AppState.draftOverflow`), up to the same cap,
+/// and scrolls past it with a bar that stays on screen.
+///
+/// No back chevron and no Copy, which the incoming card does not have either:
+/// Escape or the header's X closes it, and the draft goes with it.
+struct DirectMessageView: View {
+    @ObservedObject var state: AppState
+    @ObservedObject private var composer = MessageComposer.shared
+    @ObservedObject private var recorder = VoiceRecorder.shared
+
+    @State private var text = ""
+    @State private var focused = false
+    /// Counts up each time the cursor should go into the editor.
+    @State private var focusToken = 0
+    /// Who the draft was started for, so somebody else picked on the ring
+    /// while the card is up gets a clean one.
+    @State private var draftFor: String?
+
+    /// The island builds every view at once: this one is only "open" while it
+    /// is the view on screen.
+    private var isOpen: Bool { state.mode == .expanded && state.view == .direct }
+
+    /// The person, when this card is the one writing to them. Built only
+    /// while it is the view, so a second microphone and a second editor are
+    /// not listening behind whatever else is on screen.
+    private var person: ComposeRecipient? {
+        guard state.view == .direct, let person = composer.recipient,
+              ComposeRules.writesOnCard(person.source) else { return nil }
+        return person
+    }
+
+    var body: some View {
+        ZStack {
+            CardBackground(wash: .indigo)
+
+            if let person {
+                VStack(alignment: .leading, spacing: 6) {
+                    whoRow(person)
+                    editor(person)
+                    // Only present once something is staged, as on the card a
+                    // reply is written on.
+                    if !state.replyAttachments.isEmpty {
+                        ReplyAttachmentsRow(state: state)
+                    }
+                    barRow(person)
+                }
+                .padding(.leading, IslandConst.lead(116, flush: 16, hidden: state.hideCharacters))
+                .padding(.trailing, 16)
+            }
+        }
+        .contentShape(Rectangle())   // taps must not fall through to the desktop
+        .onChange(of: isOpen) { _, open in
+            if open { opened() } else { closed() }
+        }
+        // Somebody else picked on the ring while the card is already up.
+        .onChange(of: composer.opened) { _, _ in
+            if isOpen { opened() }
+        }
+    }
+
+    // MARK: Rows
+
+    private func whoRow(_ person: ComposeRecipient) -> some View {
+        HStack(spacing: 7) {
+            Circle()
+                .fill(Color(hex: person.source.accentHex))
+                .frame(width: 8, height: 8)
+            Text(verbatim: person.name)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Color(hex: "#F5F6F8"))
+                .lineLimit(1)
+            // The incoming card's own words for a direct conversation.
+            Text(verbatim: "\(person.source.displayName) · direct")
+                .font(.system(size: 12))
+                .foregroundColor(Color(hex: "#8E939C"))
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            // Where the incoming card says when: here, who they are on the
+            // service — or, after a send that did not go, why. What was typed
+            // stays in the editor either way.
+            if let problem = composer.sendProblem {
+                Text(verbatim: problem)
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(hex: "#FF8D97"))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(problem)
+            } else if !person.detail.isEmpty {
+                Text(verbatim: person.detail)
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(hex: "#6B7079"))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+    }
+
+    /// The body's place, holding what is being written. Exactly as tall as
+    /// the card was grown for it: two lines, plus whatever `messageHeight`
+    /// granted the overflow before its cap — past which the editor scrolls.
+    private func editor(_ person: ComposeRecipient) -> some View {
+        DraftEditor(text: $text,
+                    isEditable: !composer.isSending,
+                    isActive: isOpen,
+                    focusToken: focusToken,
+                    onSubmit: send,
+                    onEscape: escape,
+                    onFocus: focusChanged,
+                    onHeight: heightChanged)
+            .frame(height: MessageBodyMetrics.twoLines + grown)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text("Message \(person.name)…")
+                        .font(.system(size: 12))
+                        .foregroundColor(Color.white.opacity(0.28))
+                        .lineLimit(1)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+
+    private func barRow(_ person: ComposeRecipient) -> some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                // Nothing for a source that cannot carry a file: a button that
+                // always fails is worse than no button.
+                if person.source.supportsAttachments {
+                    AttachButton(state: state)
+                }
+
+                // The field moved up into the body, so the bar says how the
+                // body is sent — and steps aside for the recorder, as the
+                // field does on the incoming card.
+                if recorder.isRecording {
+                    RecordingStrip(state: state)
+                } else {
+                    Group {
+                        if composer.isSending {
+                            Text("Sending…")
+                        } else {
+                            Text("Return sends · Shift-Return adds a line")
+                        }
+                    }
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(hex: "#6B7079"))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if person.source.supportsAttachments {
+                    VoiceRecordButton(state: state)
+                }
+
+                Button(action: send) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(Color(hex: "#0B0C0E"))
+                }
+                .buttonStyle(SendButtonStyle())
+                .disabled(!canSend || composer.isSending)
+                .opacity(composer.isSending ? 0.4 : 1)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Color.white.opacity(focused ? 0.12 : 0.07))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            // A file hovering over the card says so here, as on a reply.
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color(hex: "#22C55E"),
+                                  lineWidth: state.replyDragOver ? 1.5 : 0)
+            )
+            // A click on the bar is a click toward writing: the cursor goes
+            // back into the body.
+            .simultaneousGesture(TapGesture().onEnded { takeKeyboard() })
+
+            if let url = person.externalURL {
+                SecondaryButton("Open") { open(url) }
+            }
+        }
+    }
+
+    // MARK: Behaviour
+
+    /// How far the card was grown past its two lines for the draft: what the
+    /// draft asked for, up to the cap `messageHeight` stops at.
+    private var grown: CGFloat {
+        let files = state.replyAttachments.count
+        let notice = state.replyNotice != nil
+        return IslandView.messageHeight(attachmentCount: files, notice: notice,
+                                        bodyOverflow: state.draftOverflow)
+            - IslandView.messageHeight(attachmentCount: files, notice: notice)
+    }
+
+    private var canSend: Bool {
+        !text.trimmed.isEmpty || !state.replyAttachments.isEmpty
+    }
+
+    /// The card is here because somebody was picked, so it takes the keyboard.
+    private func opened() {
+        let id = composer.recipient?.id
+        if draftFor != id {
+            draftFor = id
+            text = ""
+            state.draftOverflow = 0
+            // Files and half a sentence meant for the last person must not
+            // ride along to this one.
+            VoiceRecorder.shared.cancel()
+            ReplyAttachmentStore.clear(state: state)
+        }
+        if let seeded = composer.takeDraft() { text = seeded }
+        takeKeyboard()
+        // Held from the moment it opens, not from when the cursor lands: the
+        // cursor arrives a few turns later, and an island opened away from
+        // the pointer arms its 0.12 s leave in between — checking for a hold
+        // only then — and folded the card before anyone saw it.
+        state.isReplying = true
+        state.isPinned = true
+    }
+
+    /// The panel first, then the editor: `islandWantsKeyboard` is delivered
+    /// synchronously, and the editor puts the cursor in on the next turn.
+    private func takeKeyboard() {
+        NotificationCenter.default.post(name: .islandWantsKeyboard, object: nil)
+        focusToken += 1
+    }
+
+    private func focusChanged(_ isFocused: Bool) {
+        focused = isFocused
+        guard isOpen else { return }
+        // The island closes on its own timer, which knows nothing about a
+        // half-written sentence. The cursor being in the editor holds it.
+        state.isReplying = isFocused
+        state.isPinned = isFocused
+    }
+
+    private func heightChanged(_ height: CGFloat) {
+        guard isOpen else { return }
+        let overflow = max(0, height - MessageBodyMetrics.twoLines)
+        if state.draftOverflow != overflow { state.draftOverflow = overflow }
+    }
+
+    private func send() {
+        let body = text.trimmed
+        let attachments = state.replyAttachments
+        guard !body.isEmpty || !attachments.isEmpty, !composer.isSending else { return }
+        Task { @MainActor in
+            guard await composer.send(text: body, attachments: attachments.map(\.url)) else { return }
+            text = ""
+            ReplyAttachmentStore.clear(state: state)
+            SoundEngine.shared.play("finish")
+            leave()
+            NotificationCenter.default.post(name: .islandCollapse, object: nil)
+        }
+    }
+
+    private func open(_ url: URL) {
+        NSWorkspace.shared.open(url)
+        leave()
+        NotificationCenter.default.post(name: .islandCollapse, object: nil)
+    }
+
+    /// Escape in the editor is the header's X: the card goes, now.
+    private func escape() {
+        leave()
+        NotificationCenter.default.post(name: .islandDismiss, object: nil)
+    }
+
+    private func leave() {
+        focused = false
+        state.isReplying = false
+        state.isPinned = false
+    }
+
+    /// The card went away, by its X, Escape, the timer or another view.
+    /// Nothing keeps recording, playing or growing for a card nobody sees.
+    private func closed() {
+        leave()
+        text = ""
+        draftFor = nil
+        state.draftOverflow = 0
+        composer.cancel()
+        VoiceRecorder.shared.cancel()
+        AttachmentPlayer.shared.stop()
+        ReplyAttachmentStore.clear(state: state)
+    }
+}
+
+/// The words being written on the direct card.
+///
+/// AppKit underneath, because the card needs three things a SwiftUI field does
+/// not hand over: the height of what was typed as TextKit lays it out (the
+/// island grows by it), Return to send with Shift-Return for a new line — as
+/// in Mattermost — and a scroll bar that stays on screen once the words are
+/// past the island's cap, where the system's hides while the pointer is still.
+struct DraftEditor: NSViewRepresentable {
+    @Binding var text: String
+    var isEditable: Bool
+    /// Whether the card is the one on screen: a hidden card lets go of the keyboard.
+    var isActive: Bool
+    /// Counts up each time the cursor should be put in the editor.
+    var focusToken: Int
+    var onSubmit: () -> Void
+    var onEscape: () -> Void
+    var onFocus: (Bool) -> Void
+    /// The laid-out height, in whole lines, each time it changes.
+    var onHeight: (CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        // TextKit 1, built by hand: the height comes from its layout manager,
+        // and asking a TextKit 2 view for one would switch it over anyway.
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        // No padding and no inset, so a line here sits where `MessageBody`'s
+        // does and wraps at the width it would.
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+
+        let textView = DraftTextView(frame: .zero, textContainer: container)
+        textView.delegate = context.coordinator
+        textView.isRichText = false
+        textView.importsGraphics = false
+        textView.allowsUndo = true
+        textView.drawsBackground = false
+        textView.textContainerInset = .zero
+        textView.font = MessageBodyMetrics.font
+        textView.textColor = .labelColor
+        textView.insertionPointColor = .white
+        textView.typingAttributes = [.font: MessageBodyMetrics.font, .foregroundColor: NSColor.labelColor]
+        // What is typed is what is sent: no curly quotes or long dashes the
+        // person did not write.
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.minSize = .zero
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        textView.string = text
+        textView.postsFrameChangedNotifications = true
+        let coordinator = context.coordinator
+        textView.onFocus = { [weak coordinator] isFocused in coordinator?.focusChanged(isFocused) }
+        coordinator.textView = textView
+
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.hasHorizontalScroller = false
+        scroll.hasVerticalScroller = true
+        // Always there, so the text never re-wraps when the words reach the
+        // cap; it only draws once there is something to scroll.
+        scroll.autohidesScrollers = false
+        scroll.verticalScroller = DraftScroller()
+        scroll.documentView = textView
+        // The card is dark whatever the system is: the label colour and the
+        // cursor follow it.
+        scroll.appearance = NSAppearance(named: .darkAqua)
+
+        // A new width re-wraps what is there, and a new height — the card
+        // growing — changes what the bar has to show. Measured on the next
+        // turn: both frames change inside SwiftUI's own layout pass.
+        scroll.postsFrameChangedNotifications = true
+        coordinator.frameObservers = [textView, scroll].map { view in
+            NotificationCenter.default.addObserver(
+                forName: NSView.frameDidChangeNotification, object: view, queue: .main
+            ) { [weak coordinator] _ in
+                MainActor.assumeIsolated { coordinator?.scheduleMeasure() }
+            }
+        }
+        // Scrolling moves the knob, which is drawn from where the words are.
+        scroll.contentView.postsBoundsChangedNotifications = true
+        coordinator.frameObservers.append(NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
+        ) { [weak scroll] _ in
+            MainActor.assumeIsolated { scroll?.verticalScroller?.needsDisplay = true }
+        })
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        guard let textView = scroll.documentView as? DraftTextView else { return }
+        // Cleared after a send, or handed a draft: only when it really differs,
+        // and never in the middle of an accent being composed.
+        if textView.string != text, !textView.hasMarkedText() {
+            textView.string = text
+            coordinator.scheduleMeasure()
+        }
+        if textView.isEditable != isEditable { textView.isEditable = isEditable }
+        if focusToken != coordinator.focusToken {
+            coordinator.focusToken = focusToken
+            DispatchQueue.main.async { [weak textView] in
+                guard let textView, let window = textView.window else { return }
+                window.makeFirstResponder(textView)
+                textView.scrollRangeToVisible(textView.selectedRange())
+            }
+        }
+        if !isActive, let window = textView.window, window.firstResponder === textView {
+            DispatchQueue.main.async { [weak textView] in
+                guard let textView, let window = textView.window,
+                      window.firstResponder === textView else { return }
+                window.makeFirstResponder(nil)
+            }
+        }
+    }
+
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        coordinator.frameObservers.forEach(NotificationCenter.default.removeObserver)
+        coordinator.frameObservers = []
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: DraftEditor
+        weak var textView: DraftTextView?
+        var focusToken = 0
+        var frameObservers: [NSObjectProtocol] = []
+        private var lastHeight: CGFloat = -1
+        private var measureQueued = false
+
+        init(_ parent: DraftEditor) { self.parent = parent }
+
+        func textDidChange(_ notification: Notification) {
+            guard let textView else { return }
+            parent.text = textView.string
+            scheduleMeasure()
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            // Return while an accent is being composed belongs to the input method.
+            guard !textView.hasMarkedText() else { return false }
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
+                let flags = NSApp.currentEvent?.modifierFlags ?? []
+                if flags.contains(.shift) || flags.contains(.option) {
+                    textView.insertNewlineIgnoringFieldEditor(nil)
+                } else {
+                    parent.onSubmit()
+                }
+                return true
+            case #selector(NSResponder.cancelOperation(_:)):
+                parent.onEscape()
+                return true
+            default:
+                return false
+            }
+        }
+
+        /// Told on the next turn: focus moves inside SwiftUI updates too.
+        func focusChanged(_ isFocused: Bool) {
+            DispatchQueue.main.async { [weak self] in self?.parent.onFocus(isFocused) }
+        }
+
+        /// One measurement per turn of the run loop, however many keystrokes
+        /// and frame changes asked for it.
+        func scheduleMeasure() {
+            guard !measureQueued else { return }
+            measureQueued = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.measureQueued = false
+                self.measure()
+            }
+        }
+
+        private func measure() {
+            guard let textView, textView.bounds.width > 0,
+                  let layout = textView.layoutManager, let container = textView.textContainer else { return }
+            layout.ensureLayout(for: container)
+            // AppKit leaves the bar as it was when SwiftUI resizes the scroll
+            // view, so a card that grew to fit kept the knob it had while the
+            // words did not fit yet. Told again on every measurement.
+            if let scroll = textView.enclosingScrollView {
+                scroll.reflectScrolledClipView(scroll.contentView)
+                scroll.verticalScroller?.needsDisplay = true
+            }
+            let used = layout.usedRect(for: container).height
+            let line = MessageBodyMetrics.lineHeight
+            // Whole lines, as `MessageBodyMetrics.height` counts them; the
+            // hair taken off keeps 30.0001 from reading as three.
+            let lines = max(1, ((used - 0.5) / line).rounded(.up))
+            let height = lines * line
+            guard height != lastHeight else { return }
+            lastHeight = height
+            parent.onHeight(height)
+        }
+    }
+}
+
+/// The direct card's text view: says when it gains and loses the cursor, and
+/// asks for the keyboard before a click lands — the island's panel is not key
+/// until something in it is asked for.
+final class DraftTextView: NSTextView {
+    var onFocus: (@MainActor (Bool) -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        if took { onFocus?(true) }
+        return took
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let gave = super.resignFirstResponder()
+        if gave { onFocus?(false) }
+        return gave
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        NotificationCenter.default.post(name: .islandWantsKeyboard, object: nil)
+        super.mouseDown(with: event)
+    }
+}
+
+/// A slim scroll bar that stays drawn: a knob and no track, only while there
+/// is something to scroll. Drawing its own parts is what makes AppKit treat it
+/// as a legacy scroller — always on screen, its width kept from the start —
+/// instead of an overlay one that fades out while the pointer is still.
+///
+/// The knob is worked out from the scroll view itself rather than from
+/// `knobProportion` and `rect(for:)`: those are AppKit's idea of a full-width
+/// legacy scroller (the knob came back 11 pt wide at x −6, off this one's 8
+/// pt), and they lag a frame behind SwiftUI resizing the scroll view.
+final class DraftScroller: NSScroller {
+    static let width: CGFloat = 8
+
+    override class var isCompatibleWithOverlayScrollers: Bool { false }
+
+    override class func scrollerWidth(for controlSize: NSControl.ControlSize,
+                                      scrollerStyle: NSScroller.Style) -> CGFloat {
+        width
+    }
+
+    /// Where the knob is, or nil when everything written is in view.
+    var knob: NSRect? {
+        // The scroller is the scroll view's own subview, not inside its clip
+        // view, so `enclosingScrollView` does not find it.
+        guard let scroll = superview as? NSScrollView, let document = scroll.documentView else { return nil }
+        let visible = scroll.contentView.bounds.height
+        let total = document.frame.height
+        guard total > visible + 0.5, bounds.height > 0 else { return nil }
+        let track = bounds.insetBy(dx: 2, dy: 2)
+        let height = max(18, track.height * visible / total)
+        let progress = min(1, max(0, scroll.contentView.bounds.minY / (total - visible)))
+        let top = track.minY + (track.height - height) * progress
+        let y = isFlipped ? top : track.maxY - (top - track.minY) - height
+        return NSRect(x: track.minX, y: y, width: track.width, height: height)
+    }
+
+    /// The same knob for dragging as for drawing, so it moves under the hand.
+    override func rect(for part: NSScroller.Part) -> NSRect {
+        switch part {
+        case .knob:     return knob ?? .zero
+        case .knobSlot: return bounds.insetBy(dx: 2, dy: 2)
+        default:        return super.rect(for: part)
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let knob else { return }
+        NSColor.white.withAlphaComponent(0.3).setFill()
+        NSBezierPath(roundedRect: knob, xRadius: knob.width / 2, yRadius: knob.width / 2).fill()
     }
 }

@@ -450,7 +450,7 @@ extension MessageInbox {
     /// a drop it would then have to refuse at send time.
     func replyAcceptsFiles(for view: IslandView) -> Bool {
         // A new message has no message it answers: who it is for decides.
-        if view == .compose {
+        if view == .compose || view == .direct {
             let composer = MessageComposer.shared
             return composer.recipient != nil && composer.source.supportsAttachments
         }

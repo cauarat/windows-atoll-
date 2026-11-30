@@ -64,16 +64,33 @@ enum AppRingPreview {
             if parts.count == 2 { fields[parts[0]] = parts[1] }
         }
         if let presence = fields["presence"] { PillPresenceWatcher.shared.pin(presence) }
+        // `island=close` folds the island, the way its X does: a card that
+        // took the keyboard cannot be closed from a script otherwise, and the
+        // next look has to start from a closed island to be a fair one.
+        if fields["island"] == "close" {
+            NotificationCenter.default.post(name: .islandDismiss, object: nil)
+        }
         // `compose=mattermost` opens the new-message card on that service's
         // people; `compose=mattermost:demo` on a made-up person, to look at
-        // the writing half without picking anybody real.
+        // the writing half without picking anybody real — the direct card,
+        // for Mattermost and Ato. `draft=…` puts words in its editor, which a
+        // script cannot type: a long one shows the card grown, and past the
+        // cap, its scroll bar.
         if let compose = fields["compose"] {
             let parts = compose.split(separator: ":").map(String.init)
             if let source = MessageSource(rawValue: parts.first ?? "") {
                 let demo = parts.count > 1
-                    ? ComposeRecipient(source: source, id: "demo", name: "Ana Souza", detail: "@ana.souza")
+                    ? ComposeRecipient(source: source, id: "demo", name: "Ana Souza", detail: "@ana.souza",
+                                       externalURL: URL(string: "https://example.com"))
                     : nil
-                AppRingMascotFans.compose(source, to: demo)
+                AppRingMascotFans.compose(source, to: demo, draft: fields["draft"])
+                // Which view the island ended up on, now and once it settled:
+                // a request another view took over is otherwise invisible.
+                appendAppLog("radial.log", "preview compose: view \(AppState.shared.view.rawValue)")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    appendAppLog("radial.log", "preview compose: settled on \(AppState.shared.view.rawValue), "
+                                 + "mode \(AppState.shared.mode.rawValue)")
+                }
             }
         }
         // `query=ana` types into the card's search, which a script cannot.

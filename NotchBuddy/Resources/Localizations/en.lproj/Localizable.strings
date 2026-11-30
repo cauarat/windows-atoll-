@@ -1153,5 +1153,6 @@
 "No one found." = "No one found.";
 "To" = "To";
 "Message %@…" = "Message %@…";
+"Return sends · Shift-Return adds a line" = "Return sends · Shift-Return adds a line";
 "Open in %@" = "Open in %@";
 "Open it in Ato to start the conversation." = "Open it in Ato to start the conversation.";

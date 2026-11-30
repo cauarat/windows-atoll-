@@ -18,6 +18,14 @@ enum IslandView: String, CaseIterable {
     /// A new message to somebody: pick who, then write. The one card that
     /// starts a conversation instead of answering one.
     case compose
+    /// Writing to one person, on the incoming message's own shape: who at the
+    /// top, the words being written in the middle, the reply bar at the foot.
+    /// Where a person on the ring's Mattermost or Ato fan leads
+    /// (`ComposeRules.writesOnCard`). A view of its own rather than a state of
+    /// `.compose` because the geometry is keyed by view: the list is 240 with
+    /// Mochi on its header, this is the 160 card with Mochi in the gutter,
+    /// and it grows with what is typed the way a long message does.
+    case direct
     /// A site, opened from a button on the island's border.
     case web
     /// Not a tab: the geometry Home takes while it is holding the player.
@@ -276,6 +284,10 @@ enum IslandConst {
         // A new message is the list's geometry, Mochi on the header line: a
         // column of people to pick from, then a field with room to write in.
         .compose:   ViewLayout(height: 240, botX: 65,  botY: 62,  botDiameter: 24, agentMode: .column),
+        // Writing to one person is the message card's geometry exactly, so
+        // the two read as one card going either way. `islandSize` grows it by
+        // what is typed through `messageHeight`, as it does a long message.
+        .direct:    ViewLayout(height: 160, botX: 62,  botY: nil, botDiameter: 56, agentMode: .column),
         // Greeting: bot drawn by GreetingCanvasView; no BotPlacement needed
         .greeting:  ViewLayout(height: 150, botX: 320, botY: 90,  botDiameter: 0,  agentMode: .none),
         // Media: what Home measures itself by while the player is on it — see
@@ -371,6 +383,7 @@ enum IslandConst {
         .message:   "rgba(99,102,241,0.38)",
         .messages:  "rgba(99,102,241,0.38)",
         .compose:   "rgba(99,102,241,0.38)",
+        .direct:    "rgba(99,102,241,0.38)",
     ]
 }
 

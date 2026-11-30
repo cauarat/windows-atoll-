@@ -137,6 +137,11 @@ final class MessageComposer: ObservableObject {
     /// writing has somewhere to go.
     private(set) var cameFromList = false
 
+    /// Words to put in the direct card's editor when it next opens, handed
+    /// over once (`takeDraft`). Only `scripts/ring-preview.sh draft=…` sets
+    /// one today: a script cannot type, and a grown card has to be looked at.
+    private var pendingDraft: String?
+
     private var recentsBySource: [MessageSource: (people: [ComposeRecipient], at: Date)] = [:]
     private var refreshing = Set<MessageSource>()
     private var searchTask: Task<Void, Never>?
@@ -212,7 +217,8 @@ final class MessageComposer: ObservableObject {
 
     /// Opens the card's state on a service: on `recipient` to write to them,
     /// or on the list of people when nobody was picked yet.
-    func begin(_ source: MessageSource, recipient: ComposeRecipient? = nil) {
+    func begin(_ source: MessageSource, recipient: ComposeRecipient? = nil, draft: String? = nil) {
+        pendingDraft = draft
         searchTask?.cancel()
         self.source = source
         self.recipient = recipient
@@ -226,6 +232,12 @@ final class MessageComposer: ObservableObject {
         opened += 1
         if recipient == nil { refreshRecentsIfStale(source) }
         if let recipient { fetchAvatar(recipient) }
+    }
+
+    /// The draft `begin` was handed, once.
+    func takeDraft() -> String? {
+        defer { pendingDraft = nil }
+        return pendingDraft
     }
 
     func pick(_ person: ComposeRecipient) {

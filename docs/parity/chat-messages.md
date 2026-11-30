@@ -55,6 +55,7 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [ ] **MSG-34** · low · behaviour · S — Messages ignored entirely while Coucou is switched off — _Phase 6_
 - [ ] **MSG-35** · low · platform forced · M — Voice note file format — _not done — AAC encoding is invisible to users_
 - [ ] **MSG-36** · high · behaviour · S — The "New message" card is ported but has not been seen against a live server — _Phase 7, with the app ring_
+- [ ] **MSG-37** · high · visual · M — No direct card: Mattermost and Ato people are written to on the list's "To" row — _next PR, with the app ring_
 
 ## How each side is built
 
@@ -421,6 +422,14 @@ WINDOWS (Tauri, vanilla TS). views/chat.ts buildPrompt: .card.wash.chat-card (--
 - **Windows:** `windows/src/views/compose.ts`, `windows/src/island/composer.ts`, `windows/src/core/compose.ts`; `windows/src-tauri/src/compose.rs`, the "People" sections of `mattermost.rs` and `ato.rs` — The card exists since 2026-11-30: the `compose` view at the list's geometry, a search field over the recent people, then "To", their face and the reply box's own bar. Reached from a service's mascot on the app ring ("New message…" and up to five recent people on the fan; the island publishes them to the ring's controller and is asked to refresh them as the pointer arrives). Mattermost and Ato are asked through Rust with the Mac's routes and queries; an Ato contact with no conversation of yours opens the console. WhatsApp's people are the chats that wrote during this run. The rules are held to the Mac's assertions in Rust (`compose.rs`) and in TypeScript (`tests/compose-rules.ts`, run by `scripts/test-message-compose.sh`). **Not seen against a live server on either platform yet**, and one thing differs from the Mac: the field is the reply box's single line, where the Mac's grows to five.
 - **Fix:** a side-by-side check against a real Mattermost and a real Ato on a PC; a multi-line field when the reply box gets one.
 - **Phase:** Phase 7
+- **Since 2026-11-30 (Mac):** a person on the Mattermost or Ato fan, or picked from this list for those two, is written to on the direct card instead (MSG-37). The "To" row is WhatsApp's only.
+
+### MSG-37 — No direct card
+
+- **Mac:** `NotchBuddy/Sources/App/MessageComposeView.swift` (`DirectMessageView`, `DraftEditor`, `DraftScroller`); `IslandTypes.swift` (`IslandView.direct`, the message card's 160 pt layout); `AppState.draftOverflow`, read back through `messageBodyOverflow`; `ComposeRules.writesOnCard`, `mattermostDirectURL` (scripts/test-message-compose.sh) — Writing to one person on the incoming message card's own shape, Mochi in the 116 pt gutter: the who row (dot, name, "Mattermost · direct", the @handle where the time would be, or why a send failed), the words being written in the body's place, the reply bar (clip, "Return sends · Shift-Return adds a line", mic, send) and Open, which opens the direct conversation in Mattermost (`{server}/{team}/messages/@{username}`) or the conversation in the Ato console. The body is an editor that grows the island a line at a time through `messageHeight`, as a long incoming message does, up to the same cap, then scrolls with a slim bar that stays drawn. Return sends, Shift-Return or Option-Return adds a line, Escape closes. Sending plays "finish" and folds the island. Reached from a person on the Mattermost or Ato fan, and from picking one of theirs on the "New message" list; WhatsApp keeps the list's card (owner's choice, 2026-11-30).
+- **Windows:** the same people open the `compose` view on its "To" row.
+- **Fix:** a `direct` view on the message card's layout (`layout.ts`, `messageCardHeight`), `views/direct.ts` with a textarea that grows by its `scrollHeight` and keeps a slim scroll bar past the cap, `writesOnCard` routing in island.ts, and `external_url` on Mattermost's and Ato's recipients in Rust.
+- **Phase:** the next PR
 
 ## Already matches
 

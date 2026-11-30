@@ -26,6 +26,31 @@ enum MessageComposeTests {
         check("punctuation and brackets are skipped", R.initials("Max, ( Toletus - RN1320 )") == "MR")
         check("nothing to read gives a question mark", R.initials("  — ") == "?")
 
+        print("\nWhich card a picked person is written to on")
+        check("Mattermost writes on the direct card", R.writesOnCard(.mattermost))
+        check("and so does Ato", R.writesOnCard(.ato))
+        check("WhatsApp keeps the list's card", !R.writesOnCard(.whatsapp))
+
+        print("\nMattermost: a direct conversation in its own app")
+        check("server, team, messages, @handle",
+              R.mattermostDirectURL(base: "https://chat.example.com", team: "acme", username: "ana.s")
+                == "https://chat.example.com/acme/messages/@ana.s")
+        check("a trailing slash on the server is not doubled",
+              R.mattermostDirectURL(base: "https://chat.example.com//", team: "acme", username: "ana.s")
+                == "https://chat.example.com/acme/messages/@ana.s")
+        check("a server under a path keeps it",
+              R.mattermostDirectURL(base: "https://example.com/mm/", team: "acme", username: "ana.s")
+                == "https://example.com/mm/acme/messages/@ana.s")
+        check("a handle that already has its @ gets no second one",
+              R.mattermostDirectURL(base: "https://chat.example.com", team: "acme", username: "@ana.s")
+                == "https://chat.example.com/acme/messages/@ana.s")
+        check("no team yet is no link",
+              R.mattermostDirectURL(base: "https://chat.example.com", team: " ", username: "ana.s") == nil)
+        check("no handle is no link",
+              R.mattermostDirectURL(base: "https://chat.example.com", team: "acme", username: "@") == nil)
+        check("no server is no link",
+              R.mattermostDirectURL(base: "", team: "acme", username: "ana.s") == nil)
+
         print("\nMattermost: what a person is called")
         check("the full name when there is one",
               R.mattermostDisplayName(first: "Ana", last: "Souza", nickname: "aninha", username: "ana.s") == "Ana Souza")

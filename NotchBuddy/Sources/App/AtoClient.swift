@@ -1066,7 +1066,9 @@ final class AtoClient: ObservableObject {
                     source: .ato, id: contact,
                     name: Self.personName(row.Contact?.DisplayName, phone: row.Contact?.PhoneE164),
                     detail: row.Contact?.PhoneE164.map { "+\($0)" } ?? "",
-                    conversationID: row.ConversationId))
+                    conversationID: row.ConversationId,
+                    // What the direct card's Open opens: the conversation in the console.
+                    externalURL: AtoEndpoints.conversationLink(row.ConversationId)))
             }
         }
         return Array(out.prefix(limit))
@@ -1108,6 +1110,7 @@ final class AtoClient: ObservableObject {
             switch reach[contact.ContactId.lowercased()] ?? .start {
             case .write(let conversation):
                 person.conversationID = conversation
+                person.externalURL = AtoEndpoints.conversationLink(conversation)
             case .open(let conversation):
                 person.canWrite = false
                 person.externalURL = AtoEndpoints.conversationLink(conversation)

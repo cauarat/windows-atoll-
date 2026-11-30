@@ -41,6 +41,22 @@ export const SEARCH_DEBOUNCE = 0.25;
 /** How long a list of recent people is good for before it is asked again, in seconds. */
 export const RECENTS_MAX_AGE = 300;
 
+/**
+ * Whether writing to somebody picked happens on the direct card — the
+ * incoming message's own shape, with the words being written in its middle —
+ * rather than on the list's "To" row. Mattermost and Ato, by the owner's
+ * choice (2026-11-30); WhatsApp keeps the list's card.
+ */
+export function writesOnCard(source: ComposeSource): boolean {
+  switch (source) {
+    case "mattermost":
+    case "ato":
+      return true;
+    case "whatsapp":
+      return false;
+  }
+}
+
 /** Lower case, without accents or width: what two spellings of a name share. */
 export function fold(s: string): string {
   return s.normalize("NFKD").replace(/\p{M}+/gu, "").toLowerCase();

@@ -244,6 +244,13 @@ final class AppState: ObservableObject {
     /// paragraph on every frame of its own spring.
     private var bodyOverflowMemo: (key: String, value: CGFloat)?
 
+    /// How much taller than its two lines the message being written on the
+    /// direct card is, as its own editor laid it out. Set by that editor only
+    /// when the number changes — a new line, not a new letter — and read back
+    /// through `messageBodyOverflow`, so the window, the card and Mochi are
+    /// all grown by the one figure a long incoming message grows them by.
+    @Published var draftOverflow: CGFloat = 0
+
     /// How much taller than its two reserved lines the message on screen needs
     /// the card to be.
     ///
@@ -254,6 +261,9 @@ final class AppState: ObservableObject {
     /// frame and Mochi's placement are computed from it separately, and they
     /// have to be given the same number or he floats outside the card.
     var messageBodyOverflow: CGFloat {
+        // The direct card's body is what is being typed, measured as it is
+        // typed rather than from a message that arrived.
+        if view == .direct { return draftOverflow }
         let message = MessageInbox.shared.replyTarget(for: view)
         // The body is in the key because a voice message keeps its id while
         // its transcript arrives and grows it.

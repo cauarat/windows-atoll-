@@ -4672,6 +4672,10 @@
     "es": "Mensaje para %@…",
     "pt-BR": "Mensagem para %@…"
   },
+  "Return sends · Shift-Return adds a line": {
+    "es": "Intro envía · Mayús-Intro añade una línea",
+    "pt-BR": "Enter envia · Shift-Enter quebra a linha"
+  },
   "Open in %@": {
     "es": "Abrir en %@",
     "pt-BR": "Abrir no %@"

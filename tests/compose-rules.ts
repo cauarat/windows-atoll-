@@ -9,7 +9,7 @@
 // Run by scripts/test-message-compose.sh.
 
 import {
-  PEOPLE_ON_FAN, SEARCH_DEBOUNCE, SEARCH_MIN_CHARS, filtered, initials, rank, whatsappRecents,
+  PEOPLE_ON_FAN, SEARCH_DEBOUNCE, SEARCH_MIN_CHARS, filtered, initials, rank, whatsappRecents, writesOnCard,
 } from "../windows/src/core/compose.ts";
 
 let failures = 0;
@@ -18,6 +18,11 @@ function check(what: string, ok: boolean) {
   if (!ok) failures += 1;
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+console.log("\nWhich card a picked person is written to on");
+check("Mattermost writes on the direct card", writesOnCard("mattermost"));
+check("and so does Ato", writesOnCard("ato"));
+check("WhatsApp keeps the list's card", !writesOnCard("whatsapp"));
 
 console.log("\nA face without a picture");
 check("first and last name", initials("Ana Maria Souza") === "AS");
