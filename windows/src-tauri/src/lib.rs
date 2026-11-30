@@ -6,6 +6,7 @@ mod anchor;
 mod app_ring;
 mod claude;
 mod clipboard;
+mod compose;
 mod ato;
 mod displays;
 mod files;
@@ -949,6 +950,66 @@ async fn mattermost_send_reply(
     mattermost::send_reply(conversation_id, body, attachments).await
 }
 
+// ── Writing to somebody new (compose.rs) ──────────────────────────────────────
+//
+// The "New message" card: the people a service was last written with, the
+// people a name finds, and a message to one of them. WhatsApp has no list of
+// its own — its chats are the ones that wrote during this run, which the page
+// already holds — so it answers nothing here and sends through its reply.
+
+/// The people recently written with on a service, newest first.
+#[tauri::command]
+async fn compose_recents(source: String) -> Result<Vec<compose::Recipient>, String> {
+    match source.as_str() {
+        "mattermost" => mattermost::recent_people(compose::PEOPLE_ON_FAN).await,
+        "ato" => ato::recent_people(compose::PEOPLE_ON_FAN).await,
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// The people a name finds on a service.
+#[tauri::command]
+async fn compose_search(source: String, query: String) -> Result<Vec<compose::Recipient>, String> {
+    let query = query.trim().to_string();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    match source.as_str() {
+        "mattermost" => mattermost::search_people(query).await,
+        "ato" => ato::search_people(query).await,
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// A message to somebody picked on the card. Only ever from the Send button:
+/// nothing here is called by anything but the card's own click or Return.
+#[tauri::command]
+async fn compose_send(
+    app: AppHandle,
+    recipient: compose::Recipient,
+    body: String,
+    attachments: Vec<String>,
+) -> Result<(), String> {
+    match recipient.source.as_str() {
+        "mattermost" => mattermost::send_to(recipient, body, attachments).await,
+        "ato" => ato::send_to(recipient, body, attachments).await,
+        "whatsapp" => {
+            let chat = recipient.conversation_id.unwrap_or(recipient.id);
+            whatsapp::send_reply(app, chat, body, attachments).await
+        }
+        _ => Err("This source can't be written to.".to_string()),
+    }
+}
+
+/// Somebody's picture, as raw bytes: the card makes a blob of it.
+#[tauri::command]
+async fn compose_avatar(source: String, key: String) -> Result<tauri::ipc::Response, String> {
+    match source.as_str() {
+        "mattermost" => mattermost::avatar(key).await.map(tauri::ipc::Response::new),
+        _ => Err("No picture".to_string()),
+    }
+}
+
 #[tauri::command]
 async fn ato_send_reply(
     conversation_id: String,
@@ -1652,6 +1713,10 @@ pub fn run() {
             set_enabled,
             mattermost_send_reply,
             ato_send_reply,
+            compose_recents,
+            compose_search,
+            compose_send,
+            compose_avatar,
             ato_voice_note,
             ato_read_states,
             mattermost_photo,

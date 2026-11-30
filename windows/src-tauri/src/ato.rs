@@ -1622,3 +1622,148 @@ mod tests {
         assert_eq!(&id[14..15], "4");
     }
 }
+
+// ── People (writing to somebody) ─────────────────────────────────────────────
+//
+// `AtoClient`'s "People" section on the Mac. A message can only be written
+// into a conversation that is yours: the people you are talking with are your
+// own open conversations, and a contact found by name comes with the way to
+// them — a conversation of yours, or the console for the rest. Starting a
+// WhatsApp conversation takes one of the company's approved templates, which
+// is the console's dialog and not something a text field can stand in for.
+
+use crate::compose::{self, Reach, Recipient};
+
+/// The rows of one OData page, or None for anything but a 200 that parses.
+async fn odata_rows(token: &str, entity: &str, query: &[(&'static str, String)]) -> Option<Vec<Value>> {
+    let asked: Vec<String> = query.iter().map(|(name, value)| format!("{name}={}", percent_encode(value))).collect();
+    let url = format!("{ATO_SUPPORT_SERVICE}/OData/{entity}?{}", asked.join("&"));
+    let response = get(token, &url).await.ok()?;
+    if response.status().as_u16() != 200 {
+        return None;
+    }
+    let page: Value = response.json().await.ok()?;
+    Some(page.get("value")?.as_array()?.clone())
+}
+
+/// Who we are: the running session's answer, or asked for when there is none.
+async fn known_memberships(token: &str, config: &Config) -> Result<Vec<AtoMembership>, String> {
+    let running = SESSION.lock().ok().and_then(|session| session.as_ref().map(|s| s.memberships.clone()));
+    if let Some(known) = running.filter(|m| !m.is_empty()) {
+        return Ok(known);
+    }
+    load_session(token, &config.email).await.map(|session| session.memberships).map_err(|err| err.text)
+}
+
+fn person_name(name: Option<&str>, phone: Option<&str>) -> String {
+    ato_display_name(name).or_else(|| phone.map(|p| format!("+{p}"))).unwrap_or_else(|| "Ato".to_string())
+}
+
+/// The console, opened on its "new conversation" dialog with a contact
+/// already chosen — the route its own customer pages use.
+fn new_conversation_link(contact_id: &str) -> String {
+    format!("{ATO_APP}/support/workspace?newConversation=1&contact={}", percent_encode(contact_id))
+}
+
+async fn people_token() -> Result<(String, Config), String> {
+    let Some(config) = configuration() else {
+        return Err("Not signed in to Ato".to_string());
+    };
+    let token = fresh_token(&config).await.map_err(|err| err.text)?;
+    Ok((token, config))
+}
+
+/// The people you are talking with: your own open conversations, newest
+/// first (the console's "Minha caixa"), one per contact. Each can be written
+/// to — the conversation is yours.
+pub async fn recent_people(limit: usize) -> Result<Vec<Recipient>, String> {
+    let (token, config) = people_token().await?;
+    let mut seen = std::collections::HashSet::new();
+    let mut out: Vec<Recipient> = Vec::new();
+    for membership in known_memberships(&token, &config).await? {
+        let query = compose::ato_mine_query(&membership.workspace_id, &membership.agent_id, limit * 2);
+        let Some(rows) = odata_rows(&token, "Conversations", &query).await else { continue };
+        for row in rows {
+            let text = |value: Option<&Value>| value.and_then(Value::as_str).map(str::to_string);
+            let (Some(contact), Some(conversation)) = (text(row.get("ContactId")), text(row.get("ConversationId")))
+            else {
+                continue;
+            };
+            if !seen.insert(contact.to_lowercase()) {
+                continue;
+            }
+            let who = row.get("Contact");
+            let name = text(who.and_then(|w| w.get("DisplayName")));
+            let phone = text(who.and_then(|w| w.get("PhoneE164")));
+            let mut person = Recipient::new("ato", &contact, person_name(name.as_deref(), phone.as_deref()));
+            person.detail = phone.map(|p| format!("+{p}")).unwrap_or_default();
+            person.conversation_id = Some(conversation);
+            out.push(person);
+        }
+    }
+    out.truncate(limit);
+    Ok(out)
+}
+
+/// Contacts whose name contains `term`, each with the way to them: a
+/// conversation of yours to write into, or the console for the rest —
+/// somebody else's conversation to take over, or a new one to start.
+pub async fn search_people(term: String) -> Result<Vec<Recipient>, String> {
+    let (token, config) = people_token().await?;
+    let query = compose::ato_contact_search_query(&term, compose::SEARCH_LIMIT);
+    let Some(contacts) = odata_rows(&token, "Contacts", &query).await else {
+        return Err("Unexpected response from server".to_string());
+    };
+    let text = |row: &Value, key: &str| row.get(key).and_then(Value::as_str).map(str::to_string);
+    let ids: Vec<String> = contacts.iter().filter_map(|row| text(row, "ContactId")).collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mine = known_memberships(&token, &config).await?;
+    let mut open: Vec<compose::OpenConversation> = Vec::new();
+    for membership in &mine {
+        let query = compose::ato_open_conversations_query(&membership.workspace_id, &ids);
+        let Some(rows) = odata_rows(&token, "Conversations", &query).await else { continue };
+        open.extend(rows.iter().filter_map(|row| {
+            Some(compose::OpenConversation {
+                id: text(row, "ConversationId")?,
+                contact_id: text(row, "ContactId")?,
+                assigned_to: text(row, "AssignedToAgentId"),
+            })
+        }));
+    }
+    let agents: Vec<String> = mine.iter().map(|m| m.agent_id.clone()).collect();
+    let reach = compose::ato_reach(&ids, &open, &agents);
+
+    Ok(contacts
+        .iter()
+        .filter_map(|row| {
+            let contact = text(row, "ContactId")?;
+            let phone = text(row, "PhoneE164");
+            let mut person =
+                Recipient::new("ato", &contact, person_name(text(row, "DisplayName").as_deref(), phone.as_deref()));
+            person.detail = phone.map(|p| format!("+{p}")).unwrap_or_default();
+            match reach.get(&contact.to_lowercase()).cloned().unwrap_or(Reach::Start) {
+                Reach::Write(conversation) => person.conversation_id = Some(conversation),
+                Reach::Open(conversation) => {
+                    person.can_write = false;
+                    person.external_url = Some(ato_conversation_link(Some(&conversation)));
+                }
+                Reach::Start => {
+                    person.can_write = false;
+                    person.external_url = Some(new_conversation_link(&contact));
+                }
+            }
+            Some(person)
+        })
+        .collect())
+}
+
+/// Writes to a contact, into the conversation of yours they came with.
+pub async fn send_to(person: Recipient, message: String, attachments: Vec<String>) -> Result<(), String> {
+    match person.conversation_id.filter(|id| person.can_write && !id.trim().is_empty()) {
+        Some(conversation) => send_reply(conversation, message, attachments).await,
+        None => Err("Open it in Ato to start the conversation.".to_string()),
+    }
+}
