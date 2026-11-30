@@ -17,6 +17,7 @@ import {
   type AttachmentCandidate, type ReplyAttachment,
 } from "../core/attachments";
 import { t } from "../core/i18n";
+import { Composer } from "./composer";
 
 /** Stages whatever the rules allow, and says so when some are turned away. */
 export function attach(candidates: AttachmentCandidate[]): void {
@@ -128,6 +129,10 @@ export function clear(): void {
 
 /** Whether a drop landing now should go to the reply rather than the bin. */
 export function replyIsCatching(): boolean {
+  // The "New message" card, once somebody is picked: the file goes to them.
+  if (State.view === "compose") {
+    return Composer.recipient != null && SUPPORTS_ATTACHMENTS[Composer.source] === true;
+  }
   const message = State.view === "message"
     ? State.activeMessage
     : State.view === "overview"

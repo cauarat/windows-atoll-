@@ -61,6 +61,7 @@ import { BAND as SNOW_BAND, SnowLayer } from "./snowLayer";
 import { ChristmasMusic, mediaCommand } from "./christmasMusic";
 import type { RingDo } from "../core/appRing/protocol";
 import { NowPlayingControls } from "../views/nowplaying";
+import { Composer } from "./composer";
 import { isFestiveSeason } from "../mochi/character";
 import { t } from "../core/i18n";
 import { GREETING_KEYS, dayPeriod, greetingName } from "../core/greetingName";
@@ -3782,12 +3783,23 @@ export class Island {
       case "markAllRead":
         for (const m of [...State.unreadMessages]) State.dismissMessage(m.id);
         return;
-      // Writing to somebody new has no card here yet: the pill's own queue,
-      // which is where a conversation with them is answered from.
+      // "New message…" opens the card on the list of people; a face opens it
+      // already addressed to them.
       case "newMessage":
-      case "person":
-        this.openCardFromRing(what.pill);
+      case "person": {
+        const source = sourceForPill(what.pill);
+        if (!source) return;
+        const person = what.mascot === "person"
+          ? Composer.cachedRecents(source).find((p) => p.id === what.person) ?? null
+          : null;
+        // A face the ring showed and the island no longer knows: the list,
+        // rather than a card addressed to nobody.
+        Composer.begin(source, person);
+        State.setFocus(what.pill);
+        this.openFromTab(null);
+        this.setView("compose");
         return;
+      }
       default: return;
     }
   }

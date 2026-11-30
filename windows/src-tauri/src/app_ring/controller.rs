@@ -82,6 +82,24 @@ struct Pills {
     whatsapp_needs_qr: bool,
     #[serde(default)]
     unread: usize,
+    /// For each pill that can be written to: the people recently written
+    /// with, as the island knows them now. A pill that is here with nobody
+    /// still offers "New message…".
+    #[serde(default)]
+    people: std::collections::HashMap<String, Vec<Person>>,
+}
+
+/// Somebody on a fan: who they are, and their face.
+#[derive(serde::Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+struct Person {
+    /// Their id on their service, which is what choosing them hands back.
+    id: String,
+    name: String,
+    initials: String,
+    /// Their picture, as an image address, when the service has one.
+    avatar: Option<String>,
+    accent: Option<String>,
 }
 
 #[derive(serde::Deserialize, Clone, Debug, Default)]
@@ -206,6 +224,10 @@ struct Machine {
     has_volume: bool,
     /// The ring's settings as they were when it last opened.
     prefs: RingSettings,
+    /// The people the open fan was built with. Kept until another fan opens:
+    /// a list refreshed meanwhile is for the next time, since one that
+    /// changed under the pointer would move every button after it.
+    fan_people: Vec<Person>,
 }
 
 impl Machine {
@@ -232,12 +254,17 @@ impl Machine {
         self.pills.pills.iter().find(|p| p.id == id)
     }
 
-    /// What a pill's fan needs to know, right now.
-    fn context(&self, pill: &str) -> fans::Context {
+    /// What a pill's fan needs to know, right now. `people` is how many
+    /// faces it has: the open fan's own count, or what the island knows now.
+    fn context(&self, pill: &str, people: Option<usize>) -> fans::Context {
         let mut c = fans::Context {
             presence: self.pill(pill).map(|p| Presence::named(&p.presence)).unwrap_or_default(),
             ..Default::default()
         };
+        if let Some(known) = self.pills.people.get(pill) {
+            c.composes = true;
+            c.people = people.unwrap_or(known.len());
+        }
         if pill == fans::MUSIC {
             c.has_track = self.pills.music.has_track;
             c.has_volume = self.has_volume;
@@ -251,37 +278,60 @@ impl Machine {
         c
     }
 
-    /// A pill's fan as the ring draws it. Same buttons in the same order
-    /// every time it is asked, so one rebuilt after a press moves nothing.
-    fn buttons(&self, pill: &str) -> Vec<FanButton> {
-        fans::fan(pill, &self.context(pill))
+    /// A pill's fan as the ring draws it, with `people` for its faces. Same
+    /// buttons in the same order every time it is asked, so one rebuilt
+    /// after a press moves nothing.
+    fn buttons(&self, pill: &str, people: &[Person]) -> Vec<FanButton> {
+        fans::fan(pill, &self.context(pill, Some(people.len())))
             .into_iter()
-            .map(|entry| {
-                let music = &self.pills.music;
-                // The symbol as things stand: what a press of Play / Pause
-                // would do, and how far each skip goes.
-                let symbol = match entry.action {
-                    MascotAction::PlayPause => if music.playing { "pause.fill" } else { "play.fill" }.to_string(),
-                    MascotAction::SeekBack => fans::seek_symbol(music.skip_back, false),
-                    MascotAction::SeekForward => fans::seek_symbol(music.skip_forward, true),
-                    other => other.icon().to_string(),
-                };
-                FanButton {
-                    face: RingFanItem {
-                        id: entry.action.raw().to_string(),
-                        title: entry.action.title().to_string(),
-                        translatable: true,
-                        symbol: Some(symbol),
-                        icon: None,
-                        available: entry.available,
-                        initials: None,
-                        accent: None,
-                    },
-                    keeps_open: entry.action.keeps_open(),
-                    run: FanRun::Mascot { action: entry.action.raw().to_string(), person: None },
+            .filter_map(|entry| {
+                if entry.action == MascotAction::Person {
+                    let person = people.get(entry.index)?;
+                    return Some(FanButton {
+                        face: RingFanItem {
+                            id: format!("person:{}", entry.index),
+                            title: person.name.clone(),
+                            translatable: false,
+                            symbol: None,
+                            icon: person.avatar.clone(),
+                            available: entry.available,
+                            initials: Some(person.initials.clone()),
+                            accent: person.accent.clone(),
+                        },
+                        keeps_open: false,
+                        run: FanRun::Mascot { action: entry.action.raw().to_string(), person: Some(person.id.clone()) },
+                    });
                 }
+                Some(self.button(entry))
             })
             .collect()
+    }
+
+    /// One of a fan's own buttons — everything but a face.
+    fn button(&self, entry: fans::Entry) -> FanButton {
+        let music = &self.pills.music;
+        // The symbol as things stand: what a press of Play / Pause would do,
+        // and how far each skip goes.
+        let symbol = match entry.action {
+            MascotAction::PlayPause => if music.playing { "pause.fill" } else { "play.fill" }.to_string(),
+            MascotAction::SeekBack => fans::seek_symbol(music.skip_back, false),
+            MascotAction::SeekForward => fans::seek_symbol(music.skip_forward, true),
+            other => other.icon().to_string(),
+        };
+        FanButton {
+            face: RingFanItem {
+                id: entry.action.raw().to_string(),
+                title: entry.action.title().to_string(),
+                translatable: true,
+                symbol: Some(symbol),
+                icon: None,
+                available: entry.available,
+                initials: None,
+                accent: None,
+            },
+            keeps_open: entry.action.keeps_open(),
+            run: FanRun::Mascot { action: entry.action.raw().to_string(), person: None },
+        }
     }
 
     fn language(&self) -> String {
@@ -442,15 +492,20 @@ impl Host for Machine {
     }
 
     fn mascot_fan_count(&mut self, pill: &str) -> usize {
-        fans::fan(pill, &self.context(pill)).len()
+        fans::fan(pill, &self.context(pill, None)).len()
     }
 
     fn open_mascot_fan(&mut self, pill: &str) -> Vec<FanButton> {
-        self.buttons(pill)
+        // Read once, as the fan opens, and kept for as long as it is.
+        self.fan_people =
+            self.pills.people.get(pill).map(|p| p.iter().take(fans::PEOPLE_ON_FAN).cloned().collect()).unwrap_or_default();
+        let people = self.fan_people.clone();
+        self.buttons(pill, &people)
     }
 
     fn refresh_mascot_fan(&mut self, pill: &str) -> Vec<FanButton> {
-        self.buttons(pill)
+        let people = self.fan_people.clone();
+        self.buttons(pill, &people)
     }
 
     /// What the centre says under a mascot's name: what is playing, or why
@@ -483,6 +538,11 @@ impl Host for Machine {
     fn warm(&mut self, pill: &str) {
         if pill == fans::MUSIC {
             self.has_volume = crate::volume::level_now().is_some();
+        }
+        // The people a message service's fan shows are the island's to ask
+        // for, as the pointer arrives, so they are there when it opens.
+        if self.pills.people.contains_key(pill) {
+            let _ = self.app.emit_to(crate::island::WINDOW_LABEL, "ring-warm", pill.to_string());
         }
     }
 
@@ -602,6 +662,7 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
         pills: Pills::default(),
         has_volume: false,
         prefs: RingSettings::default(),
+        fan_people: Vec::new(),
     };
     host.read_prefs();
     core.set_double_press(host.prefs.double_press);
