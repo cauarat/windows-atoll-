@@ -58,6 +58,10 @@ pub fn available() -> bool {
 /// The ring's window needs nothing more than how it is built.
 pub fn prepare(_win: &tauri::WebviewWindow) {}
 
+/// Nor showing ahead of time: its first ring is on screen in under a tenth
+/// of a second as it is.
+pub fn warm(_win: &tauri::WebviewWindow) {}
+
 /// Keeps the ring's window over everything, without giving it the foreground.
 pub fn above(win: &tauri::WebviewWindow) {
     platform::reassert_above(&win.as_ref().window());

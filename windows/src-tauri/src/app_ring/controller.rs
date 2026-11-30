@@ -785,7 +785,9 @@ fn run(app: AppHandle, rx: Receiver<Message>) {
     }
     apps::init_thread();
     // Built ahead of the first press, which would otherwise wait for a webview.
-    host.ensure_window();
+    if let Some(win) = host.ensure_window() {
+        input::warm(&win);
+    }
     host.read_pills();
 
     loop {
