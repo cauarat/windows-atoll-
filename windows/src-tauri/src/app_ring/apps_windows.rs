@@ -399,6 +399,12 @@ pub fn icon(path: &str) -> Option<String> {
     address
 }
 
+/// A running program's icon is its file's (`icon`): its windows have none of
+/// their own to fall back on.
+pub fn window_icon(_id: &str) -> Option<String> {
+    None
+}
+
 /// The bin's icon, full or empty as it stands: kept for a few seconds only,
 /// for that reason.
 pub fn bin_icon() -> Option<String> {

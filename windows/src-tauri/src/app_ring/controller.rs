@@ -600,7 +600,11 @@ impl Host for Machine {
                 // A running app's own program first: a shortcut's icon wears
                 // the shell's little arrow.
                 let program = item.app_id.as_deref().filter(|id| std::path::Path::new(id).is_absolute());
-                program.and_then(apps::icon).or_else(|| item.path.as_deref().and_then(apps::icon))
+                program
+                    .and_then(apps::icon)
+                    .or_else(|| item.path.as_deref().and_then(apps::icon))
+                    // An app nothing on disk draws: what its window carries.
+                    .or_else(|| apps::window_icon(item.app_id.as_deref().unwrap_or(&item.id)))
             }
             Kind::Trash => apps::bin_icon(),
             Kind::Notchy => apps::own_icon(),

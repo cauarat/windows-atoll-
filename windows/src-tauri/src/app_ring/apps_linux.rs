@@ -49,6 +49,8 @@ struct Entry {
     icon: Option<String>,
     /// `StartupWMClass`: what its windows call themselves, when it says.
     class: Option<String>,
+    /// The program its `Exec` line starts, when that names the app.
+    program: Option<String>,
 }
 
 /// The folders launcher entries and icons live under, most particular first.
@@ -122,7 +124,24 @@ fn read_entry(file: &Path, tags: &[String]) -> Option<Entry> {
         name: field(&text, "Name", Some(tags))?,
         icon: field(&text, "Icon", None),
         class: field(&text, "StartupWMClass", None),
+        program: field(&text, "Exec", None).and_then(|exec| program_of(&exec)),
     })
+}
+
+/// Programs that start many apps: their name says nothing of which.
+const LAUNCHERS: [&str; 12] =
+    ["sh", "bash", "env", "flatpak", "snap", "python", "python3", "java", "wine", "electron", "gtk-launch", "xdg-open"];
+
+/// The program an `Exec` line starts, in small letters: the first word that
+/// is not `env` or a variable set for it, without its folders.
+fn program_of(exec: &str) -> Option<String> {
+    let exec = exec.trim();
+    let first = match exec.strip_prefix('"') {
+        Some(rest) => rest.split('"').next()?,
+        None => exec.split_whitespace().find(|word| *word != "env" && !word.contains('='))?,
+    };
+    let name = first.rsplit('/').next()?.to_lowercase();
+    (!name.is_empty() && !LAUNCHERS.contains(&name.as_str())).then_some(name)
 }
 
 /// Every launcher entry installed, the more particular folder winning. Read
@@ -263,6 +282,9 @@ fn entry_for<'a>(known: &'a [Entry], instance: &str, class: &str) -> Option<&'a 
             // `org.gnome.Nautilus.desktop` for a window that says `nautilus`.
             known.iter().find(|e| e.id.trim_end_matches(".desktop").rsplit('.').next().is_some_and(|last| is(&last.to_lowercase())))
         })
+        // `debian-xterm.desktop`, which says nothing of its windows but
+        // starts `xterm`.
+        .or_else(|| known.iter().find(|e| e.program.as_deref().is_some_and(is)))
 }
 
 /// The windows each app had when it was last listed, front to back.
@@ -419,6 +441,51 @@ fn theme() -> Option<String> {
     said("gsettings", &["get", "org.gnome.desktop.interface", "icon-theme"]).and_then(|t| quoted(&t).into_iter().next())
 }
 
+/// Where icon themes are installed, the user's own first.
+fn icon_roots() -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = vec![platform::home_dir().join(".icons")];
+    roots.extend(data_dirs().into_iter().map(|d| d.join("icons")));
+    roots
+}
+
+/// The themes a theme says it inherits from (`Inherits=` in its index).
+fn inherited(index: &str) -> Vec<String> {
+    let line = index.lines().find_map(|l| l.trim().strip_prefix("Inherits").and_then(|r| r.trim_start().strip_prefix('=')));
+    line.map(|l| l.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect()).unwrap_or_default()
+}
+
+/// The themes to look in, in order: the desktop's own, the ones it inherits
+/// from, and then the common ones whether it names them or not, since any
+/// drawing of the bin beats none. Asked once: it costs a `gsettings`.
+fn themes() -> &'static [String] {
+    static THEMES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    THEMES.get_or_init(|| {
+        let roots = icon_roots();
+        let mut order: Vec<String> = Vec::new();
+        let mut waiting: std::collections::VecDeque<String> = theme().into_iter().collect();
+        while let Some(name) = waiting.pop_front() {
+            if order.contains(&name) || order.len() >= 16 {
+                continue;
+            }
+            let index = roots.iter().find_map(|root| std::fs::read_to_string(root.join(&name).join("index.theme")).ok());
+            waiting.extend(index.map(|text| inherited(&text)).unwrap_or_default());
+            order.push(name);
+        }
+        for common in ["hicolor", "Adwaita", "Humanity", "Yaru", "breeze", "Papirus"] {
+            if !order.iter().any(|t| t == common) {
+                order.push(common.to_string());
+            }
+        }
+        order
+    })
+}
+
+/// Where in a theme a drawing may be filed, and the sizes worth having, the
+/// largest first: a slot shows it at 48 points on a display that may count
+/// two pixels to the point.
+const ICON_KINDS: [&str; 6] = ["apps", "places", "legacy", "categories", "devices", "mimetypes"];
+const ICON_SIZES: [&str; 11] = ["scalable", "512", "256", "128", "96", "72", "64", "48", "32", "24", "22"];
+
 /// The file an icon's name stands for: the largest drawing of it a theme
 /// has, the desktop's own theme first.
 fn icon_file(name: &str) -> Option<PathBuf> {
@@ -426,22 +493,25 @@ fn icon_file(name: &str) -> Option<PathBuf> {
         let file = PathBuf::from(name);
         return file.is_file().then_some(file);
     }
-    let mut themes: Vec<String> = theme().into_iter().collect();
-    for fallback in ["hicolor", "Adwaita", "Yaru", "breeze", "Papirus"] {
-        if !themes.iter().any(|t| t == fallback) {
-            themes.push(fallback.to_string());
-        }
-    }
-    let mut roots: Vec<PathBuf> = vec![platform::home_dir().join(".icons")];
-    roots.extend(data_dirs().into_iter().map(|d| d.join("icons")));
-    for theme in &themes {
+    // An entry that names the file rather than the icon.
+    let name = [".png", ".svg", ".xpm"].iter().find_map(|ext| name.strip_suffix(ext)).unwrap_or(name);
+    let roots = icon_roots();
+    for theme in themes() {
         for root in &roots {
-            for size in ["scalable", "512x512", "256x256", "128x128", "96x96", "64x64", "48x48"] {
-                for kind in ["apps", "places"] {
-                    for ext in ["svg", "png"] {
-                        let file = root.join(theme).join(size).join(kind).join(format!("{name}.{ext}"));
-                        if file.is_file() {
-                            return Some(file);
+            let folder = root.join(theme);
+            if !folder.is_dir() {
+                continue;
+            }
+            for size in ICON_SIZES {
+                let sized = if size == "scalable" { size.to_string() } else { format!("{size}x{size}") };
+                for kind in ICON_KINDS {
+                    // `48x48/apps` in most themes, `apps/48` in Breeze.
+                    for place in [folder.join(&sized).join(kind), folder.join(kind).join(size)] {
+                        for ext in ["svg", "png"] {
+                            let file = place.join(format!("{name}.{ext}"));
+                            if file.is_file() {
+                                return Some(file);
+                            }
                         }
                     }
                 }
@@ -481,8 +551,87 @@ fn themed(name: &str) -> Option<String> {
 
 /// An app's icon, from its launcher entry.
 pub fn icon(path: &str) -> Option<String> {
+    if path.is_empty() {
+        // The file manager nobody could name (`home`): a folder says it.
+        return themed("system-file-manager").or_else(|| themed("folder"));
+    }
     let text = std::fs::read_to_string(path).ok()?;
     themed(&field(&text, "Icon", None)?)
+}
+
+/// As wide as a slot is on a display that counts two pixels to the point.
+const SLOT_PIXELS: u32 = 96;
+
+/// For an app that no launcher entry draws: the picture its window carries,
+/// and failing that the theme's picture of any program — an empty slot says
+/// less than that does.
+pub fn window_icon(id: &str) -> Option<String> {
+    carried_icon(id).or_else(|| themed("application-x-executable"))
+}
+
+/// The picture a window carries itself (`_NET_WM_ICON`). Kept once found;
+/// asked again while there is none, since a window may set it after it is
+/// shown.
+fn carried_icon(id: &str) -> Option<String> {
+    let key = format!("window:{id}");
+    if let Ok(guard) = ICONS.lock() {
+        if let Some(Some(known)) = guard.as_ref().and_then(|icons| icons.get(&key)) {
+            return Some(known.clone());
+        }
+    }
+    let x = x()?;
+    let window = windows_of(id).first().copied()?;
+    let words: Vec<u32> = x
+        .conn
+        .get_property(false, window, atom(x, "_NET_WM_ICON"), AtomEnum::CARDINAL, 0, 1 << 20)
+        .ok()
+        .and_then(|c| c.reply().ok())
+        .and_then(|r| r.value32().map(|v| v.collect()))?;
+    let (width, height, pixels) = best_picture(&words)?;
+    let found = picture_address(width, height, pixels)?;
+    if let Ok(mut guard) = ICONS.lock() {
+        guard.get_or_insert_with(HashMap::new).insert(key, Some(found.clone()));
+    }
+    Some(found)
+}
+
+/// Picks among the pictures of a `_NET_WM_ICON` — a width, a height and that
+/// many pixels, again for each size: the smallest that fills a slot, or the
+/// largest there is.
+fn best_picture(words: &[u32]) -> Option<(u32, u32, &[u32])> {
+    let mut best: Option<(u32, u32, &[u32])> = None;
+    let mut at = 0;
+    while at + 2 <= words.len() {
+        let (width, height) = (words[at], words[at + 1]);
+        if width == 0 || height == 0 || width > 1024 || height > 1024 {
+            break;
+        }
+        let count = width as usize * height as usize;
+        let Some(pixels) = words.get(at + 2..at + 2 + count) else { break };
+        let better = match best {
+            None => true,
+            Some((had, _, _)) if had >= SLOT_PIXELS => width >= SLOT_PIXELS && width < had,
+            Some((had, _, _)) => width > had,
+        };
+        if better {
+            best = Some((width, height, pixels));
+        }
+        at += 2 + count;
+    }
+    best
+}
+
+/// Pixels as X hands them — alpha, red, green, blue in one number — as an
+/// image address.
+fn picture_address(width: u32, height: u32, pixels: &[u32]) -> Option<String> {
+    let mut rgba = Vec::with_capacity(pixels.len() * 4);
+    for p in pixels {
+        rgba.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8, (p >> 24) as u8]);
+    }
+    let picture = image::RgbaImage::from_raw(width, height, rgba)?;
+    let mut out = Vec::new();
+    picture.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).ok()?;
+    Some(format!("data:image/png;base64,{}", crate::claude::base64_for(&out)))
 }
 
 pub fn bin_icon() -> Option<String> {
@@ -521,6 +670,7 @@ mod tests {
             name: id.to_string(),
             icon: None,
             class: class.map(str::to_string),
+            program: None,
         };
         let known = [
             entry("org.gnome.Nautilus.desktop", None),
@@ -536,6 +686,31 @@ mod tests {
         assert_eq!(id("nautilus", "Nautilus"), Some("org.gnome.Nautilus.desktop"), "by the last word of a dotted name");
         assert_eq!(id("xterm", "XTerm"), None);
         assert_eq!(id("", ""), None);
+
+        // An entry that names neither its windows nor itself after them.
+        let mut xterm = entry("debian-xterm.desktop", None);
+        xterm.program = program_of("xterm -fa Mono");
+        let known = [entry("firefox.desktop", None), xterm];
+        assert_eq!(entry_for(&known, "xterm", "XTerm").map(|e| e.id.as_str()), Some("debian-xterm.desktop"), "by the program it starts");
+    }
+
+    #[test]
+    fn an_exec_line_names_its_program() {
+        assert_eq!(program_of("xterm").as_deref(), Some("xterm"));
+        assert_eq!(program_of("/usr/bin/Galculator %U").as_deref(), Some("galculator"));
+        assert_eq!(program_of("env GDK_BACKEND=x11 LANG=C /opt/app/bin/thing --new").as_deref(), Some("thing"));
+        assert_eq!(program_of("\"/opt/My App/my-app\" %F").as_deref(), Some("my-app"));
+        // A launcher of many apps names none of them.
+        assert_eq!(program_of("flatpak run org.gnome.Maps"), None);
+        assert_eq!(program_of("sh -c \"exec thing\""), None);
+        assert_eq!(program_of(""), None);
+    }
+
+    #[test]
+    fn a_theme_names_the_themes_it_stands_on() {
+        assert_eq!(inherited("[Icon Theme]\nName=Yaru\nInherits=Humanity,hicolor\nDirectories=16x16/apps\n"), ["Humanity", "hicolor"]);
+        assert_eq!(inherited("[Icon Theme]\nInherits = Adwaita , hicolor ,\n"), ["Adwaita", "hicolor"]);
+        assert!(inherited("[Icon Theme]\nName=hicolor\n").is_empty());
     }
 
     #[test]
@@ -543,5 +718,27 @@ mod tests {
         assert_eq!(quoted("['firefox.desktop', 'org.gnome.Nautilus.desktop']"), ["firefox.desktop", "org.gnome.Nautilus.desktop"]);
         assert!(quoted("@as []").is_empty());
         assert_eq!(quoted("'Yaru'"), ["Yaru"]);
+    }
+
+    #[test]
+    fn a_windows_own_picture_is_the_smallest_that_fills_a_slot() {
+        // A picture: its width, its height, and that many pixels.
+        let picture = |side: u32| {
+            let mut words = vec![side, side];
+            words.extend(std::iter::repeat(0xff00_00ff).take((side * side) as usize));
+            words
+        };
+        let side = |words: &[u32]| best_picture(words).map(|(w, h, pixels)| (w, h, pixels.len()));
+        let all: Vec<u32> = [16, 256, 128, 48].into_iter().flat_map(picture).collect();
+        assert_eq!(side(&all), Some((128, 128, 128 * 128)));
+        // None fills one: the largest there is.
+        let small: Vec<u32> = [16, 48, 32].into_iter().flat_map(picture).collect();
+        assert_eq!(side(&small), Some((48, 48, 48 * 48)));
+        // One cut short is not a picture, and what came before it still is.
+        let mut cut = picture(32);
+        cut.extend([64, 64, 0, 0, 0]);
+        assert_eq!(side(&cut), Some((32, 32, 32 * 32)));
+        assert_eq!(side(&[]), None);
+        assert_eq!(side(&[0, 0]), None);
     }
 }
