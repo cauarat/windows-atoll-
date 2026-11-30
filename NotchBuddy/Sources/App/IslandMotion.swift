@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// The island's open and close motion, in one place.
@@ -58,5 +59,41 @@ enum IslandMotion {
     static func shrink(travel d: CGFloat) -> Animation {
         let t = Double(min(1, abs(d) / fullTravel))
         return .timingCurve(0.45, 0, 0.2, 1, duration: closeDuration + 0.16 * t)
+    }
+}
+
+// MARK: - Animating a change on an ObservableObject
+
+extension IslandMotion {
+
+    /// `withAnimation`, for a change to an `ObservableObject` that other
+    /// changes may follow before the turn ends.
+    ///
+    /// SwiftUI keeps one pending transaction. When the object changes again
+    /// under a different one — plainly, after this animated change — SwiftUI
+    /// first commits the pending transaction, synchronously, from inside
+    /// `objectWillChange`. `@Published` sends that in `willSet`, before the
+    /// new value is stored, so every view that commit builds or re-evaluates
+    /// reads the property as it was and is marked up to date, and nothing
+    /// tells it otherwise until something else on the object changes.
+    ///
+    /// That is how a "New message" list opened from the ring drew Home inside
+    /// its own 240 pt: `setMode` animated the island open on Home, then
+    /// `openByRequest` set `.compose` outside the animation. The cards the
+    /// opening inserted were built in that commit, still on Home — the
+    /// header's Home tab lit, Home's card drawn — while Mochi and the island's
+    /// size, which were on screen before and read again afterwards, followed
+    /// `.compose`. It stayed so until anything else on `AppState` changed.
+    ///
+    /// Sending `objectWillChange` straight after commits the animated
+    /// transaction here, where everything it touches has been stored; what
+    /// follows in the same turn is then an ordinary change, read once it is.
+    /// tests/IslandMotionCommitTests.swift renders the shape.
+    @MainActor
+    static func animate<Object: ObservableObject>(
+        _ animation: Animation, committing object: Object, _ change: () -> Void
+    ) where Object.ObjectWillChangePublisher == ObservableObjectPublisher {
+        withAnimation(animation, change)
+        object.objectWillChange.send()
     }
 }
