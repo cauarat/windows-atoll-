@@ -69,6 +69,13 @@ class MessageComposer {
   sendProblem: string | null = null;
   /** Counts up each time the card is opened on somebody or something new, so the view takes the keyboard again. */
   opened = 0;
+  /**
+   * How much taller than its two lines the message being written on the
+   * direct card is, as its own field laid it out — `AppState.draftOverflow`.
+   * Set by that card only when it changes, and read back by the island's
+   * `bodyOverflow`, so the window, the card and Mochi are all grown by it.
+   */
+  draftOverflow = 0;
   /** Pictures fetched so far, by `avatarKey`, as image addresses any page can show. */
   avatars: Record<string, string> = {};
   /** Whether picking somebody was a step of this card, so "back" from writing has somewhere to go. */

@@ -129,8 +129,9 @@ export function clear(): void {
 
 /** Whether a drop landing now should go to the reply rather than the bin. */
 export function replyIsCatching(): boolean {
-  // The "New message" card, once somebody is picked: the file goes to them.
-  if (State.view === "compose") {
+  // The "New message" card once somebody is picked, and the direct card: the
+  // file goes to them.
+  if (State.view === "compose" || State.view === "direct") {
     return Composer.recipient != null && SUPPORTS_ATTACHMENTS[Composer.source] === true;
   }
   const message = State.view === "message"
