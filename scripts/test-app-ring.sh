@@ -4,7 +4,7 @@
 # tests/fixtures/app-ring/gesture.json), the button gate, the keyboard and the
 # Accessibility card. Pure code only — no panel, tap or permission.
 #
-# `bash scripts/test-app-ring.sh --dump catalog|geometry|actions|mascots` prints
+# `bash scripts/test-app-ring.sh --dump catalog|geometry|actions|mascots|windows` prints
 # the tables the Windows twin is compared against.
 # `--fill items` prints tests/fixtures/app-ring/items.json again with every
 # composition as the Mac answers it today; Rust runs the same file.
@@ -23,6 +23,7 @@ swiftc -swift-version 6 \
     "$R/AppRingAccessPolicy.swift" \
     "$R/RadialAction.swift" \
     "$R/AppRingMascots.swift" \
+    "$R/AppRingWindows.swift" \
     NotchBuddy/Sources/App/PillPresence.swift \
     tests/AppRingTests.swift -o "$TEST_DIR/app-ring-tests"
 "$TEST_DIR/app-ring-tests" "$@"
@@ -37,7 +38,7 @@ swiftc -swift-version 6 \
 # that differs from its table is a failure. Regenerate it with the command
 # printed below and read the diff before committing.
 FIXTURES=tests/fixtures/app-ring
-for table in catalog geometry actions mascots; do
+for table in catalog geometry actions mascots windows; do
     "$TEST_DIR/app-ring-tests" --dump "$table" > "$TEST_DIR/$table.tsv"
     if ! diff -u "$FIXTURES/$table.tsv" "$TEST_DIR/$table.tsv" > "$TEST_DIR/fixture.diff"; then
         head -40 "$TEST_DIR/fixture.diff"
@@ -47,7 +48,7 @@ for table in catalog geometry actions mascots; do
         exit 1
     fi
 done
-echo "  ✓ $FIXTURES/{catalog,geometry,actions,mascots}.tsv are what the rules answer today"
+echo "  ✓ $FIXTURES/{catalog,geometry,actions,mascots,windows}.tsv are what the rules answer today"
 
 # The TypeScript twins must agree, row for row.
 #

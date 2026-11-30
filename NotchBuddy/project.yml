@@ -126,7 +126,7 @@ targets:
         LSUIElement: YES
         NSHighResolutionCapable: YES
         NSSupportsAutomaticGraphicsSwitching: YES
-        NSAppleEventsUsageDescription: "To jump to your terminal, send mail and control playback."
+        NSAppleEventsUsageDescription: "To jump to your terminal, send mail, control playback, and show your browser tabs on the radial menu."
         NSAccessibilityUsageDescription: "To read the active window title for context, and for the radial menu: to keep the middle click from reaching the app under the pointer, and to bring apps forward."
         NSMicrophoneUsageDescription: "To record a voice message as a reply, from the notch."
         NSAppTransportSecurity:

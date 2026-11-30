@@ -107,6 +107,8 @@ enum AppRingCatalog {
         static let showTrash = true
         static let showNotchy = true
         static let showMascots = true
+        static let showWindows = true
+        static let browserTabs = true
         static let look = AppRingLook.auto
         static let accent = AppRingAccent.system
         static let haptics = false

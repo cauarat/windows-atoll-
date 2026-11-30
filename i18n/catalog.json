@@ -4634,6 +4634,59 @@
     "es": "Respuesta háptica al apuntar",
     "pt-BR": "Resposta tátil ao mirar"
   },
+  "// Radial menu — an app's windows and a browser's tabs": "",
+  "Windows": {
+    "es": "Ventanas",
+    "pt-BR": "Janelas"
+  },
+  "Show each app's windows": {
+    "es": "Mostrar las ventanas de cada app",
+    "pt-BR": "Mostrar as janelas de cada app"
+  },
+  "A number on each open app says how many windows it has. Rest the pointer on an app to see its windows, and choose one to bring it forward.": {
+    "es": "Un número en cada app abierta dice cuántas ventanas tiene. Deja el puntero sobre una app para ver sus ventanas y elige una para traerla al frente.",
+    "pt-BR": "Um número em cada app aberto diz quantas janelas ele tem. Pare o ponteiro sobre um app para ver as janelas dele e escolha uma para trazê-la para a frente."
+  },
+  "Screen Recording granted: windows show as previews.": {
+    "es": "Grabación de pantalla permitida: las ventanas se muestran en miniatura.",
+    "pt-BR": "Gravação de Tela permitida: as janelas aparecem em miniatura."
+  },
+  "Previews of the windows need Screen Recording. Without it, each window shows as a card with its title.": {
+    "es": "Las miniaturas de las ventanas necesitan Grabación de pantalla. Sin ella, cada ventana se muestra como una tarjeta con su título.",
+    "pt-BR": "As miniaturas das janelas precisam de Gravação de Tela. Sem ela, cada janela aparece como um cartão com o título."
+  },
+  "Show browser tabs": {
+    "es": "Mostrar las pestañas del navegador",
+    "pt-BR": "Mostrar as abas do navegador"
+  },
+  "Browsers that allow it count and show their tabs instead of their windows. macOS asks once for each browser.": {
+    "es": "Los navegadores que lo permiten cuentan y muestran sus pestañas en lugar de sus ventanas. macOS lo pregunta una vez por navegador.",
+    "pt-BR": "Os navegadores que permitem contam e mostram as abas em vez das janelas. O macOS pergunta uma vez para cada navegador."
+  },
+  "Allowed": {
+    "es": "Permitido",
+    "pt-BR": "Permitido"
+  },
+  "Not allowed": {
+    "es": "No permitido",
+    "pt-BR": "Não permitido"
+  },
+  "Not asked yet": {
+    "es": "Aún no se ha preguntado",
+    "pt-BR": "Ainda não perguntado"
+  },
+  "Open it to allow its tabs": {
+    "es": "Ábrelo para permitir sus pestañas",
+    "pt-BR": "Abra-o para permitir as abas"
+  },
+  "Minimized": {
+    "es": "Minimizada",
+    "pt-BR": "Minimizada"
+  },
+  "Only the windows of the current Space are counted. A browser's tabs are counted wherever its windows are.": {
+    "es": "Solo se cuentan las ventanas del Espacio actual. Las pestañas de un navegador se cuentan estén donde estén sus ventanas.",
+    "pt-BR": "Só as janelas do Espaço atual são contadas. As abas de um navegador são contadas onde quer que as janelas dele estejam."
+  },
   "// Radial menu — the mascots and what they fan out into": "",
   "Mascots": {
     "es": "Mascotas",
