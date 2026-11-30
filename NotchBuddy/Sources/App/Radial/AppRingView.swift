@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Something in a fan: an action of the Notchy slot, or an app behind "+n".
+/// Something in a fan: an action of the Notchy slot, an app behind "+n", or
+/// one of a mascot's buttons.
 struct AppRingFanItem: Identifiable, Equatable {
     let id: String
     /// An action's English title (translated where drawn), or an app's name.
@@ -12,6 +13,10 @@ struct AppRingFanItem: Identifiable, Equatable {
     let available: Bool
     let action: RadialAction?
     let item: AppRingItem?
+    /// A mascot's button (`AppRingMascots`).
+    var mascot: AppRingMascotAction? = nil
+    /// Runs without closing the ring: the player's buttons, pressed in runs.
+    var keepsOpen = false
 }
 
 /// What the ring panel draws. Changed only while the ring is open.
@@ -34,6 +39,18 @@ final class AppRingModel {
     var accent: Color = .accentColor
     var reduceMotion = false
     var shown = false
+    /// The ring is up. The mascots are only mounted, and so only animate,
+    /// while it is: the panel is ordered out rather than destroyed, and a
+    /// mascot left ticking behind it would cost a frame sixty times a second
+    /// for a ring nobody can see.
+    var live = false
+    /// Who is asleep (`AppState.pillPresence`), for the mark on a tile.
+    var presence: [String: PillPresence] = [:]
+    /// A second line in the centre, under a mascot's name: what is playing,
+    /// why it sleeps, the volume just set.
+    var detail: AppRingMascotFans.Line?
+    /// The cover of what is playing, while Now Playing has the centre.
+    var artwork: NSImage?
 
     func scale(ofSlot i: Int) -> CGFloat {
         if fanSlot != nil { return i == fanSlot ? AppRingCatalog.fanAnchorScale : 1 }
@@ -114,7 +131,9 @@ struct AppRingBody: View {
                     AppRingSlotView(item: item, icon: model.icons[item.id], dark: model.dark,
                                     outlined: model.look == .outline && model.target == i,
                                     accent: model.accent,
-                                    dimmed: dimmed(item))
+                                    dimmed: dimmed(item),
+                                    presence: presence(of: item),
+                                    live: model.live)
                         .scaleEffect(model.scale(ofSlot: i))
                         .position(point(g.center(ofSlot: i, scale: model.scale(ofSlot: i))))
                         .zIndex(model.target == i ? 2 : 1)
@@ -158,9 +177,14 @@ struct AppRingBody: View {
     private func dimmed(_ item: AppRingItem) -> Bool {
         !model.filter.isEmpty && !AppRingNavigator.matches(item.title, model.filter)
     }
+
+    private func presence(of item: AppRingItem) -> PillPresence {
+        guard item.kind == .mascot, let pill = AppRingMascots.pillID(ofItem: item.id) else { return .awake }
+        return model.presence[pill] ?? .awake
+    }
 }
 
-/// One app, folder, Notchy, Trash or "+n".
+/// One app, folder, Notchy, mascot, Trash or "+n".
 struct AppRingSlotView: View {
     let item: AppRingItem
     let icon: NSImage?
@@ -168,10 +192,14 @@ struct AppRingSlotView: View {
     let outlined: Bool
     let accent: Color
     let dimmed: Bool
+    var presence: PillPresence = .awake
+    var live = false
 
     var body: some View {
         ZStack {
-            if item.kind == .more {
+            if item.kind == .mascot, let pill = AppRingMascots.pillID(ofItem: item.id) {
+                AppRingMascotTile(pillID: pill, presence: presence, live: live)
+            } else if item.kind == .more {
                 Circle()
                     .fill(dark ? Color.white.opacity(0.16) : Color.black.opacity(0.08))
                     .overlay(Circle().strokeBorder(dark ? Color.white.opacity(0.22) : Color.black.opacity(0.12), lineWidth: 1))
@@ -200,6 +228,66 @@ struct AppRingSlotView: View {
         .opacity(dimmed ? 0.28 : 1)
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: item.title))
+    }
+}
+
+/// A pill's mascot on the ring: alive, on a tile of its own.
+///
+/// The tile is a Dock icon's size and shape and always dark, whatever the
+/// ring's look and the Mac's appearance — a white mascot on a light glass
+/// ring, or on the Outline look's pale band, was a mascot nobody could see.
+/// Behind him a soft pool of his pill's colour, so the body has something to
+/// stand out from even where it is nearly black itself.
+struct AppRingMascotTile: View {
+    let pillID: String
+    let presence: PillPresence
+    let live: Bool
+
+    /// The tab draws its mascots from the same tasks: a message waiting shows
+    /// here as it does there.
+    @ObservedObject private var state = AppState.shared
+
+    var body: some View {
+        let side = AppRingCatalog.mascotTile
+        let corner = AppRingCatalog.mascotCorner
+        let tint = Color(hex: PillCatalog.definition(for: pillID)?.color ?? "#8E939C")
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(Color(hex: "#101114"))
+                .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .strokeBorder(tint.opacity(presence == .offline ? 0.14 : 0.30), lineWidth: 1))
+                .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
+            Circle()
+                .fill(RadialGradient(colors: [tint.opacity(presence == .awake ? 0.32 : 0.14), tint.opacity(0)],
+                                     center: .center, startRadius: 0, endRadius: side * 0.46))
+                .frame(width: side - 4, height: side - 4)
+            if live {
+                // Drawn at the size the Dock's magnification grows him to and
+                // shown smaller, so growing only ever gives pixels back: a
+                // canvas scaled up past its own size is a blurred mascot.
+                let over = AppRingCatalog.targetScale
+                let canvas = AppRingCatalog.mascotBody * over / 0.6
+                MiniBotCanvasView(task: state.tabTask(for: pillID))
+                    .frame(width: canvas, height: canvas)
+                    .scaleEffect(1 / over)
+                    .frame(width: side, height: side)
+                    .shadow(color: .black.opacity(0.55), radius: 2.5, y: 1.5)
+            }
+            if presence == .offline {
+                // Disconnected, said twice: he is asleep and greyed, and this
+                // is the mark that says why.
+                ZStack {
+                    Circle().fill(Color(hex: "#101114"))
+                    Circle().strokeBorder(Color.white.opacity(0.28), lineWidth: 1)
+                    Image(systemName: "wifi.slash")
+                        .font(.system(size: 7.5, weight: .bold))
+                        .foregroundColor(Color.white.opacity(0.88))
+                }
+                .frame(width: AppRingCatalog.mascotBadge, height: AppRingCatalog.mascotBadge)
+                .offset(x: side / 2 - 5, y: side / 2 - 5)
+            }
+        }
+        .frame(width: side, height: side)
     }
 }
 
@@ -255,6 +343,15 @@ struct AppRingCentre: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(model.accent.opacity(model.dark ? 0.28 : 0.16)))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(model.accent.opacity(0.6), lineWidth: 1))
             }
+            if let art = model.artwork {
+                Image(nsImage: art)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 36, height: 36)
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+            }
             if let label = model.label {
                 (label.translatable ? Text(loc: label.text) : Text(verbatim: label.text))
                     .font(.system(size: 13, weight: .semibold))
@@ -263,6 +360,20 @@ struct AppRingCentre: View {
                     .padding(.horizontal, 13).padding(.vertical, 6)
                     .background(Capsule().fill(model.dark ? Color(hex: "#101114").opacity(0.76) : Color.white.opacity(0.88)))
                     .frame(maxWidth: model.geometry.inner * 2 - 36)
+            }
+            if let detail = model.detail {
+                // What is playing, why a mascot sleeps, the volume just set.
+                (detail.translatable ? Text(loc: detail.text) : Text(verbatim: detail.text))
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundColor(model.dark ? Color.white.opacity(0.86) : Color.black.opacity(0.78))
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    // On a backdrop of its own: the middle of the ring is
+                    // whatever window is underneath, and a track's name in
+                    // white over a white page was a track nobody could read.
+                    .background(Capsule().fill(model.dark ? Color(hex: "#101114").opacity(0.62) : Color.white.opacity(0.78)))
+                    .frame(maxWidth: model.geometry.inner * 2 - 30)
             }
             if !model.hint.isEmpty {
                 Text(loc: model.hint)

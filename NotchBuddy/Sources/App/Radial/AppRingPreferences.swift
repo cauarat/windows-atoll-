@@ -56,6 +56,9 @@ final class AppRingPreferences: ObservableObject {
     @Published var showNotchy = AppRingCatalog.Defaults.showNotchy {
         didSet { store(showNotchy, "appRingShowNotchy") }
     }
+    @Published var showMascots = AppRingCatalog.Defaults.showMascots {
+        didSet { store(showMascots, "appRingShowMascots") }
+    }
     @Published var pins: [AppRingPin] = [] {
         didSet {
             guard !loading, let d = try? JSONEncoder().encode(pins) else { return }
@@ -89,7 +92,7 @@ final class AppRingPreferences: ObservableObject {
     var options: AppRingItems.Options {
         AppRingItems.Options(showDock: showDock, showOtherApps: showOtherApps,
                              showDockFolders: showDockFolders, showTrash: showTrash,
-                             showNotchy: showNotchy)
+                             showNotchy: showNotchy, showMascots: showMascots)
     }
 
     private init() { load() }
@@ -128,6 +131,7 @@ final class AppRingPreferences: ObservableObject {
         showDockFolders = bool("appRingShowDockFolders", AppRingCatalog.Defaults.showDockFolders)
         showTrash = bool("appRingShowTrash", AppRingCatalog.Defaults.showTrash)
         showNotchy = bool("appRingShowNotchy", AppRingCatalog.Defaults.showNotchy)
+        showMascots = bool("appRingShowMascots", AppRingCatalog.Defaults.showMascots)
         if let d = ud.data(forKey: "appRingPinned"),
            let p = try? JSONDecoder().decode([AppRingPin].self, from: d) { pins = p }
         hidden = ud.stringArray(forKey: "appRingHidden") ?? []

@@ -1134,4 +1134,11 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Look up is set to a three-finger tap too, so a tap also looks up what is under the pointer.": { "es": "Consultar también usa el toque con tres dedos, así que un toque también consulta lo que hay bajo el puntero.", "pt-BR": "Pesquisar também usa o toque com três dedos, então um toque também pesquisa o que está sob o ponteiro." },
   "Open Trackpad Settings": { "es": "Abrir ajustes del trackpad", "pt-BR": "Abrir Ajustes do Trackpad" },
   "Haptic feedback as you aim": { "es": "Respuesta háptica al apuntar", "pt-BR": "Resposta tátil ao mirar" },
+  "Mascots": { "es": "Mascotas", "pt-BR": "Mascotes" },
+  "Volume down": { "es": "Bajar volumen", "pt-BR": "Diminuir volume" },
+  "Volume up": { "es": "Subir volumen", "pt-BR": "Aumentar volume" },
+  "Open inbox": { "es": "Abrir bandeja de entrada", "pt-BR": "Abrir caixa de entrada" },
+  "Reconnect": { "es": "Reconectar", "pt-BR": "Reconectar" },
+  "Show QR code": { "es": "Mostrar código QR", "pt-BR": "Mostrar código QR" },
+  "Mark all as read": { "es": "Marcar todo como leído", "pt-BR": "Marcar tudo como lido" },
 };

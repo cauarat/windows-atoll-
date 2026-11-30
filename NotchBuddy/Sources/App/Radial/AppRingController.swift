@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// The app ring on screen: opens it where the pointer is, follows the aim,
@@ -35,6 +36,12 @@ final class AppRingController: NSObject {
     private var releaseMisses = 0
     private var restoreKey: NSWindow?
     private var observers: [NSObjectProtocol] = []
+    /// What the mascots are watched through, while the ring is open.
+    private var watching = Set<AnyCancellable>()
+    private var refreshPending = false
+    /// A line a button just earned — the volume it set — shown in the centre
+    /// until the pointer moves on.
+    private var flash: AppRingMascotFans.Line?
     private var closeWork: DispatchWorkItem?
     /// The displays as they were when the ring opened.
     fileprivate var screensAtOpen: [CGRect] = []
@@ -92,7 +99,10 @@ final class AppRingController: NSObject {
         let geometry = AppRingGeometry(slotCount: composition.tier)
         let screenCG = AppRingGeometry.flipped(screen.frame, primaryHeight: primaryHeight)
         let visibleCG = AppRingGeometry.flipped(screen.visibleFrame, primaryHeight: primaryHeight)
-        centerCG = AppRingGeometry.clamp(center: p, outer: geometry.outer, in: visibleCG)
+        // Kept inside the screen with room for a fan beyond the band
+        // (`placementRadius`): a ring opened against the left edge used to
+        // fan the Notchy slot out off the screen.
+        centerCG = AppRingGeometry.clamp(center: p, outer: geometry.placementRadius, in: visibleCG)
         panelOriginCG = screenCG.origin
         machine.placed(center: centerCG, outer: geometry.outer)
 
@@ -118,6 +128,11 @@ final class AppRingController: NSObject {
         model.accent = prefs.accent.hex.map { Color(hex: $0) } ?? Color(nsColor: .controlAccentColor)
         model.reduceMotion = ws.accessibilityDisplayShouldReduceMotion
         model.shown = false
+        model.live = true
+        model.presence = AppState.shared.pillPresence
+        model.detail = nil
+        model.artwork = nil
+        flash = nil
         navigator = AppRingNavigator()
         lastPointer = nil
         releaseMisses = 0
@@ -230,6 +245,8 @@ final class AppRingController: NSObject {
         aimedAt = ProcessInfo.processInfo.systemUptime
         navigator.pointerFocused(slot)
         if slot != nil { tick() }
+        flash = nil
+        refreshStatus()
     }
 
     /// A light tick on a Force Touch trackpad as the aim lands on something.
@@ -254,7 +271,50 @@ final class AppRingController: NSObject {
         switch item.kind {
         case .notchy: return AppRingPreferences.shared.notchyActions.count
         case .more: return model.composition.overflow.count
+        case .mascot:
+            guard let pill = AppRingMascots.pillID(ofItem: item.id) else { return nil }
+            let count = AppRingMascots.fan(pill, AppRingMascotFans.context(for: pill)).count
+            return count > 0 ? count : nil
         default: return nil
+        }
+    }
+
+    /// The pill whose mascot stands in `slot`, or nil for anything else.
+    private func mascotPill(_ slot: Int?) -> String? {
+        guard let slot, slot < model.composition.slots.count,
+              let item = model.composition.slots[slot], item.kind == .mascot else { return nil }
+        return AppRingMascots.pillID(ofItem: item.id)
+    }
+
+    /// The centre's second line and cover, for whatever is aimed at.
+    private func refreshStatus() {
+        guard let pill = mascotPill(model.fanSlot ?? model.target) else {
+            model.detail = nil
+            model.artwork = nil
+            return
+        }
+        model.detail = flash ?? AppRingMascotFans.status(for: pill)
+        model.artwork = AppRingMascotFans.artwork(for: pill)
+    }
+
+    /// Something a mascot shows changed while the ring is open — a track, a
+    /// connection, the player starting. The fan is rebuilt in place: same
+    /// buttons, same slots, each as it stands now.
+    private func refreshMascots() {
+        model.presence = AppState.shared.pillPresence
+        if let pill = mascotPill(model.fanSlot) { model.fanItems = AppRingMascotFans.items(for: pill) }
+        refreshStatus()
+    }
+
+    /// `@Published` announces a change before it lands, so what changed is
+    /// read on the next turn of the run loop — once, however many arrived.
+    private func scheduleRefresh() {
+        guard !refreshPending else { return }
+        refreshPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.refreshPending = false
+            if self.machine.isOpen { self.refreshMascots() }
         }
     }
 
@@ -279,18 +339,27 @@ final class AppRingController: NSObject {
                 AppRingFanItem(id: o.id, title: o.title, translatable: false, symbol: nil,
                                icon: AppRingData.shared.icon(for: o), available: true, action: nil, item: o)
             }
+        case .mascot:
+            guard let pill = AppRingMascots.pillID(ofItem: item.id) else { return }
+            let items = AppRingMascotFans.items(for: pill)
+            guard !items.isEmpty else { return }
+            model.fanItems = items
         default:
             return
         }
         model.fanTarget = nil
         model.fanSlot = slot
         model.target = slot
+        flash = nil
+        refreshStatus()
     }
 
     private func closeFan() {
         model.fanSlot = nil
         model.fanItems = []
         model.fanTarget = nil
+        flash = nil
+        refreshStatus()
     }
 
     private func followFan(_ p: CGPoint) {
@@ -301,6 +370,11 @@ final class AppRingController: NSObject {
         if model.fanTarget != k {
             model.fanTarget = k
             if k != nil { tick() }
+            // The volume a press just set belongs to that button.
+            if flash != nil {
+                flash = nil
+                refreshStatus()
+            }
         }
     }
 
@@ -339,7 +413,19 @@ final class AppRingController: NSObject {
     private func runFan(slot: Int, index: Int) {
         guard index < model.fanItems.count else { return }
         let fan = model.fanItems[index]
-        if let action = fan.action {
+        if let button = fan.mascot, let pill = mascotPill(slot) {
+            guard fan.available else { NSSound.beep(); return }
+            if fan.keepsOpen {
+                // The player's buttons are pressed in runs: the ring stays,
+                // in click mode, with the same buttons under the pointer.
+                flash = AppRingMascotFans.perform(button, pillID: pill)
+                tick()
+                refreshMascots()
+                stayOpen()
+            } else {
+                finish { AppRingMascotFans.perform(button, pillID: pill) }
+            }
+        } else if let action = fan.action {
             guard fan.available else { NSSound.beep(); return }
             finish { action.perform() }
         } else if let item = fan.item {
@@ -387,6 +473,10 @@ final class AppRingController: NSObject {
             self.shields.forEach { $0.orderOut(nil) }
             self.closeFan()
             self.model.target = nil
+            // Unmounted, not just hidden: nothing of a closed ring animates.
+            self.model.live = false
+            self.model.detail = nil
+            self.model.artwork = nil
             self.closeWork = nil
         }
         closeWork = hide
@@ -417,6 +507,19 @@ final class AppRingController: NSObject {
                 }
             }
         })
+        // The mascots are alive while the ring is: a service that connects,
+        // a track that changes or the player starting shows on the tile, in
+        // the fan and in the centre without closing and opening again.
+        let state = AppState.shared
+        state.$pillPresence.dropFirst().sink { [weak self] _ in self?.scheduleRefresh() }.store(in: &watching)
+        #if !APPSTORE
+        state.$musicPlaying.dropFirst().sink { [weak self] _ in self?.scheduleRefresh() }.store(in: &watching)
+        state.$musicHasTrack.dropFirst().sink { [weak self] _ in self?.scheduleRefresh() }.store(in: &watching)
+        let music = MusicController.shared
+        music.$trackTitle.dropFirst().sink { [weak self] _ in self?.scheduleRefresh() }.store(in: &watching)
+        music.$artist.dropFirst().sink { [weak self] _ in self?.scheduleRefresh() }.store(in: &watching)
+        music.$artwork.dropFirst().sink { [weak self] _ in self?.scheduleRefresh() }.store(in: &watching)
+        #endif
     }
 
     private func stopObserving() {
@@ -425,6 +528,7 @@ final class AppRingController: NSObject {
             NotificationCenter.default.removeObserver(o)
         }
         observers.removeAll()
+        watching.removeAll()
     }
 
     // MARK: Clicks and keys, from the panel
@@ -442,6 +546,14 @@ final class AppRingController: NSObject {
             if let k = model.geometry.fanHover(vector(fromCentreTo: p), anchor: model.geometry.angle(ofSlot: f),
                                                count: model.fanItems.count, item: size) {
                 runFan(slot: f, index: k)
+                return
+            }
+            // His fan is what he can do from here; a click on the mascot
+            // himself is "take me there" — his card, in the island.
+            let v = vector(fromCentreTo: p)
+            if let pill = mascotPill(f), AppRingGeometry.length(v) <= model.geometry.outer,
+               model.geometry.hover(v, occupied: model.composition.occupied) == f {
+                finish { AppRingMascotFans.openCard(pill) }
                 return
             }
         }
@@ -559,6 +671,13 @@ final class AppRingController: NSObject {
             add(L("Radial menu settings…")) { [weak self] in
                 self?.finish { NotificationCenter.default.post(name: .openFullSettings, object: "radial") }
             }
+        case .mascot:
+            guard let pill = AppRingMascots.pillID(ofItem: item.id) else { return }
+            add(L("Open")) { [weak self] in self?.finish { AppRingMascotFans.openCard(pill) } }
+            add(L("Remove from Ring")) { [weak self] in
+                prefs.hide(id: item.id)
+                self?.close(animated: true, reason: "removed from ring")
+            }
         case .more:
             return
         }
@@ -587,6 +706,16 @@ final class AppRingController: NSObject {
             }
         case "filter":
             _ = keyDownText("ca")
+        case "mascots":
+            // Aimed at the first mascot, its fan closed: the tiles as they rest.
+            if let slot = model.composition.slots.lastIndex(where: { $0?.kind == .mascot }) { setTarget(slot) }
+        case "music", "mattermost", "ato", "whatsapp", "notifications":
+            // That pill's fan open, as a pointer resting on its mascot leaves it.
+            if let slot = model.composition.slot(ofID: AppRingMascots.itemID("integration_" + seed)) {
+                setTarget(slot)
+                openFan(slot)
+                model.fanTarget = target
+            }
         default:
             if let target, target < model.composition.slots.count { setTarget(target) }
         }

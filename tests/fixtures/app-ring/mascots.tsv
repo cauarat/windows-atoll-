@@ -1,0 +1,51 @@
+action	volumeDown	Volume down	speaker.minus.fill	1
+action	previousTrack	Previous	backward.fill	1
+action	seekBack	Skip back	gobackward	1
+action	playPause	Play / Pause	playpause.fill	1
+action	seekForward	Skip forward	goforward	1
+action	nextTrack	Next	forward.fill	1
+action	volumeUp	Volume up	speaker.plus.fill	1
+action	openInbox	Open inbox	tray.full.fill	0
+action	reconnect	Reconnect	arrow.clockwise	0
+action	showQR	Show QR code	qrcode	0
+action	markAllRead	Mark all as read	checkmark.circle	0
+fan	integration_music	nothing	volumeDown!,previousTrack!,seekBack!,playPause,seekForward!,nextTrack!,volumeUp!
+fan	integration_music	volume	volumeDown,previousTrack!,seekBack!,playPause,seekForward!,nextTrack!,volumeUp
+fan	integration_music	playing	volumeDown,previousTrack,seekBack,playPause,seekForward,nextTrack,volumeUp
+fan	integration_mattermost	awake	openInbox,reconnect!
+fan	integration_mattermost	offline	openInbox,reconnect
+fan	integration_mattermost	qr	openInbox,reconnect
+fan	integration_ato	awake	openInbox,reconnect!
+fan	integration_ato	offline	openInbox,reconnect
+fan	integration_ato	qr	openInbox,reconnect
+fan	integration_whatsapp	awake	openInbox,reconnect!
+fan	integration_whatsapp	offline	openInbox,reconnect
+fan	integration_whatsapp	qr	openInbox,showQR
+fan	integration_notifications	empty	openInbox,markAllRead!
+fan	integration_notifications	unread	openInbox,markAllRead
+fan	integration_claude	awake	-
+fan	timer	awake	-
+slots	-	-
+slots	integration_music	integration_music
+slots	integration_notifications,integration_music	integration_music,integration_notifications
+slots	integration_mattermost,integration_ato,integration_whatsapp	integration_mattermost,integration_ato,integration_whatsapp
+slots	integration_claude,integration_music,integration_mattermost,integration_ato,integration_whatsapp,integration_notifications	integration_music,integration_mattermost,integration_ato,integration_whatsapp,integration_notifications
+volume	0.00	-1	0.0000
+volume	0.00	1	0.0625
+volume	0.03	-1	0.0000
+volume	0.03	1	0.0625
+volume	0.20	-1	0.1250
+volume	0.20	1	0.2500
+volume	0.50	-1	0.4375
+volume	0.50	1	0.5625
+volume	0.97	-1	0.9375
+volume	0.97	1	1.0000
+volume	1.00	-1	0.9375
+volume	1.00	1	1.0000
+seek	5	gobackward.5	goforward.5
+seek	7	gobackward	goforward
+seek	10	gobackward.10	goforward.10
+seek	30	gobackward.30	goforward.30
+seek	90	gobackward.90	goforward.90
+seek	120	gobackward	goforward
+id	mascot:integration_music	integration_music	-

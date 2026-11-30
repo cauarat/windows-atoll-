@@ -6,8 +6,11 @@ import AppKit
 /// be synthesised on the machine this was built on, so this is the way to see
 /// the ring without a hand on the mouse.
 ///
-/// - `NOTCHY_SEED_RING=dock|notchy|filter` — what to show (the real Dock, the
-///   Notchy slot's fan open, or "ca" typed);
+/// - `NOTCHY_SEED_RING=dock|notchy|filter|mascots|music|mattermost|ato|whatsapp|notifications`
+///   — what to show: the real Dock, the Notchy slot's fan open, "ca" typed,
+///   the first mascot aimed at, or that pill's fan open (with
+///   `NOTCHY_RING_TARGET` as the button in focus). `NOTCHY_SEED_PRESENCE`
+///   says who is asleep;
 /// - `NOTCHY_RING_STYLE=liquidGlass|glass|outline` — overrides the look;
 /// - `NOTCHY_RING_TARGET=<slot>` — the slot aimed at;
 /// - `NOTCHY_RING_AT=x,y` — where, in global points from the top left
@@ -15,26 +18,82 @@ import AppKit
 ///
 /// It opens three seconds after launch, past the greeting, and performs and
 /// saves nothing: the first click anywhere closes it.
+///
+/// The same can be asked of a Notchy that is already running, with
+/// `scripts/ring-preview.sh music target=3 style=outline` — a launch per
+/// state is a Keychain prompt per state on a Mac where the build is new, and
+/// several states are what a look at the ring usually takes. `presence=` pins
+/// who is asleep (`integration_music=asleep+integration_ato=offline`, or
+/// `live` to let go), and `seed=close` puts the ring away.
 enum AppRingPreview {
     @MainActor
     static func startIfAsked() {
+        AppRingPreviewListener.shared.start()
         let env = ProcessInfo.processInfo.environment
         guard let seed = env["NOTCHY_SEED_RING"] else { return }
         let style = env["NOTCHY_RING_STYLE"].flatMap(AppRingLook.init(rawValue:))
         let target = env["NOTCHY_RING_TARGET"].flatMap(Int.init)
-        var at: CGPoint?
-        if let raw = env["NOTCHY_RING_AT"] {
-            let parts = raw.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-            if parts.count == 2 { at = CGPoint(x: parts[0], y: parts[1]) }
-        }
+        let at = env["NOTCHY_RING_AT"].flatMap(point)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-            let main = NSScreen.main ?? NSScreen.screens.first
-            let fallback = main.map {
-                AppRingGeometry.flipped(CGPoint(x: $0.frame.midX, y: $0.frame.midY), primaryHeight: primaryHeight)
-            } ?? .zero
-            AppRingController.shared.debugOpen(at: at ?? fallback, seed: seed, style: style, target: target)
+            open(seed: seed, style: style, target: target, at: at)
         }
+    }
+
+    @MainActor
+    fileprivate static func open(seed: String, style: AppRingLook?, target: Int?, at: CGPoint?) {
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let main = NSScreen.main ?? NSScreen.screens.first
+        let fallback = main.map {
+            AppRingGeometry.flipped(CGPoint(x: $0.frame.midX, y: $0.frame.midY), primaryHeight: primaryHeight)
+        } ?? .zero
+        AppRingController.shared.debugOpen(at: at ?? fallback, seed: seed, style: style, target: target)
+    }
+
+    fileprivate static func point(_ raw: String) -> CGPoint? {
+        let parts = raw.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        return parts.count == 2 ? CGPoint(x: parts[0], y: parts[1]) : nil
+    }
+
+    /// `seed=music;target=3;style=outline;at=700,400;presence=integration_music=asleep`
+    @MainActor
+    fileprivate static func run(_ spec: String) {
+        var fields: [String: String] = [:]
+        for pair in spec.split(separator: ";") {
+            let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            if parts.count == 2 { fields[parts[0]] = parts[1] }
+        }
+        if let presence = fields["presence"] { PillPresenceWatcher.shared.pin(presence) }
+        guard let seed = fields["seed"] else { return }
+        if seed == "close" {
+            AppRingController.shared.close(animated: false, reason: "debug close")
+            return
+        }
+        open(seed: seed, style: fields["style"].flatMap(AppRingLook.init(rawValue:)),
+             target: fields["target"].flatMap(Int.init), at: fields["at"].flatMap(point))
+    }
+}
+
+/// Hears `scripts/ring-preview.sh`. An object rather than a closure, because
+/// only the selector form of the observer can ask for a notification to be
+/// delivered to an app that is never the active one — and Notchy never is.
+final class AppRingPreviewListener: NSObject {
+    @MainActor static let shared = AppRingPreviewListener()
+    static let name = Notification.Name("com.cauarati.Notchy.debug.ring")
+    private var started = false
+
+    @MainActor
+    func start() {
+        guard !started else { return }
+        started = true
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(asked(_:)), name: Self.name, object: nil,
+            suspensionBehavior: .deliverImmediately)
+    }
+
+    @objc private func asked(_ note: Notification) {
+        let spec = note.object as? String ?? ""
+        // Distributed notifications arrive on the main thread.
+        DispatchQueue.main.async { MainActor.assumeIsolated { AppRingPreview.run(spec) } }
     }
 }
 #endif

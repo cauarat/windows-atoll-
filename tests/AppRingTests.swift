@@ -6,8 +6,8 @@
 // point: these are the rules muscle memory depends on, and the Windows twin is
 // held to the same answers through tests/fixtures/app-ring/.
 //
-// Run with scripts/test-app-ring.sh. `--dump catalog|geometry` prints the
-// tables the parity test compares.
+// Run with scripts/test-app-ring.sh. `--dump catalog|geometry|mascots` prints
+// the tables the parity test compares.
 
 import CoreGraphics
 import Foundation
@@ -30,6 +30,7 @@ enum AppRingTests {
             switch args[i + 1] {
             case "catalog": AppRingCatalog.dumpLines().forEach { print($0) }
             case "geometry": AppRingGeometry.dumpLines().forEach { print($0) }
+            case "mascots": AppRingMascots.dumpLines().forEach { print($0) }
             default: print("unknown table \(args[i + 1])"); exit(2)
             }
             return
@@ -44,6 +45,7 @@ enum AppRingTests {
         navigator()
         access()
         actions()
+        mascots()
 
         print("")
         if failures > 0 {
@@ -142,6 +144,22 @@ enum AppRingTests {
         check(close(corner.x, g.outer + 12) && close(corner.y, g.outer + 12), "near a corner it shifts just enough")
         let middle = AppRingGeometry.clamp(center: CGPoint(x: 700, y: 400), outer: g.outer, in: frame)
         check(middle == CGPoint(x: 700, y: 400), "in the open it stays on the pointer")
+
+        // Placed with room for a fan: from a ring pushed into a corner, the
+        // fan of any slot, its focused item grown, is still on the screen.
+        let placed = AppRingGeometry.clamp(center: CGPoint(x: 5, y: 5), outer: g.placementRadius, in: frame)
+        let half = AppRingCatalog.fanItemSize * AppRingCatalog.fanAnchorScale / 2
+        var onScreen = true
+        for slot in 0..<g.tier {
+            // Seven is the widest fan there is: Now Playing's.
+            for v in g.fanArc(anchor: g.angle(ofSlot: slot), count: 7, item: item) {
+                let c = CGPoint(x: placed.x + v.dx, y: placed.y + v.dy)
+                // Only the sides the ring was pushed away from are at stake.
+                if c.x - half < frame.minX || c.y - half < frame.minY { onScreen = false }
+            }
+        }
+        check(onScreen, "a ring pushed into a corner still fans out on the screen")
+        check(g.placementRadius > g.outer && g.placementRadius < g.reach, "it asks for a fan's depth, no more than the panel draws")
         let tiny = AppRingGeometry.clamp(center: CGPoint(x: 5, y: 5), outer: g.outer, in: CGRect(x: 0, y: 0, width: 300, height: 300))
         check(tiny == CGPoint(x: 150, y: 150), "a screen too small for it gets it centred")
         check(AppRingGeometry.flipped(CGPoint(x: 10, y: 100), primaryHeight: 900) == CGPoint(x: 10, y: 800), "top-left to bottom-left")
@@ -384,5 +402,126 @@ enum AppRingTests {
         let all = RadialAction.allCases.map(\.rawValue) + ["openIsland"]
         check(RadialAction.sanitized(all).count == AppRingCatalog.notchyActionsMax, "at most nine")
         check(Set(RadialAction.allCases.map(\.title)).count == RadialAction.allCases.count, "every action has its own title")
+    }
+
+    // MARK: - Mascots
+
+    static func mascots() {
+        print("\nMascots on the ring")
+        let music = AppRingMascots.music
+        let mattermost = "integration_mattermost"
+        let ato = "integration_ato"
+        let catalog = [AppRingMascots.claudeCode, music, mattermost, ato, AppRingMascots.whatsapp, AppRingMascots.notifications]
+
+        check(AppRingMascots.slots(catalog: catalog, active: [ato, music, mattermost]) == [music, mattermost, ato],
+              "the pills that are on, in the catalogue's order")
+        check(AppRingMascots.slots(catalog: catalog, active: Set(catalog)).contains(AppRingMascots.claudeCode) == false,
+              "never Claude Code: it is a session, not a pill")
+        check(AppRingMascots.slots(catalog: catalog, active: []).isEmpty, "nothing on, nothing on the ring")
+        check(AppRingMascots.pillID(ofItem: AppRingMascots.itemID(music)) == music
+              && AppRingMascots.pillID(ofItem: "com.apple.finder") == nil && AppRingMascots.pillID(ofItem: "notchy") == nil,
+              "a mascot's ring id is its own and reads back")
+
+        // Where they stand.
+        let dock = [DockApp(bundleID: "com.apple.Safari", path: "/Applications/Safari.app", label: "Safari")]
+        let folders = [DockFolder(path: "/Users/someone/Downloads", label: "Downloads")]
+        let three = [AppRingMascot(pillID: music, title: "Now Playing"),
+                     AppRingMascot(pillID: mattermost, title: "Mattermost"),
+                     AppRingMascot(pillID: ato, title: "Ato")]
+        let plain = AppRingItems.compose(dock: dock, folders: folders, running: [], pins: [], hidden: [], options: .init())
+        let c = AppRingItems.compose(dock: dock, folders: folders, running: [], pins: [], hidden: [],
+                                     options: .init(), mascots: three)
+        let ids = c.slots.map { $0?.id ?? "-" }
+        let n = c.tier
+        check(ids[n - 1] == "trash" && ids[n - 2] == "notchy", "Trash and Notchy keep their slots")
+        check(Array(ids[(n - 5)...(n - 3)]) == ["mascot:" + ato, "mascot:" + mattermost, "mascot:" + music],
+              "the first mascot stands next to Notchy, the rest walk away from it")
+        check(ids[n - 6] == "folder:/Users/someone/Downloads", "the Dock's folders come after the mascots")
+        check(c.slots[n - 3]?.kind == .mascot && c.slots[n - 3]?.title == "Now Playing" && c.slots[n - 3]?.group == .end,
+              "a mascot is its own kind, named for its pill, in the end group")
+        check(c.endCount == plain.endCount + 3, "the separator counts them")
+        check(Array(c.slots[0...1]) == Array(plain.slots[0...1]), "nothing clockwise of 12 o'clock moves")
+
+        let fewer = AppRingItems.compose(dock: dock, folders: folders, running: [], pins: [],
+                                         hidden: ["mascot:" + mattermost], options: .init(), mascots: three)
+        check(fewer.slot(ofID: "mascot:" + mattermost) == nil && fewer.slot(ofID: "mascot:" + music) != nil,
+              "a mascot removed from the ring stays off, the others stay on")
+        var off = AppRingItems.Options()
+        off.showMascots = false
+        let none = AppRingItems.compose(dock: dock, folders: folders, running: [], pins: [], hidden: [],
+                                        options: off, mascots: three)
+        check(none == plain, "switched off, the ring is the ring it was")
+
+        let many = (0..<40).map { RunningAppInfo(bundleID: "com.example.app\($0)", path: nil, title: "App \($0)") }
+        let four = three + [AppRingMascot(pillID: AppRingMascots.whatsapp, title: "WhatsApp")]
+        let full = AppRingItems.compose(dock: dock, folders: folders, running: many, pins: [], hidden: [],
+                                        options: .init(), mascots: four)
+        check(full.tier == 24 && four.allSatisfy { full.slot(ofID: "mascot:" + $0.pillID) != nil },
+              "a full ring keeps every mascot: \"+n\" takes apps, never one of Notchy's own")
+        check(full.overflow.allSatisfy { $0.kind == .app }, "and only apps go behind \"+n\"")
+        check(full.slots[23]?.id == "trash" && full.slots[22]?.id == "notchy", "Trash and Notchy still where they were")
+
+        // What each fans out into.
+        typealias C = AppRingMascots.Context
+        let playing = AppRingMascots.fan(music, C(hasTrack: true, hasVolume: true))
+        check(playing.map(\.action) == [.volumeDown, .previousTrack, .seekBack, .playPause, .seekForward, .nextTrack, .volumeUp],
+              "Now Playing: the card's transport, with the volume at the two ends")
+        check(playing.allSatisfy(\.available), "all of it works while something is loaded")
+        let silent = AppRingMascots.fan(music, C(presence: .asleep))
+        check(silent.map(\.action) == playing.map(\.action), "asleep, the same buttons in the same places")
+        check(silent.filter(\.available).map(\.action) == [.playPause],
+              "with nothing loaded only Play / Pause answers; the rest grey out in place")
+        check(AppRingMascots.fan(music, C(hasVolume: true)).filter(\.available).map(\.action) == [.volumeDown, .playPause, .volumeUp],
+              "the volume works whether or not anything plays")
+
+        for service in [mattermost, ato] {
+            check(AppRingMascots.fan(service, C()).map(\.action) == [.openInbox, .reconnect]
+                  && AppRingMascots.fan(service, C())[1].available == false,
+                  "\(service): the inbox, and a reconnect greyed while it is connected")
+            check(AppRingMascots.fan(service, C(presence: .offline))[1].available, "\(service): reconnect answers once it is offline")
+        }
+        check(AppRingMascots.fan(AppRingMascots.whatsapp, C(presence: .offline, needsQR: true)).map(\.action) == [.openInbox, .showQR],
+              "WhatsApp waiting for its QR code offers the code in the reconnect slot")
+        check(AppRingMascots.fan(AppRingMascots.whatsapp, C(presence: .offline)).map(\.action) == [.openInbox, .reconnect],
+              "and a plain reconnect otherwise")
+        check(AppRingMascots.fan(AppRingMascots.notifications, C()).map(\.available) == [true, false]
+              && AppRingMascots.fan(AppRingMascots.notifications, C(unread: 2)).map(\.available) == [true, true],
+              "Notifications: the queue, and \"mark all as read\" once something waits")
+        check(AppRingMascots.fan(AppRingMascots.claudeCode, C()).isEmpty && AppRingMascots.fan("timer", C()).isEmpty,
+              "anything else has no fan")
+        check(catalog.allSatisfy { AppRingMascots.fan($0, C(hasTrack: true, hasVolume: true, unread: 9)).count <= AppRingCatalog.fanArcMax },
+              "every fan fits the arc")
+
+        let stays = AppRingMascotAction.allCases.filter(\.keepsOpen)
+        check(Set(stays) == Set(playing.map(\.action)), "the player's buttons keep the ring open, to be pressed in runs")
+        check(Set(AppRingMascotAction.allCases.map(\.title)).count == AppRingMascotAction.allCases.count
+              && Set(AppRingMascotAction.allCases.map(\.icon)).count == AppRingMascotAction.allCases.count,
+              "every action has its own title and its own symbol")
+
+        // Volume: the keys' own sixteenths.
+        check(close(CGFloat(AppRingMascots.volume(0.5, steps: 1)), 0.5625, 0.0001)
+              && close(CGFloat(AppRingMascots.volume(0.5, steps: -1)), 0.4375, 0.0001), "one press is a sixteenth")
+        check(AppRingMascots.volume(1, steps: 1) == 1 && AppRingMascots.volume(0, steps: -1) == 0, "it stops at both ends")
+        check(AppRingMascots.volume(0.97, steps: 1) == 1 && AppRingMascots.volume(0.03, steps: -1) == 0,
+              "a level between two notches lands on one")
+        var level = 0.0
+        for _ in 0..<16 { level = AppRingMascots.volume(level, steps: 1) }
+        check(level == 1, "sixteen presses up from silence is exactly full")
+        check(AppRingMascots.volume(-3, steps: 1) == 0.0625 && AppRingMascots.volume(9, steps: -1) == 0.9375,
+              "a level out of range is brought back before it is moved")
+
+        check(AppRingMascots.seekSymbol(seconds: 10, forward: true) == "goforward.10"
+              && AppRingMascots.seekSymbol(seconds: 30, forward: false) == "gobackward.30", "a skip SF Symbols has a dial for wears its number")
+        check(AppRingMascots.seekSymbol(seconds: 7, forward: true) == "goforward"
+              && AppRingMascots.seekSymbol(seconds: 120, forward: false) == "gobackward", "any other wears the plain dial")
+
+        // Every title is a catalogue key: translated where it is drawn.
+        if let data = FileManager.default.contents(atPath: "i18n/catalog.json"),
+           let strings = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            let missing = AppRingMascotAction.allCases.map(\.title).filter { strings[$0] == nil }
+            check(missing.isEmpty, "every title is in i18n/catalog.json\(missing.isEmpty ? "" : " — missing: \(missing)")")
+        } else {
+            check(false, "i18n/catalog.json loads")
+        }
     }
 }

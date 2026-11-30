@@ -15,6 +15,8 @@ enum AppRingActivation {
             NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory() + "/.Trash"))
         case .notchy:
             RadialAction.openIsland.perform()
+        case .mascot:
+            if let pill = AppRingMascots.pillID(ofItem: item.id) { AppRingMascotFans.openCard(pill) }
         case .more:
             break
         }

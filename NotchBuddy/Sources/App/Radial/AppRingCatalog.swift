@@ -74,6 +74,20 @@ enum AppRingCatalog {
     static let notchyActionsMin = 1
     static let notchyActionsMax = 9
 
+    // MARK: Mascots
+
+    /// A mascot stands on a dark tile the size and shape of a Dock icon, so
+    /// it reads as one of the ring's own — and so a white mascot never stands
+    /// on a light ring. 40, not `iconSize`: an app's icon is drawn inside its
+    /// 48 pt with a margin all round, and a tile filling the 48 stood a size
+    /// larger than every app beside it.
+    static let mascotTile: CGFloat = 40
+    static let mascotCorner: CGFloat = 9
+    /// How wide the mascot's body is on its tile.
+    static let mascotBody: CGFloat = 26
+    /// The "disconnected" mark on a tile's corner.
+    static let mascotBadge: CGFloat = 14
+
     // MARK: Defaults
 
     enum Defaults {
@@ -92,6 +106,7 @@ enum AppRingCatalog {
         static let showDockFolders = true
         static let showTrash = true
         static let showNotchy = true
+        static let showMascots = true
         static let look = AppRingLook.auto
         static let accent = AppRingAccent.system
         static let haptics = false
@@ -237,6 +252,10 @@ extension AppRingCatalog {
             "openScaleFrom\t\(n(openScaleFrom))",
             "closeDuration\t\(d(closeDuration))",
             "notchyActions\t\(notchyActionsMin)-\(notchyActionsMax)",
+            "mascotTile\t\(n(mascotTile))",
+            "mascotCorner\t\(n(mascotCorner))",
+            "mascotBody\t\(n(mascotBody))",
+            "mascotBadge\t\(n(mascotBadge))",
         ]
         out += AppRingLook.allCases.map { "look.\($0.rawValue)\t\($0.title)" }
         out += AppRingAccent.allCases.map { "accent.\($0.rawValue)\t\($0.hex ?? "system")" }
