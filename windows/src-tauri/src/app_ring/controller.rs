@@ -811,6 +811,10 @@ pub fn debug_start(app: &AppHandle) {
         return;
     }
     let Ok(spec) = std::env::var("NOTCHY_RING") else { return };
+    // Set and empty is not asked for: Settings stays in charge.
+    if spec.trim().is_empty() {
+        return;
+    }
     DEBUG_LISTENS.store(true, Ordering::Relaxed);
     start(app);
     for word in spec.split(',') {
