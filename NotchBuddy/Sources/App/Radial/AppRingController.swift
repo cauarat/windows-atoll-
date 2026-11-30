@@ -427,7 +427,7 @@ final class AppRingController: NSObject {
         guard index < model.fanItems.count else { return }
         let fan = model.fanItems[index]
         if let button = fan.mascot, let pill = mascotPill(slot) {
-            guard fan.available else { NSSound.beep(); return }
+            guard fan.available else { refuse(); return }
             if fan.keepsOpen {
                 // The player's buttons are pressed in runs: the ring stays,
                 // in click mode, with the same buttons under the pointer.
@@ -440,11 +440,21 @@ final class AppRingController: NSObject {
                 finish { AppRingMascotFans.perform(button, pillID: pill, person: person) }
             }
         } else if let action = fan.action {
-            guard fan.available else { NSSound.beep(); return }
+            guard fan.available else { refuse(); return }
             finish { action.perform() }
         } else if let item = fan.item {
             finish { AppRingActivation.open(item) }
         }
+    }
+
+    /// A button that cannot be pressed right now — nothing loaded to skip, a
+    /// service that is down. The ring stays, for clicking: a held trigger let
+    /// go over one had already ended the gesture, and a ring nobody is
+    /// holding and nothing follows would sit on the screen, taking every
+    /// click, until the trigger was pressed again.
+    private func refuse() {
+        NSSound.beep()
+        stayOpen()
     }
 
     /// The machine let go (a commit), but the ring has more to offer: back
