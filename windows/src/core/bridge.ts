@@ -272,6 +272,8 @@ export const Bridge = {
   ringRunningApps: () => call<RingApp[]>("ring_running_apps"),
   /** A program or a shortcut on disk, as the ring would know it. */
   ringDescribeApp: (path: string) => call<RingApp>("ring_describe_app", { path }),
+  /** Why the ring's shortcut is not registered, if it was asked for and refused. */
+  ringShortcutError: () => call<string | null>("ring_shortcut_error"),
   /** Opens the ring in the middle of the main display, for clicking. */
   ringShow: () => call<void>("ring_show"),
   /** The ring it was last shown is on screen: opening `seq`. */

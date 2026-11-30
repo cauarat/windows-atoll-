@@ -776,6 +776,12 @@ pub fn ring_click(webview: tauri::Webview, x: f64, y: f64, right: bool) {
     }
 }
 
+/// The ring's shortcut was registered, or let go of: the input layer keeps
+/// its key, to tell whether it is still held.
+pub fn set_shortcut(accelerator: Option<&str>) {
+    input::set_shortcut(accelerator);
+}
+
 /// Whether NOTCHY_RING took over what the ring listens for: a debug run keeps
 /// what it asked for, whatever settings.json says.
 static DEBUG_LISTENS: AtomicBool = AtomicBool::new(false);

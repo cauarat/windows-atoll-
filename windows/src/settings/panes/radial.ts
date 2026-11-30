@@ -13,8 +13,10 @@
 // - "Taskbar apps" where the Mac says "Dock apps", and no "Dock folders":
 //   the taskbar keeps none.
 // - Style has no Liquid Glass, which is macOS 26's.
-// - The keyboard shortcut and the list of apps that keep their middle click
-//   are not here yet: neither exists on this side so far.
+// - The shortcut's default is Ctrl+Alt+Space: Alt+Space, the Mac's ⌥Space, is
+//   Windows's own window menu.
+// - The list of apps that keep their middle click is not here yet: it does
+//   not exist on this side so far.
 
 import "./radial.css";
 import { Bridge } from "../../core/bridge";
@@ -26,8 +28,8 @@ import {
 import { t } from "../../core/i18n";
 import { h } from "../../views/dom";
 import {
-  checkbox, groupBox, hint, iconButton, inlineRow, label, menuButton, popup, pushButton, segmented, spacer, stack,
-  type Child, type MenuEntry,
+  checkbox, groupBox, hint, iconButton, inlineRow, label, menuButton, popup, pushButton, segmented, shortcutRecorder,
+  spacer, stack, type Child, type MenuEntry,
 } from "../controls";
 import { ringGlyph } from "../../appRing/glyphs";
 import { rerenderPane } from "../shell";
@@ -79,11 +81,38 @@ function triggerGroup(): HTMLElement {
         { ariaLabel: t("Side button") },
       ),
     ),
+    shortcutRow(),
     checkbox(t("Press twice to go back to the previous app"), ring().doublePress, (on) => {
       ring().doublePress = on;
       changed();
     }),
   ));
+}
+
+/** "Keyboard shortcut": held, the ring is up; let go, what is aimed at is chosen. */
+function shortcutRow(): HTMLElement {
+  const taken = h("div", { class: "radial-taken", text: t("Another app already uses this shortcut.") });
+  taken.hidden = true;
+  // Asked after the save has registered it, which is when it is known.
+  const check = async () => {
+    await save();
+    const refused = ring().enabled && ring().shortcutEnabled ? await Bridge.ringShortcutError() : null;
+    taken.hidden = !refused;
+  };
+  const recorder = shortcutRecorder(ring().shortcut, (accelerator) => {
+    ring().shortcut = accelerator;
+    void check();
+  }, { disabled: !ring().shortcutEnabled });
+  const toggle = checkbox(t("Keyboard shortcut"), ring().shortcutEnabled, (on) => {
+    ring().shortcutEnabled = on;
+    recorder.setDisabled(!on);
+    void check();
+  });
+  toggle.style.width = "150px";
+  void Bridge.ringShortcutError().then((refused) => {
+    taken.hidden = !(refused && ring().enabled && ring().shortcutEnabled);
+  });
+  return stack(6, inlineRow(toggle, recorder), taken);
 }
 
 // ── On the ring ──────────────────────────────────────────────────────────────

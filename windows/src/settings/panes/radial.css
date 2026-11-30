@@ -43,3 +43,9 @@
   outline-offset: 1.5px;
 }
 .radial-swatch.on { outline-color: color-mix(in srgb, currentColor 90%, transparent); }
+
+/* "Another app already uses this shortcut.": 11 pt, amber. */
+.radial-taken {
+  font-size: 11px;
+  color: #f5a524;
+}

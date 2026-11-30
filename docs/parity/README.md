@@ -59,7 +59,7 @@ The radial menu's app ring is the Mac's (`NotchBuddy/Sources/App/Radial/`), port
 - **No Accessibility row**, nothing having to be granted; **no trackpad row and no haptics**, three fingers and the Force Touch tick being the Mac's.
 - **No Liquid Glass**, which is macOS 26's: Style offers Automatic, Glass and Outline, and glass is paint — a window cannot blur what is behind another app's here.
 - **The ring never takes the keyboard's focus.** Its window is unfocusable; keys reach it through a keyboard hook that exists only while the ring has asked for them, so the app underneath keeps its caret. A key the ring has no use for goes on to that app, where the Mac's panel would beep.
-- **The shortcut's default is Ctrl+Alt+Space** (when it lands): Alt+Space, the Mac's ⌥Space, is Windows's own window menu.
+- **The shortcut's default is Ctrl+Alt+Space**: Alt+Space, the Mac's ⌥Space, is Windows's own window menu. The sentence under the switch names no shortcut, where the Mac's names ⌥Space.
 - **Not over an elevated window.** Windows keeps a low-level hook of an ordinary program out of what an administrator's window receives, so the trigger is not heard while one has the pointer.
 - **The mouse hook costs a little while a mouse button is a trigger.** Windows offers no mask for it: every move of the pointer crosses into Notchy's hook, which returns at once. With both buttons switched off there is no hook.
 - **Whether the trigger is still held is the hook's own record**, not the system's: a press the hook swallows never reaches the system's key state.

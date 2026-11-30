@@ -535,7 +535,8 @@ fn save_settings(app: AppHandle, shared: State<Shared>, mut settings: Settings) 
     if enabled_changed {
         apply_enabled(&app, &shared, settings.enabled);
     }
-    if shortcut_changed {
+    // The ring's shortcut is registered beside the close shortcut, and with it.
+    if shortcut_changed || ring_changed {
         shortcut::apply(&app, &settings);
     }
     // The master switch is apply_enabled's to carry across here too.
@@ -1545,6 +1546,7 @@ pub fn run() {
         })
         .manage(Updates::default())
         .manage(shortcut::ShortcutStatus::default())
+        .manage(shortcut::RingShortcutStatus::default())
         .manage(AutostartStatus::default())
         .manage(Pending::default())
         .manage(Chat::default())
@@ -1578,6 +1580,7 @@ pub fn run() {
             boot,
             save_settings,
             shortcut::close_shortcut_error,
+            shortcut::ring_shortcut_error,
             app_ring::controller::ring_boot,
             app_ring::controller::ring_pills,
             app_ring::controller::ring_running_apps,
