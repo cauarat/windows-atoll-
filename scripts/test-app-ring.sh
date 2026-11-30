@@ -6,6 +6,8 @@
 #
 # `bash scripts/test-app-ring.sh --dump catalog|geometry|actions|mascots` prints
 # the tables the Windows twin is compared against.
+# `--fill items` prints tests/fixtures/app-ring/items.json again with every
+# composition as the Mac answers it today; Rust runs the same file.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/notchy-app-ring.XXXXXX")"
