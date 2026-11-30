@@ -59,6 +59,15 @@ final class AppRingPreferences: ObservableObject {
     @Published var showMascots = AppRingCatalog.Defaults.showMascots {
         didSet { store(showMascots, "appRingShowMascots") }
     }
+    /// Each open app's window count on its icon, and its windows fanned out
+    /// when the pointer rests on it.
+    @Published var showWindows = AppRingCatalog.Defaults.showWindows {
+        didSet { store(showWindows, "appRingShowWindows") }
+    }
+    /// Browsers that can be scripted show their tabs instead of their windows.
+    @Published var browserTabs = AppRingCatalog.Defaults.browserTabs {
+        didSet { store(browserTabs, "appRingBrowserTabs") }
+    }
     @Published var pins: [AppRingPin] = [] {
         didSet {
             guard !loading, let d = try? JSONEncoder().encode(pins) else { return }
@@ -132,6 +141,8 @@ final class AppRingPreferences: ObservableObject {
         showTrash = bool("appRingShowTrash", AppRingCatalog.Defaults.showTrash)
         showNotchy = bool("appRingShowNotchy", AppRingCatalog.Defaults.showNotchy)
         showMascots = bool("appRingShowMascots", AppRingCatalog.Defaults.showMascots)
+        showWindows = bool("appRingShowWindows", AppRingCatalog.Defaults.showWindows)
+        browserTabs = bool("appRingBrowserTabs", AppRingCatalog.Defaults.browserTabs)
         if let d = ud.data(forKey: "appRingPinned"),
            let p = try? JSONDecoder().decode([AppRingPin].self, from: d) { pins = p }
         hidden = ud.stringArray(forKey: "appRingHidden") ?? []

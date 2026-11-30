@@ -48,6 +48,7 @@
 		34DE7003DBC1B235D4E89622 /* VoiceRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CF07F6BCF57257A35A22224 /* VoiceRecorder.swift */; };
 		363365BB1662D2394EA52900 /* IslandEdgeRingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5779D2BADA4D39D88879F0A /* IslandEdgeRingView.swift */; };
 		36BCE3050A2AFCB52952982C /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBBEDEC296AC560C9B657473 /* Onboarding.swift */; };
+		3835005053009F3B66F8FDC7 /* AppRingWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C01EE65D8241F21994A987C /* AppRingWindows.swift */; };
 		398B71CBDE52F86A28C85F08 /* ChristmasMusicPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F74447A29BD9F9CDE8550FAC /* ChristmasMusicPlayer.swift */; };
 		3BAFCB273D4E578F6A3373BA /* IslandPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41B5FC38A89178D5CEF108B0 /* IslandPlacement.swift */; };
 		3BC3D9110593BE23E52D198E /* PillOpen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AF1E417AE8B9335B7A0A1DF /* PillOpen.swift */; };
@@ -75,6 +76,7 @@
 		5E2FCF2FA40E8F03009B9C44 /* MessageComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBC51F9E87E10FCF976E0D4A /* MessageComposer.swift */; };
 		5E39027815414E6A1F556114 /* SettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68784EB429BFA2E74455D929 /* SettingsSection.swift */; };
 		5F099834D9B8A3AF8AE31B68 /* AgentsPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6B79E0E1BF724CCE4136B86 /* AgentsPanelView.swift */; };
+		5FB4D2AAAE621EB12C212EED /* AppRingThumbnails.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDCF0589D231EB628A62C1FA /* AppRingThumbnails.swift */; };
 		60E361FFE84C387E5E3ED1AA /* SoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BE21C2B315D37AA70ED45E9 /* SoundEngine.swift */; };
 		62C4EE3F74DAA59764729E62 /* UploadCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B241B043223AFBBFB7418A5E /* UploadCanvasView.swift */; };
 		654D94AAB167A8BB471D94EC /* ClipboardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCAB9BE683B98FB225E2EB78 /* ClipboardStore.swift */; };
@@ -86,6 +88,7 @@
 		6A2664B9833C01CA4FD5FA43 /* AppRingMascots+Perform.swift in Sources */ = {isa = PBXBuildFile; fileRef = B08E17042D903B78A6D4273C /* AppRingMascots+Perform.swift */; };
 		6D158183870434FEDF07E050 /* LocalChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8790ACE9F73BD74640A0F20C /* LocalChat.swift */; };
 		6D6517EFDC1DB9E337528022 /* IslandMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF96B784133C8903CCE5018 /* IslandMotion.swift */; };
+		6F90A2678E72E72F5FE6CA95 /* AppRingWindowCensus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C61D4F6A13747086DD5ABF9 /* AppRingWindowCensus.swift */; };
 		6FC65C190ED614C664C9BC17 /* SafeWebURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2FDED98F7F6C755A72C97A3 /* SafeWebURL.swift */; };
 		730B667F6A23EAD38C91B00E /* IslandGrab.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECD81A1CB40E6CEF24DC7787 /* IslandGrab.swift */; };
 		78464BB78B18A334D8A0CD52 /* InboxPhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = C774C00C92D049302661DD05 /* InboxPhoto.swift */; };
@@ -218,6 +221,8 @@
 		190FB08BF11828E37AA2668D /* CloseHotKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloseHotKey.swift; sourceTree = "<group>"; };
 		192844E7299DEED5C2372067 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		1BE21C2B315D37AA70ED45E9 /* SoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEngine.swift; sourceTree = "<group>"; };
+		1C01EE65D8241F21994A987C /* AppRingWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingWindows.swift; sourceTree = "<group>"; };
+		1C61D4F6A13747086DD5ABF9 /* AppRingWindowCensus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingWindowCensus.swift; sourceTree = "<group>"; };
 		1CB70B893E773D56F88ECCE0 /* AgendaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgendaView.swift; sourceTree = "<group>"; };
 		2049E59872316C315B4AE59D /* ClipboardPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardPanel.swift; sourceTree = "<group>"; };
 		20B1C7D7B4B8B3272396B543 /* NowPlayingCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingCardView.swift; sourceTree = "<group>"; };
@@ -378,6 +383,7 @@
 		FC5933312EBAF020D124F748 /* PhoneLinkChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLinkChat.swift; sourceTree = "<group>"; };
 		FCAB9BE683B98FB225E2EB78 /* ClipboardStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardStore.swift; sourceTree = "<group>"; };
 		FD2069B1E26D4C3E2043FE15 /* AppRingDockPlist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingDockPlist.swift; sourceTree = "<group>"; };
+		FDCF0589D231EB628A62C1FA /* AppRingThumbnails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingThumbnails.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -429,10 +435,13 @@
 				45EB1EA5932EA8405CE8D939 /* AppRingPreferences.swift */,
 				4EABA2B0F4CFB6E9CD3AC46C /* AppRingPreview.swift */,
 				455BADA4E6CE21F18DCF79C4 /* AppRingSettingsView.swift */,
+				FDCF0589D231EB628A62C1FA /* AppRingThumbnails.swift */,
 				F2ECC0F23C2257ECD15D2495 /* AppRingTouch.swift */,
 				4AEB7BC2732CEAD2AF83E334 /* AppRingTouchWatcher.swift */,
 				2F92DF82A9970D6549B7F671 /* AppRingTrigger.swift */,
 				2E44F5D75C6668F558A839DF /* AppRingView.swift */,
+				1C61D4F6A13747086DD5ABF9 /* AppRingWindowCensus.swift */,
+				1C01EE65D8241F21994A987C /* AppRingWindows.swift */,
 				8327DAA7A60F889442810401 /* RadialAction.swift */,
 				F62291B9F34B92752AA33DA9 /* RadialAction+Perform.swift */,
 			);
@@ -831,10 +840,13 @@
 				C441A3ACC453A320327D5537 /* AppRingPreferences.swift in Sources */,
 				3362F9CAF29FF096A645784D /* AppRingPreview.swift in Sources */,
 				5540EE83599EF6F2E23EBA42 /* AppRingSettingsView.swift in Sources */,
+				5FB4D2AAAE621EB12C212EED /* AppRingThumbnails.swift in Sources */,
 				A7BDB10D98ADD5C12D3CD9A5 /* AppRingTouch.swift in Sources */,
 				AC6C3FBBA62B7F9841063E7F /* AppRingTouchWatcher.swift in Sources */,
 				BC0127F56B8B048E49112F4A /* AppRingTrigger.swift in Sources */,
 				BDFD7B2BBA536BB7B1CFABBC /* AppRingView.swift in Sources */,
+				6F90A2678E72E72F5FE6CA95 /* AppRingWindowCensus.swift in Sources */,
+				3835005053009F3B66F8FDC7 /* AppRingWindows.swift in Sources */,
 				1F11EC4E6F604C612A1ADAD1 /* AppState.swift in Sources */,
 				7C75CCB3DC0116D8D3B12313 /* AskQuestion.swift in Sources */,
 				B1FBB6CA1FCEED560585008B /* AtoBot.swift in Sources */,

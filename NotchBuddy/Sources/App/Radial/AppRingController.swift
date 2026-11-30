@@ -48,6 +48,19 @@ final class AppRingController: NSObject {
     private var closeWork: DispatchWorkItem?
     /// The displays as they were when the ring opened.
     fileprivate var screensAtOpen: [CGRect] = []
+    /// The part of the ring's display that windows may use, y down: where a
+    /// window fan's list has to fit.
+    private var visibleCG: CGRect = .zero
+    /// Which opening a census or a picture belongs to: one that arrives after
+    /// the ring closed, or for an earlier opening, is dropped.
+    private var windowGeneration = 0
+    /// Windows whose picture has been asked for at this opening.
+    private var pictured = Set<UInt32>()
+    /// When the list beside the ring last scrolled by itself, and since when
+    /// the pointer has been on the row it is on.
+    private var columnScrolledAt: TimeInterval = 0
+    private var fanTargetSince: TimeInterval = 0
+    private var wheel: CGFloat = 0
 
     var isOpen: Bool { machine.isOpen }
 
@@ -60,7 +73,26 @@ final class AppRingController: NSObject {
 
     func input(_ input: AppRingInput) {
         if case .press(let s, _, _) = input, !machine.isOpen { source = s }
+        if choosesWindow(input) { return }
         perform(machine.step(input))
+    }
+
+    /// A window's preview reaches further out than "never mind" begins, and
+    /// a list beside the ring much further: letting go of the held trigger
+    /// over one, or pressing it again over one in click mode, chooses it,
+    /// however far from the ring that is.
+    private func choosesWindow(_ input: AppRingInput) -> Bool {
+        guard let f = model.fanSlot, model.windowLayout != nil else { return false }
+        let at: CGPoint
+        switch (machine.phase, input) {
+        case (.holding(let held, _, _), .release(let s, let p, _)) where s == held: at = p
+        case (.sticky, .press(_, let p, _)): at = p
+        default: return false
+        }
+        guard let k = windowHit(at) else { return false }
+        machine.reset()
+        runFan(slot: f, index: k)
+        return true
     }
 
     /// The tap was turned off and on again: a held button may have been let
@@ -135,6 +167,11 @@ final class AppRingController: NSObject {
         model.presence = AppState.shared.pillPresence
         model.detail = nil
         model.artwork = nil
+        model.windows = [:]
+        model.thumbnails = [:]
+        model.windowLayout = nil
+        model.columnScroll = 0
+        self.visibleCG = visibleCG
         flash = nil
         navigator = AppRingNavigator()
         lastPointer = nil
@@ -148,6 +185,7 @@ final class AppRingController: NSObject {
         if sticky || source == .shortcut { takeKeyboard() }
         startFollowing()
         observeWhileOpen()
+        countWindows(composition)
         SoundEngine.shared.play("peek")
         appendAppLog("radial.log", "ring opened by \(source?.rawValue ?? "?")\(sticky ? " for clicking" : ""): "
                      + "\(composition.items.count) items in \(composition.tier) slots")
@@ -197,6 +235,8 @@ final class AppRingController: NSObject {
         }
         guard machine.isOpen else { return }
         openFanOnDwell()
+        warmPictures()
+        scrollColumnAtEdge()
         catchLostRelease(at: p)
     }
 
@@ -222,7 +262,7 @@ final class AppRingController: NSObject {
         releaseMisses = down ? 0 : releaseMisses + 1
         if releaseMisses >= 2 {
             releaseMisses = 0
-            perform(machine.step(.release(held, at: p, t: ProcessInfo.processInfo.systemUptime)))
+            input(.release(held, at: p, t: ProcessInfo.processInfo.systemUptime))
         }
     }
 
@@ -277,6 +317,10 @@ final class AppRingController: NSObject {
         switch item.kind {
         case .notchy: return AppRingPreferences.shared.notchyActions.count
         case .more: return model.composition.overflow.count
+        case .app:
+            if model.fanSlot == slot { return model.fanItems.isEmpty ? nil : model.fanItems.count }
+            let count = model.windowCount(item)
+            return count > 0 ? count : nil
         case .mascot:
             guard let pill = AppRingMascots.pillID(ofItem: item.id) else { return nil }
             // An open fan is as long as it was opened.
@@ -296,6 +340,16 @@ final class AppRingController: NSObject {
 
     /// The centre's second line and cover, for whatever is aimed at.
     private func refreshStatus() {
+        if model.windowLayout != nil {
+            model.artwork = nil
+            model.detail = model.fanTarget.flatMap { k in
+                k < model.fanItems.count ? model.fanItems[k].window : nil
+            }.flatMap { w -> AppRingMascotFans.Line? in
+                if let host = w.host { return (host, false) }
+                return w.minimized ? ("Minimized", true) : nil
+            }
+            return
+        }
         guard let pill = mascotPill(model.fanSlot ?? model.target) else {
             model.detail = nil
             model.artwork = nil
@@ -330,7 +384,11 @@ final class AppRingController: NSObject {
 
     private func openFanOnDwell() {
         guard model.fanSlot == nil, let t = model.target, fanCount(t) != nil else { return }
-        let past = lastPointer.map { AppRingGeometry.length(vector(fromCentreTo: $0)) > model.geometry.outer } ?? false
+        // An app's windows only open for a pointer that rests on it: a flick
+        // past the ring onto an app has always meant "open the app", and
+        // still does.
+        let isApp = model.composition.slots[t]?.kind == .app
+        let past = !isApp && (lastPointer.map { AppRingGeometry.length(vector(fromCentreTo: $0)) > model.geometry.outer } ?? false)
         if past || ProcessInfo.processInfo.systemUptime - aimedAt >= AppRingCatalog.fanDwell {
             openFan(t)
         }
@@ -349,6 +407,8 @@ final class AppRingController: NSObject {
                 AppRingFanItem(id: o.id, title: o.title, translatable: false, symbol: nil,
                                icon: AppRingData.shared.icon(for: o), available: true, action: nil, item: o)
             }
+        case .app:
+            guard openWindowFan(slot, item) else { return }
         case .mascot:
             guard let pill = AppRingMascots.pillID(ofItem: item.id) else { return }
             let people = AppRingMascotFans.people(for: pill)
@@ -370,6 +430,9 @@ final class AppRingController: NSObject {
         model.fanSlot = nil
         model.fanItems = []
         model.fanTarget = nil
+        model.windowLayout = nil
+        model.columnScroll = 0
+        wheel = 0
         fanPeople = []
         flash = nil
         refreshStatus()
@@ -377,12 +440,19 @@ final class AppRingController: NSObject {
 
     private func followFan(_ p: CGPoint) {
         guard let f = model.fanSlot else { return }
-        let size = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
-        let k = model.geometry.fanHover(vector(fromCentreTo: p), anchor: model.geometry.angle(ofSlot: f),
+        let k: Int?
+        if model.windowLayout != nil {
+            k = windowHit(p)
+        } else {
+            let size = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
+            k = model.geometry.fanHover(vector(fromCentreTo: p), anchor: model.geometry.angle(ofSlot: f),
                                         count: model.fanItems.count, item: size)
+        }
         if model.fanTarget != k {
             model.fanTarget = k
+            fanTargetSince = ProcessInfo.processInfo.systemUptime
             if k != nil { tick() }
+            if model.windowLayout != nil { refreshStatus() }
             // The volume a press just set belongs to that button.
             if flash != nil {
                 flash = nil
@@ -397,10 +467,16 @@ final class AppRingController: NSObject {
         if let f = model.fanSlot {
             if let k = model.fanTarget {
                 runFan(slot: f, index: k)
-            } else {
-                stayOpen()
+                return
             }
-            return
+            // An app's windows are something extra on its slot: let go of
+            // anything but one of them and it is the ring that is chosen, as
+            // if they had never opened.
+            guard model.windowLayout != nil else {
+                stayOpen()
+                return
+            }
+            closeFan()
         }
         guard let slot = model.geometry.nearestSlot(to: AppRingGeometry.angle(of: v),
                                                     occupied: model.composition.occupied) else {
@@ -412,7 +488,7 @@ final class AppRingController: NSObject {
 
     private func commitSlot(_ slot: Int) {
         guard let item = model.composition.slots[slot] else { close(animated: true, reason: "empty slot"); return }
-        if fanCount(slot) != nil {
+        if item.kind != .app, fanCount(slot) != nil {
             // Flicked onto the Notchy slot or "+n": what is inside fans out and
             // the ring stays for the next click.
             setTarget(slot)
@@ -439,6 +515,8 @@ final class AppRingController: NSObject {
                 let person = fan.person
                 finish { AppRingMascotFans.perform(button, pillID: pill, person: person) }
             }
+        } else if let window = fan.window, let app = model.composition.slots[slot] {
+            finish { AppRingActivation.openWindow(window, of: app) }
         } else if let action = fan.action {
             guard fan.available else { refuse(); return }
             finish { action.perform() }
@@ -499,6 +577,9 @@ final class AppRingController: NSObject {
             self.model.target = nil
             // Unmounted, not just hidden: nothing of a closed ring animates.
             self.model.live = false
+            // The pictures of other apps' windows live only while the ring is up.
+            self.model.thumbnails = [:]
+            self.model.windows = [:]
             self.model.detail = nil
             self.model.artwork = nil
             self.closeWork = nil
@@ -565,7 +646,19 @@ final class AppRingController: NSObject {
             showMenu(at: p, event: event)
             return
         }
-        if let f = model.fanSlot {
+        if let f = model.fanSlot, model.windowLayout != nil {
+            if let k = windowHit(p) {
+                runFan(slot: f, index: k)
+                return
+            }
+            // Beside the list, but not on a row: nothing, rather than the
+            // ring underneath deciding what a click far from it meant.
+            if case .column(let c) = model.windowLayout,
+               c.frame.insetBy(dx: -AppRingCatalog.screenMargin, dy: -AppRingCatalog.screenMargin)
+                .contains(CGPoint(x: p.x - centerCG.x, y: p.y - centerCG.y)) {
+                return
+            }
+        } else if let f = model.fanSlot {
             let size = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
             if let k = model.geometry.fanHover(vector(fromCentreTo: p), anchor: model.geometry.angle(ofSlot: f),
                                                count: model.fanItems.count, item: size) {
@@ -615,8 +708,25 @@ final class AppRingController: NSObject {
                   text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return false }
             key = .text(text)
         }
+        // An app's windows are extra: Return on the app opens the app, and on
+        // one of its windows (pointed at, or reached with the arrows) that
+        // window.
+        if key == .enter, model.windowLayout != nil, let f = model.fanSlot {
+            if let k = model.fanTarget { runFan(slot: f, index: k) } else { commitSlot(f) }
+            return true
+        }
+        if key == .enter, navigator.fanSlot == nil, let f = navigator.focus,
+           f < model.composition.slots.count, model.composition.slots[f]?.kind == .app {
+            commitSlot(f)
+            return true
+        }
+        var key2 = key
+        if case .column = model.windowLayout, navigator.fanSlot != nil {
+            // A list reads down: ↓ is the next row, Esc the way out.
+            if key == .down { key2 = .right }
+        }
         let titles = model.composition.slots.map { $0?.title }
-        let effect = navigator.handle(key, titles: titles, fanCount: { [weak self] in self?.fanCount($0) })
+        let effect = navigator.handle(key2, titles: titles, fanCount: { [weak self] in self?.fanCount($0) })
         model.filter = navigator.filter
         switch effect {
         case .none: break
@@ -627,7 +737,11 @@ final class AppRingController: NSObject {
             setTarget(slot)
             openFan(slot)
             model.fanTarget = 0
-        case .focusFan(let index): model.fanTarget = index
+            keepRowInView()
+        case .focusFan(let index):
+            model.fanTarget = index
+            keepRowInView()
+            if model.windowLayout != nil { refreshStatus() }
         case .closeFan: closeFan()
         case .commit(let slot): commitSlot(slot)
         case .commitFan(let slot, let index): runFan(slot: slot, index: index)
@@ -636,6 +750,141 @@ final class AppRingController: NSObject {
             if machine.isOpen { close(animated: true, reason: "escape") }
         }
         return true
+    }
+
+    // MARK: Windows
+
+    /// Asks every open app on the ring for its windows. Their counts arrive
+    /// on their own, a few milliseconds apart, and nothing moves for them.
+    private func countWindows(_ composition: AppRingComposition) {
+        windowGeneration += 1
+        pictured.removeAll()
+        let prefs = AppRingPreferences.shared
+        guard prefs.showWindows, AXIsProcessTrusted() else { return }
+        let apps = composition.items.compactMap { item -> AppRingWindowCensus.App? in
+            guard item.kind == .app, item.isRunning, let id = item.bundleID else { return nil }
+            let pids = NSRunningApplication.runningApplications(withBundleIdentifier: id).map(\.processIdentifier)
+            return pids.isEmpty ? nil : AppRingWindowCensus.App(id: item.id, bundleID: id, pids: pids)
+        }
+        AppRingWindowCensus.shared.take(apps, generation: windowGeneration, tabs: prefs.browserTabs)
+    }
+
+    /// An app's windows, counted. An open fan of that app's is rebuilt in
+    /// place: a browser's tabs replace its windows once its script answers.
+    func windowsArrived(_ id: String, _ windows: [AppRingWindow], generation: Int) {
+        guard generation == windowGeneration, machine.isOpen else { return }
+        model.windows[id] = windows
+        if let f = model.fanSlot, model.windowLayout != nil, model.composition.slots[f]?.id == id {
+            if let item = model.composition.slots[f], !openWindowFan(f, item) { closeFan() }
+        }
+    }
+
+    func thumbnailArrived(_ number: UInt32, _ image: CGImage, generation: Int) {
+        guard generation == windowGeneration, machine.isOpen else { return }
+        model.thumbnails[number] = NSImage(cgImage: image, size: NSSize(width: image.width / 2, height: image.height / 2))
+    }
+
+    /// Lays out the fan of `item`'s windows on `slot`. False when it has none.
+    @discardableResult
+    private func openWindowFan(_ slot: Int, _ item: AppRingItem) -> Bool {
+        let windows = model.windows[item.id] ?? []
+        guard !windows.isEmpty, AppRingPreferences.shared.showWindows else { return false }
+        let previous = model.fanTarget.flatMap { k in k < model.fanItems.count ? model.fanItems[k].id : nil }
+        model.fanItems = windows.map { w in
+            AppRingFanItem(id: w.id, title: w.title.isEmpty ? item.title : w.title, translatable: false,
+                           symbol: nil, icon: nil, available: true, action: nil, item: nil, window: w)
+        }
+        model.windowLayout = AppRingWindows.layout(geometry: model.geometry, slot: slot, count: windows.count,
+                                                   center: centerCG, frame: visibleCG)
+        if let previous { model.fanTarget = model.fanItems.firstIndex { $0.id == previous } }
+        if let t = model.fanTarget, t >= model.fanItems.count { model.fanTarget = nil }
+        // Rebuilt in place (a browser's tabs arriving) keeps where the list
+        // was scrolled to, as far as the new list goes.
+        if model.fanSlot != slot { model.columnScroll = 0 }
+        if case .column(let c) = model.windowLayout {
+            model.columnScroll = min(model.columnScroll, max(windows.count - c.rows, 0))
+        } else {
+            model.columnScroll = 0
+        }
+        keepRowInView()
+        picture(windows)
+        return true
+    }
+
+    /// Previews for these windows, each asked for once per opening.
+    private func picture(_ windows: [AppRingWindow]) {
+        guard AppRingThumbnails.allowed else { return }
+        var numbers: [UInt32] = []
+        for w in windows {
+            // A tab behind another in its window has nothing of its own to show.
+            guard w.kind == .window || w.showing, let n = w.windowNumber, !pictured.contains(n) else { continue }
+            pictured.insert(n)
+            numbers.append(n)
+        }
+        AppRingThumbnails.capture(numbers, generation: windowGeneration)
+    }
+
+    /// The pictures start being taken halfway through the wait for the fan,
+    /// so they are there when it opens — and not for every app a flick
+    /// sweeps across.
+    private func warmPictures() {
+        guard model.fanSlot == nil, let t = model.target, t < model.composition.slots.count,
+              let item = model.composition.slots[t], item.kind == .app,
+              ProcessInfo.processInfo.systemUptime - aimedAt >= AppRingCatalog.fanDwell / 2,
+              let windows = model.windows[item.id], !windows.isEmpty else { return }
+        picture(windows)
+    }
+
+    /// The window fan's item under a point (event tap space).
+    private func windowHit(_ p: CGPoint) -> Int? {
+        let v = vector(fromCentreTo: p)
+        switch model.windowLayout {
+        case .arc(let spots):
+            return AppRingWindows.arcItem(at: v, spots: spots, outer: model.geometry.outer)
+        case .column(let c):
+            return AppRingWindows.row(at: v, column: c, scroll: model.columnScroll, count: model.fanItems.count)
+        case nil:
+            return nil
+        }
+    }
+
+    private func keepRowInView() {
+        guard case .column(let c) = model.windowLayout, let t = model.fanTarget else { return }
+        model.columnScroll = AppRingWindows.scroll(keeping: t, from: model.columnScroll, rows: c.rows,
+                                                   count: model.fanItems.count)
+    }
+
+    /// Resting on the last row shown of a longer list shows the next one, and
+    /// on the first, the one before: a list can be read to its end with the
+    /// trigger still held.
+    private func scrollColumnAtEdge() {
+        guard case .column(let c) = model.windowLayout, let t = model.fanTarget else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        // Resting there, not passing through on the way in.
+        guard now - columnScrolledAt >= AppRingWindows.columnScrollInterval,
+              now - fanTargetSince >= AppRingWindows.columnScrollInterval else { return }
+        let count = model.fanItems.count
+        if t == model.columnScroll + c.rows - 1, model.columnScroll + c.rows < count {
+            model.columnScroll += 1
+        } else if t == model.columnScroll, model.columnScroll > 0 {
+            model.columnScroll -= 1
+        } else {
+            return
+        }
+        columnScrolledAt = now
+        if let p = lastPointer { followFan(p) }
+    }
+
+    /// The wheel, or two fingers, over the ring: the list beside it scrolls.
+    func scrollWheel(_ event: NSEvent) {
+        guard machine.isOpen, case .column(let c) = model.windowLayout else { return }
+        wheel += event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / AppRingWindows.rowHeight : event.scrollingDeltaY
+        let rows = Int(wheel.rounded(.towardZero))
+        guard rows != 0 else { return }
+        wheel -= CGFloat(rows)
+        let top = max(model.fanItems.count - c.rows, 0)
+        model.columnScroll = min(max(model.columnScroll - rows, 0), top)
+        if let p = lastPointer { followFan(p) }
     }
 
     // MARK: The menu
@@ -740,10 +989,79 @@ final class AppRingController: NSObject {
                 openFan(slot)
                 model.fanTarget = target
             }
+        case "windows", "thumbnails", "tabs", "column":
+            seedWindows(seed, target: target)
         default:
             if let target, target < model.composition.slots.count { setTarget(target) }
         }
         model.hint = ""
+    }
+
+    /// Made-up windows on every open app — a number on each — and one app's
+    /// fan open: `windows` as cards, `thumbnails` as pictures, `tabs` as a
+    /// browser's tabs, `column` as the list more than six windows make. The
+    /// real census of this opening is dropped, so it cannot overwrite them.
+    private func seedWindows(_ seed: String, target: Int?) {
+        windowGeneration += 1
+        let apps = model.composition.slots.enumerated().compactMap { i, s in s?.kind == .app ? (i, s!) : nil }
+        for (n, (_, item)) in apps.enumerated() where item.isRunning || n % 3 == 0 {
+            model.windows[item.id] = (0..<(n % 4 + 1)).map {
+                AppRingWindow(id: "seed\(n).\($0)", kind: .window, title: "\(item.title) \($0 + 1)")
+            }
+        }
+        // Past the first quarter of the ring, so the fan has room on the right.
+        guard let (slot, item) = apps.first(where: { $0.0 >= model.composition.tier / 8 }) ?? apps.first else { return }
+        let titles = ["Quarterly report — draft", "Inbox (12)", "Design review", "notchy — main.swift",
+                      "Flight to Lisbon", "Recipes", "Untitled", "Budget 2027.numbers", "Notes from the call",
+                      "Release checklist", "Photos — Summer", "Terminal — zsh", "Invoice #4411", "Calendar"]
+        let count = seed == "column" ? 14 : (seed == "tabs" ? 5 : 4)
+        var windows: [AppRingWindow] = []
+        for k in 0..<count {
+            let number = UInt32(990_000 + k)
+            if seed == "tabs" {
+                windows.append(AppRingWindow(id: "seedtab\(k)", kind: .tab, title: titles[k],
+                                             host: ["docs.example.com", "mail.example.com", "figma.com",
+                                                    "github.com", "flights.example.org"][k],
+                                             minimized: k == 4, windowNumber: k < 3 ? 990_000 : 990_001,
+                                             scriptWindow: "1", tabIndex: k + 1, showing: k == 1 || k == 3))
+            } else {
+                windows.append(AppRingWindow(id: "seed\(k)", kind: .window, title: titles[k],
+                                             minimized: k == count - 1, windowNumber: number))
+            }
+            if seed != "windows" { model.thumbnails[number] = Self.fakeWindow(k) }
+        }
+        model.windows[item.id] = windows
+        setTarget(slot)
+        openFan(slot)
+        model.fanTarget = target ?? 1
+        keepRowInView()
+        refreshStatus()
+    }
+
+    /// A window drawn in a few strokes: a title bar and lines of text, in
+    /// one of a few colours.
+    private static func fakeWindow(_ k: Int) -> NSImage {
+        let size = NSSize(width: k % 2 == 0 ? 232 : 200, height: 150)
+        let hues: [CGFloat] = [0.58, 0.08, 0.35, 0.78, 0.0, 0.5]
+        return NSImage(size: size, flipped: true) { r in
+            NSColor(calibratedHue: hues[k % hues.count], saturation: 0.12, brightness: 0.97, alpha: 1).setFill()
+            NSBezierPath(rect: r).fill()
+            NSColor(white: 0.86, alpha: 1).setFill()
+            NSBezierPath(rect: NSRect(x: 0, y: 0, width: r.width, height: 18)).fill()
+            for (i, c) in [NSColor.systemRed, .systemYellow, .systemGreen].enumerated() {
+                c.setFill()
+                NSBezierPath(ovalIn: NSRect(x: 7 + CGFloat(i) * 11, y: 5, width: 8, height: 8)).fill()
+            }
+            NSColor(calibratedHue: hues[k % hues.count], saturation: 0.6, brightness: 0.75, alpha: 1).setFill()
+            NSBezierPath(roundedRect: NSRect(x: 12, y: 30, width: r.width * 0.5, height: 12), xRadius: 3, yRadius: 3).fill()
+            NSColor(white: 0.55, alpha: 1).setFill()
+            for line in 0..<6 {
+                let w = r.width * [0.8, 0.66, 0.74, 0.5, 0.7, 0.4][line]
+                NSBezierPath(roundedRect: NSRect(x: 12, y: 52 + CGFloat(line) * 14, width: w, height: 6),
+                             xRadius: 3, yRadius: 3).fill()
+            }
+            return true
+        }
     }
 
     private func keyDownText(_ text: String) -> Bool {
@@ -829,6 +1147,7 @@ final class AppRingContainerView: NSView {
     override func keyDown(with event: NSEvent) {
         if !AppRingController.shared.keyDown(event) { super.keyDown(with: event) }
     }
+    override func scrollWheel(with event: NSEvent) { AppRingController.shared.scrollWheel(event) }
 }
 
 /// A display the ring is not on: a click there closes it and goes no further.

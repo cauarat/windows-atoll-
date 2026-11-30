@@ -6,7 +6,7 @@
 // point: these are the rules muscle memory depends on, and the Windows twin is
 // held to the same answers through tests/fixtures/app-ring/.
 //
-// Run with scripts/test-app-ring.sh. `--dump catalog|geometry|actions|mascots` prints
+// Run with scripts/test-app-ring.sh. `--dump catalog|geometry|actions|mascots|windows` prints
 // the tables the parity test compares.
 
 import CoreGraphics
@@ -32,6 +32,7 @@ enum AppRingTests {
             case "geometry": AppRingGeometry.dumpLines().forEach { print($0) }
             case "mascots": AppRingMascots.dumpLines().forEach { print($0) }
             case "actions": RadialAction.dumpLines().forEach { print($0) }
+            case "windows": AppRingWindows.dumpLines().forEach { print($0) }
             default: print("unknown table \(args[i + 1])"); exit(2)
             }
             return
@@ -55,6 +56,7 @@ enum AppRingTests {
         access()
         actions()
         mascots()
+        windows()
 
         print("")
         if failures > 0 {
@@ -711,5 +713,142 @@ enum AppRingTests {
         } else {
             check(false, "i18n/catalog.json loads")
         }
+    }
+
+    // MARK: - Windows
+
+    static func windows() {
+        print("\nWindows")
+        typealias W = AppRingWindows
+        let big = CGRect(x: 0, y: 0, width: 800, height: 600)
+        check(W.qualifies(AppRingAXWindow(frame: big)), "a standard window counts")
+        check(!W.qualifies(AppRingAXWindow(subrole: "AXDialog", frame: big))
+              && !W.qualifies(AppRingAXWindow(subrole: "AXFloatingWindow", frame: big))
+              && !W.qualifies(AppRingAXWindow(role: "AXSheet", subrole: "", frame: big)),
+              "dialogs, palettes and sheets do not")
+        check(!W.qualifies(AppRingAXWindow(frame: CGRect(x: 0, y: 0, width: 1512, height: 33))),
+              "a strip a few points high is not a window")
+        check(W.qualifies(AppRingAXWindow(minimized: true, frame: .zero)), "a minimised window counts, whatever its size")
+
+        let list = W.windows([
+            AppRingAXWindow(title: "Old", minimized: true, frame: big, windowNumber: 1),
+            AppRingAXWindow(title: "Front", frame: big, windowNumber: 2),
+            AppRingAXWindow(subrole: "AXDialog", title: "Save", frame: big, windowNumber: 3),
+            AppRingAXWindow(title: "Back", frame: big, windowNumber: 4),
+        ], app: "x")
+        check(list.map(\.title) == ["Front", "Back", "Old"], "front to back, the minimised last")
+        check(list.map(\.id) == ["w2", "w4", "w1"], "a window is known by the window server's number")
+        check(W.windows([AppRingAXWindow(frame: big)], app: "x").first?.id == "wx.0",
+              "or, without one, by its app and its place")
+
+        check(W.badge(0) == nil, "no window, no number")
+        check(W.badge(1) == "1" && W.badge(42) == "42", "one window already shows a 1")
+        check(W.badge(100) == "99+", "past 99 it says 99+")
+
+        // Safari: the script's ids are window numbers.
+        let frames = ["w21": CGRect(x: 0, y: 0, width: 1200, height: 800),
+                      "w22": CGRect(x: 40, y: 40, width: 1000, height: 700)]
+        let wins = [AppRingWindow(id: "w21", kind: .window, title: "News", windowNumber: 21),
+                    AppRingWindow(id: "w22", kind: .window, title: "Mail", windowNumber: 22)]
+        let safari = W.tabs(script: [
+            AppRingScriptWindow(id: "21", current: 2, tabs: [.init(title: "A", url: "https://www.a.com/"),
+                                                             .init(title: "News", url: "https://b.org/")]),
+        ], windows: wins, frames: frames, numbered: true, app: "s")
+        check(safari.map(\.title) == ["A", "News", "Mail"], "a window's tabs, then a window the script does not list")
+        check(safari[0].kind == .tab && safari[0].windowNumber == 21 && safari[0].tabIndex == 1 && !safari[0].showing,
+              "a tab knows its window and its place")
+        check(safari[1].showing, "the tab its window shows borrows the window's preview")
+        check(safari[0].host == "a.com", "a tab's site, without www.")
+        check(safari[2].kind == .window, "the unlisted window is still a window")
+
+        // Chromium: ids are the browser's own; the frame says which window.
+        let chrome = W.tabs(script: [
+            AppRingScriptWindow(id: "22", bounds: CGRect(x: 41, y: 39, width: 999, height: 701), current: 1,
+                                tabs: [.init(title: "Mail", url: "https://m.com/")]),
+        ], windows: wins, frames: frames, numbered: false, app: "c")
+        check(chrome.first?.windowNumber == 22, "a Chromium window is found by its frame, not by an id that only looks like a number")
+        check(chrome.count == 2 && chrome[1].id == "w21", "the window it did not find stays a window")
+
+        let twins = [AppRingWindow(id: "w31", kind: .window, title: "One", windowNumber: 31),
+                     AppRingWindow(id: "w32", kind: .window, title: "Two - Profile", windowNumber: 32)]
+        let same = CGRect(x: 0, y: 0, width: 900, height: 600)
+        let pick = W.matchIndex(AppRingScriptWindow(id: "7", bounds: same, current: 1,
+                                                    tabs: [.init(title: "Two", url: "")]),
+                                in: twins, frames: ["w31": same, "w32": same], numbered: false)
+        check(pick == 1, "two windows on one frame: the one titled after the tab it shows")
+
+        let away = W.tabs(script: [AppRingScriptWindow(id: "9", current: 1, tabs: [.init(title: "Far", url: "")])],
+                          windows: [], frames: [:], numbered: false, app: "c")
+        check(away.count == 1 && away[0].windowNumber == nil && away[0].scriptWindow == "9",
+              "a window on another Space keeps its tabs, for the script to bring forward")
+        let hidden = W.tabs(script: [AppRingScriptWindow(id: "9", visible: false, tabs: [.init(title: "X", url: "")])],
+                            windows: [], frames: [:], numbered: false, app: "c")
+        check(hidden.isEmpty, "an invisible window's tabs are not counted")
+        let mini = W.tabs(script: [AppRingScriptWindow(id: "8", minimized: true, visible: false, tabs: [.init(title: "M", url: "")]),
+                                   AppRingScriptWindow(id: "9", tabs: [.init(title: "F", url: "")])],
+                          windows: [], frames: [:], numbered: false, app: "c")
+        check(mini.map(\.title) == ["F", "M"] && mini[1].minimized, "a minimised window's tabs come last, dimmed")
+
+        // The arc: as many tiles as asked, outside the band, none overlapping.
+        for tier in AppRingCatalog.tiers {
+        let ring = AppRingGeometry(slotCount: tier)
+        for slot in 0..<tier {
+            let spots = W.arc(anchor: ring.angle(ofSlot: slot), count: W.arcMax, outer: ring.outer)
+            var ok = spots.count == W.arcMax
+            for (k, s) in spots.enumerated() {
+                // Nearest point of the tile to the centre is past the band.
+                let nx = max(abs(s.dx) - W.tile.width / 2, 0)
+                let ny = max(abs(s.dy) - W.tile.height / 2, 0)
+                if hypot(nx, ny) < ring.outer - 1 { ok = false }
+                for t in spots[(k + 1)...] where abs(s.dx - t.dx) < W.tile.width + 1 && abs(s.dy - t.dy) < W.tile.height + 1 {
+                    ok = false
+                }
+            }
+            if !ok || slot == 0 { check(ok, "\(tier) slots, slot \(slot): six tiles outside the band, none on another") }
+        }
+        }
+        let g = AppRingGeometry(slotCount: 16)
+        let right = W.arc(anchor: .pi / 2, count: 3, outer: g.outer)
+        check(right[0].dy < right[1].dy && right[1].dy < right[2].dy, "on the right, the front window is on top")
+        let left = W.arc(anchor: 1.5 * .pi, count: 3, outer: g.outer)
+        check(left[0].dy < left[1].dy && left[1].dy < left[2].dy, "and on the left too")
+        let top = W.arc(anchor: 0, count: 3, outer: g.outer)
+        check(top[0].dx < top[1].dx && top[1].dx < top[2].dx, "along the top, the front window is on the left")
+        check(abs(right[1].dy) < 0.01 && close(right[1].dx, g.outer + AppRingCatalog.fanGap + W.tile.width / 2),
+              "a tile beside the ring stands its full width out")
+        check(W.arcItem(at: right[2], spots: right, outer: g.outer) == 2, "pointing at a tile chooses it")
+        check(W.arcItem(at: CGVector(dx: g.outer - 1, dy: 0), spots: right, outer: g.outer) == nil,
+              "still inside the band, no tile is chosen")
+        check(W.arcItem(at: CGVector(dx: 2000, dy: 0), spots: right, outer: g.outer) == nil,
+              "far past the tiles, none is")
+
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let mid = CGPoint(x: 720, y: 450)
+        if case .arc(let s) = W.layout(geometry: g, slot: 4, count: 6, center: mid, frame: screen) {
+            check(s.count == 6, "six windows: an arc")
+        } else { check(false, "six windows: an arc") }
+        if case .column(let c) = W.layout(geometry: g, slot: 4, count: 7, center: mid, frame: screen) {
+            check(c.onRight && c.rows == 7 && close(c.frame.minX, g.outer + W.columnGap), "seven: a list, beside the slot's side")
+        } else { check(false, "seven: a list") }
+        if case .column(let c) = W.layout(geometry: g, slot: 12, count: 40, center: mid, frame: screen) {
+            check(!c.onRight && c.rows == W.columnRowsMax && close(c.frame.maxX, -(g.outer + W.columnGap)),
+                  "on the left side the list goes left, ten rows at a time")
+        } else { check(false, "forty on the left: a list") }
+        if case .column(let c) = W.layout(geometry: g, slot: 4, count: 3, center: CGPoint(x: 1180, y: 450), frame: screen) {
+            check(!c.onRight, "an arc that would leave the screen becomes a list, on the side with room")
+        } else { check(false, "an arc against the edge becomes a list") }
+        let low = W.column(anchor: g.angle(ofSlot: 8), count: 10, outer: g.outer, radius: g.radius,
+                           center: CGPoint(x: 720, y: 800), frame: screen)
+        check(close(800 + low.frame.maxY, 900 - AppRingCatalog.screenMargin), "a list stops at the screen's bottom")
+
+        let c = W.column(anchor: .pi / 2, count: 30, outer: g.outer, radius: g.radius, center: mid, frame: screen)
+        let third = CGVector(dx: c.frame.midX, dy: c.frame.minY + W.rowTop(2) + 5)
+        check(W.row(at: third, column: c, scroll: 0, count: 30) == 2
+              && W.row(at: third, column: c, scroll: 5, count: 30) == 7, "a row is found under the pointer, scrolled or not")
+        check(W.row(at: CGVector(dx: c.frame.maxX + 1, dy: c.frame.midY), column: c, scroll: 0, count: 30) == nil,
+              "beside the list is no row")
+        check(W.scroll(keeping: 12, from: 0, rows: 10, count: 30) == 3, "scrolled just enough to show a row below")
+        check(W.scroll(keeping: 2, from: 8, rows: 10, count: 30) == 2, "or one above")
+        check(W.scroll(keeping: 29, from: 0, rows: 10, count: 30) == 20, "never past the end")
     }
 }

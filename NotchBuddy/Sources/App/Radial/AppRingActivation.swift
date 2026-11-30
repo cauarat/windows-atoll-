@@ -39,6 +39,38 @@ enum AppRingActivation {
         }
     }
 
+    /// One window, or one browser tab, of an app on the ring: that one comes
+    /// forward, not merely its app. Hidden apps are shown first; a tab is
+    /// picked in its browser before its window is raised. When the window is
+    /// gone by now, the app comes forward as a Dock click would bring it.
+    static func openWindow(_ window: AppRingWindow, of item: AppRingItem) {
+        guard let id = item.bundleID else { return }
+        let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first
+        app?.unhide()
+        let key = window.windowNumber.map { "w\($0)" } ?? window.id
+        func bringForward() {
+            let raised = AXIsProcessTrusted() && AppRingWindowCensus.shared.raise(windowID: key)
+            let owner = AppRingWindowCensus.shared.pid(windowID: key)
+                .flatMap(NSRunningApplication.init(processIdentifier:)) ?? app
+            if raised, let owner {
+                // Not the Dock's reopen: an app asked to reopen with a window
+                // already chosen may open another one.
+                owner.activate()
+            } else {
+                activateApp(item)
+            }
+            appendAppLog("radial.log", "window \(window.kind.rawValue) of \(id): raised=\(raised)")
+        }
+        if window.kind == .tab, let dialect = AppRingWindows.browsers[id],
+           let scriptWindow = window.scriptWindow, let index = window.tabIndex {
+            AppRingBrowserTabs.shared.select(bundleID: id, dialect: dialect, window: scriptWindow, index: index) {
+                bringForward()
+            }
+        } else {
+            bringForward()
+        }
+    }
+
     static func previousApp() {
         guard let app = AppRingData.shared.previousApp(), let id = app.bundleIdentifier else {
             NSSound.beep()

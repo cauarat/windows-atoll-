@@ -8,6 +8,10 @@ struct AppRingSettingsView: View {
     @ObservedObject private var prefs = AppRingPreferences.shared
     @ObservedObject private var trust = AppRingCoordinator.shared.trust
     @ObservedObject private var coordinator = AppRingCoordinator.shared
+    /// Screen Recording, as of the last look.
+    @State private var previewsAllowed = AppRingThumbnails.allowed
+    /// Whether each browser on this Mac lets Notchy read its tabs.
+    @State private var tabAccess: [String: AppRingBrowserTabs.Permission] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -92,6 +96,20 @@ struct AppRingSettingsView: View {
                 .padding(6)
             }
 
+            GroupBox("Windows") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle("Show each app's windows", isOn: $prefs.showWindows)
+                    note("A number on each open app says how many windows it has. Rest the pointer on an app to see its windows, and choose one to bring it forward.")
+                    if prefs.showWindows {
+                        previewsRow
+                        Toggle("Show browser tabs", isOn: $prefs.browserTabs)
+                        if prefs.browserTabs { browsersSection.padding(.leading, 20) }
+                        note("Only the windows of the current Space are counted. A browser's tabs are counted wherever its windows are.")
+                    }
+                }
+                .padding(6)
+            }
+
             GroupBox("In the Notchy slot") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("From 1 to 9 actions. One that is unavailable greys out in place, so the same flick keeps meaning the same thing.")
@@ -149,6 +167,7 @@ struct AppRingSettingsView: View {
             while !Task.isCancelled {
                 trust.recheck()
                 coordinator.recheckTrackpad()
+                recheckWindowAccess()
                 try? await Task.sleep(for: .seconds(1))
             }
         }
@@ -188,6 +207,94 @@ struct AppRingSettingsView: View {
                 Button("Open Settings") { AccessibilityTrust.requestAndOpenSettings() }
                     .font(.system(size: 11))
             }
+        }
+    }
+
+    private func note(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Screen Recording: what turns a window's card into its picture.
+    private var previewsRow: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Circle()
+                .fill(Color(hex: previewsAllowed ? "#34D399" : "#F5A524"))
+                .frame(width: 8, height: 8)
+                .padding(.top, 3)
+            Group {
+                if previewsAllowed {
+                    Text("Screen Recording granted: windows show as previews.")
+                } else {
+                    Text("Previews of the windows need Screen Recording. Without it, each window shows as a card with its title.")
+                }
+            }
+            .font(.system(size: 11))
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            if !previewsAllowed {
+                Button("Open Settings") { AppRingThumbnails.request() }
+                    .font(.system(size: 11))
+            }
+        }
+    }
+
+    /// The browsers on this Mac that can tell their tabs, and whether each
+    /// lets Notchy ask. macOS asks once per browser, and only while it runs.
+    private var browsersSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            note("Browsers that allow it count and show their tabs instead of their windows. macOS asks once for each browser.")
+            ForEach(Self.installedBrowsers, id: \.self) { id in
+                HStack(spacing: 8) {
+                    appIcon(id: id)
+                    Text(verbatim: Self.appName(id)).font(.system(size: 12))
+                    Spacer()
+                    browserStatus(id)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func browserStatus(_ id: String) -> some View {
+        switch tabAccess[id] {
+        case .granted:
+            Text("Allowed").font(.system(size: 11)).foregroundColor(Color(hex: "#34D399"))
+        case .denied:
+            HStack(spacing: 6) {
+                Text("Not allowed").font(.system(size: 11)).foregroundColor(.secondary)
+                Button("Open Settings") { Self.openAutomationSettings() }.font(.system(size: 11))
+            }
+        case .notAsked:
+            HStack(spacing: 6) {
+                Text("Not asked yet").font(.system(size: 11)).foregroundColor(.secondary)
+                Button("Allow") {
+                    AppRingBrowserTabs.shared.ask(bundleID: id) { answer in tabAccess[id] = answer }
+                }
+                .font(.system(size: 11))
+            }
+        case .notRunning, nil:
+            Text("Open it to allow its tabs").font(.system(size: 11)).foregroundColor(.secondary)
+        }
+    }
+
+    private func recheckWindowAccess() {
+        previewsAllowed = AppRingThumbnails.allowed
+        guard prefs.enabled, prefs.showWindows, prefs.browserTabs else { return }
+        AppRingBrowserTabs.shared.check(Self.installedBrowsers) { tabAccess = $0 }
+    }
+
+    static var installedBrowsers: [String] {
+        AppRingWindows.browsers.keys
+            .filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+            .sorted { appName($0).localizedStandardCompare(appName($1)) == .orderedAscending }
+    }
+
+    static func openAutomationSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+            NSWorkspace.shared.open(url)
         }
     }
 
@@ -234,12 +341,6 @@ struct AppRingSettingsView: View {
         }
     }
 
-    private func note(_ text: LocalizedStringKey) -> some View {
-        Text(text)
-            .font(.system(size: 11))
-            .foregroundColor(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
 
     private func warning(_ text: LocalizedStringKey) -> some View {
         Text(text)
