@@ -7,6 +7,10 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { Settings } from "./state";
 import type { RingPills } from "./appRing/protocol";
+import type { AppRingPin } from "./appRing/catalog";
+
+/** An app as the ring knows it: by its program's path, with where to open it from and its name. */
+export type RingApp = AppRingPin;
 import type { AgendaSnapshot } from "./agendaRules";
 import type { ReplicaLayout, RestingState } from "./replica";
 
@@ -263,6 +267,15 @@ export const Bridge = {
   ringBoot: () => call<Settings>("ring_boot"),
   /** The island's page: its pills and what is playing, whenever they change. */
   ringPills: (pills: RingPills) => call<void>("ring_pills", { pills }),
+  // Settings › Radial menu.
+  /** The apps that are open now, to be kept on the ring. */
+  ringRunningApps: () => call<RingApp[]>("ring_running_apps"),
+  /** A program or a shortcut on disk, as the ring would know it. */
+  ringDescribeApp: (path: string) => call<RingApp>("ring_describe_app", { path }),
+  /** Why the ring's shortcut is not registered, if it was asked for and refused. */
+  ringShortcutError: () => call<string | null>("ring_shortcut_error"),
+  /** Opens the ring in the middle of the main display, for clicking. */
+  ringShow: () => call<void>("ring_show"),
   /** The ring it was last shown is on screen: opening `seq`. */
   ringPainted: (seq: number) => call<void>("ring_painted", { seq }),
   /** A button went down on the ring's page, in its own pixels. */

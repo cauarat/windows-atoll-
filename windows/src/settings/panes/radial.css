@@ -1,0 +1,51 @@
+/* Settings › Radial menu — the few things AppRingSettingsView draws that the
+   shared controls do not. */
+
+/* "Your apps", "Hidden from the ring": 12 pt semibold over a list. */
+.radial-heading {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The switches for what is on the ring: three flexible columns, 8 apart. */
+.radial-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  justify-items: start;
+}
+
+.radial-app { font-size: 13px; }
+.radial-hidden { font-size: 12px; }
+
+/* An action's symbol before its picker: 11 pt, secondary, in a 16-wide seat. */
+.radial-action-icon {
+  width: 16px;
+  display: grid;
+  place-items: center;
+  color: var(--secondary, rgba(235, 235, 245, 0.6));
+}
+
+/* The accent swatches: 16-point discs 8 apart, the chosen one ringed 3 out. */
+.radial-swatches {
+  display: flex;
+  gap: 8px;
+  padding: 3px;
+}
+.radial-swatch {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: default;
+  outline: 1.5px solid transparent;
+  outline-offset: 1.5px;
+}
+.radial-swatch.on { outline-color: color-mix(in srgb, currentColor 90%, transparent); }
+
+/* "Another app already uses this shortcut.": 11 pt, amber. */
+.radial-taken {
+  font-size: 11px;
+  color: #f5a524;
+}

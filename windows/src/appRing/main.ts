@@ -37,8 +37,10 @@ async function main() {
     requestAnimationFrame(step);
   };
 
+  // Whether the system asks for less motion is the page's to know.
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   await onOwnEvent<RingSnapshot>("ring-show", (snapshot) => {
-    view.open(snapshot);
+    view.open({ ...snapshot, reduceMotion: snapshot.reduceMotion || calm.matches });
     run();
     // Two frames on: the first lays the ring out, the second has it on screen.
     requestAnimationFrame(() => requestAnimationFrame(() => void Bridge.ringPainted(snapshot.seq)));

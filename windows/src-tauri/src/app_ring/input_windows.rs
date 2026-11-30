@@ -39,9 +39,8 @@ use super::gesture::{ButtonGate, Decision, Source};
 use super::navigator::Key;
 use crate::{log, platform};
 
-/// The app that is always on the ring, at 12 o'clock: Explorer.
-pub const HOME_ID: &str = "explorer.exe";
-/// Its name, as a catalogue key.
+/// The name of the app that is always on the ring, at 12 o'clock — Explorer —
+/// as a catalogue key.
 pub const HOME_TITLE: &str = "File Explorer";
 
 pub fn home_path() -> String {
@@ -61,11 +60,6 @@ pub fn beep() {
     unsafe {
         let _ = MessageBeep(MB_OK);
     }
-}
-
-/// The app that was in front before this one. With the apps (activation).
-pub fn previous_app() {
-    log::line("app ring: previous app asked for");
 }
 
 pub fn cursor() -> Option<(f64, f64)> {
@@ -90,6 +84,8 @@ static MIDDLE_TRIGGER: AtomicBool = AtomicBool::new(false);
 /// The side button that opens the ring: 0 for none, 1 or 2.
 static SIDE_TRIGGER: AtomicU8 = AtomicU8::new(0);
 static WANT_KEYS: AtomicBool = AtomicBool::new(false);
+/// The virtual key of the ring's shortcut, 0 for none or one not known here.
+static SHORTCUT_KEY: AtomicU32 = AtomicU32::new(0);
 static GATE: Mutex<Option<ButtonGate>> = Mutex::new(None);
 /// The other buttons the ring took the press of, by bit.
 static TAKEN: AtomicU32 = AtomicU32::new(0);
@@ -107,6 +103,39 @@ pub fn listen(middle: bool, side: u8) {
 pub fn keys(on: bool) {
     WANT_KEYS.store(on, Ordering::Relaxed);
     poke();
+}
+
+/// The ring's shortcut, as it was registered: its last word is the key that
+/// is held, which is what "still down" is asked of.
+pub fn set_shortcut(accelerator: Option<&str>) {
+    let key = accelerator.and_then(|a| a.rsplit('+').next()).map(str::trim).map(virtual_key).unwrap_or(0);
+    SHORTCUT_KEY.store(key, Ordering::Relaxed);
+}
+
+/// The virtual key an accelerator's last word names, or 0.
+fn virtual_key(name: &str) -> u32 {
+    let upper = name.to_uppercase();
+    match upper.as_str() {
+        "SPACE" => 0x20,
+        "TAB" => 0x09,
+        "ENTER" | "RETURN" => 0x0D,
+        "ESCAPE" | "ESC" => 0x1B,
+        "BACKSPACE" => 0x08,
+        "UP" | "ARROWUP" => 0x26,
+        "DOWN" | "ARROWDOWN" => 0x28,
+        "LEFT" | "ARROWLEFT" => 0x25,
+        "RIGHT" | "ARROWRIGHT" => 0x27,
+        _ => {
+            let mut chars = upper.chars();
+            match (chars.next(), chars.next()) {
+                // A letter or a digit is its own code.
+                (Some(c), None) if c.is_ascii_alphanumeric() => c as u32,
+                // F1 is 0x70, and they run on from there.
+                (Some('F'), Some(_)) => upper[1..].parse::<u32>().ok().filter(|n| (1..=24).contains(n)).map_or(0, |n| 0x6F + n),
+                _ => 0,
+            }
+        }
+    }
 }
 
 /// Whether what a held ring was opened by is still down.
@@ -127,6 +156,12 @@ pub fn trigger_down(source: Source) -> bool {
         Source::Side => {
             if SIDE_TRIGGER.load(Ordering::Relaxed) == 2 { X2 } else { X1 }
         }
+        // The shortcut's key is the system's to swallow, not the hook's, so
+        // the system's own state is right about it.
+        Source::Shortcut => {
+            let key = SHORTCUT_KEY.load(Ordering::Relaxed);
+            return key == 0 || unsafe { (GetAsyncKeyState(key as i32) as u16 & 0x8000) != 0 };
+        }
         _ => return true,
     };
     match GATE.lock() {
@@ -146,6 +181,10 @@ const SYNC: u32 = WM_APP + 0x52;
 
 /// Tells the hooks' thread to match what is wanted now.
 fn poke() {
+    // Nothing wanted and no thread yet: a ring that is switched off starts none.
+    if THREAD.load(Ordering::Relaxed) == 0 && !wants_mouse() && !WANT_KEYS.load(Ordering::Relaxed) {
+        return;
+    }
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let (ready, is_ready) = mpsc::channel();
@@ -316,13 +355,15 @@ fn key_down(info: &KBDLLHOOKSTRUCT) -> bool {
     let vk = info.vkCode;
     let (control, alt) = (held(VK_CONTROL), held(VK_MENU));
     let windows_key = held(VK_LWIN) || held(VK_RWIN);
-    // AltGr arrives as Control and Alt together, and types letters.
-    let alt_gr = control && alt;
+    // AltGr arrives as Control and Alt together, and types letters — except
+    // while the ring's own shortcut is what is being held, whose key repeats
+    // for as long as it is and types nothing.
+    let alt_gr = control && alt && !held_shortcut(vk);
 
     let message = if control && !alt && vk == VK_OEM_COMMA.0 as u32 {
         Some(Message::OpenSettings)
     } else if windows_key || ((control || alt) && !alt_gr) {
-        // Somebody else's shortcut.
+        // Somebody else's shortcut, or the ring's own being held.
         None
     } else {
         let key = match vk {
@@ -346,6 +387,12 @@ fn key_down(info: &KBDLLHOOKSTRUCT) -> bool {
     }
     controller::send(message);
     true
+}
+
+/// Whether a key going down is the ring's own shortcut repeating.
+fn held_shortcut(vk: u32) -> bool {
+    let key = SHORTCUT_KEY.load(Ordering::Relaxed);
+    key != 0 && key == vk
 }
 
 fn key_up(vk: u32) -> bool {

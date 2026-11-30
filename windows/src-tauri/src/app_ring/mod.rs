@@ -17,6 +17,10 @@
 //! allowance, which goes as they arrive.
 #![allow(dead_code)]
 
+pub mod actions;
+#[cfg_attr(windows, path = "apps_windows.rs")]
+#[cfg_attr(not(windows), path = "apps_other.rs")]
+mod apps;
 pub mod catalog;
 pub mod controller;
 pub mod engine;
@@ -28,4 +32,5 @@ pub mod gesture;
 mod input;
 pub mod items;
 pub mod navigator;
+pub mod prefs;
 pub mod protocol;

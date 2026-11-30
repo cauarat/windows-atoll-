@@ -124,6 +124,48 @@ export const APP_RING_SIDE_BUTTON_TITLE: Record<AppRingSideButton, string> = {
 };
 
 /** `AppRingCatalog.Defaults`. Three fingers and haptics are the Mac's alone. */
+/** An app the user kept on the ring with "Keep in Ring". */
+export interface AppRingPin {
+  id: string;
+  path: string | null;
+  title: string;
+}
+
+/**
+ * Every setting of the app ring, as settings.json keeps it under `appRing` —
+ * `AppRingPreferences.swift`, and `RingSettings` in app_ring/prefs.rs.
+ */
+export interface AppRingSettings {
+  enabled: boolean;
+  /** The middle button opens the ring. */
+  middleButton: boolean;
+  /** A side button that opens it too. */
+  sideButton: AppRingSideButton;
+  shortcutEnabled: boolean;
+  /** Held to open the ring, let go to choose. */
+  shortcut: string;
+  /** A second press where the first was goes back to the previous app. */
+  doublePress: boolean;
+  /** The taskbar's apps — the Dock's, on the Mac. */
+  showDock: boolean;
+  showOtherApps: boolean;
+  showTrash: boolean;
+  showNotchy: boolean;
+  showMascots: boolean;
+  pinned: AppRingPin[];
+  /** Ids of what the user removed from the ring. */
+  hidden: string[];
+  notchyActions: string[];
+  look: AppRingLook;
+  accent: AppRingAccent;
+}
+
+/**
+ * Alt+Space is the Mac's default and is Windows's own window menu, so the
+ * default here adds Control: a platform-forced difference (docs/parity).
+ */
+export const APP_RING_DEFAULT_SHORTCUT = "Ctrl+Alt+Space";
+
 export const APP_RING_DEFAULTS = {
   enabled: false,
   middleButton: true,
@@ -139,3 +181,23 @@ export const APP_RING_DEFAULTS = {
   look: "auto" as AppRingLook,
   accent: "system" as AppRingAccent,
 } as const;
+
+/** Where a fresh install starts: the Mac's defaults, and the six actions the old wheel shipped with. */
+export const APP_RING_SETTINGS: AppRingSettings = {
+  enabled: APP_RING_DEFAULTS.enabled,
+  middleButton: APP_RING_DEFAULTS.middleButton,
+  sideButton: APP_RING_DEFAULTS.sideButton,
+  shortcutEnabled: APP_RING_DEFAULTS.shortcutEnabled,
+  shortcut: APP_RING_DEFAULT_SHORTCUT,
+  doublePress: APP_RING_DEFAULTS.doublePress,
+  showDock: APP_RING_DEFAULTS.showDock,
+  showOtherApps: APP_RING_DEFAULTS.showOtherApps,
+  showTrash: APP_RING_DEFAULTS.showTrash,
+  showNotchy: APP_RING_DEFAULTS.showNotchy,
+  showMascots: APP_RING_DEFAULTS.showMascots,
+  pinned: [],
+  hidden: [],
+  notchyActions: ["openIsland", "clipboard", "playPause", "nextTrack", "timer", "settings"],
+  look: APP_RING_DEFAULTS.look,
+  accent: APP_RING_DEFAULTS.accent,
+};

@@ -1,4 +1,5 @@
-// The global shortcut that closes the island.
+// The global shortcuts: the one that closes the island, and the one that is
+// held to open the app ring.
 //
 // Registered here rather than from the page: the island is a non-activating
 // window, so a keydown listener in it never hears a key while another app has
@@ -22,11 +23,20 @@ use crate::settings::Settings;
 #[derive(Default)]
 pub struct ShortcutStatus(Mutex<Option<String>>);
 
+/// The same for the app ring's shortcut.
+#[derive(Default)]
+pub struct RingShortcutStatus(Mutex<Option<String>>);
+
 /// Drops whatever is registered and registers the shortcut `settings` asks for.
 ///
 /// Off with the master switch too: an app that is off has no island to close,
 /// and has no business holding keys other apps could use.
 pub fn apply(app: &AppHandle, settings: &Settings) {
+    // Everything goes first: both are registered again from what is asked
+    // for now, and neither may be left behind by the other.
+    if let Err(err) = app.global_shortcut().unregister_all() {
+        eprintln!("[coucou] shortcuts: {err}");
+    }
     let result = register(app, settings);
     if let Err(err) = &result {
         eprintln!("[coucou] close shortcut: {err}");
@@ -34,11 +44,41 @@ pub fn apply(app: &AppHandle, settings: &Settings) {
     if let Some(status) = app.try_state::<ShortcutStatus>() {
         *status.0.lock().unwrap() = result.err();
     }
+    let ring = register_ring(app, settings);
+    if let Err(err) = &ring {
+        eprintln!("[coucou] app ring shortcut: {err}");
+    }
+    if let Some(status) = app.try_state::<RingShortcutStatus>() {
+        *status.0.lock().unwrap() = ring.err();
+    }
+}
+
+/// The app ring's shortcut: held, the ring is up; let go, what is aimed at is
+/// chosen — the Mac's ⌥Space. The plugin says when it goes down and when it
+/// comes up, which is all the ring's controller needs to hear.
+fn register_ring(app: &AppHandle, settings: &Settings) -> Result<(), String> {
+    use crate::app_ring::controller::{self, Message};
+    use crate::app_ring::gesture::Source;
+
+    let ring = &settings.app_ring;
+    controller::set_shortcut(None);
+    if !settings.enabled || !ring.enabled || !ring.shortcut_enabled {
+        return Ok(());
+    }
+    let shortcut: Shortcut = ring.shortcut.parse().map_err(|e| format!("{e}"))?;
+    app.global_shortcut()
+        .on_shortcut(shortcut, |_app, _shortcut, event| {
+            let Some((x, y)) = crate::platform::cursor_physical() else { return };
+            let down = event.state() == ShortcutState::Pressed;
+            controller::send(Message::Trigger { source: Source::Shortcut, down, x, y, t: controller::now() });
+        })
+        .map_err(|e| e.to_string())?;
+    controller::set_shortcut(Some(&ring.shortcut));
+    Ok(())
 }
 
 fn register(app: &AppHandle, settings: &Settings) -> Result<(), String> {
     let shortcuts = app.global_shortcut();
-    shortcuts.unregister_all().map_err(|e| e.to_string())?;
     if !settings.enabled || !settings.close_shortcut_enabled {
         return Ok(());
     }
@@ -60,5 +100,11 @@ fn register(app: &AppHandle, settings: &Settings) -> Result<(), String> {
 /// app may register at all.
 #[tauri::command]
 pub fn close_shortcut_error(status: tauri::State<ShortcutStatus>) -> Option<String> {
+    status.0.lock().unwrap().clone()
+}
+
+/// The same for the app ring's shortcut.
+#[tauri::command]
+pub fn ring_shortcut_error(status: tauri::State<RingShortcutStatus>) -> Option<String> {
     status.0.lock().unwrap().clone()
 }

@@ -28,17 +28,29 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 ];
 
 /** Panes Windows does not have yet: their rows are hidden until they land. */
-export const PENDING: ReadonlySet<string> = new Set(["radial", "aiagents"]);
+export const PENDING: ReadonlySet<string> = new Set(["aiagents"]);
+
+/**
+ * Panes that exist on Windows and not yet on Linux, which shares this window.
+ * The app ring has nothing listening for it there so far — no mouse grab on
+ * X11, no portal shortcut on Wayland — so its pane would be switches that
+ * switch nothing (docs/parity, IC-G07).
+ */
+export const PENDING_ON_LINUX: ReadonlySet<string> = new Set(["radial"]);
+
+const ON_LINUX = typeof navigator !== "undefined" && /\b(Linux|X11)\b/.test(navigator.userAgent);
+
+const pending = (id: string): boolean => PENDING.has(id) || (ON_LINUX && PENDING_ON_LINUX.has(id));
 
 /** Where Settings opens when nothing else is asked for. */
 export const DEFAULT_SECTION = "general";
 
 /** The rows the sidebar shows, in order. */
 export function visibleSections(): SettingsSection[] {
-  return SETTINGS_SECTIONS.filter((s) => !PENDING.has(s.id));
+  return SETTINGS_SECTIONS.filter((s) => !pending(s.id));
 }
 
 /** `id` if it names a visible section, else null. */
 export function sectionId(id: string | null | undefined): string | null {
-  return id && SETTINGS_SECTIONS.some((s) => s.id === id) && !PENDING.has(id) ? id : null;
+  return id && SETTINGS_SECTIONS.some((s) => s.id === id) && !pending(id) ? id : null;
 }

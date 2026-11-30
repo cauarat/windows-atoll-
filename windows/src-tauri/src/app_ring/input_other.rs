@@ -5,7 +5,6 @@
 use super::gesture::Source;
 use crate::platform;
 
-pub const HOME_ID: &str = "files";
 pub const HOME_TITLE: &str = "Files";
 
 pub fn home_path() -> String {
@@ -18,8 +17,6 @@ pub fn open_bin() {
 
 pub fn beep() {}
 
-pub fn previous_app() {}
-
 pub fn cursor() -> Option<(f64, f64)> {
     platform::cursor_physical()
 }
@@ -29,6 +26,8 @@ pub fn above(win: &tauri::WebviewWindow) {
 }
 
 pub fn listen(_middle: bool, _side: u8) {}
+
+pub fn set_shortcut(_accelerator: Option<&str>) {}
 
 pub fn keys(_on: bool) {}
 

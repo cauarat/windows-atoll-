@@ -1082,6 +1082,9 @@
 "Press twice to go back to the previous app" = "Apertar duas vezes volta ao app anterior";
 "On the ring" = "No anel";
 "Dock apps" = "Apps do Dock";
+"Taskbar apps" = "Apps da barra de tarefas";
+"They stay on the ring even when closed, after the taskbar's apps." = "Ficam no anel mesmo fechados, depois dos apps da barra de tarefas.";
+"Press the middle mouse button to open your apps in a ring around the pointer. Flick toward one and let go, or click quickly and choose with a second click." = "Aperte o botão do meio do mouse para abrir seus apps num anel em volta do ponteiro. Arremesse na direção de um e solte, ou dê um clique rápido e escolha com outro clique.";
 "Other open apps" = "Outros apps abertos";
 "Dock folders" = "Pastas do Dock";
 "Trash" = "Lixeira";
