@@ -89,7 +89,8 @@ enum AppRingPreview {
                 appendAppLog("radial.log", "preview compose: view \(AppState.shared.view.rawValue)")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     appendAppLog("radial.log", "preview compose: settled on \(AppState.shared.view.rawValue), "
-                                 + "mode \(AppState.shared.mode.rawValue)")
+                                 + "mode \(AppState.shared.mode.rawValue), "
+                                 + "held \(AppState.shared.isReplying)")
                 }
             }
         }
