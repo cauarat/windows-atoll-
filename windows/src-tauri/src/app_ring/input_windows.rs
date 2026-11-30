@@ -39,22 +39,6 @@ use super::gesture::{ButtonGate, Decision, Source};
 use super::navigator::Key;
 use crate::{log, platform};
 
-/// The name of the app that is always on the ring, at 12 o'clock — Explorer —
-/// as a catalogue key.
-pub const HOME_TITLE: &str = "File Explorer";
-
-pub fn home_path() -> String {
-    let root = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".to_string());
-    format!(r"{root}\explorer.exe")
-}
-
-/// The bin, in an Explorer window.
-pub fn open_bin() {
-    let mut command = std::process::Command::new("explorer.exe");
-    command.arg("shell:RecycleBinFolder");
-    let _ = platform::no_console(&mut command).spawn();
-}
-
 /// The system's own "no", which is what the Mac's beep is.
 pub fn beep() {
     unsafe {
@@ -65,6 +49,14 @@ pub fn beep() {
 pub fn cursor() -> Option<(f64, f64)> {
     platform::cursor_physical()
 }
+
+/// Nothing has to be found first here: the hooks are always there to install.
+pub fn available() -> bool {
+    true
+}
+
+/// The ring's window needs nothing more than how it is built.
+pub fn prepare(_win: &tauri::WebviewWindow) {}
 
 /// Keeps the ring's window over everything, without giving it the foreground.
 pub fn above(win: &tauri::WebviewWindow) {

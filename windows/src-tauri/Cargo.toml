@@ -135,3 +135,9 @@ gtk = "0.18"
 # dialogs and fullscreen setting (platform/linux.rs). Pinned to wry's own
 # version, with wry's features, so there is one copy in the lock.
 webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+# X's own protocol, for the app ring: the grab of the middle button that takes
+# a click from the app under the pointer, where the pointer is, and the
+# window manager's lists of windows (app_ring/input_linux.rs, apps_linux.rs).
+# Already in the lock — the global shortcut is built on it — so no new code
+# comes in with it.
+x11rb = "0.13"

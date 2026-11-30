@@ -37,6 +37,13 @@ import { save, settings } from "../store";
 
 const LABEL_WIDTH = 130;
 
+/**
+ * Linux shares this window with Windows. There the pinned apps are the
+ * desktop's dock, an app is a launcher entry rather than a program, and the
+ * list of apps that keep their middle click does not exist yet.
+ */
+const ON_LINUX = /\b(Linux|X11)\b/.test(navigator.userAgent);
+
 /** The ring's settings, the one object every control here writes into. */
 const ring = (): AppRingSettings => settings.appRing;
 
@@ -70,7 +77,7 @@ function triggerGroup(): HTMLElement {
         ring().middleButton = on;
         changed(true);
       }),
-      ring().middleButton ? passThroughRows() : null,
+      ring().middleButton && !ON_LINUX ? passThroughRows() : null,
     ),
     inlineRow(
       label(t("Side button"), LABEL_WIDTH),
@@ -150,7 +157,7 @@ function contentGroup(): HTMLElement {
       changed();
     });
   const grid = h("div", { class: "radial-grid" },
-    toggle(t("Taskbar apps"), "showDock"),
+    toggle(ON_LINUX ? t("Dock apps") : t("Taskbar apps"), "showDock"),
     toggle(t("Other open apps"), "showOtherApps"),
     toggle(t("Trash"), "showTrash"),
     toggle("Notchy", "showNotchy"),
@@ -182,7 +189,9 @@ function pinsSection(): HTMLElement {
   ));
   return stack(6,
     heading(t("Your apps")),
-    hint(t("They stay on the ring even when closed, after the taskbar's apps.")),
+    hint(ON_LINUX
+      ? t("They stay on the ring even when closed, after the Dock's apps.")
+      : t("They stay on the ring even when closed, after the taskbar's apps.")),
     ...rows,
     addAppMenu(pin),
   );
@@ -220,7 +229,8 @@ function addAppMenu(add: (id: string, path: string | null, title: string) => voi
 /** Any program on disk, or a shortcut to one. */
 async function chooseApp(add: (id: string, path: string | null, title: string) => void): Promise<void> {
   const { open } = await import("@tauri-apps/plugin-dialog");
-  const picked = await open({ multiple: false, filters: [{ name: "exe, lnk", extensions: ["exe", "lnk"] }] });
+  const kinds = ON_LINUX ? ["desktop"] : ["exe", "lnk"];
+  const picked = await open({ multiple: false, filters: [{ name: kinds.join(", "), extensions: kinds }] });
   if (typeof picked !== "string") return;
   const app = await Bridge.ringDescribeApp(picked);
   if (app) add(app.id, app.path, app.title);

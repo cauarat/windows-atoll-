@@ -6,6 +6,8 @@ import "./settings.css";
 import { Hydration } from "../core/hydrationStore";
 import { loadStore } from "./store";
 import { listenForSections, mountShell, registerPane, selectSection } from "./shell";
+import { setRingAvailable } from "./sections";
+import { Bridge } from "../core/bridge";
 import * as general from "./panes/general";
 import * as activePills from "./panes/activePills";
 import * as island from "./panes/island";
@@ -30,6 +32,11 @@ async function main() {
     hydration.askHydrationSetup();
     selectSection("hydration");
   };
+
+  // Asked before the sidebar is drawn: the Radial menu row is there only
+  // where the ring can be opened. No answer (a browser preview) changes nothing.
+  const ring = await Bridge.ringAvailable();
+  if (ring != null) setRingAvailable(ring);
 
   registerPane("general", general.render);
   registerPane("activepills", activePills.render);

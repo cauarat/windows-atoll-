@@ -41,7 +41,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GW_OWNER, MSG, PM_NOREMOVE, SW_MINIMIZE, SW_RESTORE, WM_CLOSE, WM_USER, WS_EX_TOOLWINDOW,
 };
 
-use super::items::{PinnedApp, RunningApp};
+use super::items::{Home, PinnedApp, RunningApp};
 use crate::media_app::imp::{bitmap_pixels, encode_png, file_icon, image_path};
 use crate::{log, platform};
 
@@ -55,6 +55,28 @@ const BIN: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
 /// The name an app is known by: its program's path, lower-cased.
 pub fn app_id(path: &str) -> String {
     path.to_lowercase()
+}
+
+/// The app that is always on the ring, at 12 o'clock: Explorer.
+pub fn home(lang: &str) -> Home {
+    let path = home_path();
+    Home { app_id: app_id(&path), path, title: crate::i18n::t(lang, "File Explorer") }
+}
+
+pub fn home_id() -> String {
+    app_id(&home_path())
+}
+
+fn home_path() -> String {
+    let root = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".to_string());
+    format!(r"{root}\explorer.exe")
+}
+
+/// The bin, in an Explorer window.
+pub fn open_bin() {
+    let mut command = std::process::Command::new("explorer.exe");
+    command.arg("shell:RecycleBinFolder");
+    let _ = platform::no_console(&mut command).spawn();
 }
 
 /// Once per thread that calls in here: the shell's objects are COM's, and

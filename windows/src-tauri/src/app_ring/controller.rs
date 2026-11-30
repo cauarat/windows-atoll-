@@ -34,7 +34,7 @@ use super::fans::{self, MascotAction, Presence};
 use super::input;
 use super::geometry::{Point, Rect};
 use super::gesture::{Input, Source};
-use super::items::{self, Composition, Group, Home, Item, Kind, Mascot, Pin, Titles};
+use super::items::{self, Composition, Group, Item, Kind, Mascot, Pin, Titles};
 use super::navigator::Key;
 use super::prefs::{RingPin, RingSettings};
 use super::actions;
@@ -297,11 +297,13 @@ impl Machine {
                     ruled = true;
                 }
                 // The file manager is the one fixed point: it stays.
-                if id != apps::app_id(&input::home_path()) {
+                if id != apps::home_id() {
                     let remove = entry("remove", "Remove from Ring");
                     entries.push(if ruled { remove } else { after_rule(remove) });
                 }
-                if item.path.is_some() || std::path::Path::new(id).is_absolute() {
+                // Where the program is: a file to show on Windows. On Linux
+                // an app is a launcher entry, and its folder says nothing.
+                if cfg!(windows) && (item.path.is_some() || std::path::Path::new(id).is_absolute()) {
                     entries.push(after_rule(entry("reveal", "Show in File Explorer")));
                 }
                 entries
@@ -471,6 +473,7 @@ impl Machine {
         match builder.build() {
             Ok(win) => {
                 crate::web::keep_hosting(&win);
+                input::prepare(&win);
                 win.on_window_event(|event| {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
@@ -508,8 +511,7 @@ impl Host for Machine {
     fn compose(&mut self) -> Composition {
         self.read_prefs();
         let lang = self.language();
-        let home_path = input::home_path();
-        let home = Home { app_id: apps::app_id(&home_path), path: home_path, title: i18n::t(&lang, input::HOME_TITLE) };
+        let home = apps::home(&lang);
         let titles = Titles { trash: i18n::t(&lang, "Trash"), notchy: "Notchy".to_string() };
         // The pills that are switched on, in the order the island lists them.
         let mascots: Vec<Mascot> = self
@@ -695,7 +697,7 @@ impl Host for Machine {
     fn run(&mut self, choice: Choice) {
         match choice {
             Choice::Open(item) => match item.kind {
-                Kind::Trash => input::open_bin(),
+                Kind::Trash => apps::open_bin(),
                 _ => apps::activate(item.app_id.as_deref().unwrap_or(&item.id), item.path.as_deref()),
             },
             // The island runs what belongs to it: its actions, its cards.
@@ -990,6 +992,14 @@ pub fn ring_menu(webview: tauri::Webview, id: Option<String>) {
     if webview.label() == WINDOW_LABEL {
         send(Message::Menu(id));
     }
+}
+
+/// Whether the ring can be opened on this machine at all: always on
+/// Windows; on Linux, where there is an X server to listen through.
+/// Settings keeps the pane away where it cannot.
+#[tauri::command]
+pub fn ring_available() -> bool {
+    input::available()
 }
 
 /// "Show the ring": in the middle of the main display, for clicking.
