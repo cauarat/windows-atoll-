@@ -9,7 +9,7 @@
 // Run by scripts/test-island-owner.sh, which supplies OWNERS.
 
 import { readFileSync } from "node:fs";
-import { islandOwner } from "../windows/src/core/owner.ts";
+import { islandOwner, wearsPresence } from "../windows/src/core/owner.ts";
 import type { IslandViewName } from "../windows/src/core/layout.ts";
 
 const lines = readFileSync(process.env.OWNERS!, "utf8").trimEnd().split("\n");
@@ -24,4 +24,18 @@ for (const line of lines) {
 const ok = wrong.length === 0 && lines.length > 100;
 console.log(`  ${ok ? "✓" : "✗"} Windows picks the same owner as the Mac in all ${lines.length} cases`);
 for (const w of wrong.slice(0, 5)) console.log(`      ${w}`);
-process.exit(ok ? 0 : 1);
+
+// Where the one Mochi sleeps with the pill he is wearing. Asked by name for
+// every view the Mac has, the ones Windows lacks included: the rule is a short
+// list of views, and a view outside it answers the same on both.
+const wears = readFileSync(process.env.WEARS!, "utf8").trimEnd().split("\n");
+const asleepWrong: string[] = [];
+for (const line of wears) {
+  const [view, expanded, want] = line.split("\t");
+  const got = wearsPresence(view as IslandViewName, expanded === "1") ? "1" : "0";
+  if (got !== want) asleepWrong.push(`${line} → ${got}`);
+}
+const wearsOk = asleepWrong.length === 0 && wears.length > 20;
+console.log(`  ${wearsOk ? "✓" : "✗"} and lets him sleep with his pill in the same ${wears.length} places`);
+for (const w of asleepWrong.slice(0, 5)) console.log(`      ${w}`);
+process.exit(ok && wearsOk ? 0 : 1);

@@ -429,6 +429,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AgendaClient.shared.start()
         }
         #endif
+        // Who is asleep: Now Playing with nothing playing, a message service
+        // that cannot be reached. After the player and the clients exist, so
+        // it starts from what they already say.
+        PillPresenceWatcher.shared.start()
         #if DEBUG
         applyReferenceCaptureOverrides(env)
         // `NOTCHY_SEED_PHOTO=/path/to/image` (and `NOTCHY_SEED_PHOTO_CAPTION`)

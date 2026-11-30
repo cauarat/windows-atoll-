@@ -56,6 +56,21 @@ enum IslandOwner {
         }
     }
 
+    /// Whether the one Mochi sleeps when the pill he is wearing does.
+    ///
+    /// At rest he is that pill's mascot and nothing else, so he sleeps with
+    /// it. Open, he only does where the card is the pill's own — Home, a
+    /// message, a list. In the chat, on the timer or in front of an approval
+    /// he is the app's Mochi doing something for the user, and a Mochi asleep
+    /// beside a question would read as Notchy having stopped listening.
+    static func wearsPresence(view: IslandView, expanded: Bool) -> Bool {
+        guard expanded else { return true }
+        switch view {
+        case .overview, .message, .messages: return true
+        default: return false
+        }
+    }
+
     private static func pill(_ id: String?) -> Owner {
         guard let id, !id.isEmpty else { return .none }
         return .pill(id)

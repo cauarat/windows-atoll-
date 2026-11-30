@@ -39,3 +39,17 @@ export function islandOwner(
       return pill(focusId);
   }
 }
+
+/**
+ * Whether the one Mochi sleeps when the pill he is wearing does —
+ * `IslandOwner.wearsPresence`.
+ *
+ * At rest he is that pill's mascot and nothing else, so he sleeps with it.
+ * Open, he only does where the card is the pill's own — Home, a message, a
+ * list. In the chat, on the timer or in front of an approval he is the app's
+ * Mochi doing something for the user.
+ */
+export function wearsPresence(view: IslandViewName, expanded: boolean): boolean {
+  if (!expanded) return true;
+  return view === "overview" || view === "message" || view === "messages";
+}

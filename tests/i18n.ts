@@ -66,11 +66,13 @@ const PARITY_TABLES = [
   "NotchBuddy/Sources/App/Radial/AppRingCatalog.swift",
   "NotchBuddy/Sources/App/IslandEdgeAction.swift",
   "NotchBuddy/Sources/App/PillCatalog.swift",
+  "NotchBuddy/Sources/App/PillPresence.swift",
   "NotchBuddy/Sources/App/SettingsSection.swift",
   "windows/src/core/state.ts",
   "windows/src/mochi/shape.ts",
   "windows/src/mochi/character.ts",
   "windows/src/core/edgeRing.ts",
+  "windows/src/core/pillPresence.ts",
   "windows/src/settings/sections.ts",
 ];
 for (const rel of PARITY_TABLES) {

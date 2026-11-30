@@ -264,8 +264,14 @@ extension AtoState {
 
     /// The pill's state, unless Ato itself is not reachable — then it is
     /// offline, whatever the pill says, and still thinking while it connects.
+    ///
+    /// `presence` is what the mascot is being shown as (`PillPresence`). Once
+    /// that says offline, Ato stays offline through the retries too: the
+    /// client alternates "failed" and "connecting" while it backs off, and an
+    /// Ato that thought about it every few seconds said nothing useful.
     @MainActor
-    static func current(_ state: BotState) -> AtoState {
+    static func current(_ state: BotState, presence: PillPresence = .awake) -> AtoState {
+        if presence == .offline { return .offline }
         switch AtoClient.shared.state {
         case .connected:              return AtoState(state)
         case .connecting:             return .thinking
@@ -311,7 +317,10 @@ struct AtoReaction {
         // The engine turns its look into a head turn of 0.62 and a nod of
         // 0.5, eyes up for a positive nod; Ato's look is ±1, +y down.
         return AtoReaction(look: AtoVec(x: Double(e.yaw) / 0.62, y: -Double(e.pitch) / 0.5),
-                           lid: Double(e.open), eye: eye, blush: Double(e.blush), eyeScale: Double(e.es),
+                           // A sleeping engine draws closed eyes of its own
+                           // and leaves `open` alone; Ato has only its lids.
+                           lid: e.state == .sleeping ? 0 : Double(e.open),
+                           eye: eye, blush: Double(e.blush), eyeScale: Double(e.es),
                            ox: Double(e.ox), oy: Double(e.oy), sx: Double(e.sx), sy: Double(e.sy),
                            tilt: Double(e.tilt), roll: Double(e.roll))
     }

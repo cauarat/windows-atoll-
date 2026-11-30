@@ -13,6 +13,7 @@
 		065FCE817315454DE3F85F25 /* IslandViewContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA02B08886939FF6FE0475DD /* IslandViewContent.swift */; };
 		06BF5FD95E03010CAFDBF2D0 /* NotchBuddyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1BD8F3CAA60CF37640759E1 /* NotchBuddyApp.swift */; };
 		080B2A310BCC4BF7A9C04F7E /* AtoBotView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3367A5128291CC0BA10B95C5 /* AtoBotView.swift */; };
+		091B1317411C363B8EE80916 /* PillPresenceWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 447BCEA4FC6A477A46160A60 /* PillPresenceWatcher.swift */; };
 		091EC3B2F1060D7EE1317E4E /* IslandWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D710BD7834228045869D0184 /* IslandWindowController.swift */; };
 		0BA5458C95B21DEAC263EED1 /* PhoneLinkAdmission.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD8A55131116E0409F74B394 /* PhoneLinkAdmission.swift */; };
 		0DC9D14FF6A7E42C42E81A5E /* AppRingCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7710B5F2D0163578A816B6DA /* AppRingCatalog.swift */; };
@@ -33,6 +34,7 @@
 		218DCB8C519606374933222A /* AgendaTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D9E433CE0751A3A552FF7B3 /* AgendaTokenStore.swift */; };
 		259F80E0A51C1A0023B65772 /* RadialAction+Perform.swift in Sources */ = {isa = PBXBuildFile; fileRef = F62291B9F34B92752AA33DA9 /* RadialAction+Perform.swift */; };
 		25EA5A1AAF522733EAF1D31B /* MessagePasteboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1213214E06A5E1FE59737924 /* MessagePasteboard.swift */; };
+		27FDD408140C8A0E46BC7A25 /* PillPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = C77AD91EA1602B196F0BE648 /* PillPresence.swift */; };
 		2875610F701376BD65573386 /* WindowContextCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = E91B733ADC638E14E9BB6EFA /* WindowContextCapture.swift */; };
 		2C798C3837A63B9BB561A1A0 /* HookServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79D8DD79C3DD9BBC584B3CB2 /* HookServer.swift */; };
 		2CBCFE295DD25651F5CBC7BC /* NotchSite.swift in Sources */ = {isa = PBXBuildFile; fileRef = BABF4D8119621FAD68DD3CB5 /* NotchSite.swift */; };
@@ -241,6 +243,7 @@
 		40EB1EF4CE4754103BB5CECB /* MessageNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageNotifier.swift; sourceTree = "<group>"; };
 		40F151269D5C2A28415891DA /* AppRingGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingGeometry.swift; sourceTree = "<group>"; };
 		41B5FC38A89178D5CEF108B0 /* IslandPlacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandPlacement.swift; sourceTree = "<group>"; };
+		447BCEA4FC6A477A46160A60 /* PillPresenceWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillPresenceWatcher.swift; sourceTree = "<group>"; };
 		44AA44C00E60F5EA22361511 /* Hydration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hydration.swift; sourceTree = "<group>"; };
 		455BADA4E6CE21F18DCF79C4 /* AppRingSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingSettingsView.swift; sourceTree = "<group>"; };
 		45EB1EA5932EA8405CE8D939 /* AppRingPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingPreferences.swift; sourceTree = "<group>"; };
@@ -326,6 +329,7 @@
 		C581F7B1A9F14B281B60063E /* GreetingCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GreetingCanvasView.swift; sourceTree = "<group>"; };
 		C6459AF2BA7D977EBEF1AF90 /* MessageCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageCopy.swift; sourceTree = "<group>"; };
 		C774C00C92D049302661DD05 /* InboxPhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxPhoto.swift; sourceTree = "<group>"; };
+		C77AD91EA1602B196F0BE648 /* PillPresence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillPresence.swift; sourceTree = "<group>"; };
 		C7CEF9DD7805281A3F1CBF99 /* MediaText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaText.swift; sourceTree = "<group>"; };
 		C9879BB3F7936347CDD449D8 /* OnboardingWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingWindow.swift; sourceTree = "<group>"; };
 		CAE4E1FA0F91E7F45D5C350F /* MessageInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageInbox.swift; sourceTree = "<group>"; };
@@ -533,6 +537,8 @@
 				3B6A38B5686C4A1F15AB5D29 /* PillCatalog.swift */,
 				0D91F3CAF9B0C47448C19D30 /* PillLogo.swift */,
 				5AF1E417AE8B9335B7A0A1DF /* PillOpen.swift */,
+				C77AD91EA1602B196F0BE648 /* PillPresence.swift */,
+				447BCEA4FC6A477A46160A60 /* PillPresenceWatcher.swift */,
 				A54F0A30A89DB5D0632F08C0 /* ReplyAttachment.swift */,
 				0685DD467CA0F86151134973 /* ReplyAttachmentsRow.swift */,
 				7CBF6E4B959E97977C18E7FF /* ReplyAttachmentStore.swift */,
@@ -918,6 +924,8 @@
 				D58B1E93AF65DE404C40E21E /* PillCatalog.swift in Sources */,
 				1A72931AEC86EF7EC8F4038F /* PillLogo.swift in Sources */,
 				3BC3D9110593BE23E52D198E /* PillOpen.swift in Sources */,
+				27FDD408140C8A0E46BC7A25 /* PillPresence.swift in Sources */,
+				091B1317411C363B8EE80916 /* PillPresenceWatcher.swift in Sources */,
 				259F80E0A51C1A0023B65772 /* RadialAction+Perform.swift in Sources */,
 				7F8CC0B8688FD6EC1D879ABB /* RadialAction.swift in Sources */,
 				BFECE35E009544D10EBFC6E9 /* ReplyAttachment.swift in Sources */,

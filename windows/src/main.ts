@@ -10,6 +10,7 @@ import { registerHookHandlers } from "./island/hooks";
 import { refreshConfigured } from "./island/integrations";
 import { registerMediaHandlers } from "./island/media";
 import { registerMessageHandlers } from "./island/messages";
+import { startPillPresence } from "./island/presence";
 import { Agenda } from "./island/agenda";
 import { Hydration } from "./core/hydrationStore";
 import { Updates } from "./core/updates";
@@ -106,6 +107,9 @@ async function main() {
   void refreshConfigured();
   registerMessageHandlers(island);
   registerMediaHandlers(island);
+  // Who is asleep: Now Playing with nothing playing, a service that cannot be
+  // reached. After the handlers above, so it starts from what they report.
+  startPillPresence();
 
   // A meeting is about to start: open on the Agenda with it marked. The sound
   // plays even when the island will not open, so the heads-up is never silent.

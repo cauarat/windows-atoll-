@@ -201,6 +201,9 @@ export class Replica {
     State.messageStatus = resting.atoConnection
       ? { ato: { state: resting.atoConnection, detail: null } }
       : {};
+    // Who is asleep, as the island worked it out: the mini mascots here ask
+    // `State.presenceOf` every tick, as the island's do.
+    State.pillPresence = resting.presence ?? {};
     const others = resting.others.slice(0, 4).map(asTask);
     // The resolution too: a copy moved onto a display of another scale.
     const key = `${others.map((t) => t.id).join("|")}@${window.devicePixelRatio || 1}`;

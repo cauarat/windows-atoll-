@@ -6,7 +6,8 @@ import type {
   AtoAudio, ConnectionState, MediaState, MessageEvent, MessageFile, MessageKind, MessagePhoto, MessageSource,
   MessageUpdate,
 } from "./bridge";
-import { islandOwner } from "./owner";
+import { islandOwner, wearsPresence } from "./owner";
+import { bodyHex, shownState, type PillPresence } from "./pillPresence";
 import type { EyeShape } from "../mochi/engine";
 import { DEFAULT_POSITION, type IslandPosition } from "./anchor";
 import type { Mode as DisplayMode } from "./displays";
@@ -701,6 +702,34 @@ class AppState {
     return this.stateOverride ?? this.focusTask?.state ?? "idle";
   }
 
+  /**
+   * Who is awake, pill by pill, as `island/presence.ts` last worked it out —
+   * `AppState.pillPresence`. A pill that is not in here is awake.
+   */
+  pillPresence: Record<string, PillPresence> = {};
+
+  presenceOf(pillId: string | null | undefined): PillPresence {
+    return (pillId ? this.pillPresence[pillId] : undefined) ?? "awake";
+  }
+
+  /**
+   * Whether the island's own Mochi follows the pill he is wearing to sleep
+   * right now, and whose sleep that is — `AppState.wornPresence`.
+   */
+  get wornPresence(): PillPresence {
+    if (this.stateOverride != null || !wearsPresence(this.view, this.mode === "expanded")) return "awake";
+    return this.presenceOf(this.characterOwnerId);
+  }
+
+  /**
+   * What the island's own Mochi shows: `effectiveState`, asleep when the pill
+   * he is wearing is not in use and has nothing to say — `AppState.displayState`.
+   * `effectiveState` stays the pill's real state.
+   */
+  get displayState(): BotStateName {
+    return shownState(this.effectiveState, this.wornPresence);
+  }
+
   get otherTasks(): AgentTask[] {
     return this.tasks.filter((t) => t.id !== this.focusId);
   }
@@ -1006,6 +1035,15 @@ class AppState {
     const task = this.tasks.find((t) => t.id === id);
     if (task && !task.isIntegration) return null;
     return INTEGRATION_AGENTS.find((t) => t.id === id)?.color ?? task?.color ?? null;
+  }
+
+  /**
+   * The colour that goes with `displayState`: `characterOwnerColor`, faded
+   * while that pill's service cannot be reached — `displayOwnerColor`.
+   */
+  get displayOwnerColor(): string | null {
+    const brand = this.characterOwnerColor;
+    return brand ? bodyHex(brand, this.wornPresence) : null;
   }
 
   characterFor(pillId: string | null | undefined): MochiCharacter {
