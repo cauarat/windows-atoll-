@@ -1570,6 +1570,10 @@ pub fn run() {
             boot,
             save_settings,
             shortcut::close_shortcut_error,
+            app_ring::controller::ring_boot,
+            app_ring::controller::ring_pills,
+            app_ring::controller::ring_painted,
+            app_ring::controller::ring_click,
             autostart_error,
             set_collapsed,
             set_language,
@@ -1730,6 +1734,8 @@ pub fn run() {
             clipboard::spawn(handle.clone());
             // Debug builds only: NOTCHY_SMOKE_VIEW opens a page for a screenshot.
             web::smoke(&handle);
+            // Debug builds only: NOTCHY_RING starts the app ring's shell.
+            app_ring::controller::debug_start(&handle);
 
             // Both ends of a run are logged, so a `started` with no `quit` before
             // it is a death — one `tail` instead of an afternoon. `(recovered)`

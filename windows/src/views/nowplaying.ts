@@ -37,6 +37,13 @@ import { t } from "../core/i18n";
  * Exported because it and `estimatedElapsed` are the only arithmetic on this
  * side rather than markup, and are worth reaching from a harness.
  */
+/**
+ * The player's skip, for whoever is not the card: the app ring's Now Playing
+ * buttons jump by the same seconds from the same clock. The card sets it when
+ * it is built, which is when the island is.
+ */
+export const NowPlayingControls: { skip: (forward: boolean) => void } = { skip: () => {} };
+
 export function clock(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return "0:00";
   const total = Math.round(seconds);
@@ -226,6 +233,8 @@ export function buildNowPlaying(opts: { volume?: VolumeSource; onScreen?: () => 
   const player = h("div", { class: "np" }, xmas, art, main);
   const body = card(null, empty, player);
   const el = h("div", { class: "view np-view" }, body);
+
+  NowPlayingControls.skip = skip;
 
   /** Jump by the configured number of seconds, clamped to the track. */
   function skip(forward: boolean): void {

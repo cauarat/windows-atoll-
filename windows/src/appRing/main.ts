@@ -1,0 +1,77 @@
+// The app ring's page: the one in the window app_ring/controller.rs puts over
+// the display the ring opened on. What it draws is ring.ts's; this wires it
+// to Rust and runs its frames.
+//
+// It asks for nothing and decides nothing. A snapshot arrives when the ring
+// opens, a patch for each change after it, and the page says once per opening
+// that it has drawn — which is how the time from a press to a ring on screen
+// is known rather than guessed. While the ring is closed no frame is asked
+// for: nothing here runs.
+
+import "../style.css";
+import { Bridge, onEvent, onOwnEvent } from "../core/bridge";
+import type { RingPatch, RingPills, RingSnapshot } from "../core/appRing/protocol";
+import { setLanguage } from "../core/i18n";
+import { State, type Settings } from "../core/state";
+import { AppRingView } from "./ring";
+
+async function main() {
+  const root = document.getElementById("root");
+  if (!root) return;
+  const view = new AppRingView(root);
+
+  let running = false;
+  let last = 0;
+  const step = (now: number) => {
+    // A frame that waited — the window was hidden, the machine was busy —
+    // moves the springs one ordinary frame, not a second's worth.
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    if (view.frame(dt)) requestAnimationFrame(step);
+    else running = false;
+  };
+  const run = () => {
+    if (running) return;
+    running = true;
+    last = performance.now();
+    requestAnimationFrame(step);
+  };
+
+  await onOwnEvent<RingSnapshot>("ring-show", (snapshot) => {
+    view.open(snapshot);
+    run();
+    // Two frames on: the first lays the ring out, the second has it on screen.
+    requestAnimationFrame(() => requestAnimationFrame(() => void Bridge.ringPainted(snapshot.seq)));
+  });
+  await onOwnEvent<RingPatch>("ring-patch", (patch) => {
+    view.patch(patch);
+    run();
+  });
+  await onOwnEvent<boolean>("ring-hide", (animated) => {
+    view.close(animated);
+    run();
+  });
+  await onOwnEvent<RingPills>("ring-pills", (pills) => {
+    view.setPills(pills);
+    run();
+  });
+  await onEvent<Settings>("settings-changed", (s) => {
+    State.settings = { ...State.settings, ...s };
+    setLanguage(State.settings.language);
+  });
+
+  const settings = await Bridge.ringBoot();
+  if (settings) {
+    State.settings = { ...State.settings, ...settings };
+    setLanguage(State.settings.language);
+  }
+
+  // Where no hook takes the click first (Wayland, the preview), the page
+  // reports it; where one does, the page never sees it.
+  document.addEventListener("pointerdown", (e) => {
+    void Bridge.ringClick(e.clientX, e.clientY, e.button === 2);
+  });
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+}
+
+void main();

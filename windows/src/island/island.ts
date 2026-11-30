@@ -58,7 +58,9 @@ import {
   type EdgeButton, type PlacedEdgeButton, EDGE_ACTIONS } from "../core/edgeRing";
 import { IslandStateMachine } from "./fsm";
 import { BAND as SNOW_BAND, SnowLayer } from "./snowLayer";
-import { ChristmasMusic } from "./christmasMusic";
+import { ChristmasMusic, mediaCommand } from "./christmasMusic";
+import type { RingDo } from "../core/appRing/protocol";
+import { NowPlayingControls } from "../views/nowplaying";
 import { isFestiveSeason } from "../mochi/character";
 import { t } from "../core/i18n";
 import { GREETING_KEYS, dayPeriod, greetingName } from "../core/greetingName";
@@ -3722,6 +3724,85 @@ export class Island {
    * card folds, as there; a card being written in stays where it is, and so
    * does the island. Nothing comes out of the hand.
    */
+  /**
+   * Something the app ring chose that is the island's to run
+   * (app_ring/controller.rs): one of the Notchy slot's actions, one of a
+   * mascot's buttons, a mascot's own card — `RadialAction.perform` and
+   * `AppRingMascotFans.perform` on the Mac. The ring has played its own blip.
+   */
+  ringDo(what: RingDo) {
+    if (!State.settings.enabled) return;
+    if ("settings" in what) {
+      void Bridge.openSettingsWindow(what.settings);
+      return;
+    }
+    if ("card" in what) {
+      this.openCardFromRing(what.card);
+      return;
+    }
+    if ("action" in what) {
+      switch (what.action) {
+        case "openIsland": this.openFromTab("overview"); return;
+        case "clipboard": void Bridge.toggleClipboardWindow(); return;
+        case "timer":
+          if (FocusTimer.isActive) FocusTimer.stop();
+          else {
+            this.openFromTab(null);
+            this.setView("timer");
+          }
+          return;
+        case "muteSounds":
+          State.settings.soundEnabled = !State.settings.soundEnabled;
+          Sound.setEnabled(State.settings.soundEnabled);
+          void Bridge.saveSettings(State.settings);
+          State.notify();
+          return;
+        case "settings": void Bridge.openSettingsWindow("island"); return;
+        case "playPause": mediaCommand("playpause"); return;
+        case "nextTrack": mediaCommand("next"); return;
+        case "previousTrack": mediaCommand("previous"); return;
+        default: return;
+      }
+    }
+    switch (what.mascot) {
+      // Through the card's own controls, so Notchy's Christmas music answers
+      // when that is what is playing.
+      case "previousTrack": mediaCommand("previous"); return;
+      case "playPause": mediaCommand("playpause"); return;
+      case "nextTrack": mediaCommand("next"); return;
+      case "seekBack": NowPlayingControls.skip(false); return;
+      case "seekForward": NowPlayingControls.skip(true); return;
+      case "openInbox": this.openCardFromRing(what.pill); return;
+      case "reconnect":
+        if (what.pill === "integration_mattermost") void Bridge.mattermostSignIn().catch(() => {});
+        else if (what.pill === "integration_ato") void Bridge.atoSignIn().catch(() => {});
+        else if (what.pill === "integration_whatsapp") void Bridge.whatsappShowLogin().catch(() => {});
+        return;
+      case "showQR": void Bridge.whatsappShowLogin().catch(() => {}); return;
+      case "markAllRead":
+        for (const m of [...State.unreadMessages]) State.dismissMessage(m.id);
+        return;
+      // Writing to somebody new has no card here yet: the pill's own queue,
+      // which is where a conversation with them is answered from.
+      case "newMessage":
+      case "person":
+        this.openCardFromRing(what.pill);
+        return;
+      default: return;
+    }
+  }
+
+  /**
+   * A pill's own card, asked for from the ring: what a click on its mascot in
+   * the side tab does. The ring is not the island's edge, so this is never
+   * the first half of "click again for the service behind it".
+   */
+  private openCardFromRing(pill: string) {
+    this.openFromTab(null);
+    this.openPill(pill);
+    this.lastPillClick = null;
+  }
+
   summon(key: string) {
     if (!State.settings.enabled || this.carry || this.lifting) return;
     if (this.viewHoldsIslandOpen) this.closeScreen();

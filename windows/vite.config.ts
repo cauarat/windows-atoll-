@@ -107,6 +107,8 @@ export default defineConfig({
         onboarding: resolve(__dirname, "onboarding.html"),
         // The island resting on the displays it is not on (src-tauri/src/replicas.rs).
         replica: resolve(__dirname, "replica.html"),
+        // The app ring, the "Radial menu" (src-tauri/src/app_ring/controller.rs).
+        appRing: resolve(__dirname, "app-ring.html"),
       },
     },
   },

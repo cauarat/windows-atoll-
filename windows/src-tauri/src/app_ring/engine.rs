@@ -1,0 +1,1170 @@
+//! The app ring's controller, without its window: `AppRingController.swift`.
+//!
+//! Opens the ring where the pointer is, follows the aim, opens a fan where
+//! the pointer rests, runs what was chosen and puts everything away again.
+//! Everything it needs from the machine around it — the apps, the screen, the
+//! page that draws, the pills — it asks of a `Host`, so the whole of it runs
+//! in a test with nothing on screen. The window, the hooks and the page are
+//! the host's business (`controller.rs`).
+//!
+//! Points are in the ring's own space: CSS pixels from the top left of the
+//! window the ring is drawn in, which covers the display it opened on.
+
+use super::catalog as c;
+use super::geometry::{self, Geometry, Point, Rect, Size, Vector};
+use super::gesture::{Input, Output, Phase, Source, TriggerMachine};
+use super::items::{self, Composition, Item, Kind};
+use super::navigator::{self, Effect, Key, Navigator};
+use super::protocol::{RingFan, RingFanItem, RingLine, RingPatch, RingPoint, RingSlot, RingSnapshot};
+
+/// The catalogue key the centre shows while the ring waits for a click.
+pub const CLICK_TO_CHOOSE: &str = "Click to choose";
+
+/// How the ring is dressed, read when it opens.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Appearance {
+    /// "glass" or "outline".
+    pub look: &'static str,
+    pub dark: bool,
+    pub accent: Option<String>,
+    pub reduce_motion: bool,
+}
+
+/// What a fan's button does when it is chosen.
+#[derive(Clone, PartialEq, Debug)]
+pub enum FanRun {
+    /// One of the Notchy slot's actions, by its raw value.
+    Action(String),
+    /// One of a mascot's buttons, by its raw value; `person` for a face.
+    Mascot { action: String, person: Option<usize> },
+    /// An app behind "+n".
+    Item(Item),
+}
+
+/// One button of a fan: its face for the page, and what it does.
+#[derive(Clone, PartialEq, Debug)]
+pub struct FanButton {
+    pub face: RingFanItem,
+    /// Pressed in runs — the player's buttons: the ring stays for the next press.
+    pub keeps_open: bool,
+    pub run: FanRun,
+}
+
+/// What was chosen, handed over once the ring is on its way out.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Choice {
+    /// Bring an app forward, open a folder, the bin.
+    Open(Item),
+    /// One of the Notchy slot's actions.
+    Action(String),
+    /// A mascot's button that closes the ring: its queue, a new message.
+    Mascot { pill: String, action: String, person: Option<usize> },
+    /// A click on the mascot himself: his card, in the island.
+    Card(String),
+    /// The radial menu's pane in Settings.
+    Settings,
+}
+
+/// The machine around the ring.
+pub trait Host {
+    /// Seconds on a clock that only goes forward.
+    fn now(&self) -> f64;
+    /// The part of the display under `at` the ring may stand in, in the
+    /// ring's space, having made that display the ring's. None: no display.
+    fn work_area(&mut self, at: Point) -> Option<Rect>;
+    fn compose(&mut self) -> Composition;
+    fn icon(&mut self, item: &Item) -> Option<String>;
+    fn appearance(&mut self) -> Appearance;
+    /// Whether the trigger a held ring was opened by is still down, asked of
+    /// the hardware.
+    fn is_down(&mut self, source: Source) -> bool;
+
+    fn notchy_fan_count(&mut self) -> usize;
+    fn notchy_fan(&mut self) -> Vec<FanButton>;
+    /// How long a mascot's fan would be, opened now.
+    fn mascot_fan_count(&mut self, pill: &str) -> usize;
+    /// A mascot's fan as it opens. The people on it are read now and kept
+    /// until another fan opens.
+    fn open_mascot_fan(&mut self, pill: &str) -> Vec<FanButton>;
+    /// The fan that is open, as it stands now: the same buttons, the same people.
+    fn refresh_mascot_fan(&mut self, pill: &str) -> Vec<FanButton>;
+    fn mascot_status(&mut self, pill: &str) -> Option<RingLine>;
+    fn mascot_artwork(&mut self, pill: &str) -> Option<String>;
+    /// The pointer arrived on a mascot: ask now for what its fan will show.
+    fn warm(&mut self, pill: &str);
+
+    fn show(&mut self, snapshot: &RingSnapshot);
+    fn patch(&mut self, patch: &RingPatch);
+    fn hide(&mut self, animated: bool);
+    /// The ring takes the keyboard, or gives it back.
+    fn keys(&mut self, on: bool);
+    fn sound(&mut self, name: &str);
+    fn beep(&mut self);
+    /// Runs a choice. The ring has been told to close by now.
+    fn run(&mut self, choice: Choice);
+    /// Runs a mascot's button that keeps the ring open. A line to show in
+    /// the centre for a moment — the volume it set — or None.
+    fn run_kept(&mut self, pill: &str, action: &str) -> Option<RingLine>;
+    fn previous_app(&mut self);
+    fn log(&mut self, line: String);
+}
+
+/// What the page was last told of the parts that change while the ring is open.
+#[derive(Clone, PartialEq, Debug, Default)]
+struct Told {
+    slots: Vec<Option<RingSlot>>,
+    end_count: usize,
+    target: Option<usize>,
+    fan: Option<RingFan>,
+    filter: String,
+    hint: String,
+    detail: Option<RingLine>,
+    artwork: Option<String>,
+}
+
+pub struct RingCore {
+    machine: TriggerMachine,
+    navigator: Navigator,
+    geometry: Geometry,
+    composition: Composition,
+    icons: Vec<Option<String>>,
+    center: Point,
+    last_pointer: Option<Point>,
+    aimed_at: f64,
+    release_misses: u32,
+    source: Option<Source>,
+    target: Option<usize>,
+    fan_slot: Option<usize>,
+    fan: Vec<FanButton>,
+    fan_target: Option<usize>,
+    filter: String,
+    hint: &'static str,
+    detail: Option<RingLine>,
+    artwork: Option<String>,
+    /// A line a button just earned — the volume it set — shown in the centre
+    /// until the pointer moves on.
+    flash: Option<RingLine>,
+    seq: u64,
+    has_keys: bool,
+    /// The page has been told to show the ring and not yet to put it away.
+    /// Not the same as the machine being open: a release ends the gesture
+    /// before what it chose is run.
+    showing: bool,
+    told: Told,
+}
+
+impl Default for RingCore {
+    fn default() -> Self {
+        RingCore {
+            machine: TriggerMachine::default(),
+            navigator: Navigator::default(),
+            geometry: Geometry::new(c::TIERS[0]),
+            composition: Composition { tier: c::TIERS[0], slots: vec![None; c::TIERS[0]], overflow: vec![], end_count: 0 },
+            icons: vec![],
+            center: Point { x: 0.0, y: 0.0 },
+            last_pointer: None,
+            aimed_at: 0.0,
+            release_misses: 0,
+            source: None,
+            target: None,
+            fan_slot: None,
+            fan: vec![],
+            fan_target: None,
+            filter: String::new(),
+            hint: "",
+            detail: None,
+            artwork: None,
+            flash: None,
+            seq: 0,
+            has_keys: false,
+            showing: false,
+            told: Told::default(),
+        }
+    }
+}
+
+const FAN_ITEM: Size = Size { width: c::FAN_ITEM_SIZE, height: c::FAN_ITEM_SIZE };
+
+impl RingCore {
+    pub fn is_open(&self) -> bool {
+        self.machine.is_open()
+    }
+
+    /// Open, and waiting for a click rather than for a release.
+    pub fn is_sticky(&self) -> bool {
+        matches!(self.machine.phase(), Phase::Sticky { .. })
+    }
+
+    /// The ring has the keyboard: keys are its own until it closes.
+    pub fn has_keys(&self) -> bool {
+        self.has_keys
+    }
+
+    pub fn set_double_press(&mut self, on: bool) {
+        self.machine.double_press_enabled = on;
+    }
+
+    // MARK: Input
+
+    /// A press, a release, a click or Escape from whatever listens.
+    pub fn input<H: Host>(&mut self, host: &mut H, input: Input) {
+        if let Input::Press(source, _, _) = input {
+            if !self.machine.is_open() {
+                self.source = Some(source);
+            }
+        }
+        let outputs = self.machine.step(input);
+        self.perform(host, outputs);
+        self.flush(host);
+    }
+
+    /// The listener was torn down and put back: a held trigger may have been
+    /// let go without the ring hearing it.
+    pub fn input_was_reset<H: Host>(&mut self, host: &mut H) {
+        if matches!(self.machine.phase(), Phase::Holding { .. }) {
+            self.close(host, true, "listener reset");
+        }
+    }
+
+    fn perform<H: Host>(&mut self, host: &mut H, outputs: Vec<Output>) {
+        for output in outputs {
+            match output {
+                Output::Open { at, sticky } => self.open(host, at, sticky),
+                Output::Aim(v) => self.aim(host, v),
+                Output::BecomeSticky => self.become_sticky(host),
+                Output::Commit(v) => self.commit(host, v),
+                Output::Close => self.close(host, true, "gesture"),
+                Output::PreviousApp => host.previous_app(),
+            }
+        }
+    }
+
+    // MARK: Opening
+
+    fn open<H: Host>(&mut self, host: &mut H, p: Point, sticky: bool) {
+        let Some(work) = host.work_area(p) else {
+            self.machine.reset();
+            return;
+        };
+        let composition = host.compose();
+        let geometry = Geometry::new(composition.tier);
+        // Kept inside the screen with room for a fan beyond the band.
+        self.center = geometry::clamp(p, geometry.placement_radius(), work);
+        self.machine.placed(self.center, geometry.outer());
+
+        self.icons = composition.slots.iter().map(|s| s.as_ref().and_then(|item| host.icon(item))).collect();
+        self.composition = composition;
+        self.geometry = geometry;
+        self.target = None;
+        self.fan_slot = None;
+        self.fan.clear();
+        self.fan_target = None;
+        self.filter.clear();
+        self.hint = if sticky { CLICK_TO_CHOOSE } else { "" };
+        self.detail = None;
+        self.artwork = None;
+        self.flash = None;
+        self.navigator = Navigator::default();
+        self.last_pointer = None;
+        self.release_misses = 0;
+        self.seq += 1;
+
+        let told = self.told_now();
+        let look = host.appearance();
+        host.show(&RingSnapshot {
+            seq: self.seq,
+            slots: told.slots.clone(),
+            end_count: told.end_count,
+            center: RingPoint { x: self.center.x, y: self.center.y },
+            look: look.look,
+            dark: look.dark,
+            accent: look.accent,
+            reduce_motion: look.reduce_motion,
+            target: None,
+            fan: None,
+            filter: String::new(),
+            hint: told.hint.clone(),
+            detail: None,
+            artwork: None,
+        });
+        self.told = told;
+        self.showing = true;
+        if sticky || self.source == Some(Source::Shortcut) {
+            self.take_keys(host);
+        }
+        host.sound("peek");
+        let items = self.composition.slots.iter().flatten().count();
+        host.log(format!(
+            "ring opened by {:?}{}: {items} items in {} slots",
+            self.source,
+            if sticky { " for clicking" } else { "" },
+            self.composition.tier
+        ));
+    }
+
+    fn become_sticky<H: Host>(&mut self, host: &mut H) {
+        self.hint = CLICK_TO_CHOOSE;
+        self.take_keys(host);
+    }
+
+    fn take_keys<H: Host>(&mut self, host: &mut H) {
+        if !self.has_keys {
+            self.has_keys = true;
+            host.keys(true);
+        }
+    }
+
+    // MARK: Following the pointer
+
+    /// Called for every frame the ring is open, with where the pointer is.
+    /// The Mac's display link: the aim follows, a fan opens where the pointer
+    /// rests, and a release nobody reported is caught.
+    pub fn tick<H: Host>(&mut self, host: &mut H, pointer: Point) {
+        if !self.machine.is_open() {
+            return;
+        }
+        if self.last_pointer != Some(pointer) {
+            self.last_pointer = Some(pointer);
+            let outputs = self.machine.step(Input::Move(pointer));
+            self.perform(host, outputs);
+            self.follow_fan(host, pointer);
+        }
+        if self.machine.is_open() {
+            self.open_fan_on_dwell(host);
+            self.catch_lost_release(host, pointer);
+        }
+        self.flush(host);
+    }
+
+    /// A release the listener never reported would leave the ring held for
+    /// ever. The hardware's own state is the tie-breaker.
+    fn catch_lost_release<H: Host>(&mut self, host: &mut H, p: Point) {
+        let Phase::Holding { source, .. } = self.machine.phase() else {
+            self.release_misses = 0;
+            return;
+        };
+        self.release_misses = if host.is_down(source) { 0 } else { self.release_misses + 1 };
+        if self.release_misses >= 2 {
+            self.release_misses = 0;
+            let outputs = self.machine.step(Input::Release(source, p, host.now()));
+            self.perform(host, outputs);
+        }
+    }
+
+    // MARK: Aiming
+
+    fn aim<H: Host>(&mut self, host: &mut H, v: Option<Vector>) {
+        let Some(v) = v else {
+            if self.fan_slot.is_none() {
+                self.set_target(host, None);
+            }
+            return;
+        };
+        let slot = self.geometry.nearest_slot(geometry::angle_of(v), &self.composition.occupied());
+        if self.fan_slot.is_some() && slot != self.fan_slot {
+            let inside = self.last_pointer.is_some_and(|p| geometry::length(self.from_centre(p)) < self.geometry.outer());
+            if inside {
+                // Back inside the ring, pointing somewhere else: the fan folds.
+                self.close_fan(host);
+            }
+        }
+        if self.fan_slot.is_none() {
+            self.set_target(host, slot);
+        }
+    }
+
+    fn set_target<H: Host>(&mut self, host: &mut H, slot: Option<usize>) {
+        if self.target == slot {
+            return;
+        }
+        self.target = slot;
+        self.aimed_at = host.now();
+        self.navigator.pointer_focused(slot);
+        self.flash = None;
+        self.refresh_status(host);
+        // The people a message service's fan shows are asked for as the
+        // pointer arrives, so they are there when it opens.
+        if let Some(pill) = self.mascot_pill(slot) {
+            host.warm(&pill);
+        }
+    }
+
+    fn from_centre(&self, p: Point) -> Vector {
+        p.minus(self.center)
+    }
+
+    // MARK: Fans
+
+    fn item(&self, slot: usize) -> Option<&Item> {
+        self.composition.slots.get(slot).and_then(Option::as_ref)
+    }
+
+    fn fan_count<H: Host>(&self, host: &mut H, slot: usize) -> Option<usize> {
+        let item = self.item(slot)?;
+        match item.kind {
+            // A fan with nothing in it is no fan: the slot is then chosen
+            // like any other, rather than opening on an empty arc.
+            Kind::Notchy => Some(host.notchy_fan_count()).filter(|n| *n > 0),
+            Kind::More => Some(self.composition.overflow.len()).filter(|n| *n > 0),
+            Kind::Mascot => {
+                let pill = items::pill_of_mascot(&item.id)?;
+                // An open fan is as long as it was opened.
+                if self.fan_slot == Some(slot) {
+                    return (!self.fan.is_empty()).then_some(self.fan.len());
+                }
+                let count = host.mascot_fan_count(pill);
+                (count > 0).then_some(count)
+            }
+            _ => None,
+        }
+    }
+
+    /// The pill whose mascot stands in `slot`, or None for anything else.
+    fn mascot_pill(&self, slot: Option<usize>) -> Option<String> {
+        let item = self.item(slot?)?;
+        if item.kind != Kind::Mascot {
+            return None;
+        }
+        items::pill_of_mascot(&item.id).map(str::to_string)
+    }
+
+    /// The centre's second line and cover, for whatever is aimed at.
+    fn refresh_status<H: Host>(&mut self, host: &mut H) {
+        match self.mascot_pill(self.fan_slot.or(self.target)) {
+            None => {
+                self.detail = None;
+                self.artwork = None;
+            }
+            Some(pill) => {
+                self.detail = self.flash.clone().or_else(|| host.mascot_status(&pill));
+                self.artwork = host.mascot_artwork(&pill);
+            }
+        }
+    }
+
+    /// Something a mascot shows changed while the ring is open — a track, a
+    /// connection, the player starting. The fan is rebuilt in place: same
+    /// buttons, same slots, each as it stands now.
+    pub fn pills_changed<H: Host>(&mut self, host: &mut H) {
+        if !self.machine.is_open() {
+            return;
+        }
+        self.refresh_mascots(host);
+        self.flush(host);
+    }
+
+    fn refresh_mascots<H: Host>(&mut self, host: &mut H) {
+        if let Some(pill) = self.mascot_pill(self.fan_slot) {
+            self.fan = host.refresh_mascot_fan(&pill);
+            if self.fan_target.is_some_and(|k| k >= self.fan.len()) {
+                self.fan_target = None;
+            }
+        }
+        self.refresh_status(host);
+    }
+
+    fn open_fan_on_dwell<H: Host>(&mut self, host: &mut H) {
+        if self.fan_slot.is_some() {
+            return;
+        }
+        let Some(t) = self.target else { return };
+        if self.fan_count(host, t).is_none() {
+            return;
+        }
+        let past = self.last_pointer.is_some_and(|p| geometry::length(self.from_centre(p)) > self.geometry.outer());
+        if past || host.now() - self.aimed_at >= c::FAN_DWELL {
+            self.open_fan(host, t);
+        }
+    }
+
+    fn open_fan<H: Host>(&mut self, host: &mut H, slot: usize) {
+        let Some(item) = self.item(slot).cloned() else { return };
+        let fan = match item.kind {
+            Kind::Notchy => host.notchy_fan(),
+            Kind::More => {
+                let overflow = self.composition.overflow.clone();
+                overflow
+                    .into_iter()
+                    .map(|o| FanButton {
+                        face: RingFanItem {
+                            id: o.id.clone(),
+                            title: o.title.clone(),
+                            translatable: false,
+                            symbol: None,
+                            icon: host.icon(&o),
+                            available: true,
+                            initials: None,
+                            accent: None,
+                        },
+                        keeps_open: false,
+                        run: FanRun::Item(o),
+                    })
+                    .collect()
+            }
+            Kind::Mascot => {
+                let Some(pill) = items::pill_of_mascot(&item.id) else { return };
+                let fan = host.open_mascot_fan(pill);
+                if fan.is_empty() {
+                    return;
+                }
+                fan
+            }
+            _ => return,
+        };
+        if fan.is_empty() {
+            return;
+        }
+        self.fan = fan;
+        self.fan_target = None;
+        self.fan_slot = Some(slot);
+        self.target = Some(slot);
+        self.flash = None;
+        self.refresh_status(host);
+    }
+
+    fn close_fan<H: Host>(&mut self, host: &mut H) {
+        self.fan_slot = None;
+        self.fan.clear();
+        self.fan_target = None;
+        self.flash = None;
+        self.refresh_status(host);
+    }
+
+    fn fan_hover(&self, p: Point) -> Option<usize> {
+        let slot = self.fan_slot?;
+        self.geometry.fan_hover(self.from_centre(p), self.geometry.angle_of_slot(slot), self.fan.len(), FAN_ITEM)
+    }
+
+    fn follow_fan<H: Host>(&mut self, host: &mut H, p: Point) {
+        if self.fan_slot.is_none() {
+            return;
+        }
+        let k = self.fan_hover(p);
+        if self.fan_target != k {
+            self.fan_target = k;
+            // The volume a press just set belongs to that button.
+            if self.flash.is_some() {
+                self.flash = None;
+                self.refresh_status(host);
+            }
+        }
+    }
+
+    // MARK: Choosing
+
+    fn commit<H: Host>(&mut self, host: &mut H, v: Vector) {
+        if let Some(slot) = self.fan_slot {
+            match self.fan_target {
+                Some(index) => self.run_fan(host, slot, index),
+                None => self.stay_open(host),
+            }
+            return;
+        }
+        match self.geometry.nearest_slot(geometry::angle_of(v), &self.composition.occupied()) {
+            Some(slot) => self.commit_slot(host, slot),
+            None => self.close(host, true, "nothing aimed"),
+        }
+    }
+
+    fn commit_slot<H: Host>(&mut self, host: &mut H, slot: usize) {
+        let Some(item) = self.item(slot).cloned() else {
+            self.close(host, true, "empty slot");
+            return;
+        };
+        if self.fan_count(host, slot).is_some() {
+            // Flicked onto the Notchy slot, a mascot or "+n": what is inside
+            // fans out and the ring stays for the next click.
+            self.set_target(host, Some(slot));
+            self.open_fan(host, slot);
+            self.stay_open(host);
+            return;
+        }
+        self.finish(host, Choice::Open(item));
+    }
+
+    fn run_fan<H: Host>(&mut self, host: &mut H, slot: usize, index: usize) {
+        let Some(button) = self.fan.get(index).cloned() else {
+            self.stay_open(host);
+            return;
+        };
+        match button.run {
+            FanRun::Mascot { action, person } => {
+                let Some(pill) = self.mascot_pill(Some(slot)) else {
+                    self.stay_open(host);
+                    return;
+                };
+                if !button.face.available {
+                    self.refuse(host);
+                } else if button.keeps_open {
+                    // The player's buttons are pressed in runs: the ring
+                    // stays, in click mode, with the same buttons under the
+                    // pointer.
+                    self.flash = host.run_kept(&pill, &action);
+                    self.refresh_mascots(host);
+                    self.stay_open(host);
+                } else {
+                    self.finish(host, Choice::Mascot { pill, action, person });
+                }
+            }
+            FanRun::Action(action) => {
+                if button.face.available {
+                    self.finish(host, Choice::Action(action));
+                } else {
+                    self.refuse(host);
+                }
+            }
+            FanRun::Item(item) => self.finish(host, Choice::Open(item)),
+        }
+    }
+
+    /// A button that cannot be pressed right now. The ring stays, for
+    /// clicking: a held trigger let go over one has already ended the gesture.
+    fn refuse<H: Host>(&mut self, host: &mut H) {
+        host.beep();
+        self.stay_open(host);
+    }
+
+    /// The machine let go (a commit), but the ring has more to offer: back
+    /// into click mode, where it was.
+    fn stay_open<H: Host>(&mut self, host: &mut H) {
+        self.machine.stay_open_for_click(self.center);
+        self.hint = CLICK_TO_CHOOSE;
+        self.take_keys(host);
+    }
+
+    /// Closes, then runs the choice, so an app coming forward never races
+    /// the ring going away.
+    fn finish<H: Host>(&mut self, host: &mut H, choice: Choice) {
+        host.sound("blip");
+        self.close(host, true, "chosen");
+        host.run(choice);
+    }
+
+    // MARK: Closing
+
+    pub fn close<H: Host>(&mut self, host: &mut H, animated: bool, reason: &str) {
+        self.machine.reset();
+        self.source = None;
+        if self.has_keys {
+            self.has_keys = false;
+            host.keys(false);
+        }
+        self.fan_slot = None;
+        self.fan.clear();
+        self.fan_target = None;
+        self.target = None;
+        self.flash = None;
+        self.detail = None;
+        self.artwork = None;
+        if self.showing {
+            self.showing = false;
+            host.log(format!("ring closed: {reason}"));
+            host.hide(animated);
+        }
+    }
+
+    // MARK: Clicks and keys
+
+    /// A button went down while the ring is open, anywhere.
+    pub fn click<H: Host>(&mut self, host: &mut H, p: Point, right: bool) -> Option<usize> {
+        if !self.machine.is_open() {
+            return None;
+        }
+        if right {
+            // The slot under the pointer, for the host to put a menu on.
+            let slot = self.geometry.hover(self.from_centre(p), &self.composition.occupied())?;
+            self.item(slot)?;
+            self.set_target(host, Some(slot));
+            self.flush(host);
+            return Some(slot);
+        }
+        if let Some(slot) = self.fan_slot {
+            if let Some(index) = self.fan_hover(p) {
+                self.run_fan(host, slot, index);
+                self.flush(host);
+                return None;
+            }
+            // His fan is what he can do from here; a click on the mascot
+            // himself is "take me there" — his card, in the island.
+            let v = self.from_centre(p);
+            if let Some(pill) = self.mascot_pill(Some(slot)) {
+                if geometry::length(v) <= self.geometry.outer()
+                    && self.geometry.hover(v, &self.composition.occupied()) == Some(slot)
+                {
+                    self.finish(host, Choice::Card(pill));
+                    return None;
+                }
+            }
+        }
+        if self.is_sticky() {
+            let outputs = self.machine.step(Input::Click(p));
+            self.perform(host, outputs);
+        }
+        self.flush(host);
+        None
+    }
+
+    /// What stands in a slot, for the host's menu.
+    pub fn item_at(&self, slot: usize) -> Option<&Item> {
+        self.item(slot)
+    }
+
+    /// A choice made in the host's menu: the ring closes and it runs.
+    pub fn choose<H: Host>(&mut self, host: &mut H, choice: Choice) {
+        self.finish(host, choice);
+    }
+
+    /// The shortcut for Settings, pressed while the ring has the keyboard.
+    pub fn open_settings<H: Host>(&mut self, host: &mut H) {
+        if !self.machine.is_open() {
+            return;
+        }
+        self.close(host, false, "settings");
+        host.run(Choice::Settings);
+    }
+
+    /// A key, while the ring has the keyboard. False when the ring is closed.
+    pub fn key<H: Host>(&mut self, host: &mut H, key: Key) -> bool {
+        if !self.machine.is_open() {
+            return false;
+        }
+        let titles: Vec<Option<String>> =
+            self.composition.slots.iter().map(|s| s.as_ref().map(|item| item.title.clone())).collect();
+        let counts: Vec<Option<usize>> = (0..titles.len()).map(|slot| self.fan_count(host, slot)).collect();
+        let effect = self.navigator.handle(&key, &titles, |slot| counts.get(slot).copied().flatten());
+        self.filter = self.navigator.filter().to_string();
+        match effect {
+            Effect::None => {}
+            Effect::Focus(slot) => {
+                if self.fan_slot.is_some() {
+                    self.close_fan(host);
+                }
+                self.set_target(host, slot);
+            }
+            Effect::OpenFan(slot) => {
+                self.set_target(host, Some(slot));
+                self.open_fan(host, slot);
+                if self.fan_slot == Some(slot) {
+                    self.fan_target = Some(0);
+                }
+            }
+            Effect::FocusFan(index) => self.fan_target = Some(index),
+            Effect::CloseFan => self.close_fan(host),
+            Effect::Commit(slot) => self.commit_slot(host, slot),
+            Effect::CommitFan { slot, index } => self.run_fan(host, slot, index),
+            Effect::Close => {
+                let outputs = self.machine.step(Input::Escape);
+                self.perform(host, outputs);
+                if self.machine.is_open() {
+                    self.close(host, true, "escape");
+                }
+            }
+        }
+        self.flush(host);
+        true
+    }
+
+    // MARK: Telling the page
+
+    fn told_now(&self) -> Told {
+        let slots = self
+            .composition
+            .slots
+            .iter()
+            .enumerate()
+            .map(|(k, slot)| {
+                slot.as_ref().map(|item| RingSlot {
+                    id: item.id.clone(),
+                    kind: item.kind.into(),
+                    title: item.title.clone(),
+                    icon: self.icons.get(k).cloned().flatten(),
+                    running: item.is_running,
+                    frontmost: item.is_frontmost,
+                    count: item.count,
+                    pill: (item.kind == Kind::Mascot).then(|| items::pill_of_mascot(&item.id).map(str::to_string)).flatten(),
+                    dimmed: !self.filter.is_empty() && !navigator::matches(&item.title, &self.filter),
+                })
+            })
+            .collect();
+        Told {
+            slots,
+            end_count: self.composition.end_count,
+            target: self.target,
+            fan: self.fan_slot.map(|slot| RingFan {
+                slot,
+                items: self.fan.iter().map(|b| b.face.clone()).collect(),
+                target: self.fan_target,
+            }),
+            filter: self.filter.clone(),
+            hint: self.hint.to_string(),
+            detail: self.detail.clone(),
+            artwork: self.artwork.clone(),
+        }
+    }
+
+    /// Tells the page what changed since it was last told, if anything did.
+    fn flush<H: Host>(&mut self, host: &mut H) {
+        if !self.machine.is_open() {
+            return;
+        }
+        let now = self.told_now();
+        let was = &self.told;
+        let patch = RingPatch {
+            slots: (now.slots != was.slots).then(|| now.slots.clone()),
+            end_count: (now.end_count != was.end_count).then_some(now.end_count),
+            target: (now.target != was.target).then_some(now.target),
+            fan: (now.fan != was.fan).then(|| now.fan.clone()),
+            filter: (now.filter != was.filter).then(|| now.filter.clone()),
+            hint: (now.hint != was.hint).then(|| now.hint.clone()),
+            detail: (now.detail != was.detail).then(|| now.detail.clone()),
+            artwork: (now.artwork != was.artwork).then(|| now.artwork.clone()),
+        };
+        if !patch.is_empty() {
+            host.patch(&patch);
+            self.told = now;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app_ring::items::Group;
+
+    const MUSIC: &str = "integration_music";
+
+    /// A machine around the ring that remembers what it was asked.
+    struct Fake {
+        clock: f64,
+        composition: Composition,
+        down: bool,
+        has_track: bool,
+        volume: u32,
+        shown: Vec<RingSnapshot>,
+        patches: Vec<RingPatch>,
+        hidden: Vec<bool>,
+        keys: Vec<bool>,
+        sounds: Vec<String>,
+        beeps: usize,
+        ran: Vec<Choice>,
+        kept: Vec<String>,
+        warmed: Vec<String>,
+    }
+
+    fn item(id: &str, kind: Kind, group: Group) -> Item {
+        Item {
+            id: id.into(), kind, title: id.into(), path: None, app_id: None, group,
+            is_running: false, is_frontmost: false, is_hidden: false, count: 0,
+        }
+    }
+
+    impl Fake {
+        /// Eight slots: Files at 12 o'clock, Safari and Chrome after it, and
+        /// from the end the bin, Notchy and Now Playing's mascot.
+        fn new() -> Fake {
+            let mut slots: Vec<Option<Item>> = vec![None; 8];
+            slots[0] = Some(item("files", Kind::App, Group::Start));
+            slots[1] = Some(item("safari", Kind::App, Group::Start));
+            slots[2] = Some(item("chrome", Kind::App, Group::Start));
+            slots[5] = Some(item(&items::mascot_id(MUSIC), Kind::Mascot, Group::End));
+            slots[6] = Some(item(items::NOTCHY_ID, Kind::Notchy, Group::End));
+            slots[7] = Some(item(items::TRASH_ID, Kind::Trash, Group::End));
+            Fake {
+                clock: 100.0,
+                composition: Composition { tier: 8, slots, overflow: vec![], end_count: 3 },
+                down: true,
+                has_track: true,
+                volume: 50,
+                shown: vec![], patches: vec![], hidden: vec![], keys: vec![], sounds: vec![],
+                beeps: 0, ran: vec![], kept: vec![], warmed: vec![],
+            }
+        }
+
+        fn button(id: &str, available: bool, keeps_open: bool, run: FanRun) -> FanButton {
+            FanButton {
+                face: RingFanItem {
+                    id: id.into(), title: id.into(), translatable: true, symbol: Some(id.into()), icon: None,
+                    available, initials: None, accent: None,
+                },
+                keeps_open,
+                run,
+            }
+        }
+
+        fn music_fan(&self) -> Vec<FanButton> {
+            let mascot = |a: &str| FanRun::Mascot { action: a.into(), person: None };
+            vec![
+                Fake::button("volumeDown", true, true, mascot("volumeDown")),
+                Fake::button("nextTrack", self.has_track, true, mascot("nextTrack")),
+                Fake::button("openInbox", true, false, mascot("openInbox")),
+            ]
+        }
+
+        /// The last thing the page was told about a key, or None if it never was.
+        fn last<T>(&self, pick: impl Fn(&RingPatch) -> Option<T>) -> Option<T> {
+            self.patches.iter().rev().find_map(pick)
+        }
+    }
+
+    impl Host for Fake {
+        fn now(&self) -> f64 { self.clock }
+        fn work_area(&mut self, _at: Point) -> Option<Rect> {
+            Some(Rect { x: 0.0, y: 0.0, width: 1600.0, height: 1000.0 })
+        }
+        fn compose(&mut self) -> Composition { self.composition.clone() }
+        fn icon(&mut self, item: &Item) -> Option<String> {
+            (item.kind == Kind::App).then(|| format!("icon:{}", item.id))
+        }
+        fn appearance(&mut self) -> Appearance {
+            Appearance { look: "glass", dark: true, accent: None, reduce_motion: false }
+        }
+        fn is_down(&mut self, _source: Source) -> bool { self.down }
+        fn notchy_fan_count(&mut self) -> usize { 2 }
+        fn notchy_fan(&mut self) -> Vec<FanButton> {
+            vec![
+                Fake::button("settings", true, false, FanRun::Action("settings".into())),
+                Fake::button("nextTrack", false, false, FanRun::Action("nextTrack".into())),
+            ]
+        }
+        fn mascot_fan_count(&mut self, _pill: &str) -> usize { 3 }
+        fn open_mascot_fan(&mut self, _pill: &str) -> Vec<FanButton> { self.music_fan() }
+        fn refresh_mascot_fan(&mut self, _pill: &str) -> Vec<FanButton> { self.music_fan() }
+        fn mascot_status(&mut self, _pill: &str) -> Option<RingLine> {
+            Some(RingLine { text: "A song".into(), translatable: false })
+        }
+        fn mascot_artwork(&mut self, _pill: &str) -> Option<String> { Some("cover".into()) }
+        fn warm(&mut self, pill: &str) { self.warmed.push(pill.into()); }
+        fn show(&mut self, snapshot: &RingSnapshot) { self.shown.push(snapshot.clone()); }
+        fn patch(&mut self, patch: &RingPatch) { self.patches.push(patch.clone()); }
+        fn hide(&mut self, animated: bool) { self.hidden.push(animated); }
+        fn keys(&mut self, on: bool) { self.keys.push(on); }
+        fn sound(&mut self, name: &str) { self.sounds.push(name.into()); }
+        fn beep(&mut self) { self.beeps += 1; }
+        fn run(&mut self, choice: Choice) { self.ran.push(choice); }
+        fn run_kept(&mut self, _pill: &str, action: &str) -> Option<RingLine> {
+            self.kept.push(action.into());
+            if action == "volumeDown" {
+                self.volume -= 6;
+                return Some(RingLine { text: format!("Volume {} %", self.volume), translatable: false });
+            }
+            None
+        }
+        fn previous_app(&mut self) {}
+        fn log(&mut self, _line: String) {}
+    }
+
+    const AT: Point = Point { x: 800.0, y: 500.0 };
+
+    /// Where slot `k` of an eight-slot ring sits, `scale` of the way out.
+    fn toward(k: usize, distance: f64) -> Point {
+        let v = geometry::offset(Geometry::new(8).angle_of_slot(k), distance);
+        Point { x: AT.x + v.dx, y: AT.y + v.dy }
+    }
+
+    fn press_at(core: &mut RingCore, host: &mut Fake, p: Point) {
+        let t = host.clock;
+        core.input(host, Input::Press(Source::Middle, p, t));
+    }
+
+    fn release_at(core: &mut RingCore, host: &mut Fake, p: Point) {
+        let t = host.clock;
+        core.input(host, Input::Release(Source::Middle, p, t));
+    }
+
+    fn held() -> (RingCore, Fake) {
+        let mut host = Fake::new();
+        let mut core = RingCore::default();
+        press_at(&mut core, &mut host, AT);
+        (core, host)
+    }
+
+    #[test]
+    fn a_press_opens_the_ring_where_the_pointer_is() {
+        let (core, host) = held();
+        assert!(core.is_open() && !core.is_sticky() && !core.has_keys());
+        let shown = &host.shown[0];
+        assert_eq!((shown.seq, shown.center, shown.end_count), (1, RingPoint { x: 800.0, y: 500.0 }, 3));
+        assert_eq!(shown.slots.len(), 8);
+        assert_eq!(shown.slots[0].as_ref().unwrap().icon.as_deref(), Some("icon:files"));
+        assert_eq!(shown.slots[5].as_ref().unwrap().pill.as_deref(), Some(MUSIC));
+        assert_eq!(shown.hint, "");
+        assert_eq!(host.sounds, ["peek"]);
+    }
+
+    #[test]
+    fn a_flick_and_release_opens_what_was_aimed_at() {
+        let (mut core, mut host) = held();
+        core.tick(&mut host, toward(1, 90.0));
+        assert_eq!(host.last(|p| p.target), Some(Some(1)));
+        host.clock += 0.5;
+        release_at(&mut core, &mut host, toward(1, 90.0));
+        assert!(!core.is_open());
+        assert_eq!(host.hidden, [true]);
+        assert!(matches!(&host.ran[..], [Choice::Open(item)] if item.id == "safari"));
+        assert_eq!(host.sounds, ["peek", "blip"]);
+    }
+
+    #[test]
+    fn a_ring_opened_against_an_edge_keeps_room_for_a_fan() {
+        let mut host = Fake::new();
+        let mut core = RingCore::default();
+        press_at(&mut core, &mut host, Point { x: 3.0, y: 500.0 });
+        assert_eq!(host.shown[0].center.x, Geometry::new(8).placement_radius() + c::SCREEN_MARGIN);
+    }
+
+    #[test]
+    fn resting_on_a_mascot_opens_its_fan() {
+        let (mut core, mut host) = held();
+        core.tick(&mut host, toward(5, 90.0));
+        assert_eq!(host.warmed, [MUSIC]);
+        assert_eq!(host.last(|p| p.detail.clone()).unwrap().unwrap().text, "A song");
+        assert!(host.last(|p| p.fan.clone()).is_none(), "not before the pointer has rested");
+        host.clock += c::FAN_DWELL + 0.01;
+        core.tick(&mut host, toward(5, 90.0));
+        let fan = host.last(|p| p.fan.clone()).unwrap().unwrap();
+        assert_eq!((fan.slot, fan.items.len(), fan.target), (5, 3, None));
+    }
+
+    /// Slot 5's fan, open, with the pointer on its button `k`.
+    fn on_fan_button(k: usize) -> (RingCore, Fake, Point) {
+        let (mut core, mut host) = held();
+        core.tick(&mut host, toward(5, 90.0));
+        host.clock += c::FAN_DWELL + 0.01;
+        core.tick(&mut host, toward(5, 90.0));
+        let g = Geometry::new(8);
+        let v = g.fan_arc(g.angle_of_slot(5), 3, FAN_ITEM)[k];
+        let p = Point { x: AT.x + v.dx, y: AT.y + v.dy };
+        core.tick(&mut host, p);
+        assert_eq!(host.last(|p| p.fan.clone()).unwrap().unwrap().target, Some(k));
+        (core, host, p)
+    }
+
+    #[test]
+    fn a_players_button_runs_and_the_ring_stays() {
+        let (mut core, mut host, p) = on_fan_button(0);
+        host.clock += 0.4;
+        release_at(&mut core, &mut host, p);
+        assert!(core.is_open() && core.is_sticky() && core.has_keys());
+        assert_eq!(host.kept, ["volumeDown"]);
+        assert_eq!(host.last(|p| p.detail.clone()).unwrap().unwrap().text, "Volume 44 %");
+        assert_eq!(host.last(|p| p.hint.clone()).unwrap(), CLICK_TO_CHOOSE);
+        // Pressed in runs: every click is another step.
+        core.click(&mut host, p, false);
+        core.click(&mut host, p, false);
+        assert_eq!(host.kept.len(), 3);
+        assert_eq!(host.last(|p| p.detail.clone()).unwrap().unwrap().text, "Volume 32 %");
+        assert!(host.hidden.is_empty() && host.ran.is_empty());
+    }
+
+    /// The Mac once left the ring on screen here, with nobody holding it.
+    #[test]
+    fn letting_go_on_a_greyed_button_keeps_the_ring_for_clicking() {
+        let mut probe = Fake::new();
+        probe.has_track = false;
+        let (mut core, mut host) = (RingCore::default(), probe);
+        press_at(&mut core, &mut host, AT);
+        core.tick(&mut host, toward(5, 90.0));
+        host.clock += c::FAN_DWELL + 0.01;
+        core.tick(&mut host, toward(5, 90.0));
+        let g = Geometry::new(8);
+        let v = g.fan_arc(g.angle_of_slot(5), 3, FAN_ITEM)[1];
+        let p = Point { x: AT.x + v.dx, y: AT.y + v.dy };
+        core.tick(&mut host, p);
+        host.clock += 0.4;
+        release_at(&mut core, &mut host, p);
+        assert_eq!(host.beeps, 1);
+        assert!(core.is_open() && core.is_sticky(), "still open, and something still listens");
+        assert!(host.kept.is_empty() && host.ran.is_empty() && host.hidden.is_empty());
+        assert!(core.key(&mut host, Key::Escape));
+        assert!(!core.is_open());
+    }
+
+    #[test]
+    fn a_button_that_leaves_closes_the_ring_and_runs() {
+        let (mut core, mut host, p) = on_fan_button(2);
+        host.clock += 0.4;
+        release_at(&mut core, &mut host, p);
+        assert!(!core.is_open());
+        assert_eq!(host.ran, [Choice::Mascot { pill: MUSIC.into(), action: "openInbox".into(), person: None }]);
+        assert_eq!(host.keys, Vec::<bool>::new());
+    }
+
+    #[test]
+    fn a_click_on_the_mascot_with_his_fan_open_opens_his_card() {
+        let (mut core, mut host, p) = on_fan_button(0);
+        host.clock += 0.4;
+        release_at(&mut core, &mut host, p);
+        let on_mascot = toward(5, Geometry::new(8).outer() - 20.0);
+        core.tick(&mut host, on_mascot);
+        core.click(&mut host, on_mascot, false);
+        assert_eq!(host.ran, [Choice::Card(MUSIC.into())]);
+        assert_eq!(host.keys, [true, false]);
+    }
+
+    #[test]
+    fn back_inside_pointing_elsewhere_folds_the_fan() {
+        let (mut core, mut host, _) = on_fan_button(0);
+        core.tick(&mut host, toward(1, 90.0));
+        assert_eq!(host.last(|p| p.fan.clone()), Some(None));
+        assert_eq!(host.last(|p| p.target), Some(Some(1)));
+        assert_eq!(host.last(|p| p.detail.clone()), Some(None));
+    }
+
+    #[test]
+    fn a_quick_press_waits_for_a_click_and_takes_the_keyboard() {
+        let (mut core, mut host) = held();
+        host.clock += 0.1;
+        release_at(&mut core, &mut host, AT);
+        assert!(core.is_sticky() && core.has_keys());
+        assert_eq!(host.keys, [true]);
+        assert_eq!(host.last(|p| p.hint.clone()).unwrap(), CLICK_TO_CHOOSE);
+
+        // Typing narrows the ring and aims at what is left.
+        assert!(core.key(&mut host, Key::Text("ch".into())));
+        assert_eq!(host.last(|p| p.filter.clone()).unwrap(), "ch");
+        assert_eq!(host.last(|p| p.target), Some(Some(2)));
+        let slots = host.last(|p| p.slots.clone()).unwrap();
+        assert!(slots[1].as_ref().unwrap().dimmed && !slots[2].as_ref().unwrap().dimmed);
+
+        assert!(core.key(&mut host, Key::Enter));
+        assert!(matches!(&host.ran[..], [Choice::Open(item)] if item.id == "chrome"));
+        assert_eq!(host.keys, [true, false]);
+    }
+
+    #[test]
+    fn a_trigger_let_go_unheard_is_caught() {
+        let (mut core, mut host) = held();
+        core.tick(&mut host, toward(1, 90.0));
+        host.down = false;
+        host.clock += 1.0;
+        core.tick(&mut host, toward(1, 90.0));
+        assert!(core.is_open(), "one miss is not enough");
+        core.tick(&mut host, toward(1, 90.0));
+        assert!(!core.is_open());
+        assert!(matches!(&host.ran[..], [Choice::Open(item)] if item.id == "safari"));
+    }
+
+    #[test]
+    fn a_right_click_names_the_slot_and_closes_nothing() {
+        let (mut core, mut host) = held();
+        host.clock += 0.1;
+        release_at(&mut core, &mut host, AT);
+        let slot = core.click(&mut host, toward(2, Geometry::new(8).outer() - 20.0), true);
+        assert_eq!(slot, Some(2));
+        assert_eq!(core.item_at(2).unwrap().id, "chrome");
+        assert!(core.is_open());
+        core.choose(&mut host, Choice::Settings);
+        assert!(!core.is_open());
+        assert_eq!(host.ran, [Choice::Settings]);
+    }
+
+    #[test]
+    fn the_page_is_told_nothing_twice() {
+        let (mut core, mut host) = held();
+        core.tick(&mut host, toward(1, 90.0));
+        let told = host.patches.len();
+        core.tick(&mut host, toward(1, 90.0));
+        core.tick(&mut host, toward(1, 91.0));
+        assert_eq!(host.patches.len(), told);
+    }
+}

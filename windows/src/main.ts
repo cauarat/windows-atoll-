@@ -11,6 +11,8 @@ import { refreshConfigured } from "./island/integrations";
 import { registerMediaHandlers } from "./island/media";
 import { registerMessageHandlers } from "./island/messages";
 import { startPillPresence } from "./island/presence";
+import { startRingPills } from "./island/ringPills";
+import type { RingDo } from "./core/appRing/protocol";
 import { Agenda } from "./island/agenda";
 import { Hydration } from "./core/hydrationStore";
 import { Updates } from "./core/updates";
@@ -77,6 +79,10 @@ async function main() {
   // The island resting on another display was clicked (src/replica/): come
   // over and open there.
   await onEvent<string>("summon", (key) => island.summon(key));
+  // The app ring (src-tauri/src/app_ring/): what it chose that is the island's
+  // to run, and its two sounds, which play here like every other.
+  await onEvent<RingDo>("ring-do", (what) => island.ringDo(what));
+  await onEvent<string>("ring-sound", (name) => Sound.play(name));
 
   // The settings window writes preferences; apply them here without a restart.
   await onEvent<Settings>("settings-changed", (s) => {
@@ -110,6 +116,8 @@ async function main() {
   // Who is asleep: Now Playing with nothing playing, a service that cannot be
   // reached. After the handlers above, so it starts from what they report.
   startPillPresence();
+  // After presence: what the ring is told includes who is asleep.
+  startRingPills();
 
   // A meeting is about to start: open on the Agenda with it marked. The sound
   // plays even when the island will not open, so the heads-up is never silent.
