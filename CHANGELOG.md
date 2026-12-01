@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.39 — December 1, 2026
+
+On Windows and Linux, the glass of water now leaves the side tab along with the cue you right-clicked off it. In 0.1.38 it stayed on screen, adrift below the +.
+
+- **Take the water off the tab and the glass goes with it.** The glass, and the focus timer's clock, are drawn on the island itself at the slot the water-and-timer cue holds. With that slot gone they fell back to the place they take on the open bar, which on a standing tab is below the bottom of the column — so a cue you had just taken off left a glass hanging under the +. Both are drawn now only while the cue is on the tab, and come back with it.
+- **The Mac was never affected:** a tab there draws its column and nothing beside it.
+
 ## 0.1.38 — December 1, 2026
 
 Everything on the side tab goes where you drag it, and a right-click takes it off. And on the radial menu every open app says how many windows it has: rest on one and they line up beside the ring, to bring forward the one you want.
