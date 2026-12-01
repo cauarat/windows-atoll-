@@ -186,7 +186,7 @@ struct IslandReplicaView: View {
             : layout.hug == .top ? 0 : layout.hug == .bottom ? H - h : (H - h) / 2
         let (cx, cy, diameter, opacity) = botPosition(
             mode: mode, view: .overview, islandW: w, islandH: h, uploadProgress: 0,
-            hasNotch: layout.inNotch)
+            hasNotch: layout.inNotch, tabMochiSlot: state.tabMochiSlot)
         let resting = IslandRestingLayout(width: w, height: h)
 
         // Hidden in a notch, there is nothing to see — and nothing to draw.

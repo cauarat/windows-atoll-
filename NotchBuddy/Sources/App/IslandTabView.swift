@@ -94,9 +94,14 @@ struct IslandTabContent: View {
     }
 }
 
-/// The card the "+" opens: everything the ring can hold, a row each, pinning
-/// it to the tab or taking it off. Island-styled and drawn here rather than
-/// an `NSMenu`, so the Windows and Linux tab can draw the same card.
+/// The card the "+" opens: everything the tab can hold, a row each, with a
+/// tick for what is on it. Island-styled and drawn here rather than an
+/// `NSMenu`, so the Windows and Linux tab can draw the same card.
+///
+/// Three groups, in the order the column is built: what the tab is made of —
+/// Mochi, the cue, the other characters — then the built-ins, then the pills.
+/// Untick a row and the slot goes, which is what a right-click on it does;
+/// tick it and it comes back where the order left it.
 struct IslandTabPickerView: View {
     @ObservedObject var state: AppState
     /// Read only to redraw: the Agenda's row comes and goes with this switch,
@@ -108,26 +113,34 @@ struct IslandTabPickerView: View {
     static var builtIns: [IslandEdgeAction] { IslandEdgeAction.allCases.filter { $0.isAvailable && $0.pinsToTab } }
     static var pills: [PillDefinition] { PillCatalog.available.filter { AppState.tabCanPin($0.id) } }
 
+    /// What the tab is made of, by slot key: Mochi, the cue, and every other
+    /// character the column can hold — the slots a right-click takes off and
+    /// this card puts back. The "+" is not one of them: it is the way back.
+    static func ownRows(_ state: AppState) -> [IslandTabLayout.Slot] {
+        var rows: [IslandTabLayout.Slot] = [.mochi, .cue]
+        rows += state.tabCharacterIDs.prefix(IslandTabLayout.maxCharacters)
+            .map(IslandTabLayout.Slot.character)
+        return rows
+    }
+
     /// How big the card is for the rows it has today: what the layout places
     /// and the controller's click-through reads.
-    static func size() -> CGSize {
-        IslandTabLayout.pickerSize(rows: builtIns.count + pills.count, dividers: 1)
+    static func size(_ state: AppState) -> CGSize {
+        IslandTabLayout.pickerSize(rows: ownRows(state).count + builtIns.count + pills.count, dividers: 2)
     }
 
     var body: some View {
         let _ = agendaEnabled
         VStack(alignment: .leading, spacing: 0) {
-            Text("Pin to the tab")
+            Text("On the tab")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundColor(Color(hex: "#F5F6F8").opacity(0.55))
                 .frame(height: IslandTabLayout.pickerHeader)
                 .padding(.horizontal, 8)
+            ForEach(Self.ownRows(state), id: \.key) { slot in ownRow(slot) }
+            divider
             ForEach(Self.builtIns) { a in row(a.rawValue) }
-            Rectangle()
-                .fill(Color.white.opacity(0.06))
-                .frame(height: 1)
-                .padding(.vertical, (IslandTabLayout.pickerDivider - 1) / 2)
-                .padding(.horizontal, 8)
+            divider
             ForEach(Self.pills, id: \.id) { def in row(def.id) }
         }
         .padding(IslandTabLayout.pickerInset)
@@ -138,18 +151,81 @@ struct IslandTabPickerView: View {
         .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
     }
 
+    private var divider: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.06))
+            .frame(height: 1)
+            .padding(.vertical, (IslandTabLayout.pickerDivider - 1) / 2)
+            .padding(.horizontal, 8)
+    }
+
+    /// What the tab is made of: a character draws his own face, the cue the
+    /// clock it shares with the glass.
+    private func ownRow(_ slot: IslandTabLayout.Slot) -> some View {
+        let key = slot.key
+        return shell(key: key, on: !state.tabHidden.contains(key),
+                     title: Self.ownTitle(slot, state: state)) {
+            Group {
+                switch slot {
+                case .cue:
+                    Image(systemName: IslandEdgeAction.timer.icon)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Color(hex: IslandEdgeAction.timer.colorHex))
+                default:
+                    MiniBotCanvasView(task: state.tabTask(for: Self.ownCharacterID(slot, state: state)))
+                        .frame(width: 16 / 0.6, height: 16 / 0.6)
+                }
+            }
+            // The canvas is wider than the body it draws — the engine fills
+            // 60 % of it — so it is cut back to the row's 16, as the disc
+            // cuts a worn character back to its own.
+            .frame(width: 16, height: 16)
+            .clipped()
+        } tap: {
+            if state.tabHidden.contains(key) { state.showTabSlot(key: key) } else { state.hideTabSlot(slot) }
+        }
+    }
+
+    /// What a row of the first group is called: Mochi by the character he is
+    /// wearing, the cue by what takes its slot.
+    static func ownTitle(_ slot: IslandTabLayout.Slot, state: AppState) -> String {
+        switch slot {
+        case .cue: return "Timer and water"
+        case .character(let id): return state.tabTask(for: id).name
+        default:
+            return state.tabCharacter == AppState.tabCharacterAutomatic
+                ? "Mochi" : state.tabTask(for: state.tabCharacter).name
+        }
+    }
+
+    /// Whose face a row of the first group draws.
+    private static func ownCharacterID(_ slot: IslandTabLayout.Slot, state: AppState) -> String {
+        if case .character(let id) = slot { return id }
+        return state.tabCharacter == AppState.tabCharacterAutomatic
+            ? (state.focusTask?.id ?? PillCatalog.claudeCodeID) : state.tabCharacter
+    }
+
     private func row(_ action: String) -> some View {
-        let pinned = state.tabPinned.contains(action)
-        let hovering = hoveringRow == action
-        return Button {
+        shell(key: action, on: state.tabPinned.contains(action),
+              title: IslandEdgeDisc.title(for: action)) {
+            // The ring's disc, in miniature: the same mark the tab will show.
+            IslandEdgeDisc(action: action)
+                .scaleEffect(16 / IslandEdgeLayout.diameter)
+                .frame(width: 16, height: 16)
+        } tap: {
             toggle(action)
-        } label: {
+        }
+    }
+
+    /// One row: its mark, its name, and the tick that says it is on the tab.
+    private func shell<Mark: View>(key: String, on: Bool, title: String,
+                                   @ViewBuilder mark: () -> Mark,
+                                   tap: @escaping () -> Void) -> some View {
+        let hovering = hoveringRow == key
+        return Button(action: tap) {
             HStack(spacing: 10) {
-                // The ring's disc, in miniature: the same mark the tab will show.
-                IslandEdgeDisc(action: action)
-                    .scaleEffect(16 / IslandEdgeLayout.diameter)
-                    .frame(width: 16, height: 16)
-                Text(loc: IslandEdgeDisc.title(for: action))
+                mark()
+                Text(loc: title)
                     .font(.system(size: 12.5))
                     .foregroundColor(Color(hex: "#F5F6F8").opacity(0.85))
                     .lineLimit(1)
@@ -157,7 +233,7 @@ struct IslandTabPickerView: View {
                 Image(systemName: "checkmark")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(Color(hex: "#F5F6F8"))
-                    .opacity(pinned ? 1 : 0)
+                    .opacity(on ? 1 : 0)
             }
             .padding(.horizontal, 8)
             .frame(height: IslandTabLayout.pickerRow)
@@ -167,7 +243,7 @@ struct IslandTabPickerView: View {
         }
         .buttonStyle(.plain)
         .onHover { h in
-            if h { hoveringRow = action } else if hoveringRow == action { hoveringRow = nil }
+            if h { hoveringRow = key } else if hoveringRow == key { hoveringRow = nil }
         }
     }
 

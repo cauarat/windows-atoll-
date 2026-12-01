@@ -13,7 +13,7 @@
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WRITE = process.argv.includes("--write");
@@ -110,7 +110,10 @@ const OUTPUTS = (catalog) => [
   [join("windows", "src-tauri", "src", "i18n_generated.rs"), rustFile(catalog)],
 ];
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run, not imported. Spelt with `pathToFileURL` rather than `file://` +
+// the path: on Windows argv[1] is `C:\...`, which never matched, so the
+// generator exited 0 having written nothing.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const catalog = loadCatalog();
   let stale = [];
   for (const [rel, body] of OUTPUTS(catalog)) {

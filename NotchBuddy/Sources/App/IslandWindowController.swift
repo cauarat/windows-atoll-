@@ -385,7 +385,7 @@ final class IslandWindowController: NSWindowController {
               let side = state.islandPlacement.anchor.dock?.side,
               let slot = state.tabSlots.firstIndex(of: .add) else { return nil }
         let island = panel.currentIslandFrame(nw: notchW, nh: notchH)
-        let size = IslandTabPickerView.size()
+        let size = IslandTabPickerView.size(state)
         // The work area, island-local and y-down, as the layout wants it.
         let within = state.islandPlacement.workInPanel
             .offsetBy(dx: -island.minX, dy: -(panel.frame.height - island.maxY))
@@ -395,31 +395,54 @@ final class IslandWindowController: NSWindowController {
                       width: size.width, height: size.height)
     }
 
-    // MARK: - Moving a pinned button along the tab
+    // MARK: - Moving a button along the tab
     //
     // A dock's buttons are arranged on the dock: press one, drag it up or
-    // down, let go. `IslandTabLayout` says where it lands and who steps aside;
-    // `IslandTabContent` draws it; this wires the press.
+    // down, let go. Every slot but the "+" answers, Mochi and the cue
+    // included, so the tab is carried by its handle, its shoulders or the "+"
+    // instead. `IslandTabLayout` says where a button lands and who steps
+    // aside; `IslandTabContent` draws it; this wires the press.
 
-    /// The pinned button under a press on a resting tab, when the tab has
-    /// two or more to arrange; nil anywhere else, where the press is a carry.
+    /// The slot under a press on a resting tab, when the tab has two or more
+    /// to arrange; nil anywhere else, where the press is a carry. Every slot
+    /// but the "+" answers — Mochi, the cue, a character, a pinned button —
+    /// so the whole column can be put in order by hand.
     private func movableSlot(at local: CGPoint) -> Int? {
+        guard let i = tabSlot(at: local) else { return nil }
+        let slots = state.tabSlots
+        guard slots[i] != .add, IslandTabLayout.movableRange(in: slots) != nil else { return nil }
+        return i
+    }
+
+    /// Which slot of a resting tab a press in panel coordinates is on, with
+    /// the open picker — a card of its own, over the screen — taken out.
+    private func tabSlot(at local: CGPoint) -> Int? {
         guard state.isEnabled, state.islandPlacement.form == .tab, state.mode == .compact,
               !state.islandPlacement.isCarried, let panel = window as? IslandPanel else { return nil }
         if let picker = pickerRectInPanel(), picker.contains(local) { return nil }
         let island = panel.currentIslandFrame(nw: notchW, nh: notchH)
         let p = CGPoint(x: local.x - island.minX, y: island.maxY - local.y)
+        return IslandTabLayout.slot(at: p, slots: state.tabSlots.count)
+    }
+
+    /// A right-click on a slot takes it off the tab, there and then: the
+    /// column closes up and the "+" card holds the tick it comes back by.
+    /// The "+" itself is that way back, so it keeps its own clicks.
+    private func tabRightClick(at local: CGPoint) -> Bool {
+        guard let i = tabSlot(at: local) else { return false }
         let slots = state.tabSlots
-        guard let i = IslandTabLayout.slot(at: p, slots: slots.count),
-              case .pinned = slots[i], IslandTabLayout.pinnedRange(in: slots) != nil else { return nil }
-        return i
+        guard IslandTabLayout.removable(slots[i]) else { return false }
+        cancelTabDrag()
+        state.hideTabSlot(slots[i])
+        SoundEngine.shared.play("pop")
+        return true
     }
 
     /// Every drag event of such a press: past the threshold the button lifts
     /// and follows the pointer along the column, the others stepping aside.
     private func tabDragMoved(_ press: (slot: Int, at: CGPoint)) {
         guard let panel = window as? IslandPanel,
-              let run = IslandTabLayout.pinnedRange(in: state.tabSlots) else { return }
+              let run = IslandTabLayout.movableRange(in: state.tabSlots) else { return }
         let mouse = simulatedMouse ?? NSEvent.mouseLocation
         let island = panel.currentIslandFrame(nw: notchW, nh: notchH)
         // Island-local, y-down, like `IslandTabLayout`.
@@ -434,8 +457,8 @@ final class IslandWindowController: NSWindowController {
             fsm.cancelTimers()
         }
         let next = IslandTabLayout.Drag(from: press.slot,
-                                        y: IslandTabLayout.dragY(y, pinned: run),
-                                        to: IslandTabLayout.dropIndex(y: y, pinned: run))
+                                        y: IslandTabLayout.dragY(y, run: run),
+                                        to: IslandTabLayout.dropIndex(y: y, run: run))
         if state.tabDrag != next { state.tabDrag = next }
     }
 
@@ -448,7 +471,7 @@ final class IslandWindowController: NSWindowController {
         tabPress = nil
         guard let drag = state.tabDrag else { return false }
         state.tabDrag = nil
-        state.moveTabPin(from: drag.from, to: drag.to)
+        state.moveTabSlot(from: drag.from, to: drag.to)
         return true
     }
 
@@ -1796,6 +1819,14 @@ final class IslandWindowController: NSWindowController {
 
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             guard let self else { return event }
+            // Control-click is a right-click on a trackpad, and AppKit
+            // delivers it as this event rather than a `.rightMouseDown`: on a
+            // tab's slot it takes the slot off, and the press is spent.
+            let spent = MainActor.assumeIsolated { () -> Bool in
+                event.modifierFlags.contains(.control) && event.window === self.window
+                    && self.tabRightClick(at: event.locationInWindow)
+            }
+            if spent { return nil }
             MainActor.assumeIsolated {
                 // A press anywhere but on the open picker closes it, as it
                 // would a menu. On the "+" itself the release must not open
@@ -1839,6 +1870,18 @@ final class IslandWindowController: NSWindowController {
                 NotificationCenter.default.post(name: .triggerSlap, object: nil)
             }
             return event
+        }
+        // A right-click on a docked tab takes the slot under it off: the
+        // dock's own way of saying "not this one". Swallowed when it lands on
+        // a slot, so nothing else reads it as a press on the island; anywhere
+        // else it is passed on untouched.
+        NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] event in
+            guard let self else { return event }
+            return MainActor.assumeIsolated { () -> NSEvent? in
+                guard event.window === self.window,
+                      self.tabRightClick(at: event.locationInWindow) else { return event }
+                return nil
+            }
         }
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDragged) { [weak self] event in
             guard let self else { return event }
@@ -2251,7 +2294,8 @@ final class IslandWindowController: NSWindowController {
         let (cx, cy, diameter, _) = botPosition(mode: s.mode, view: s.view,
                                                   islandW: islandW, islandH: islandH,
                                                   uploadProgress: s.uploadProgress, hasNotch: s.drawsInNotch,
-                                                  home: s.homeContent, player: s.homeShowsPlayer)
+                                                  home: s.homeContent, player: s.homeShowsPlayer,
+                                                  tabMochiSlot: s.tabMochiSlot)
         let radius = (diameter / 0.6) / 2
         // botPosition cy is from the island's TOP; AppKit counts up from the
         // bottom, so the island's own top edge is what cy is measured off.

@@ -730,7 +730,32 @@ final class AppState: ObservableObject {
         return PillCatalog.definition(for: id) != nil
     }
 
-    /// A pinned button being dragged along the tab, while it is. Never stored.
+    /// The column as the user dragged it into shape, top to bottom, by slot
+    /// key (`IslandTabLayout.Slot.key`) — Mochi and the cue and the
+    /// characters as well as the pinned buttons, because every one of them
+    /// can be taken hold of and moved. The "+" is never in it: it is always
+    /// last. A key this does not name is new since the last drag and goes to
+    /// the end, where a freshly pinned button has always gone.
+    @Published var tabOrder: [String] = SettingsDefaults.tabOrder {
+        didSet {
+            if let data = try? JSONEncoder().encode(tabOrder) {
+                UserDefaults.standard.set(data, forKey: "tabOrder")
+            }
+        }
+    }
+
+    /// What was right-clicked off the tab, by slot key: Mochi, the cue, a
+    /// character. A pinned button is taken off by unpinning it instead, so
+    /// one tick in the "+" card says whether it is there — never two.
+    @Published var tabHidden: [String] = SettingsDefaults.tabHidden {
+        didSet {
+            if let data = try? JSONEncoder().encode(tabHidden) {
+                UserDefaults.standard.set(data, forKey: "tabHidden")
+            }
+        }
+    }
+
+    /// A button being dragged along the tab, while it is. Never stored.
     @Published var tabDrag: IslandTabLayout.Drag? = nil
 
     /// The card the "+" opens, while it is up. Never stored.
@@ -744,27 +769,76 @@ final class AppState: ObservableObject {
         let known = tabPinned.filter {
             Self.tabCanPin($0) && (IslandEdgeAction(rawValue: $0)?.isAvailable ?? true)
         }
-        let wearer = tabCharacter == Self.tabCharacterAutomatic ? focusTask?.id : tabCharacter
-        let characters = tabShowsAllCharacters && !hideCharacters
-            ? tasks.map(\.id).filter { $0 != wearer } : []
         let cue = FocusTimer.shared.isActive
             || (HydrationStore.shared.enabled && HydrationStore.shared.awaiting)
-        return IslandTabLayout.slots(pinned: known, characters: characters, cue: cue)
+        return IslandTabLayout.slots(pinned: known, characters: tabCharacterIDs, cue: cue,
+                                     hidden: tabHidden, order: tabOrder)
     }
 
-    /// A pinned button let go in another slot: the list follows the column.
-    /// What is pinned but not drawn — a built-in switched off — goes to the
-    /// end, where it comes back once it is drawn again.
-    func moveTabPin(from: Int, to: Int) {
+    /// The other characters the column can hold, hidden ones included: every
+    /// task but the one the tab itself wears. The "+" card lists them too, so
+    /// one that was right-clicked away has a tick to come back by.
+    var tabCharacterIDs: [String] {
+        guard tabShowsAllCharacters, !hideCharacters else { return [] }
+        let wearer = tabCharacter == Self.tabCharacterAutomatic ? focusTask?.id : tabCharacter
+        return tasks.map(\.id).filter { $0 != wearer }
+    }
+
+    /// Which slot Mochi stands in, or nil when he has been taken off the tab:
+    /// where `botPosition` draws the island's own character on a docked tab.
+    ///
+    /// While a button is being dragged this is where he *draws* — stepping
+    /// aside with the others — and when he is the one in hand it is the slot
+    /// he would land in, `tabMochiDragY` holding his centre until he does.
+    var tabMochiSlot: Int? {
+        guard let i = tabSlots.firstIndex(of: .mochi) else { return nil }
+        guard let drag = tabDrag else { return i }
+        return IslandTabLayout.drawnIndex(i, drag: drag)
+    }
+
+    /// Mochi's centre while he is the button in hand — island-local, y down,
+    /// as `IslandTabLayout` counts. Nil whenever he is not: a slot's own
+    /// centre is the answer then.
+    var tabMochiDragY: CGFloat? {
+        guard let drag = tabDrag, tabSlots.firstIndex(of: .mochi) == drag.from else { return nil }
+        return drag.y
+    }
+
+    /// A button let go in another slot: the column follows the pointer, and
+    /// the order is kept by key, so Mochi and the cue and the characters move
+    /// as freely as the pinned buttons do.
+    ///
+    /// What is not drawn — a built-in switched off, a task that has ended —
+    /// keeps its place in the order and comes back to it.
+    func moveTabSlot(from: Int, to: Int) {
         let slots = tabSlots
-        guard let run = IslandTabLayout.pinnedRange(in: slots) else { return }
-        let shown = slots.compactMap { slot -> String? in
-            if case .pinned(let id) = slot { return id }
-            return nil
-        }
+        guard let run = IslandTabLayout.movableRange(in: slots) else { return }
+        let shown = slots[run].map(\.key)
         let next = IslandTabLayout.reordered(shown, from: from, to: to, run: run)
         guard next != shown else { return }
-        tabPinned = next + tabPinned.filter { !shown.contains($0) }
+        let drawn = Set(next)
+        tabOrder = next + tabOrder.filter { !drawn.contains($0) }
+        // Settings reads the pinned list top to bottom, so it follows too.
+        let pinned = next.compactMap(IslandTabLayout.pinnedID(ofKey:))
+        let moved = Set(pinned)
+        tabPinned = pinned + tabPinned.filter { !moved.contains($0) }
+    }
+
+    /// Right-clicked on the tab: the slot goes, there and then. A pinned
+    /// button is unpinned — one tick in the "+" card, not two — and anything
+    /// else is put away by key, which the same card ticks back.
+    func hideTabSlot(_ slot: IslandTabLayout.Slot) {
+        guard IslandTabLayout.removable(slot) else { return }
+        if case .pinned(let id) = slot {
+            tabPinned.removeAll { $0 == id }
+            return
+        }
+        if !tabHidden.contains(slot.key) { tabHidden.append(slot.key) }
+    }
+
+    /// Its row in the "+" card, ticked again: back where the order left it.
+    func showTabSlot(key: String) {
+        tabHidden.removeAll { $0 == key }
     }
 
     /// The task a tab slot draws a character for: the loaded one, or a stand-in
@@ -1106,6 +1180,10 @@ final class AppState: ObservableObject {
         if let v = ud.string(forKey: "tabCharacter") { tabCharacter = v }
         if let d = ud.data(forKey: "tabMascots"),
            let a = try? JSONDecoder().decode([String].self, from: d) { tabMascots = a }
+        if let d = ud.data(forKey: "tabOrder"),
+           let a = try? JSONDecoder().decode([String].self, from: d) { tabOrder = a }
+        if let d = ud.data(forKey: "tabHidden"),
+           let a = try? JSONDecoder().decode([String].self, from: d) { tabHidden = a }
         if let v = ud.object(forKey: "islandSnow") as? Bool { islandSnow = v }
         if let v = ud.object(forKey: "christmasMusic") as? Bool { christmasMusic = v }
         showAgentsPanel = ud.bool(forKey: "showAgentsPanel")

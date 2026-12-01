@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.37 — December 1, 2026
+
+Everything on the side tab goes where you drag it, and a right-click takes it off — Mochi and the glass of water included, not just the pinned buttons.
+
+- **Drag any of them.** Press Mochi, the water, a character or a button and move it up or down the column; the rest step aside and it stays where you let go. The tab itself is carried by the handle under it, or by either end.
+- **Right-click one and it leaves the tab**, there and then.
+- **The "+" is the way back.** It now lists everything the tab can hold, ticked for what is on it, so anything you took off returns where you had dragged it.
+- **Chat on the side tab**, and on the ring around the island: the same door as the chat tab in the island's header.
+
+**In more detail**
+
+- **Everything on the tab is arranged on the tab.** Only the pinned buttons could be moved before; Mochi, the glass of water and the other characters were fixed at the top of the column. Now every one of them is pressed and dragged, and the column remembers the order you put them in. Because Mochi is something you arrange now, he no longer carries the tab: the handle under it does, as do its two ends and the "+".
+- **Taking one off.** Right-click it — on a Mac, Ctrl-click does the same. A pinned button is unpinned, and Mochi, the water-and-timer cue or a character is put away. Over an open card a right-click is left alone, where it belongs to whatever you were reaching for.
+- **The "+" card.** Three groups now: what the tab is made of (Mochi, the cue, your other characters), the buttons, and the pills. One row each, with a tick when it is on the tab. Untick a row and the slot goes; tick it and it comes back where the order left it.
+- **Chat.** It opens your own chat, or ChatGPT's page inside Notchy when you have asked for that in Settings → ChatGPT — the same choice the header's chat tab makes, so the two can never disagree.
+
 ## 0.1.36 — November 30, 2026
 
 The radial menu comes to Windows and Linux, and from it you can write to somebody: click a person on Mattermost's or Ato's mascot and a card like the one a message arrives on opens, ready for what you want to say.

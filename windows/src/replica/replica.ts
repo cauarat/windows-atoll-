@@ -152,7 +152,13 @@ export class Replica {
     const was = this.target;
     const t = replicaTarget(layout, resting.mode, resting.tabSlots.length || DEFAULT_TAB_SLOTS);
     this.target = t;
-    this.bot = botPosition(t.mode, "overview", t.h, 0, "automatic", false, t.form);
+    // Mochi stands wherever the live island's column puts him, which is
+    // whatever it last pushed over (`AppState.tabMochiSlot`). Before the
+    // first push there is no column to read: the first slot, as ever.
+    const mochiAt = resting.tabSlots.length === 0
+      ? 0 : resting.tabSlots.findIndex((slot) => slot.kind === "mochi");
+    this.bot = botPosition(t.mode, "overview", t.h, 0, "automatic", false, t.form,
+                           mochiAt < 0 ? null : mochiAt);
     const hide = State.settings.hideCharacters;
     this.mochi = showsMochi(t.mode, this.bot, hide);
     this.content = compactContent(t.mode, resting, hide);

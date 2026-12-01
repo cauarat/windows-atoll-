@@ -33,6 +33,8 @@ export const RING_MARKS: Record<string, string> = {
   settings: ICONS.gear,
   hydration: ICONS.drop,
   agenda: ICONS.calendar,
+  // The header tab's own mark, so the button and the tab read as one door.
+  chat: ICONS.chatSparkle,
 };
 
 /** The name a disc goes by: the pill's, or the built-in's title — `IslandEdgeDisc.title`. */

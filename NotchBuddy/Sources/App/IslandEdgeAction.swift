@@ -12,6 +12,10 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
     /// Were tabs in the island's header. They hang underneath it now, which is
     /// why a fresh ring deals them onto `.bottom` (`IslandEdgeLayout.defaults`).
     case hydration, agenda
+    /// The chat tab, as a button: the built-in chat, or ChatGPT's own page
+    /// when that is what the user asked for — `AppState.chatTabView` makes
+    /// the choice, so the button and the header tab can never disagree.
+    case chat
 
     var id: String { rawValue }
 
@@ -24,6 +28,7 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
         case .site:      return NotchSite.hostLabel
         case .hydration: return "Hydration"
         case .agenda:    return "Agenda"
+        case .chat:      return "Chat"
         }
     }
 
@@ -36,6 +41,9 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
         case .site:      return "globe"
         case .hydration: return "drop.fill"
         case .agenda:    return "calendar"
+        // Drawn, not a symbol: `IslandEdgeDisc` puts the header tab's own
+        // sparkle bubble on this one. The name is the net under it.
+        case .chat:      return "bubble.left.and.text.bubble.right.fill"
         }
     }
 
@@ -49,6 +57,9 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
         // Hydration's colour in Settings; the Agenda card's own accent.
         case .hydration: return "#22D3EE"
         case .agenda:    return "#38BDF8"
+        // The island's own white, as the Notifications pill wears: the chat
+        // stands for no brand, whichever one is answering behind it.
+        case .chat:      return "#F5F6F8"
         }
     }
 
@@ -107,6 +118,11 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
             show(.hydration)
         case .agenda:
             show(.agenda)
+        case .chat:
+            // Opens the way the site does — a notification's own route — so a
+            // press on a resting tab brings the island up on the chat rather
+            // than on Home and then over to it.
+            NotificationCenter.default.post(name: .hookExpand, object: AppState.shared.chatTabView)
         }
     }
 

@@ -293,43 +293,67 @@ enum IslandTabLayout {
         }
     }
 
+    /// Whether a slot can be taken off the tab with a right-click, and put
+    /// back by its row in the "+" card: everything but the "+" itself, which
+    /// is the way back.
+    static func removable(_ slot: Slot) -> Bool { slot != .add }
+
     /// The column, top to bottom: Mochi, the cue if one waits, the other
     /// characters, what is pinned, the "+". Never more than `maxSlots`, and
     /// the "+" is always last — what is cut is cut from before it.
-    static func slots(pinned: [String], characters: [String], cue: Bool) -> [Slot] {
+    ///
+    /// `hidden` is what was right-clicked off the tab, by slot key; `order`
+    /// is the column as it was last dragged into shape, also by key. A pinned
+    /// button that is taken off is taken out of `pinned` instead, so its tick
+    /// goes out of the "+" card with it.
+    static func slots(pinned: [String], characters: [String], cue: Bool,
+                      hidden: [String] = [], order: [String] = []) -> [Slot] {
         var out: [Slot] = [.mochi]
         if cue { out.append(.cue) }
         out += characters.prefix(maxCharacters).map(Slot.character)
         out += pinned.map(Slot.pinned)
+        if !hidden.isEmpty {
+            let away = Set(hidden)
+            out = out.filter { !away.contains($0.key) }
+        }
+        out = ordered(out, by: order)
         if out.count > maxSlots - 1 { out = Array(out.prefix(maxSlots - 1)) }
         out.append(.add)
         return out
     }
 
-    // MARK: – Moving a pinned button along the column
-    //
-    // A dock's buttons are arranged on the dock: press one, drag it up or
-    // down, let go. The pinned buttons are one contiguous run of the column,
-    // after the characters and before the "+", and a button never leaves it.
-
-    /// The run of pinned slots, or nil with fewer than two: one button has
-    /// nowhere to go, so a press on it carries the tab as a press on any
-    /// other slot does.
-    static func pinnedRange(in slots: [Slot]) -> Range<Int>? {
-        var lo: Int? = nil
-        var hi = -1
-        for (i, s) in slots.enumerated() {
-            if case .pinned = s {
-                if lo == nil { lo = i }
-                hi = i
-            }
+    /// The column in the order it was dragged into: what `order` names, in
+    /// its order, then everything it has never seen — a button pinned since
+    /// the last drag, a task that has just started — at the end, where a
+    /// freshly pinned button has always gone.
+    static func ordered(_ slots: [Slot], by order: [String]) -> [Slot] {
+        guard !order.isEmpty else { return slots }
+        var rest = slots
+        var out: [Slot] = []
+        for key in order {
+            guard let i = rest.firstIndex(where: { $0.key == key }) else { continue }
+            out.append(rest.remove(at: i))
         }
-        guard let lo, hi > lo else { return nil }
-        return lo..<(hi + 1)
+        return out + rest
     }
 
-    /// A pinned button on the move: the slot it came from, where its centre
-    /// is now (island-local, y down), and the slot it would land in.
+    // MARK: – Moving a button along the column
+    //
+    // A dock's buttons are arranged on the dock: press one, drag it up or
+    // down, let go. Every slot but the "+" can be moved — Mochi, the cue, a
+    // character, a pinned button — and none of them can pass the "+", which
+    // is always last.
+
+    /// The run a button can be dragged along: the whole column above the "+",
+    /// or nil with fewer than two in it — one button has nowhere to go, so a
+    /// press on it carries the tab as a press on any other slot does.
+    static func movableRange(in slots: [Slot]) -> Range<Int>? {
+        let n = slots.count - (slots.last == .add ? 1 : 0)
+        return n > 1 ? 0..<n : nil
+    }
+
+    /// A button on the move: the slot it came from, where its centre is now
+    /// (island-local, y down), and the slot it would land in.
     struct Drag: Equatable, Sendable {
         var from: Int
         var y: CGFloat
@@ -338,7 +362,7 @@ enum IslandTabLayout {
 
     /// The slot a dragged button lands in: the one of the run whose centre is
     /// nearest `y`, never outside it.
-    static func dropIndex(y: CGFloat, pinned run: Range<Int>) -> Int {
+    static func dropIndex(y: CGFloat, run: Range<Int>) -> Int {
         let first = slotCenter(run.lowerBound).y
         let i = run.lowerBound + Int(((y - first) / pitch).rounded())
         return min(max(i, run.lowerBound), run.upperBound - 1)
@@ -346,7 +370,7 @@ enum IslandTabLayout {
 
     /// Where the dragged button's centre draws: under the pointer, kept
     /// within half a pitch of the run's ends so it never leaves the column.
-    static func dragY(_ y: CGFloat, pinned run: Range<Int>) -> CGFloat {
+    static func dragY(_ y: CGFloat, run: Range<Int>) -> CGFloat {
         min(max(y, slotCenter(run.lowerBound).y - pitch / 2), slotCenter(run.upperBound - 1).y + pitch / 2)
     }
 
@@ -360,15 +384,23 @@ enum IslandTabLayout {
         return i
     }
 
-    /// The pinned list after the drop. `from` and `to` are slots of the
-    /// column; `run` says where the list starts in it.
-    static func reordered(_ pinned: [String], from: Int, to: Int, run: Range<Int>) -> [String] {
+    /// The list after the drop — the column's keys, or any list laid along
+    /// `run`. `from` and `to` are slots of the column; `run` says where the
+    /// list starts in it.
+    static func reordered(_ list: [String], from: Int, to: Int, run: Range<Int>) -> [String] {
         let a = from - run.lowerBound
         let b = to - run.lowerBound
-        guard a != b, pinned.indices.contains(a), pinned.indices.contains(b) else { return pinned }
-        var next = pinned
+        guard a != b, list.indices.contains(a), list.indices.contains(b) else { return list }
+        var next = list
         let item = next.remove(at: a)
         next.insert(item, at: b)
         return next
+    }
+
+    /// The id a pinned slot's key carries, or nil for any other key: the way
+    /// back from a column of keys to the pinned list.
+    static func pinnedID(ofKey key: String) -> String? {
+        let mark = "pinned:"
+        return key.hasPrefix(mark) ? String(key.dropFirst(mark.count)) : nil
     }
 }

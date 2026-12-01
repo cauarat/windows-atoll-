@@ -95,3 +95,10 @@ slots	integration_mattermost	x	1	mochi,cue,character:x,pinned:integration_matter
 slots	-	a,b,c,d,e	0	mochi,character:a,character:b,character:c,character:d,add
 slots	p0,p1,p2,p3,p4,p5,p6,p7,p8,p9,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19	-	0	mochi,pinned:p0,pinned:p1,pinned:p2,pinned:p3,pinned:p4,pinned:p5,pinned:p6,pinned:p7,pinned:p8,pinned:p9,add
 slots	timer,hydration	a,b	1	mochi,cue,character:a,character:b,pinned:timer,pinned:hydration,add
+arranged	a,b	x	1	cue,character:x	-	mochi,pinned:a,pinned:b,add
+arranged	a	-	0	mochi	-	pinned:a,add
+arranged	a,b	-	1	-	pinned:b,mochi,cue,pinned:a	pinned:b,mochi,cue,pinned:a,add
+arranged	a,b	-	0	-	pinned:b,mochi	pinned:b,mochi,pinned:a,add
+arranged	a	-	0	-	cue,pinned:gone,pinned:a	pinned:a,mochi,add
+arranged	a,b	x	1	mochi	pinned:b,cue	pinned:b,cue,character:x,pinned:a,add
+arranged	p0,p1,p2,p3,p4,p5,p6,p7,p8,p9,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19	-	1	mochi	pinned:p9,cue	pinned:p9,cue,pinned:p0,pinned:p1,pinned:p2,pinned:p3,pinned:p4,pinned:p5,pinned:p6,pinned:p7,pinned:p8,add

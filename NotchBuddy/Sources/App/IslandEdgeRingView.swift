@@ -147,6 +147,12 @@ struct IslandEdgeDisc: View {
                 // a mark that inverts for dark surfaces has to be told; one
                 // with fixed colours ignores it.
                 .environment(\.colorScheme, .dark)
+        } else if builtIn == .chat {
+            // The header tab's own mark, so the button and the tab read as
+            // one door. A path, so no initial underneath it.
+            ChatSparkleIcon(width: Self.logoSide)
+                .foregroundColor(tint)
+                .background(Circle().fill(Color(hex: "#0E0F11")).frame(width: 22, height: 22))
         } else if builtIn == .site {
             // The site has a mark of its own, so it draws that instead of a
             // symbol. No initial underneath, for the same reason the pill

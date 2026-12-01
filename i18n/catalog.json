@@ -835,9 +835,17 @@
     "es": "Todavía no hay nada fijado.",
     "pt-BR": "Nada fixado ainda."
   },
-  "Pin to the tab": {
-    "es": "Fijar en la pestaña",
-    "pt-BR": "Fixar na aba"
+  "On the tab": {
+    "es": "En la pestaña",
+    "pt-BR": "Na aba"
+  },
+  "Mochi": {
+    "es": "Mochi",
+    "pt-BR": "Mochi"
+  },
+  "Timer and water": {
+    "es": "Temporizador y agua",
+    "pt-BR": "Timer e água"
   },
   "%lld s": {
     "es": "%lld s",
