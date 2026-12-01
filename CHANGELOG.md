@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.37 — December 1, 2026
+## 0.1.38 — December 1, 2026
 
 Everything on the side tab goes where you drag it, and a right-click takes it off — Mochi and the glass of water included, not just the pinned buttons.
 
