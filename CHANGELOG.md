@@ -2,12 +2,14 @@
 
 ## 0.1.37 — December 1, 2026
 
-Everything on the side tab goes where you drag it, and a right-click takes it off — Mochi and the glass of water included, not just the pinned buttons.
+Everything on the side tab goes where you drag it, and a right-click takes it off. And on the radial menu every open app says how many windows it has: rest on one and they line up beside the ring, to bring forward the one you want.
 
 - **Drag any of them.** Press Mochi, the water, a character or a button and move it up or down the column; the rest step aside and it stays where you let go. The tab itself is carried by the handle under it, or by either end.
 - **Right-click one and it leaves the tab**, there and then.
 - **The "+" is the way back.** It now lists everything the tab can hold, ticked for what is on it, so anything you took off returns where you had dragged it.
 - **Chat on the side tab**, and on the ring around the island: the same door as the chat tab in the island's header.
+- **Each open app's windows on the radial menu.** A number at the bottom right of its icon; on the Mac a browser counts its tabs.
+- **Rest on an app and its windows line up beside the ring**, a card each; let go on one and it comes forward. A quick flick still just opens the app.
 
 **In more detail**
 
@@ -15,6 +17,7 @@ Everything on the side tab goes where you drag it, and a right-click takes it of
 - **Taking one off.** Right-click it — on a Mac, Ctrl-click does the same. A pinned button is unpinned, and Mochi, the water-and-timer cue or a character is put away. Over an open card a right-click is left alone, where it belongs to whatever you were reaching for.
 - **The "+" card.** Three groups now: what the tab is made of (Mochi, the cue, your other characters), the buttons, and the pills. One row each, with a tick when it is on the tab. Untick a row and the slot goes; tick it and it comes back where the order left it.
 - **Chat.** It opens your own chat, or ChatGPT's page inside Notchy when you have asked for that in Settings → ChatGPT — the same choice the header's chat tab makes, so the two can never disagree.
+- **Windows on the ring.** The pictures need Screen Recording on the Mac: Settings → Radial menu → Windows → Screen Recording; without it a card shows the app's icon and the window's title. Browser tabs come from Safari and the Chromium browsers, each asking once (Allow, in the same place, with the browser open). On the Mac only the current Space's windows are counted — a browser's tabs wherever they are. A red badge at the icon's top right shows what an app has waiting, where the system tells: the Mac's Dock, and on Linux the apps that publish a count; Windows has none, as nothing can read the taskbar's.
 
 ## 0.1.36 — November 30, 2026
 
