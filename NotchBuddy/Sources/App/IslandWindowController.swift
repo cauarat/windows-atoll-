@@ -1877,11 +1877,13 @@ final class IslandWindowController: NSWindowController {
         // else it is passed on untouched.
         NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] event in
             guard let self else { return event }
-            return MainActor.assumeIsolated { () -> NSEvent? in
-                guard event.window === self.window,
-                      self.tabRightClick(at: event.locationInWindow) else { return event }
-                return nil
+            // The answer comes back as a Bool and the event is swallowed out
+            // here: `assumeIsolated` hands back only what is Sendable, and an
+            // `NSEvent?` is not.
+            let taken = MainActor.assumeIsolated { () -> Bool in
+                event.window === self.window && self.tabRightClick(at: event.locationInWindow)
             }
+            return taken ? nil : event
         }
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDragged) { [weak self] event in
             guard let self else { return event }
