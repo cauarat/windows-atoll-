@@ -255,49 +255,81 @@ export function slotKey(s: Slot): string {
 }
 
 /**
+ * Whether a slot can be taken off the tab with a right-click, and put back by
+ * its row in the "+" card: everything but the "+" itself, which is the way
+ * back — `IslandTabLayout.removable`.
+ */
+export function removable(s: Slot): boolean {
+  return s.kind !== "add";
+}
+
+/**
  * The column, top to bottom: Mochi, the cue if one waits, the other
  * characters, what is pinned, the "+". Never more than MAX_SLOTS, and the "+"
  * is always last.
+ *
+ * `hidden` is what was right-clicked off the tab, by slot key; `order` is the
+ * column as it was last dragged into shape, also by key. A pinned button that
+ * is taken off is taken out of `pinned` instead, so its tick goes out of the
+ * "+" card with it.
  */
-export function slotsFor(pinned: string[], characters: string[], cue: boolean): Slot[] {
+export function slotsFor(
+  pinned: readonly string[], characters: readonly string[], cue: boolean,
+  hidden: readonly string[] = [], order: readonly string[] = [],
+): Slot[] {
   let out: Slot[] = [{ kind: "mochi" }];
   if (cue) out.push({ kind: "cue" });
   for (const id of characters.slice(0, MAX_CHARACTERS)) out.push({ kind: "character", id });
   for (const id of pinned) out.push({ kind: "pinned", id });
+  if (hidden.length > 0) {
+    const away = new Set(hidden);
+    out = out.filter((s) => !away.has(slotKey(s)));
+  }
+  out = ordered(out, order);
   if (out.length > MAX_SLOTS - 1) out = out.slice(0, MAX_SLOTS - 1);
   out.push({ kind: "add" });
   return out;
 }
 
-// ── Moving a pinned button along the column ───────────────────────────────────
+/**
+ * The column in the order it was dragged into: what `order` names, in its
+ * order, then everything it has never seen — a button pinned since the last
+ * drag, a task that has just started — at the end, where a freshly pinned
+ * button has always gone (`IslandTabLayout.ordered`).
+ */
+export function ordered(slots: readonly Slot[], order: readonly string[]): Slot[] {
+  if (order.length === 0) return [...slots];
+  const rest = [...slots];
+  const out: Slot[] = [];
+  for (const key of order) {
+    const i = rest.findIndex((s) => slotKey(s) === key);
+    if (i >= 0) out.push(rest.splice(i, 1)[0]);
+  }
+  return [...out, ...rest];
+}
+
+// ── Moving a button along the column ──────────────────────────────────────────
 //
 // A dock's buttons are arranged on the dock: press one, drag it up or down,
-// let go. The pinned buttons are one contiguous run of the column, after the
-// characters and before the "+", and a button never leaves it.
+// let go. Every slot but the "+" can be moved — Mochi, the cue, a character, a
+// pinned button — and none of them can pass the "+", which is always last.
 
-/** The run of pinned slots, `hi` exclusive — `IslandTabLayout.pinnedRange`. */
+/** The run a button can be dragged along, `hi` exclusive — `IslandTabLayout.movableRange`. */
 export interface Run { lo: number; hi: number }
 
 /**
- * The run of pinned slots, or null with fewer than two: one button has
- * nowhere to go, so a press on it carries the tab as a press on any other
- * slot does.
+ * The whole column above the "+", or null with fewer than two in it: one
+ * button has nowhere to go, so a press on it carries the tab as a press on
+ * any other slot does.
  */
-export function pinnedRange(slots: readonly Slot[]): Run | null {
-  let lo = -1;
-  let hi = -1;
-  slots.forEach((s, i) => {
-    if (s.kind === "pinned") {
-      if (lo < 0) lo = i;
-      hi = i;
-    }
-  });
-  return lo >= 0 && hi > lo ? { lo, hi: hi + 1 } : null;
+export function movableRange(slots: readonly Slot[]): Run | null {
+  const n = slots.length - (slots[slots.length - 1]?.kind === "add" ? 1 : 0);
+  return n > 1 ? { lo: 0, hi: n } : null;
 }
 
 /**
- * A pinned button on the move: the slot it came from, where its centre is
- * now (island-local, y down), and the slot it would land in.
+ * A button on the move: the slot it came from, where its centre is now
+ * (island-local, y down), and the slot it would land in.
  */
 export interface Drag { from: number; y: number; to: number }
 
@@ -325,13 +357,24 @@ export function drawnIndex(i: number, drag: Drag): number {
   return i;
 }
 
-/** The pinned list after the drop. `from` and `to` are slots of the column; `run` says where the list starts in it. */
-export function reordered(pinned: readonly string[], from: number, to: number, run: Run): string[] {
+/**
+ * The list after the drop — the column's keys, or any list laid along `run`.
+ * `from` and `to` are slots of the column; `run` says where the list starts.
+ */
+export function reordered(list: readonly string[], from: number, to: number, run: Run): string[] {
   const a = from - run.lo;
   const b = to - run.lo;
-  if (a === b || a < 0 || b < 0 || a >= pinned.length || b >= pinned.length) return [...pinned];
-  const next = [...pinned];
+  if (a === b || a < 0 || b < 0 || a >= list.length || b >= list.length) return [...list];
+  const next = [...list];
   const [item] = next.splice(a, 1);
   next.splice(b, 0, item);
   return next;
+}
+
+/**
+ * The id a pinned slot's key carries, or null for any other key: the way back
+ * from a column of keys to the pinned list — `IslandTabLayout.pinnedID`.
+ */
+export function pinnedID(key: string): string | null {
+  return key.startsWith("pinned:") ? key.slice("pinned:".length) : null;
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Everything on the side tab goes where you drag it.** Mochi, the glass of water, the other characters — not just the pinned buttons. Press any of them and move it up or down the column; the rest step aside and it stays where you let go. The tab is carried by its handle or its ends, which is what the handle was always for.
+- **Right-click a slot and it leaves the tab.** A pinned button is unpinned; Mochi, the water-and-timer cue and a character are put away. The "+" beside them now lists everything the tab can hold, in three groups, with a tick for what is on it — so anything you took off comes back, where you had dragged it.
+- **Chat on the side tab and on the island's ring.** The same door as the header's chat tab: your own chat, or ChatGPT's page in the island when that is what you asked for in Settings.
+
 ## 0.1.36 — November 30, 2026
 
 The radial menu comes to Windows and Linux, and from it you can write to somebody: click a person on Mattermost's or Ato's mascot and a card like the one a message arrives on opens, ready for what you want to say.

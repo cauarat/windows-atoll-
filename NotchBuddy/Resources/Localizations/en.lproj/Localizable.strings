@@ -205,7 +205,9 @@
 "Icon" = "Icon";
 "Mascot" = "Mascot";
 "Nothing pinned yet." = "Nothing pinned yet.";
-"Pin to the tab" = "Pin to the tab";
+"On the tab" = "On the tab";
+"Mochi" = "Mochi";
+"Timer and water" = "Timer and water";
 "%lld s" = "%lld s";
 "  for %@" = "  for %@";
 "Give each pill its own face. The colour still comes from the pill, so you always know who is talking." = "Give each pill its own face. The colour still comes from the pill, so you always know who is talking.";

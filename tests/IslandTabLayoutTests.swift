@@ -97,23 +97,29 @@ enum IslandTabLayoutTests {
         check("right: hollow away from it", rightEars.contains(CGPoint(x: 46, y: 162)), false)
         check("no ear draws nothing", T.earsPath(width: 200, height: 38, bezel: .top, ear: 0).isEmpty, true)
 
-        print("\nMoving a pinned button along the column")
-        // Mochi, the cue, a, b, c, the "+": the run is slots 2, 3 and 4.
+        print("\nMoving a button along the column")
+        // Mochi, the cue, a, b, c, the "+": everything above the "+" moves,
+        // so the run is slots 0 to 4.
         let column = T.slots(pinned: ["a", "b", "c"], characters: [], cue: true)
+        let whole = 0..<5
         let r = 2..<5
-        check("three pinned buttons are the run 2..<5", T.pinnedRange(in: column).map { "\($0)" } ?? "nil", "\(r)")
-        check("one pinned button is no run at all",
-              T.pinnedRange(in: T.slots(pinned: ["a"], characters: [], cue: false)).map { "\($0)" } ?? "nil", "nil")
-        check("nothing pinned is no run either", T.pinnedRange(in: T.slots(pinned: [], characters: [], cue: false)).map { "\($0)" } ?? "nil", "nil")
+        check("a column of five under the + is the run 0..<5", T.movableRange(in: column).map { "\($0)" } ?? "nil", "\(whole)")
+        check("Mochi and the + alone is no run at all",
+              T.movableRange(in: T.slots(pinned: [], characters: [], cue: false)).map { "\($0)" } ?? "nil", "nil")
+        check("Mochi and one button is a run of two",
+              T.movableRange(in: T.slots(pinned: ["a"], characters: [], cue: false)).map { "\($0)" } ?? "nil", "0..<2")
+        check("the + is never in it", T.removable(.add), false)
+        check("every other slot is", T.removable(.cue) && T.removable(.mochi) && T.removable(.pinned("a")), true)
         let y2 = T.slotCenter(2).y
-        checkSlot("at its own centre a button lands where it was", T.dropIndex(y: y2, pinned: r), 2)
-        checkSlot("just under half a pitch down it is still slot 2", T.dropIndex(y: y2 + 26.9, pinned: r), 2)
-        checkSlot("…and just over, slot 3", T.dropIndex(y: y2 + 27.1, pinned: r), 3)
-        checkSlot("it cannot pass the +", T.dropIndex(y: 1000, pinned: r), 4)
-        checkSlot("it cannot pass the cue", T.dropIndex(y: -100, pinned: r), 2)
-        check("the dragged centre stops half a pitch under the run", T.dragY(1000, pinned: r), T.slotCenter(4).y + 27)
-        check("…and half a pitch above it", T.dragY(-100, pinned: r), y2 - 27)
-        check("…and is the pointer's in between", T.dragY(y2 + 40, pinned: r), y2 + 40)
+        checkSlot("at its own centre a button lands where it was", T.dropIndex(y: y2, run: r), 2)
+        checkSlot("just under half a pitch down it is still slot 2", T.dropIndex(y: y2 + 26.9, run: r), 2)
+        checkSlot("…and just over, slot 3", T.dropIndex(y: y2 + 27.1, run: r), 3)
+        checkSlot("it cannot pass the +", T.dropIndex(y: 1000, run: r), 4)
+        checkSlot("it cannot pass the cue", T.dropIndex(y: -100, run: r), 2)
+        checkSlot("over the whole column it can reach Mochi's slot", T.dropIndex(y: -100, run: whole), 0)
+        check("the dragged centre stops half a pitch under the run", T.dragY(1000, run: r), T.slotCenter(4).y + 27)
+        check("…and half a pitch above it", T.dragY(-100, run: r), y2 - 27)
+        check("…and is the pointer's in between", T.dragY(y2 + 40, run: r), y2 + 40)
         let down = T.Drag(from: 2, y: 0, to: 4)
         check("a dragged to the end: b steps up", T.drawnIndex(3, drag: down), 2)
         check("…c steps up", T.drawnIndex(4, drag: down), 3)
@@ -127,6 +133,12 @@ enum IslandTabLayoutTests {
         check("c dropped at the top", T.reordered(["a", "b", "c"], from: 4, to: 2, run: r).joined(separator: ","), "c,a,b")
         check("b dropped where it was", T.reordered(["a", "b", "c"], from: 3, to: 3, run: r).joined(separator: ","), "a,b,c")
         check("a drop outside the list changes nothing", T.reordered(["a", "b", "c"], from: 2, to: 9, run: r).joined(separator: ","), "a,b,c")
+        check("a column's keys reorder the same way",
+              T.reordered(column.dropLast().map(\.key), from: 0, to: 4, run: whole).joined(separator: ","),
+              "cue,pinned:a,pinned:b,pinned:c,mochi")
+        check("only a pinned key carries an id",
+              [T.pinnedID(ofKey: "pinned:integration_ato"), T.pinnedID(ofKey: "mochi")].map { $0 ?? "-" },
+              ["integration_ato", "-"])
         check("a work area 200 tall takes two slots", T.maxSlots(fitting: 200), 2)
         check("…500 takes eight", T.maxSlots(fitting: 500), 8)
         check("…and nothing is ever under one", T.maxSlots(fitting: 10), 1)
@@ -140,6 +152,31 @@ enum IslandTabLayoutTests {
         check("four characters at most", T.slots(pinned: [], characters: ["a", "b", "c", "d", "e"], cue: false).count, 6)
         let many = T.slots(pinned: (0..<20).map { "p\($0)" }, characters: [], cue: false)
         check("twelve slots at most, the + last", (many.count, many.last?.key ?? ""), (12, "add"))
+
+        print("\nIslandTabLayout — what was put away, and what was dragged where")
+        check("a right-clicked slot is gone from the column",
+              T.slots(pinned: ["a", "b"], characters: ["x"], cue: true,
+                      hidden: ["cue", "character:x"]).map(\.key),
+              ["mochi", "pinned:a", "pinned:b", "add"])
+        check("Mochi can be put away like anything else",
+              T.slots(pinned: ["a"], characters: [], cue: false, hidden: ["mochi"]).map(\.key),
+              ["pinned:a", "add"])
+        check("the order is kept by key, the + still last",
+              T.slots(pinned: ["a", "b"], characters: [], cue: true,
+                      order: ["pinned:b", "mochi", "cue", "pinned:a"]).map(\.key),
+              ["pinned:b", "mochi", "cue", "pinned:a", "add"])
+        check("what the order has never seen goes to the end",
+              T.slots(pinned: ["a", "b"], characters: [], cue: false,
+                      order: ["pinned:b", "mochi"]).map(\.key),
+              ["pinned:b", "mochi", "pinned:a", "add"])
+        check("an order naming what is not there changes nothing else",
+              T.slots(pinned: ["a"], characters: [], cue: false,
+                      order: ["cue", "pinned:gone", "pinned:a"]).map(\.key),
+              ["pinned:a", "mochi", "add"])
+        check("put away and dragged, together",
+              T.slots(pinned: ["a", "b"], characters: ["x"], cue: true,
+                      hidden: ["mochi"], order: ["pinned:b", "cue"]).map(\.key),
+              ["pinned:b", "cue", "character:x", "pinned:a", "add"])
 
         print("\nIslandTabLayout — the outline")
         let o = T.outline(width: 56, height: 152, mirrored: false)
@@ -261,6 +298,25 @@ enum IslandTabLayoutTests {
             let kinds = T.slots(pinned: pinned, characters: chars, cue: cue).map(\.key).joined(separator: ",")
             rows.append(["slots", pinned.isEmpty ? "-" : pinned.joined(separator: ","),
                          chars.isEmpty ? "-" : chars.joined(separator: ","), cue ? "1" : "0", kinds].joined(separator: "\t"))
+        }
+        // The same, with what a right-click put away and what a drag put in
+        // order: the column answers both, so both sides have to agree on it.
+        let arranged: [([String], [String], Bool, [String], [String])] = [
+            (["a", "b"], ["x"], true, ["cue", "character:x"], []),
+            (["a"], [], false, ["mochi"], []),
+            (["a", "b"], [], true, [], ["pinned:b", "mochi", "cue", "pinned:a"]),
+            (["a", "b"], [], false, [], ["pinned:b", "mochi"]),
+            (["a"], [], false, [], ["cue", "pinned:gone", "pinned:a"]),
+            (["a", "b"], ["x"], true, ["mochi"], ["pinned:b", "cue"]),
+            ((0..<20).map { "p\($0)" }, [], true, ["mochi"], ["pinned:p9", "cue"]),
+        ]
+        for (pinned, chars, cue, hidden, order) in arranged {
+            let kinds = T.slots(pinned: pinned, characters: chars, cue: cue,
+                                hidden: hidden, order: order).map(\.key).joined(separator: ",")
+            rows.append(["arranged", pinned.isEmpty ? "-" : pinned.joined(separator: ","),
+                         chars.isEmpty ? "-" : chars.joined(separator: ","), cue ? "1" : "0",
+                         hidden.isEmpty ? "-" : hidden.joined(separator: ","),
+                         order.isEmpty ? "-" : order.joined(separator: ","), kinds].joined(separator: "\t"))
         }
         print(rows.joined(separator: "\n"))
     }

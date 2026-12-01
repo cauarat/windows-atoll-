@@ -364,6 +364,10 @@ export const EDGE_ACTIONS: readonly EdgeActionDef[] = [
   // Were header tabs. Hydration's colour in Settings; the Agenda card's accent.
   { id: "hydration", title: "Hydration", color: "#22D3EE" },
   { id: "agenda", title: "Agenda", color: "#38BDF8" },
+  // The chat tab, as a button: the built-in chat, or ChatGPT's own page when
+  // that is what the user asked for. White because it stands for no brand,
+  // whichever one is answering behind it.
+  { id: "chat", title: "Chat", color: "#F5F6F8" },
 ];
 
 export function edgeAction(id: string): EdgeActionDef | null {

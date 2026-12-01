@@ -49,7 +49,7 @@ struct IslandRootView: View {
             // and placed from the same layout the controller's click-through reads.
             if state.tabPickerOpen, let slot = state.tabSlots.firstIndex(of: .add),
                let side = placement.anchor.dock?.side {
-                let size = IslandTabPickerView.size()
+                let size = IslandTabPickerView.size(state)
                 let within = placement.workInPanel.offsetBy(dx: -origin.x, dy: -origin.y)
                 let o = IslandTabLayout.pickerOrigin(forSlot: slot, size: size,
                                                      mirrored: side == .right, within: within)
@@ -191,6 +191,10 @@ struct IslandContainer: View {
         // draws that one in Mochi's slot, and Mochi himself steps aside.
         let tabWearsOther = state.mode == .compact && state.islandPlacement.form == .tab
             && state.tabCharacter != AppState.tabCharacterAutomatic
+        // …or a tab he has been right-clicked off: no slot of his to draw in,
+        // so the canvas is stopped rather than left ticking behind a zero.
+        let tabWithoutMochi = state.mode == .compact && state.islandPlacement.form == .tab
+            && state.tabMochiSlot == nil
 
         return ZStack(alignment: .topLeading) {
             // Black island shape
@@ -270,7 +274,7 @@ struct IslandContainer: View {
             // fire from the current position (e.g. choose at 60,101) when canvas deactivates.
             // Hidden during upload canvas or greeting (both draw their own Mochi).
             BotPlacement(state: state, islandW: islandWidth, islandH: islandHeight,
-                         asleep: charactersOff || tabWearsOther)
+                         asleep: charactersOff || tabWearsOther || tabWithoutMochi)
                 // Keep idle animations inside the resting strip. Expanded views
                 // retain the panel's full height for particles and hands.
                 .mask(alignment: .topLeading) {
@@ -278,9 +282,11 @@ struct IslandContainer: View {
                                       height: state.mode == .expanded
                                           ? IslandWindowController.panelHeight : islandHeight)
                 }
-                .opacity(uploadActive || greetingActive || charactersOff || tabWearsOther ? 0 : 1)
+                .opacity(uploadActive || greetingActive || charactersOff || tabWearsOther
+                         || tabWithoutMochi ? 0 : 1)
                 .animation(.easeInOut(duration: 0.25),
-                           value: uploadActive || greetingActive || charactersOff || tabWearsOther)
+                           value: uploadActive || greetingActive || charactersOff || tabWearsOther
+                               || tabWithoutMochi)
 
             // The site draws itself over the island: it is a web view, not a
             // card, and it wants the whole of the space.
@@ -667,7 +673,14 @@ struct BotPlacement: View {
     var asleep: Bool = false
 
     var body: some View {
-        let (cx, cy, diameter, opacity) = botPosition(mode: state.mode, view: state.view, islandW: islandW, islandH: islandH, uploadProgress: state.uploadProgress, hasNotch: state.drawsInNotch, home: state.homeContent, player: state.homeShowsPlayer)
+        let (cx, slotCy, diameter, opacity) = botPosition(mode: state.mode, view: state.view, islandW: islandW, islandH: islandH, uploadProgress: state.uploadProgress, hasNotch: state.drawsInNotch, home: state.homeContent, player: state.homeShowsPlayer, tabMochiSlot: state.tabMochiSlot)
+        // Dragged down a docked tab he rides under the pointer, like any
+        // other button in hand; everywhere else his slot's centre is it.
+        let cy = state.tabMochiDragY ?? slotCy
+        // …and he rides it without a spring, which at 0.5 s would leave him
+        // half a column behind the hand.
+        let settling: Animation? = state.tabDrag == nil
+            ? .spring(response: 0.5, dampingFraction: 0.72) : nil
         let canvasSize = diameter / 0.6
         let overhang: CGFloat = 40
         let isUploading = state.view == .uploading
@@ -718,9 +731,9 @@ struct BotPlacement: View {
                     .frame(width: canvasSize, height: canvasSize + overhang)
                     .opacity(state.isDraggingBot ? 0 : opacity)
                     .position(x: cx, y: cy - overhang / 2)
-                    .animation(.spring(response: 0.5, dampingFraction: 0.72), value: cx)
-                    .animation(.spring(response: 0.5, dampingFraction: 0.72), value: cy)
-                    .animation(.spring(response: 0.5, dampingFraction: 0.72), value: canvasSize)
+                    .animation(settling, value: cx)
+                    .animation(settling, value: cy)
+                    .animation(settling, value: canvasSize)
                     .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
             }
         }
@@ -754,7 +767,10 @@ struct BotPlacement: View {
     }
 }
 
-func botPosition(mode: IslandMode, view rawView: IslandView, islandW: CGFloat, islandH: CGFloat, uploadProgress: Double, hasNotch: Bool = true, home: HomeContent = .automatic, player: Bool = false) -> (CGFloat, CGFloat, CGFloat, Double) {
+/// `tabMochiSlot` is which slot of a docked tab Mochi stands in — he can be
+/// dragged down the column like any other button — or nil when he has been
+/// right-clicked off it, where there is nothing of him to draw.
+func botPosition(mode: IslandMode, view rawView: IslandView, islandW: CGFloat, islandH: CGFloat, uploadProgress: Double, hasNotch: Bool = true, home: HomeContent = .automatic, player: Bool = false, tabMochiSlot: Int? = 0) -> (CGFloat, CGFloat, CGFloat, Double) {
     let view = rawView.layoutTwin(home: home, player: player)
     let resting = IslandRestingLayout(width: islandW, height: islandH)
     switch mode {
@@ -764,9 +780,11 @@ func botPosition(mode: IslandMode, view rawView: IslandView, islandW: CGFloat, i
     case .hidden:
         return hasNotch ? (46, 16, 6, 0)
             : (islandW / 2, resting.botCenterY, resting.botDiameter, 1)
-    // Stood up as a docked tab: the first slot, a disc wide.
+    // Stood up as a docked tab: his slot of the column, a disc wide — and
+    // nowhere at all once he has been taken off it.
     case .compact where resting.isVertical:
-        let c = IslandTabLayout.slotCenter(0)
+        guard let slot = tabMochiSlot else { return (islandW / 2, islandH / 2, 0, 0) }
+        let c = IslandTabLayout.slotCenter(slot)
         return (c.x, c.y, IslandTabLayout.disc, 1)
     case .compact:
         return (resting.botCenter.x, resting.botCenter.y, resting.botDiameter, 1)

@@ -460,7 +460,13 @@ export interface BotPlacement {
   opacity: number;
 }
 
-/** IslandRootView.botPosition — cy is measured from the island's top edge. */
+/**
+ * IslandRootView.botPosition — cy is measured from the island's top edge.
+ *
+ * `tabMochi` is which slot of a docked tab Mochi stands in — he can be
+ * dragged down the column like any other button — or null when he has been
+ * right-clicked off it, where there is nothing of him to draw.
+ */
 export function botPosition(
   mode: IslandMode,
   rawView: IslandViewName,
@@ -469,15 +475,18 @@ export function botPosition(
   home: HomeContent = "automatic",
   player = false,
   form: Form = "bar",
+  tabMochi: number | null = 0,
 ): BotPlacement {
   const view = layoutTwin(rawView, home, player);
-  // Stood up as a docked tab: Mochi in the tab's first slot, a 34 px disc 47
-  // down its midline (`slotCenter(0)` and `DISC` in core/tab.ts, written out
-  // for the same reason as `tabHeight`), and nowhere at all in the strip a
-  // hidden tab folds into — there is no room for him there.
+  // Stood up as a docked tab: Mochi in his slot of the column, a 34 px disc
+  // 47 down the midline and 54 apart (`slotCenter` and `DISC` in core/tab.ts,
+  // written out for the same reason as `tabHeight`), and nowhere at all in
+  // the strip a hidden tab folds into — there is no room for him there.
   if (form === "tab" && mode !== "expanded") {
-    if (mode === "hidden") return { cx: DOCK_STRIP_W / 2, cy: islandH / 2, diameter: 0, opacity: 0 };
-    return { cx: TAB_W / 2, cy: 47, diameter: 34, opacity: 1 };
+    if (mode === "hidden" || tabMochi == null) {
+      return { cx: (mode === "hidden" ? DOCK_STRIP_W : TAB_W) / 2, cy: islandH / 2, diameter: 0, opacity: 0 };
+    }
+    return { cx: TAB_W / 2, cy: 47 + 54 * tabMochi, diameter: 34, opacity: 1 };
   }
   switch (mode) {
     case "hidden":

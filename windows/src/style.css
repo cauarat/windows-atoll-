@@ -3398,6 +3398,18 @@ img.np-img {
   transform: scale(0.4706);
 }
 
+/* A character's face on a row of the first group, cut back to the row's 16:
+   the canvas is wider than the body it draws, as the disc's worn one is. */
+.tp-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  overflow: hidden;
+}
+
 .tp-name {
   flex: 1 1 auto;
   white-space: nowrap;

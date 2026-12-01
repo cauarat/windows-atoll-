@@ -105,6 +105,7 @@ const MARKS: Readonly<Record<string, string>> = {
   site: ICONS.globe,
   hydration: ICONS.drop,
   agenda: ICONS.calendar,
+  chat: ICONS.chatSparkle,
 };
 
 /**

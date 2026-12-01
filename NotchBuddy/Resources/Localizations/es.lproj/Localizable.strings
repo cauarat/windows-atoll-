@@ -205,7 +205,9 @@
 "Icon" = "Icono";
 "Mascot" = "Mascota";
 "Nothing pinned yet." = "Todavía no hay nada fijado.";
-"Pin to the tab" = "Fijar en la pestaña";
+"On the tab" = "En la pestaña";
+"Mochi" = "Mochi";
+"Timer and water" = "Temporizador y agua";
 "%lld s" = "%lld s";
 "  for %@" = "  para %@";
 "Give each pill its own face. The colour still comes from the pill, so you always know who is talking." = "Dale una cara propia a cada píldora. El color sigue viniendo de la píldora, así siempre sabes quién habla.";

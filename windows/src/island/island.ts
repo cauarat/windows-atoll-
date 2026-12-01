@@ -44,8 +44,9 @@ import { h, svg, clear, measureBodyHeight } from "../views/dom";
 import { ICONS } from "../views/icons";
 import { PILL_LOGOS, siteGlyph } from "../views/logos";
 import {
-  BEZEL_EAR, DISC, dragY, drawnIndex, dropIndex, handleArc, islandOutlineD, outlinePath, pickerOrigin, pickerSize,
-  pinnedRange, reordered, slotAt, slotCenter, slotKey, slotsFor, tabHeight as tabHeightFor,
+  BEZEL_EAR, DISC, MAX_CHARACTERS, dragY, drawnIndex, dropIndex, handleArc, islandOutlineD, outlinePath,
+  pickerOrigin, pickerSize,
+  movableRange, pinnedID, removable, reordered, slotAt, slotCenter, slotKey, slotsFor, tabHeight as tabHeightFor,
   type Drag, type Slot,
 } from "../core/tab";
 import { RING_MARKS, buildDisc, buildSlots } from "./tabSlots";
@@ -1762,6 +1763,11 @@ export class Island {
       case "agenda":
         this.setView("agenda");
         return;
+      case "chat":
+        // The built-in chat, or ChatGPT's own page when that is what the user
+        // asked for — the choice the header's chat tab makes.
+        this.setView(State.settings.webChat ? "webchat" : "prompt");
+        return;
       default:
         // A pill: the same thing clicking it in the island does, so the
         // message pills open what is waiting rather than a card about a socket.
@@ -2053,12 +2059,44 @@ export class Island {
   private tabSlots(): Slot[] {
     const s = State.settings;
     const known = (s.tabPinned ?? []).filter((id) => tabCanPin(id) && (id !== "agenda" || s.agendaEnabled));
-    const wearer = s.tabCharacter === "automatic" ? State.focusTask?.id ?? null : s.tabCharacter;
-    const characters = s.tabShowsAllCharacters && !s.hideCharacters
-      ? State.tasks.map((x) => x.id).filter((id) => id !== wearer)
-      : [];
     const cue = FocusTimer.isActive || (Hydration.enabled && Hydration.awaiting);
-    return slotsFor(known, characters, cue);
+    return slotsFor(known, this.tabCharacterIds(), cue, s.tabHidden ?? [], s.tabOrder ?? []);
+  }
+
+  /**
+   * The other characters the column can hold, hidden ones included: every
+   * task but the one the tab itself wears (`AppState.tabCharacterIDs`). The
+   * "+" card lists them too, so one that was right-clicked away has a tick
+   * to come back by.
+   */
+  private tabCharacterIds(): string[] {
+    const s = State.settings;
+    if (!s.tabShowsAllCharacters || s.hideCharacters) return [];
+    const wearer = s.tabCharacter === "automatic" ? State.focusTask?.id ?? null : s.tabCharacter;
+    return State.tasks.map((x) => x.id).filter((id) => id !== wearer);
+  }
+
+  /**
+   * Which slot Mochi stands in, or null once he has been taken off the tab.
+   * While a button is being dragged this is where he *draws* — stepping
+   * aside with the others — and when he is the one in hand it is the slot he
+   * would land in, `tabMochiDragY` holding his centre until he does
+   * (`AppState.tabMochiSlot`).
+   */
+  private tabMochiSlot(): number | null {
+    const i = this.tabSlots().findIndex((slot) => slot.kind === "mochi");
+    if (i < 0) return null;
+    return this.tabDrag ? drawnIndex(i, this.tabDrag) : i;
+  }
+
+  /**
+   * Mochi's centre while he is the button in hand — island-local, y down.
+   * Null whenever he is not (`AppState.tabMochiDragY`).
+   */
+  private tabMochiDragY(): number | null {
+    const drag = this.tabDrag;
+    if (!drag) return null;
+    return this.tabSlots().findIndex((slot) => slot.kind === "mochi") === drag.from ? drag.y : null;
   }
 
   private tabSlotCount(): number {
@@ -2127,25 +2165,65 @@ export class Island {
     }
   }
 
-  // Moving a pinned button along the tab: a dock's buttons are arranged on
-  // the dock — press one, drag it up or down, let go. core/tab.ts says where
-  // it lands and who steps aside; this wires the press and draws it.
+  // Moving a button along the tab: a dock's buttons are arranged on the dock
+  // — press one, drag it up or down, let go. Every slot but the "+" answers,
+  // Mochi and the cue included, so the tab is carried by its handle, its
+  // shoulders or the "+" instead. core/tab.ts says where a button lands and
+  // who steps aside; this wires the press and draws it.
 
-  /** The pinned button under a press on a resting tab, when it has two or more to arrange; null where the press is a carry. */
+  /**
+   * The slot under a press on a resting tab, when it has two or more to
+   * arrange; null where the press is a carry. Every slot but the "+" answers
+   * — Mochi, the cue, a character, a pinned button — so the whole column can
+   * be put in order by hand (`IslandWindowController.movableSlot`).
+   */
   private movableSlot(x: number, y: number): number | null {
+    const i = this.tabSlotAt(x, y);
+    if (i == null) return null;
+    const slots = this.tabSlots();
+    if (slots[i].kind === "add" || !movableRange(slots)) return null;
+    return i;
+  }
+
+  /** Which slot of a resting tab a point in window coordinates is on. */
+  private tabSlotAt(x: number, y: number): number | null {
     if (!State.settings.enabled || !this.tabResting()) return null;
     const r = this.islandRect();
-    const slots = this.tabSlots();
-    const i = slotAt({ x: x - r.x, y: y - r.y }, slots.length);
-    if (i == null || slots[i].kind !== "pinned" || !pinnedRange(slots)) return null;
-    return i;
+    return slotAt({ x: x - r.x, y: y - r.y }, this.tabSlotCount());
+  }
+
+  /**
+   * A right-click on a slot takes it off the tab, there and then: the column
+   * closes up and the "+" card holds the tick it comes back by. The "+"
+   * itself is that way back, so it keeps its own clicks.
+   */
+  private tabRightClick(x: number, y: number): boolean {
+    const i = this.tabSlotAt(x, y);
+    if (i == null) return false;
+    const slot = this.tabSlots()[i];
+    if (!removable(slot)) return false;
+    this.cancelTabDrag();
+    if (slot.kind === "pinned") {
+      // One tick in the "+" card, not two: a pinned button is taken off by
+      // unpinning it (`AppState.hideTabSlot`).
+      State.settings.tabPinned = (State.settings.tabPinned ?? []).filter((id) => id !== slot.id);
+    } else {
+      const key = slotKey(slot);
+      const away = State.settings.tabHidden ?? [];
+      if (!away.includes(key)) State.settings.tabHidden = [...away, key];
+    }
+    void Bridge.saveSettings(State.settings);
+    Sound.play("pop");
+    this.buildPicker();
+    State.notify();
+    return true;
   }
 
   /** Every move of such a press: past the threshold the button lifts and follows the pointer along the column. */
   private tabDragMoved(e: PointerEvent) {
     const press = this.tabPress;
     if (!press) return;
-    const run = pinnedRange(this.tabSlots());
+    const run = movableRange(this.tabSlots());
     if (!run) return;
     const y = e.clientY - this.islandRect().y;
     if (!this.tabDrag) {
@@ -2170,7 +2248,7 @@ export class Island {
     const drag = this.tabDrag;
     if (!drag) return false;
     this.tabDrag = null;
-    this.moveTabPin(drag.from, drag.to);
+    this.moveTabSlot(drag.from, drag.to);
     this.paintTabDrag();
     return true;
   }
@@ -2185,26 +2263,39 @@ export class Island {
   }
 
   /**
-   * A pinned button let go in another slot: the list follows the column.
-   * What is pinned but not drawn — a built-in switched off — goes to the
-   * end, where it comes back once it is drawn again (`AppState.moveTabPin`).
+   * A button let go in another slot: the column follows the pointer, and the
+   * order is kept by key, so Mochi and the cue and the characters move as
+   * freely as the pinned buttons do. What is not drawn — a built-in switched
+   * off, a task that has ended — keeps its place in the order and comes back
+   * to it (`AppState.moveTabSlot`).
    */
-  private moveTabPin(from: number, to: number) {
+  private moveTabSlot(from: number, to: number) {
     const slots = this.tabSlots();
-    const run = pinnedRange(slots);
+    const run = movableRange(slots);
     if (!run) return;
-    const shown = slots.flatMap((s) => (s.kind === "pinned" ? [s.id] : []));
+    const shown = slots.slice(run.lo, run.hi).map(slotKey);
     const next = reordered(shown, from, to, run);
     if (next.join() === shown.join()) return;
-    const list = State.settings.tabPinned ?? [];
-    State.settings.tabPinned = [...next, ...list.filter((id) => !shown.includes(id))];
+    const drawn = new Set(next);
+    const order = State.settings.tabOrder ?? [];
+    State.settings.tabOrder = [...next, ...order.filter((key) => !drawn.has(key))];
+    // Settings reads the pinned list top to bottom, so it follows too.
+    const pinned = next.map(pinnedID).filter((id): id is string => id != null);
+    const moved = new Set(pinned);
+    State.settings.tabPinned = [...pinned, ...(State.settings.tabPinned ?? []).filter((id) => !moved.has(id))];
     void Bridge.saveSettings(State.settings);
     this.buildPicker();
     State.notify();
   }
 
-  /** Each slot's element at its slot — or, mid-drag, where it steps aside to, the one in hand under the pointer. */
+  /**
+   * Each slot's element at its slot — or, mid-drag, where it steps aside to,
+   * the one in hand under the pointer. Mochi rides the column on his own
+   * canvas rather than in a slot, so the loop is woken for him: everything
+   * else here is a style the browser draws without one.
+   */
   private paintTabDrag() {
+    this.ensureRunning();
     const children = this.tabSlotsEl.children as HTMLCollectionOf<HTMLElement>;
     const drag = this.tabDrag;
     for (let i = 0; i < children.length; i++) {
@@ -2262,7 +2353,8 @@ export class Island {
       case "pinned":
         // The ones that only switch the view, and the pills, need the island
         // up first; the rest open panels of their own (`pressRingButton`).
-        if (!edgeAction(slot.id) || slot.id === "timer" || slot.id === "hydration" || slot.id === "agenda") {
+        if (!edgeAction(slot.id) || slot.id === "timer" || slot.id === "hydration"
+            || slot.id === "agenda" || slot.id === "chat") {
           this.openFromTab(null);
         }
         this.pressRingButton(slot.id);
@@ -2291,8 +2383,22 @@ export class Island {
     if (State.mode === "expanded") this.hoverGate.afterClickOpen();
   }
 
-  // The card the "+" opens — IslandTabPickerView: every disc the ring can
-  // hold, a row each, pinning it to the tab or taking it off.
+  // The card the "+" opens — IslandTabPickerView: everything the tab can
+  // hold, a row each, with a tick for what is on it. Three groups, in the
+  // order the column is built: what the tab is made of — Mochi, the cue, the
+  // other characters — then the built-ins, then the pills. Untick a row and
+  // the slot goes, which is what a right-click on it does; tick it and it
+  // comes back where the order left it.
+
+  /**
+   * What the tab is made of, by slot key: the slots a right-click takes off
+   * and this card puts back — `IslandTabPickerView.ownRows`.
+   */
+  private pickerOwn(): Slot[] {
+    return [{ kind: "mochi" }, { kind: "cue" },
+            ...this.tabCharacterIds().slice(0, MAX_CHARACTERS)
+              .map((id): Slot => ({ kind: "character", id }))];
+  }
 
   /** The rows, in the order the ring's "Add a button" menu offers them. */
   private pickerActions() {
@@ -2304,7 +2410,7 @@ export class Island {
   }
 
   private pickerSizeNow() {
-    return pickerSize(this.pickerActions().length + this.pickerPills().length, 1);
+    return pickerSize(this.pickerOwn().length + this.pickerActions().length + this.pickerPills().length, 2);
   }
 
   private setPickerOpen(open: boolean) {
@@ -2319,28 +2425,67 @@ export class Island {
 
   private buildPicker() {
     const pinned = new Set(State.settings.tabPinned ?? []);
-    const row = (action: string, name: string) => {
+    // One row: its mark, its name, and the tick that says it is on the tab.
+    const shell = (name: string, on: boolean, mark: HTMLElement, onclick: () => void) => {
       const tick = svg("M5 12.5 L10 17.5 L19 7", 14, { fill: "none", stroke: 1.8 });
       tick.classList.add("tp-tick");
-      return h("button", {
-        class: pinned.has(action) ? "tp-row pinned" : "tp-row",
-        onclick: () => this.togglePinned(action),
-      },
-        buildDisc(action, State.tasks),
-        h("span", { class: "tp-name", text: name }),
-        tick);
+      return h("button", { class: on ? "tp-row pinned" : "tp-row", onclick },
+        mark, h("span", { class: "tp-name", text: name }), tick);
     };
-    const rows: HTMLElement[] = [h("div", { class: "tp-head", text: t("Pin to the tab") })];
+    const row = (action: string, name: string) =>
+      shell(name, pinned.has(action), buildDisc(action, State.tasks),
+            () => this.togglePinned(action));
+    const away = new Set(State.settings.tabHidden ?? []);
+    const rows: HTMLElement[] = [h("div", { class: "tp-head", text: t("On the tab") })];
+    for (const slot of this.pickerOwn()) {
+      const key = slotKey(slot);
+      rows.push(shell(this.pickerOwnName(slot), !away.has(key),
+                      this.pickerOwnMark(slot), () => this.toggleHidden(key)));
+    }
+    rows.push(h("div", { class: "tp-divider" }));
     for (const a of this.pickerActions()) rows.push(row(a.id, t(a.title)));
     rows.push(h("div", { class: "tp-divider" }));
     for (const p of this.pickerPills()) rows.push(row(p.id, t(p.name)));
     this.pickerEl.replaceChildren(...rows);
   }
 
+  /**
+   * What a row of the first group is called: Mochi by the character he is
+   * wearing, the cue by what takes its slot — `IslandTabPickerView.ownTitle`.
+   */
+  private pickerOwnName(slot: Slot): string {
+    if (slot.kind === "cue") return t("Timer and water");
+    if (slot.kind === "character") return t(this.tabTask(slot.id)?.name ?? slot.id);
+    const worn = State.settings.tabCharacter;
+    return worn === "automatic" ? t("Mochi") : t(this.tabTask(worn)?.name ?? worn);
+  }
+
+  /** Whose face a row of the first group draws; the cue wears the clock it shares with the glass. */
+  private pickerOwnMark(slot: Slot): HTMLElement {
+    if (slot.kind === "cue") return buildDisc("timer", State.tasks);
+    const id = slot.kind === "character" ? slot.id
+      : State.settings.tabCharacter === "automatic"
+        ? State.focusTask?.id ?? CLAUDE_CODE_PILL
+        : State.settings.tabCharacter;
+    const task = this.tabTask(id);
+    const el = h("div", { class: "tp-mark" });
+    if (task) el.append(createMiniBot(task, 16));
+    return el;
+  }
+
   /** Pinned at the end, in the order of pinning; unpinned wherever it was. */
   private togglePinned(action: string) {
     const list = State.settings.tabPinned ?? [];
     State.settings.tabPinned = list.includes(action) ? list.filter((a) => a !== action) : [...list, action];
+    void Bridge.saveSettings(State.settings);
+    this.buildPicker();
+    State.notify();
+  }
+
+  /** A row of the first group: taken off the tab, or put back where the order left it. */
+  private toggleHidden(key: string) {
+    const away = State.settings.tabHidden ?? [];
+    State.settings.tabHidden = away.includes(key) ? away.filter((k) => k !== key) : [...away, key];
     void Bridge.saveSettings(State.settings);
     this.buildPicker();
     State.notify();
@@ -2425,9 +2570,10 @@ export class Island {
     // Not opened here: which of the two this was is only known once it moves
     // or comes back up. The Mac has always opened on mouse-up.
     if (on === "island" && State.mode !== "expanded") this.pendingClick = true;
-    // A pinned button on a resting tab is moved by dragging it, not carried:
-    // the tab has its handle, Mochi and the "+" for that. One button alone
-    // has nowhere to go, so it carries.
+    // A button on a resting tab is moved by dragging it, not carried: every
+    // slot but the "+" is arranged by hand, and the tab is carried by its
+    // handle, its shoulders or the "+". One button alone has nowhere to go,
+    // so it carries.
     this.tabPress = null;
     const movable = on === "island" ? this.movableSlot(e.clientX, e.clientY) : null;
     if (movable != null || this.canGrab(e.clientX, e.clientY, on)) {
@@ -2921,6 +3067,13 @@ export class Island {
     // A press on the island, or on a docked tab's handle: a click, or a carry.
     this.islandEl.addEventListener("pointerdown", (e) => this.press(e, "island"));
     this.handleEl.addEventListener("pointerdown", (e) => this.press(e, "handle"));
+    // A right-click on a docked tab takes the slot under it off: the dock's
+    // own way of saying "not this one" (`tabRightClick` on the Mac). Only
+    // over a slot — an open card has text fields in it, and a right-click
+    // there is somebody reaching for Paste.
+    this.islandEl.addEventListener("contextmenu", (e) => {
+      if (this.tabRightClick(e.clientX, e.clientY)) e.preventDefault();
+    });
     // On the window, not the island: a carry ends wherever the hand stopped,
     // and by then the pointer is usually nowhere near where it started.
     window.addEventListener("pointermove", (e) => this.pointerMoved(e));
@@ -3280,10 +3433,16 @@ export class Island {
     // is the screen's question. Asked the machine, it answers opacity 0 — which
     // is an empty black bar in the corner, Mochi and all left out of it.
     const p = botPosition(this.drawMode(), State.view, this.height.value, State.uploadProgress,
-                          State.settings.homeContent, State.homeShowsPlayer, this.form());
+                          State.settings.homeContent, State.homeShowsPlayer, this.form(),
+                          this.tabMochiSlot());
     this.botCx.target = p.cx;
     this.botCy.target = p.cy;
     this.botSize.target = p.diameter / 0.6;
+    // Dragged down a docked tab he rides under the pointer, like any other
+    // button in hand, and without his spring: at half a second it would
+    // leave him a column behind the hand.
+    const dragY = this.tabMochiDragY();
+    if (dragY != null) this.botCy.set(dragY);
 
     const greetingActive = State.mode === "expanded" && State.view === "greeting";
     // The site draws over the whole island, and on the Mac it covers him as he

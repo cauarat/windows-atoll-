@@ -406,6 +406,19 @@ export interface Settings {
    */
   tabMascots: string[];
   /**
+   * The docked tab's column as the user dragged it into shape, top to bottom,
+   * by slot key — "mochi", "cue", "character:<id>", "pinned:<id>". Every slot
+   * can be taken hold of and moved, so this orders all of them; the "+" is
+   * never in it, being always last (`AppState.tabOrder`).
+   */
+  tabOrder: string[];
+  /**
+   * What was right-clicked off the docked tab, by slot key: Mochi, the cue, a
+   * character. A pinned button is taken off by unpinning it instead, so one
+   * tick in the "+" card says whether it is there (`AppState.tabHidden`).
+   */
+  tabHidden: string[];
+  /**
    * The Agenda tab: today's meetings from Actuar's commercial panel, with a
    * heads-up before each. Off unless somebody turns it on.
    */
@@ -495,6 +508,8 @@ export const DEFAULT_SETTINGS: Settings = {
   tabCharacter: "automatic",
   tabPinned: [],
   tabMascots: [],
+  tabOrder: [],
+  tabHidden: [],
   agendaEnabled: false,
   agendaLeadMinutes: 15,
   agendaNotifyOnboarding: true,

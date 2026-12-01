@@ -188,7 +188,8 @@ struct BotCanvasView: View {
         let (botCx, _, _, _) = botPosition(mode: state.mode, view: state.view,
                                             islandW: islandW, islandH: islandH,
                                             uploadProgress: state.uploadProgress,
-                                            home: state.homeContent)
+                                            home: state.homeContent,
+                                            tabMochiSlot: state.tabMochiSlot)
         // Bot is at botCx within island coords, and the island is wherever the
         // controller last put it — centred at the top for one of the six names,
         // anywhere at all once it has been dragged.
@@ -212,7 +213,8 @@ struct BotCanvasView: View {
         let (_, botCy, _, _) = botPosition(mode: state.mode, view: state.view,
                                              islandW: islandW, islandH: actualH,
                                              uploadProgress: state.uploadProgress,
-                                             home: state.homeContent)
+                                             home: state.homeContent,
+                                             tabMochiSlot: state.tabMochiSlot)
         // The island's top edge on its screen — zero in the notch — plus how
         // far down the island Mochi is.
         return -tanh((state.mousePosition.y - (state.islandScreenMinY + botCy)) / 200)

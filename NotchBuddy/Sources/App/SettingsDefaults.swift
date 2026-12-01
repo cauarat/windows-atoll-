@@ -67,6 +67,13 @@ enum SettingsDefaults {
     /// The pinned buttons wearing their mascot in place of their icon, by
     /// id: none to begin with, every button its icon.
     static let tabMascots: [String] = []
+    /// The column as it was last dragged into shape, by slot key: empty, so a
+    /// fresh tab stands in the order it is built in — Mochi, the cue, the
+    /// characters, what is pinned.
+    static let tabOrder: [String] = []
+    /// What was right-clicked off the tab, by slot key: nothing to begin
+    /// with, so the column holds everything it has.
+    static let tabHidden: [String] = []
 
     // MARK: The Settings window
 

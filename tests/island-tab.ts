@@ -120,6 +120,15 @@ for (const r of rows) {
       check(got === r[4], `slots(${r[1]}; ${r[2]}; cue ${r[3]}) = ${r[4]} (got ${got})`);
       break;
     }
+    case "arranged": {
+      const pinned = r[1] === "-" ? [] : r[1].split(",");
+      const chars = r[2] === "-" ? [] : r[2].split(",");
+      const hidden = r[4] === "-" ? [] : r[4].split(",");
+      const order = r[5] === "-" ? [] : r[5].split(",");
+      const got = tab.slotsFor(pinned, chars, r[3] === "1", hidden, order).map(tab.slotKey).join(",");
+      check(got === r[6], `slots(${r[1]}; ${r[2]}; cue ${r[3]}; away ${r[4]}; order ${r[5]}) = ${r[6]} (got ${got})`);
+      break;
+    }
     default:
       throw new Error(`the table has a row kind this test does not know: ${kind}`);
   }
@@ -130,6 +139,12 @@ check(TAB_W === tab.TAB_WIDTH, "layout.ts TAB_W is the tab's width");
 const mochi = botPosition("compact", "overview", tab.tabHeight(2), 0, "automatic", false, "tab");
 check(mochi.cx === tab.slotCenter(0).x && mochi.cy === tab.slotCenter(0).y && mochi.diameter === tab.DISC,
   "layout.ts puts Mochi in the first slot, a disc wide");
+// Dragged down the column he goes with his slot; taken off it, he is not drawn.
+const moved = botPosition("compact", "overview", tab.tabHeight(4), 0, "automatic", false, "tab", 2);
+check(moved.cx === tab.slotCenter(2).x && moved.cy === tab.slotCenter(2).y && moved.diameter === tab.DISC,
+  "layout.ts follows Mochi down the column");
+const gone = botPosition("compact", "overview", tab.tabHeight(3), 0, "automatic", false, "tab", null);
+check(gone.opacity === 0 && gone.diameter === 0, "layout.ts draws nothing where Mochi was taken off the tab");
 check(DEFAULT_TAB.w === tab.TAB_WIDTH && near(DEFAULT_TAB.h, tab.tabHeight(tab.DEFAULT_SLOTS)),
   "anchor.ts DEFAULT_TAB is Mochi and the +");
 check(HANDLE_REACH === tab.HANDLE_REACH, "grab.ts reaches as far under the tab as the handle");
@@ -140,15 +155,20 @@ check(counted > 0, `the table has rows to check (${counted})`);
 console.log("\nThe ears outside a bar or a card against its bezel");
 check(tab.BEZEL_EAR === 14, "the ear is the prototype's 14");
 
-console.log("\nMoving a pinned button along the column");
-// Mochi, the cue, a, b, c, the "+": the run is slots 2, 3 and 4.
+console.log("\nMoving a button along the column");
+// Mochi, the cue, a, b, c, the "+": everything above the "+" moves, so the
+// run is slots 0 to 4.
 const column = tab.slotsFor(["a", "b", "c"], [], true);
+const whole = { lo: 0, hi: 5 };
 const r = { lo: 2, hi: 5 };
 const runText = (run: tab.Run | null) => (run ? `${run.lo}..<${run.hi}` : "nil");
-check(runText(tab.pinnedRange(column)) === "2..<5", "three pinned buttons are the run 2..<5");
-check(tab.pinnedRange(tab.slotsFor(["a"], [], false)) === null, "one pinned button is no run at all");
-check(tab.pinnedRange(tab.slotsFor([], [], false)) === null, "nothing pinned is no run either");
+check(runText(tab.movableRange(column)) === "0..<5", "a column of five under the + is the run 0..<5");
+check(tab.movableRange(tab.slotsFor([], [], false)) === null, "Mochi and the + alone is no run at all");
+check(runText(tab.movableRange(tab.slotsFor(["a"], [], false))) === "0..<2", "Mochi and one button is a run of two");
+check(tab.removable({ kind: "add" }) === false, "the + is never in it");
+check(tab.removable({ kind: "cue" }) && tab.removable({ kind: "mochi" }), "every other slot is");
 const y2 = tab.slotCenter(2).y;
+check(tab.dropIndex(-100, whole) === 0, "over the whole column a button can reach Mochi's slot");
 check(tab.dropIndex(y2, r) === 2, "at its own centre a button lands where it was");
 check(tab.dropIndex(y2 + 26.9, r) === 2, "just under half a pitch down it is still slot 2");
 check(tab.dropIndex(y2 + 27.1, r) === 3, "…and just over, slot 3");
@@ -170,6 +190,10 @@ check(tab.reordered(["a", "b", "c"], 2, 4, r).join() === "b,c,a", "a dropped at 
 check(tab.reordered(["a", "b", "c"], 4, 2, r).join() === "c,a,b", "c dropped at the top");
 check(tab.reordered(["a", "b", "c"], 3, 3, r).join() === "a,b,c", "b dropped where it was");
 check(tab.reordered(["a", "b", "c"], 2, 9, r).join() === "a,b,c", "a drop outside the list changes nothing");
+check(tab.reordered(column.slice(0, 5).map(tab.slotKey), 0, 4, whole).join()
+  === "cue,pinned:a,pinned:b,pinned:c,mochi", "a column's keys reorder the same way");
+check(tab.pinnedID("pinned:integration_ato") === "integration_ato" && tab.pinnedID("mochi") === null,
+  "only a pinned key carries an id");
 
 if (failures > 0) {
   console.log(`\n${failures} check(s) failed`);
