@@ -10,7 +10,7 @@
 //
 // Types only from the island's modules, so the copy's page loads none of them.
 
-import type { Slot } from "./tab";
+import { hasCue, type Slot } from "./tab";
 import { anchorFor, form as formOf, squareEdge, type Bezel, type Edge, type Form, type IslandAnchor } from "./anchor";
 import { drawModeFor } from "./fold";
 import { islandSize, type BotEmoteName, type BotStateName, type IslandMode, DEFAULT_TAB_SLOTS } from "./layout";
@@ -191,12 +191,22 @@ export type CompactContent = "timer" | "sip" | "grid" | null;
 /**
  * The Mac's order: a running clock first, then a reminder waiting for an
  * answer, then the faces — which go with the characters.
+ *
+ * Stood up as a tab none of that is the bar's any more: the clock and the
+ * glass are the cue slot's own, and the characters have a slot each in the
+ * column. The Mac says this by drawing `IslandTabContent` and nothing else
+ * for a tab (`IslandRootView`); here it is one answer the island and its
+ * resting copies both read, so a cue right-clicked off the tab takes its
+ * glass with it rather than leaving one adrift under the "+".
  */
-export function compactContent(mode: IslandMode, s: RestingState, hideCharacters: boolean): CompactContent {
+export function compactContent(
+  mode: IslandMode, s: RestingState, hideCharacters: boolean, tab = false,
+): CompactContent {
   if (mode !== "compact") return null;
+  if (tab && !hasCue(s.tabSlots)) return null;
   if (s.timer) return "timer";
   if (s.sip != null) return "sip";
-  return hideCharacters ? null : "grid";
+  return tab || hideCharacters ? null : "grid";
 }
 
 /**

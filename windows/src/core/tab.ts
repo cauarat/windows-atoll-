@@ -255,6 +255,20 @@ export function slotKey(s: Slot): string {
 }
 
 /**
+ * Whether the column holds the cue — the slot the focus clock and the glass
+ * of water are drawn in. The Mac draws both inside it (`IslandTabContent`),
+ * so with the cue right-clicked off the tab there is nowhere else for either
+ * to be; here they are the island's own elements, placed at the slot, and
+ * this is what says whether to place them at all.
+ *
+ * Takes anything with a `kind`: the column's own slots, and the lighter list
+ * a resting copy is sent (`RestingState.tabSlots`).
+ */
+export function hasCue(slots: readonly { kind: string }[]): boolean {
+  return slots.some((s) => s.kind === "cue");
+}
+
+/**
  * Whether a slot can be taken off the tab with a right-click, and put back by
  * its row in the "+" card: everything but the "+" itself, which is the way
  * back — `IslandTabLayout.removable`.

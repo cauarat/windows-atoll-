@@ -44,7 +44,7 @@ import { h, svg, clear, measureBodyHeight } from "../views/dom";
 import { ICONS } from "../views/icons";
 import { PILL_LOGOS, siteGlyph } from "../views/logos";
 import {
-  BEZEL_EAR, DISC, MAX_CHARACTERS, dragY, drawnIndex, dropIndex, handleArc, islandOutlineD, outlinePath,
+  BEZEL_EAR, DISC, MAX_CHARACTERS, dragY, drawnIndex, dropIndex, handleArc, hasCue, islandOutlineD, outlinePath,
   pickerOrigin, pickerSize,
   movableRange, pinnedID, removable, reordered, slotAt, slotCenter, slotKey, slotsFor, tabHeight as tabHeightFor,
   type Drag, type Slot,
@@ -3798,14 +3798,20 @@ export class Island {
     // A reminder nobody has answered puts a little glass in that slot. The
     // clock keeps it — a running timer is still the more urgent — and the
     // faces give it up until the reminder is answered.
-    const sipping = compact && !counting && Hydration.enabled && Hydration.awaiting;
-    this.compactSip.sync(sipping);
     // Docked, the bar stands up as a tab with a column of slots under Mochi,
-    // and nothing of the bar's right-hand side applies.
+    // and nothing of the bar's right-hand side applies. The clock and the
+    // glass are the cue slot's own there, so once the cue has been
+    // right-clicked off the tab neither is drawn at all — without this they
+    // were placed at the bar's content centre instead, which on a tab is a
+    // glass adrift under the "+" (`compactContent` says the same for the
+    // resting copies).
     const tab = compact && this.anchorGeom.dock != null && !this.carry;
+    const cued = !tab || hasCue(this.tabSlots());
+    const sipping = compact && cued && !counting && Hydration.enabled && Hydration.awaiting;
+    this.compactSip.sync(sipping);
     const showGrid = compact && !tab && !counting && !sipping && !State.settings.hideCharacters;
-    this.compactTimer.style.opacity = compact && counting ? "1" : "0";
-    if (compact && counting) {
+    this.compactTimer.style.opacity = compact && cued && counting ? "1" : "0";
+    if (compact && cued && counting) {
       this.compactTimer.textContent = FocusTimer.clock;
       this.compactTimer.style.color = FocusTimer.isPaused ? "#9398a1" : TIMER_COLOR[FocusTimer.kind];
     }
