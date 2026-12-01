@@ -161,7 +161,7 @@ export class Replica {
                            mochiAt < 0 ? null : mochiAt);
     const hide = State.settings.hideCharacters;
     this.mochi = showsMochi(t.mode, this.bot, hide);
-    this.content = compactContent(t.mode, resting, hide);
+    this.content = compactContent(t.mode, resting, hide, t.form === "tab");
     const size = this.bot.diameter / 0.6;
     if (!animate || !was || was.form !== t.form) {
       this.width.jump(t.w);
@@ -255,7 +255,9 @@ export class Replica {
     const rest = restingLayout(w, hh);
     const cueAt = tab ? resting.tabSlots.findIndex((s) => s.kind === "cue") : -1;
     const c = cueAt >= 0 ? slotCenter(cueAt) : rest.contentCenter;
-    this.miniGrid.style.opacity = content === "grid" && !tab ? "1" : "0";
+    // `compactContent` already withholds the faces from a tab, and the clock
+    // and the glass when its cue has been taken off.
+    this.miniGrid.style.opacity = content === "grid" ? "1" : "0";
     this.miniGrid.style.left = `${c.x - 14.5}px`;
     this.miniGrid.style.top = `${c.y - 14.5}px`;
     this.miniGrid.style.transform = rest.miniGridScale < 1 ? `scale(${rest.miniGridScale})` : "";

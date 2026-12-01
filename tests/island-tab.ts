@@ -11,6 +11,7 @@ import * as tab from "../windows/src/core/tab.ts";
 import { TAB_W, botPosition, tabHeight } from "../windows/src/core/layout.ts";
 import { DEFAULT_TAB } from "../windows/src/core/anchor.ts";
 import { HANDLE_REACH, handleZone } from "../windows/src/core/grab.ts";
+import { compactContent } from "../windows/src/core/replica.ts";
 
 const table = process.env.TABLE;
 if (!table) throw new Error("TABLE=tests/fixtures/island-tab.tsv must point at the Swift dump");
@@ -194,6 +195,33 @@ check(tab.reordered(column.slice(0, 5).map(tab.slotKey), 0, 4, whole).join()
   === "cue,pinned:a,pinned:b,pinned:c,mochi", "a column's keys reorder the same way");
 check(tab.pinnedID("pinned:integration_ato") === "integration_ato" && tab.pinnedID("mochi") === null,
   "only a pinned key carries an id");
+
+console.log("\nWhat the cue slot takes with it when it goes");
+// The clock and the glass are drawn in the cue's slot on a tab. Right-click
+// the cue off and `compactContent` must withhold both: placed anyway, they
+// fall back to the bar's content centre, which on a tab is a glass adrift
+// under the "+" — what shipped in 0.1.38.
+const withCue = tab.slotsFor(["a"], [], true);
+const noCue = tab.slotsFor(["a"], [], true, ["cue"]);
+check(tab.hasCue(withCue), "a waiting cue is a slot in the column");
+check(!tab.hasCue(noCue), "…and right-clicked off, it is not");
+const resting = (over: Record<string, unknown>) =>
+  ({ timer: null, sip: null, tabSlots: [], ...over }) as unknown as Parameters<typeof compactContent>[1];
+const sip = { sip: 0.5 };
+const clock = { timer: { kind: "focus", remaining: 60, endsAt: null, paused: false } };
+// A bar keeps every one of them, as it always did.
+check(compactContent("compact", resting(sip), false) === "sip", "a bar shows the glass");
+check(compactContent("compact", resting(clock), false) === "timer", "…the clock before it");
+check(compactContent("compact", resting({}), false) === "grid", "…and the faces otherwise");
+check(compactContent("compact", resting({}), true) === null, "…none with the characters off");
+// A tab shows them only while it has a cue to show them in, and never the faces.
+const onTab = (over: Record<string, unknown>, slots: tab.Slot[]) =>
+  compactContent("compact", resting({ ...over, tabSlots: slots }), false, true);
+check(onTab(sip, withCue) === "sip", "a tab with a cue shows the glass in it");
+check(onTab(clock, withCue) === "timer", "…and the clock");
+check(onTab(sip, noCue) === null, "a tab whose cue was taken off shows no glass");
+check(onTab(clock, noCue) === null, "…and no clock");
+check(onTab({}, withCue) === null, "the faces have a slot each: never the bar's corner");
 
 if (failures > 0) {
   console.log(`\n${failures} check(s) failed`);
