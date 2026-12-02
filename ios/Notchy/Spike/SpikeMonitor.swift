@@ -31,6 +31,7 @@ final class SpikeMonitor: ObservableObject {
     private var started = false
     private var lastTickAt = Date()
     private var lastCPU = SpikeMonitor.cpuSeconds()
+    private var lastEnergy = SpikeMonitor.taskEnergy()
     private var observers: [NSObjectProtocol] = []
     private var connected = false
     private var linkSince = Date()
@@ -123,6 +124,10 @@ final class SpikeMonitor: ObservableObject {
         let cpu = Self.cpuSeconds()
         let cpuPercent = wall > 0 ? (cpu - lastCPU) / wall * 100 : 0
         lastCPU = cpu
+        let energy = Self.taskEnergy()
+        var milliwatts = "?"
+        if let energy, let before = lastEnergy, wall > 0 { milliwatts = String(format: "%.0f mW", (energy - before) / wall * 1000) }
+        lastEnergy = energy
         lastTickAt = now
         lastTick = now
         let app = UIApplication.shared
@@ -133,7 +138,9 @@ final class SpikeMonitor: ObservableObject {
         let activities = Activity<MochiActivityAttributes>.activities.map {
             "\($0.activityState) '\($0.content.state.detail.prefix(32))'"
         }
-        log("tick", "battery \(Self.battery()) · cpu \(String(format: "%.1f", cpuPercent)) % · memFree \(os_proc_available_memory() / 1_048_576) MB · "
+        let category = AVAudioSession.sharedInstance().category.rawValue.replacingOccurrences(of: "AVAudioSessionCategory", with: "")
+        log("tick", "battery \(Self.battery()) · powerd \(Self.powerdPercent().map { "\($0) %" } ?? "-") · energy \(milliwatts) · "
+            + "bright \(String(format: "%.2f", UIScreen.main.brightness)) · audio \(category) · cpu \(String(format: "%.1f", cpuPercent)) % · memFree \(os_proc_available_memory() / 1_048_576) MB · "
             + "thermal \(Self.thermal()) · lowPower \(ProcessInfo.processInfo.isLowPowerModeEnabled ? 1 : 0) · app \(Self.appState()) · "
             + "bgLeft \(remaining) · protected \(app.isProtectedDataAvailable ? 1 : 0) · PiP \(PipController.shared.summary) · "
             + "frames \(frames) · link \(connected ? "up" : "down") · pings \(pings) pongs \(pongs) lastPong \(pongAge) · "
@@ -228,6 +235,39 @@ final class SpikeMonitor: ObservableObject {
         getrusage(RUSAGE_SELF, &usage)
         func s(_ t: timeval) -> Double { Double(t.tv_sec) + Double(t.tv_usec) / 1_000_000 }
         return s(usage.ru_utime) + s(usage.ru_stime)
+    }
+
+    /// This process's own energy so far, in joules: what the kernel bills to the app. The PiP window's composition
+    /// belongs to the system and is not in it. nil where the kernel does not count it.
+    nonisolated static func taskEnergy() -> Double? {
+        var info = task_power_info_v2()
+        var count = mach_msg_type_number_t(MemoryLayout<task_power_info_v2>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) { p in
+            p.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(task_self_trap(), task_flavor_t(TASK_POWER_INFO_V2), $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS, info.task_energy > 0 else { return nil }
+        return Double(info.task_energy) / 1_000_000_000
+    }
+
+    /// The battery percentage powerd knows, through IOKit's IOPS calls (not in the iOS SDK), because UIDevice
+    /// rounds to 5 %. Spike only; nil when the sandbox or the symbols say no.
+    nonisolated static func powerdPercent() -> Int? {
+        guard let io = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW),
+              let copyInfo = dlsym(io, "IOPSCopyPowerSourcesInfo"),
+              let copyList = dlsym(io, "IOPSCopyPowerSourcesList"),
+              let describe = dlsym(io, "IOPSGetPowerSourceDescription") else { return nil }
+        typealias CopyInfo = @convention(c) () -> Unmanaged<CFTypeRef>?
+        typealias CopyList = @convention(c) (CFTypeRef) -> Unmanaged<CFArray>?
+        typealias Describe = @convention(c) (CFTypeRef, CFTypeRef) -> Unmanaged<CFDictionary>?
+        guard let info = unsafeBitCast(copyInfo, to: CopyInfo.self)()?.takeRetainedValue(),
+              let list = unsafeBitCast(copyList, to: CopyList.self)(info)?.takeRetainedValue() else { return nil }
+        for source in list as NSArray {
+            if let d = unsafeBitCast(describe, to: Describe.self)(info, source as CFTypeRef)?.takeUnretainedValue() as? [String: Any],
+               let now = d["Current Capacity"] as? Int { return now }
+        }
+        return nil
     }
 
     nonisolated static func machine() -> String {

@@ -180,6 +180,8 @@ final class PipController: NSObject, ObservableObject {
     // MARK: Audio
 
     private func configureAudio() {
+        // Its init sets the ambient category; let it happen before ours, not in the middle of a test.
+        _ = SoundEngine.shared
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playback, mode: .default, options: mixWithOthers ? [.mixWithOthers] : [])
