@@ -55,6 +55,7 @@ final class PhoneStore: ObservableObject {
     /// The last reply that left, until the computer answers for it. Sent again with the same words it goes under the
     /// same id, so the computer knows it and the message goes out once (`PhoneLinkHub.reply`).
     private var unanswered: (id: String, key: String, text: String)?
+    private var replyTimeout: Task<Void, Never>?
     /// The player as the computer last told it: what the phone goes back to when a button changed nothing over there.
     private var toldPlaying: NowPlayingInfo?
     private var playerCheck: Task<Void, Never>?
@@ -561,9 +562,10 @@ final class PhoneStore: ObservableObject {
         replyingTo = item
         client.send(["type": "reply", "id": item.id, "replyId": id, "text": text])
         // The computer answers within its own time limits; past them the box is the user's again.
-        Task {
+        replyTimeout?.cancel()
+        replyTimeout = Task {
             try? await Task.sleep(for: .seconds(90))
-            giveUpOnReply(id, String(localized: "No answer from your computer. Check there."))
+            if !Task.isCancelled { giveUpOnReply(id, String(localized: "No answer from your computer. Check there.")) }
         }
     }
 
