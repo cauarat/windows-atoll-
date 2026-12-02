@@ -66,6 +66,8 @@ final class Mac: @unchecked Sendable {
     let fingerprint: String
     let token: String
     let port = Shared<UInt16>(0)
+    /// Connections that reached the Mac, whatever became of them.
+    let accepted = Shared(0)
     /// As the hub counts them, which is what Settings shows.
     let phones = Shared(0)
     let admission = PhoneLinkAdmission()
@@ -93,6 +95,7 @@ final class Mac: @unchecked Sendable {
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
         listener.newConnectionHandler = { [self] nw in
+            defer { accepted.now += 1 }
             guard let ticket = admission.admit("127.0.0.1") else { nw.cancel(); return }
             let connection = PhoneLinkConnection(nw: nw, ticket: ticket, server: server, queue: queue)
             let id = ObjectIdentifier(connection)
@@ -167,16 +170,19 @@ final class Phone: @unchecked Sendable {
 }
 
 /// What a phone that looks for the Mac does with each address Bonjour gives it: a plain connection, and not a word.
-func probe(port: UInt16) -> Bool {
+/// It stays until the Mac has it. Closed sooner, whether the Mac ever hears of it is a matter of luck.
+func probe(_ mac: Mac) -> Bool {
     let fd = socket(AF_INET, SOCK_STREAM, 0)
     defer { close(fd) }
     var address = sockaddr_in()
     address.sin_family = sa_family_t(AF_INET)
-    address.sin_port = port.bigEndian
+    address.sin_port = mac.port.now.bigEndian
     address.sin_addr.s_addr = inet_addr("127.0.0.1")
-    return withUnsafePointer(to: &address) {
+    let already = mac.accepted.now
+    let connected = withUnsafePointer(to: &address) {
         $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
     } == 0
+    return connected && eventually { mac.accepted.now > already }
 }
 
 @main
@@ -210,13 +216,13 @@ enum PhoneLinkServerTests {
         check(eventually { mac.sockets == before }, "…and leaves no socket behind", "(\(mac.sockets - before) too many)")
 
         // ── A phone that looks for the Mac ────────────────────────────────────
-        var connected = true
+        var connected = true, gaveBack = true
         for _ in 0..<6 {
-            connected = probe(port: port) && connected
-            _ = eventually(within: 12) { mac.isFree }
+            connected = probe(mac) && connected
+            gaveBack = eventually(within: 12) { mac.isFree } && gaveBack
         }
-        check(connected, "a connection that says nothing is accepted")
-        check(mac.isFree, "…and gives its slot back")
+        check(connected, "a connection that says nothing reaches the Mac")
+        check(gaveBack, "…and gives its slot back")
         check(eventually { mac.sockets == before }, "…and leaves no socket behind", "(\(mac.sockets - before) too many)")
 
         // ── A phone that was unpaired ─────────────────────────────────────────

@@ -24,9 +24,9 @@ team; Notchy's Mac build has no Team ID, so both phones use this link.
 - No host name check and no certificate authority: the phone accepts exactly one certificate, the one
   whose SHA-256 it got when pairing (certificate pinning).
 - Default port **47830** (any port works; it is in the pairing link).
-- The Mac keeps the private key, the certificate and the pairing token in **one item of the default keychain**
-  (a generic password with a random name; `phoneLinkItem` in UserDefaults is the name of the one in use), and gives
-  Network.framework an identity made in memory from them (`SecIdentityCreate`). See "The Mac's Keychain item" below.
+- The Mac keeps the private key, the certificate and the pairing token in **one Keychain item** (a generic password
+  with a random name; `phoneLinkItem` in UserDefaults is the name of the one in use), and gives Network.framework an
+  identity made in memory from them (`SecIdentityCreate`). See "The Mac's Keychain item" below.
 
 ## Pairing
 
@@ -57,12 +57,16 @@ Sparkle update included, is a stranger to what the build before it stored.
   (`errSecAuthFailed`, -25293) at the first step of every start, silently. That is why there is no key item.
 - **Refused, damaged, removed or not deletable: the link still starts.** It makes a new pairing in a new item, reads
   it back, remembers its name, and only then removes the old one as far as macOS lets it. Settings says that phones
-  paired before have to scan the code again, until one of them has. Only a locked keychain stops it, and then nothing
-  is replaced.
-- **The name of the item in use is kept outside the Keychain** so that no other program decides what Notchy reads.
-  Picking "the newest" let any item added under Notchy's service be read, and a huge number in its name once crashed
-  the link at every start.
-- **Every call names the default keychain**, so an item added there is found there whatever the search list is.
+  paired before have to scan the code again, until one of them has. What stops it is a keychain that cannot take a
+  new item, because it is locked or there is none, and then nothing is replaced.
+- **The name of the item in use is kept outside the Keychain**, with Notchy's settings, so an item that another program
+  adds under Notchy's service is not what Notchy reads. Picking "the newest" let any such item be read, and a huge
+  number in its name once crashed the link at every start. It is no defence against a program that can change Notchy's
+  settings: that one can name another item there, and macOS then asks the user about it.
+- **The link uses the keychain that has its item**, and the default one when none has it. Every call for the item names that
+  keychain, so neither a replaced search list nor a default keychain that is another for a while (build scripts do
+  both) costs the pairing. Both at once do: then nothing finds the item. What an older Notchy kept is looked for on the
+  search list.
 - Every Keychain call, with its OSStatus and never a secret, is in `~/Library/Logs/Notchy/PhoneLink.log`.
 - An app with a Team ID (a paid Developer ID or the App Store) has the same partition at every build, so macOS
   has nothing to ask about an update. The App Store build has no phone link at all.

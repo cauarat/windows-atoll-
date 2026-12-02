@@ -118,7 +118,8 @@ PLIST
     notchy_sign "$app" >"$WORK/sign.log" 2>&1 || { cat "$WORK/sign.log"; exit 1; }
   fi
 }
-run() { "$1/Contents/MacOS/$EXECUTABLE" "$2" 2>&1; }
+# What a build prints is what is checked: a step that fails is a FAIL line below, not the end of this script.
+run() { "$1/Contents/MacOS/$EXECUTABLE" "$2" 2>&1 || true; }
 cdhash() { codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p'; }
 fingerprint() { sed -n 's/^OK \([0-9a-f]*\) .*/\1/p' <<<"$1"; }
 token() { sed -n 's/^OK [0-9a-f]* \([0-9a-f]*\) .*/\1/p' <<<"$1"; }
@@ -242,8 +243,8 @@ done
 out=$(run "$V1" open)
 is "items with other names decide nothing: the same certificate" "$(fingerprint "$out")" "$THEN"
 has "…and nothing to scan again" "$out" "replaced=false"
-run "$V1" pair-again >/dev/null
-has "…a new token still works with them there" "$(run "$V1" open)" "^OK .* replaced=false"
+has "…a new token can still be made with them there" "$(run "$V1" pair-again)" "^token"
+has "…and works" "$(run "$V1" open)" "^OK .* replaced=false"
 
 # ── A search list that does not have the keychain ────────────────────────────
 # `security list-keychains -s build.keychain` is a common CI snippet: adds went to the default keychain
@@ -255,6 +256,34 @@ search_list "$OTHER_KEYCHAIN"
 for _ in 1 2 3; do out=$(run "$V1" open); done
 is "the default keychain off the search list: the same certificate" "$(fingerprint "$out")" "$THEN"
 is "…and not one item more" "$(run "$V1" items)" "$ITEM"
+security delete-keychain "$OTHER_KEYCHAIN"; search_list "$KEYCHAIN"
+
+# ── Another default keychain for a while ─────────────────────────────────────
+# `security default-keychain -s build.keychain` is another one, and fastlane runs it. The link looked in the default
+# keychain alone, found nothing, and made a pairing there: the phones had to scan again, and once more when the default
+# changed back. NOTCHY_TEST_KEYCHAIN is the default the test binary insists on, also a throwaway one here.
+elsewhere() { NOTCHY_TEST_KEYCHAIN="$OTHER_KEYCHAIN" run "$@"; }
+fresh_keychain
+make_keychain "$OTHER_KEYCHAIN"
+out=$(run "$V1" open); THEN=$(fingerprint "$out"); ITEM=$(current)
+search_list "$KEYCHAIN" "$OTHER_KEYCHAIN"; security default-keychain -d user -s "$OTHER_KEYCHAIN"
+out=$(elsewhere "$V1" open)
+is "another default keychain for a while: the same certificate" "$(fingerprint "$out")" "$THEN"
+has "…nothing to scan again" "$out" "replaced=false"
+has "…and the log says where the item is" "$out" "Keychain: $ITEM is in another keychain than the default one"
+is "…nothing is put in that keychain" "$(elsewhere "$V1" items)" ""
+has "a new token can be made meanwhile" "$(elsewhere "$V1" pair-again)" "^token"
+TOKEN=$(token "$(elsewhere "$V1" open)")
+is "…and goes where the pairing is, not in that keychain" "$(elsewhere "$V1" items)" ""
+security lock-keychain "$KEYCHAIN"
+has "its keychain locked, the default one not: the link says so, and replaces nothing" "$(elsewhere "$V1" open)" "^FAILED locked"
+security unlock-keychain -p "$PASSWORD" "$KEYCHAIN"
+security default-keychain -d user -s "$KEYCHAIN"
+out=$(run "$V1" open)
+is "the default is what it was again: the same certificate" "$(fingerprint "$out")" "$THEN"
+is "…with the new token" "$(token "$out")" "$TOKEN"
+has "…nothing to scan again" "$out" "replaced=false"
+is "…one item" "$(run "$V1" items)" "$(current)"
 security delete-keychain "$OTHER_KEYCHAIN"; search_list "$KEYCHAIN"
 
 # ── A locked keychain ────────────────────────────────────────────────────────

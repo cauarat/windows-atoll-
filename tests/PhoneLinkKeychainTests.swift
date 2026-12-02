@@ -33,7 +33,7 @@ func fail(_ what: String) -> Never {
 }
 
 /// The default keychain must be the throwaway one the script made: nothing here may reach the login one.
-/// The calls that tell are deprecated, with no replacement for a file-based keychain (PhoneLinkKeychainLock).
+/// The calls that tell are deprecated, with no replacement for a file-based keychain (PhoneLinkKeychains).
 protocol ThrowawayKeychain { static func require(); static func lock() }
 enum Throwaway: ThrowawayKeychain {
     @available(macOS, deprecated: 10.10)
@@ -81,7 +81,7 @@ func items() -> [String] {
                                 kSecMatchLimit as String: kSecMatchLimitAll, kSecReturnAttributes as String: true,
                                 kSecUseDataProtectionKeychain as String: false]
     // The default keychain by name: the search list may not have it, and then this would show nothing.
-    if let keychain = PhoneLinkDefaultKeychain.current().keychain { query[kSecMatchSearchList as String] = [keychain] }
+    if let keychain = PhoneLinkKeychains.standard().keychain { query[kSecMatchSearchList as String] = [keychain] }
     var found: CFTypeRef?
     _ = SecItemCopyMatching(query as CFDictionary, &found)
     var names = (found as? [[String: Any]] ?? []).compactMap { $0[kSecAttrAccount as String] as? String }.sorted()
@@ -99,7 +99,10 @@ func serveTLS(_ secrets: PhoneLinkSecrets, then done: @escaping @Sendable (Strin
     let options = NWProtocolTLS.Options()
     guard let local = sec_identity_create(secrets.secIdentity) else { fail("sec_identity_create") }
     sec_protocol_options_set_local_identity(options.securityProtocolOptions, local)
-    guard let listener = try? NWListener(using: NWParameters(tls: options, tcp: .init()), on: .any) else { fail("no listener") }
+    // On loopback alone: listening on every interface is what the firewall asks the user about.
+    let parameters = NWParameters(tls: options, tcp: .init())
+    parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+    guard let listener = try? NWListener(using: parameters) else { fail("no listener") }
     let pinned = secrets.identity.fingerprint
     listener.newConnectionHandler = { $0.start(queue: .main) }
     listener.stateUpdateHandler = { state in

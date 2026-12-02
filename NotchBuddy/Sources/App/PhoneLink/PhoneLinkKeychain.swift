@@ -4,8 +4,8 @@ import Security
 
 // MARK: - Phone link: its secrets in the Mac's Keychain
 //
-// One item of the default keychain holds everything the link keeps: the pairing token, the certificate
-// and its private key. A generic password, this device only, never synced.
+// One item holds everything the link keeps: the pairing token, the certificate and its private key. A
+// generic password, this device only, never synced, made in the default keychain.
 //
 // One item, because macOS asks once per item and build. Besides its list of applications, an item
 // belongs to a partition: the Team ID of the app that made it, or, for an app without one, that exact
@@ -26,7 +26,12 @@ import Security
 // adding it again a duplicate, and updating it succeeds and leaves a value neither build can read.
 // Every item has a random name, and the one in use is remembered outside the Keychain
 // (`PhoneLinkItemPointer`). Picking "the newest" would let any program of this user decide what Notchy
-// reads, by adding an item under its service.
+// reads, just by adding an item under its service.
+//
+// The item in use stays where it is. The default keychain can be another for a while (`security
+// default-keychain -s`, which build scripts run), and looking only there would cost the pairing, and once
+// more when it changes back. So the link uses the keychain that has its item (`holder`), also for what it
+// writes next, and the default one only when no keychain has it.
 
 /// Which item is in use, by its name. Not a secret: the name says nothing about what is in it. The app
 /// keeps it in UserDefaults, the tests in a file.
@@ -40,11 +45,11 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
         case opened
         /// No item is in use: the link is new to this Mac, or an older Notchy kept its secrets its own way.
         case nothing
-        /// The one in use is gone: somebody removed it.
+        /// The one in use is in no keychain: somebody removed it.
         case gone
         /// The Keychain does not give it back, or it is not what Notchy wrote.
         case refused(OSStatus)
-        /// The whole keychain is locked: that says nothing about the item, so nothing is replaced.
+        /// The keychain it is in is locked: that says nothing about the item, so nothing is replaced.
         case locked
     }
 
@@ -59,6 +64,8 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
     private let pointer: PhoneLinkItemPointer
     private let log: (String) -> Void
     private var values: [String: String] = [:]
+    /// The keychain that has the item in use. nil: none has, and the default one is used.
+    private var holder: SecKeychain?
     /// The last write's status: why a `set` returned false.
     private(set) var writeStatus: OSStatus = errSecSuccess
 
@@ -73,13 +80,15 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
 
     func open() -> Opening {
         values = [:]
+        holder = nil
         guard let account = pointer.account else { return .nothing }
+        holder = findHolder(of: account)
         let (data, status) = read(account)
         note("read \(account)", status)
         switch status {
         case errSecSuccess: break
         case errSecItemNotFound: return .gone
-        default: return PhoneLinkDefaultKeychain.isLocked ? .locked : .refused(status)
+        default: return isLocked ? .locked : .refused(status)
         }
         guard let data, let stored = try? JSONDecoder().decode([String: String].self, from: data) else {
             note("decode \(account)", errSecDecode)
@@ -93,6 +102,29 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
 
     /// Forgets what was read, without touching the Keychain: the link is off, or what was read is damaged.
     func forget() { values = [:] }
+
+    /// The keychain the link uses right now, and why there is none.
+    private var keychain: (keychain: SecKeychain?, status: OSStatus) {
+        if let holder { return (holder, errSecSuccess) }
+        return PhoneLinkKeychains.standard()
+    }
+
+    /// Whether the keychain the link uses is locked.
+    var isLocked: Bool { keychain.keychain.map(PhoneLinkKeychains.isLocked) ?? false }
+
+    /// The keychain that has this item: the default one, else the first on the search list. Attributes only,
+    /// so this never asks, also of a locked keychain.
+    private func findHolder(of account: String) -> SecKeychain? {
+        let standard = PhoneLinkKeychains.standard().keychain
+        let found = ([standard].compactMap { $0 } + PhoneLinkKeychains.searchList()).first { keychain in
+            var query = item(account)
+            query[kSecMatchSearchList as String] = [keychain]
+            query[kSecReturnAttributes as String] = true
+            return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+        }
+        if let found, let standard, !CFEqual(found, standard) { log("Keychain: \(account) is in another keychain than the default one") }
+        return found
+    }
 
     private func read(_ account: String) -> (Data?, OSStatus) {
         var query = item(account)
@@ -118,7 +150,7 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
     /// removed, as far as macOS allows. Cut short anywhere, the item the pointer names is one that exists.
     private func write(_ next: [String: String]) -> Bool {
         guard let data = try? JSONEncoder().encode(next) else { return false }
-        let (keychain, found) = PhoneLinkDefaultKeychain.current()
+        let (keychain, found) = self.keychain
         guard let keychain else {
             writeStatus = found
             note("find the default keychain", found)
@@ -144,6 +176,7 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
             return false
         }
         pointer.account = account
+        holder = keychain
         for other in accounts() where other != account { remove(other) }
         return true
     }
@@ -204,14 +237,14 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
             .filter { $0.hasPrefix(Self.prefix) }
     }
 
-    /// A query for one item of this store (all of them without an account) in the default keychain: where
-    /// it is added is where it is read and removed, whatever the search list is. A replaced search list
-    /// (`security list-keychains -s`, which CI snippets run) would otherwise hide the item from the link,
-    /// which then makes another at every start.
+    /// A query for one item of this store (all of them without an account) in the keychain the link uses:
+    /// where it is added is where it is read and removed, whatever the search list is. A replaced search
+    /// list (`security list-keychains -s`, which CI snippets run) would otherwise hide the item from the
+    /// link, which then makes another at every start.
     private func item(_ account: String?) -> [String: Any] {
         var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                     kSecUseDataProtectionKeychain as String: false]
-        if let keychain = PhoneLinkDefaultKeychain.current().keychain { query[kSecMatchSearchList as String] = [keychain] }
+        if let keychain = keychain.keychain { query[kSecMatchSearchList as String] = [keychain] }
         if let account { query[kSecAttrAccount as String] = account }
         return query
     }
@@ -222,21 +255,29 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
     }
 }
 
-// MARK: The default keychain
+// MARK: The keychains themselves
 
-/// The calls that name the default keychain are deprecated and have no replacement for a file-based one;
-/// going through a protocol keeps the deprecation to this one place.
+/// The calls that name a keychain are deprecated and have no replacement for a file-based one; going
+/// through a protocol keeps the deprecation to this one place.
 private protocol PhoneLinkKeychainCalls {
-    static func current() -> (keychain: SecKeychain?, status: OSStatus)
+    static func standard() -> (keychain: SecKeychain?, status: OSStatus)
+    static func searchList() -> [SecKeychain]
     static func isLocked(_ keychain: SecKeychain) -> Bool
 }
 
 private enum PhoneLinkKeychainSystemCalls: PhoneLinkKeychainCalls {
     @available(macOS, deprecated: 10.10)
-    static func current() -> (keychain: SecKeychain?, status: OSStatus) {
+    static func standard() -> (keychain: SecKeychain?, status: OSStatus) {
         var keychain: SecKeychain?
         let status = SecKeychainCopyDefault(&keychain)
         return (keychain, status)
+    }
+
+    @available(macOS, deprecated: 10.10)
+    static func searchList() -> [SecKeychain] {
+        var list: CFArray?
+        guard SecKeychainCopySearchList(&list) == errSecSuccess else { return [] }
+        return list as? [SecKeychain] ?? []
     }
 
     @available(macOS, deprecated: 10.10)
@@ -246,15 +287,13 @@ private enum PhoneLinkKeychainSystemCalls: PhoneLinkKeychainCalls {
     }
 }
 
-enum PhoneLinkDefaultKeychain {
+enum PhoneLinkKeychains {
     private static var calls: PhoneLinkKeychainCalls.Type { PhoneLinkKeychainSystemCalls.self }
 
-    static func current() -> (keychain: SecKeychain?, status: OSStatus) { calls.current() }
-
-    static var isLocked: Bool {
-        guard let keychain = current().keychain else { return false }
-        return calls.isLocked(keychain)
-    }
+    /// The default keychain, where a new item goes.
+    static func standard() -> (keychain: SecKeychain?, status: OSStatus) { calls.standard() }
+    static func searchList() -> [SecKeychain] { calls.searchList() }
+    static func isLocked(_ keychain: SecKeychain) -> Bool { calls.isLocked(keychain) }
 }
 
 // MARK: The identity, for TLS
@@ -303,7 +342,7 @@ struct PhoneLinkSecrets {
         let known = opening != .nothing || store.hasOldItems()
         let before = (certificate: store.get(PhoneLinkIdentity.certKey), token: store.get(PhoneLinkIdentity.tokenKey))
         // A keychain that is locked with nothing in use yet is only found out by the write.
-        func refused() -> Failure { PhoneLinkDefaultKeychain.isLocked ? .locked : .refused(store.writeStatus) }
+        func refused() -> Failure { store.isLocked ? .locked : .refused(store.writeStatus) }
 
         var pair: (PhoneLinkIdentity, SecIdentity)?
         for _ in 0..<2 where pair == nil {
