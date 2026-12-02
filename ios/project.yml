@@ -88,11 +88,14 @@ targets:
         buildPhase: resources
     dependencies:
       - target: NotchyWidgets
-    # PiP spike: does an App Group sign with a free Apple ID (step 6's widgets need one)?
+    # PiP spike: does an App Group sign with a free Apple ID (step 6's widgets need one)? Not through Xcode:
+    # on 2026-12-02 the free team's profiles came back with the capability and an empty group list, for
+    # group.com.cauarati.NotchyPhone and for a team-unique id alike. So the spike signs with no group, and
+    # AppGroupProbe reports what a SideStore install gets (SideStore registers group.x.TEAMID itself).
     entitlements:
       path: Notchy/Notchy.entitlements
       properties:
-        com.apple.security.application-groups: [group.com.cauarati.NotchyPhone]
+        com.apple.security.application-groups: []
     info:
       path: Notchy/Info.plist
       properties:
@@ -164,7 +167,7 @@ targets:
     entitlements:
       path: Widgets/NotchyWidgets.entitlements
       properties:
-        com.apple.security.application-groups: [group.com.cauarati.NotchyPhone]
+        com.apple.security.application-groups: []
     info:
       path: Widgets/Info.plist
       properties:
