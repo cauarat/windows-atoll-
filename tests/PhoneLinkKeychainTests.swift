@@ -14,9 +14,8 @@ import Security
 /// The service the items live under, and the old key items' tag: the app's own names, in this keychain.
 let service = "com.cauarati.Notchy"
 
-/// Which item is in use, in a file. The app's is in UserDefaults, which nothing here may touch: these
-/// bundles have the app's own identifier (its designated requirement is part of what is tested), so
-/// `UserDefaults.standard` would be the settings of the Notchy whoever runs the suite really uses.
+/// Which item is in use, in a file. The app has it in UserDefaults, and nothing here may end up in the
+/// settings of whoever runs the suite.
 final class FilePointer: PhoneLinkItemPointer {
     let path: String
     init(_ path: String) { self.path = path }

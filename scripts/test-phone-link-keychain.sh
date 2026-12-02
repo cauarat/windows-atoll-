@@ -15,7 +15,7 @@
 # test binary refuses to run when the default keychain is not the one made here. Nothing asks: it runs
 # with user interaction off, so a step macOS would ask about is refused, which is the user saying no.
 # "The user said yes" is security(1)'s set-generic-password-partition-list. Which item is in use is a
-# file here: the app's is in UserDefaults, and these bundles have the app's identifier.
+# file here, where the app has it in UserDefaults: nothing of this ends up in anybody's settings.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,7 +29,11 @@ case "$WORK" in
 esac
 KEYCHAIN="$WORK/home/Library/Keychains/test.keychain-db"
 OTHER_KEYCHAIN="$WORK/home/Library/Keychains/other.keychain-db"
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 cleanup() {
+  # macOS registers some of the bundles when they run, in the database of whoever runs this: HOME does not
+  # redirect that one. Taken out while they are still there.
+  for app in "$WORK"/*/*.app; do "$LSREGISTER" -u "$app" >/dev/null 2>&1 || true; done
   HOME="$WORK/home" security delete-keychain "$KEYCHAIN" 2>/dev/null || true
   HOME="$WORK/home" security delete-keychain "$OTHER_KEYCHAIN" 2>/dev/null || true
   rm -rf "$WORK"
@@ -88,6 +92,10 @@ source scripts/signing.sh
 # Notchy one as the app's. The item's list of applications has the bundle's name, so this changes nothing there.
 EXECUTABLE=notchy-link-test
 
+# Not the app's identifier either, as in scripts/test-signing.sh: whatever macOS remembers of these bundles
+# is then nobody's Notchy, even if this is killed before it cleans up. One for all of them, as the app has.
+IDENTIFIER=com.cauarati.Notchy.phone-link-test
+
 # A bundle of its own version: the Info.plist is sealed in the signature, so every version is a cdhash
 # of its own, as every release is. $1 the bundle, $2 the version, $3 "adhoc" for the old signature.
 build() {
@@ -98,7 +106,7 @@ build() {
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleIdentifier</key><string>$SERVICE</string>
+  <key>CFBundleIdentifier</key><string>$IDENTIFIER</string>
   <key>CFBundleExecutable</key><string>$EXECUTABLE</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>$version</string>
