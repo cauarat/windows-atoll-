@@ -53,8 +53,8 @@ final class PhoneStore: ObservableObject {
     /// What is typed under each message, until it is sent: a card that gives way to another keeps its text, and no
     /// message ever gets the text of another. In memory only.
     private var drafts: [String: String] = [:]
-    /// The message the reply in flight answers.
-    private var answering: String?
+    /// The message the reply in flight answers: the island keeps its card until the answer is here.
+    @Published private(set) var replyingTo: InboxItem?
     /// The last covers received, by id: the `artwork` line comes before the `nowPlaying` line that names it.
     private var covers: [(id: String, image: UIImage)] = []
 
@@ -185,6 +185,7 @@ final class PhoneStore: ObservableObject {
         // leave the box waiting for good or let it be sent twice without a second look.
         if replyInFlight != nil, !isConnected {
             replyInFlight = nil
+            replyingTo = nil
             show(String(localized: "Link lost while sending. Check on your computer."))
         }
     }
@@ -280,13 +281,15 @@ final class PhoneStore: ObservableObject {
         case .replyDone(let id):
             guard replyInFlight == id else { return }
             replyInFlight = nil
-            if let answering { drafts[answering] = nil }
+            if let answered = replyingTo { drafts[answered.key] = nil }
+            replyingTo = nil
             lastReplySent = id
             SoundEngine.shared.play("send")
             show(String(localized: "Reply sent."))
         case .replyError(let id, let reason):
             guard replyInFlight == id else { return }
             replyInFlight = nil
+            replyingTo = nil
             show(Self.replyErrorText(reason))
         case .error, .pong, .other:
             break
@@ -319,6 +322,7 @@ final class PhoneStore: ObservableObject {
         offered = []
         dropWhatIsNotOffered()
         replyInFlight = nil
+        replyingTo = nil
         lastReplySent = nil
         drafts = [:]
         status = .idle
@@ -508,20 +512,19 @@ final class PhoneStore: ObservableObject {
         inbox.unread[item.source] = max(0, (inbox.unread[item.source] ?? 1) - 1)
     }
 
-    /// A reply, sent by the computer as its island's reply box sends one: whole, or not at all. False when it cannot
-    /// go now; the box keeps the text.
-    func reply(to item: InboxItem, text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard caps.contains(PhoneLinkServices.capReplies), item.canReply, !trimmed.isEmpty, replyInFlight == nil else { return false }
-        guard PhoneLinkProtocol.length(trimmed) <= PhoneLinkServices.maxReplyChars else {
+    /// Sends what is typed under a message, through the computer as its island's reply box sends one: whole, or not at
+    /// all. One at a time; the draft is kept until the computer says it went.
+    func reply(to item: InboxItem) {
+        let text = draft(for: item).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard caps.contains(PhoneLinkServices.capReplies), item.canReply, !text.isEmpty, replyInFlight == nil else { return }
+        guard PhoneLinkProtocol.length(text) <= PhoneLinkServices.maxReplyChars else {
             show(Self.replyErrorText("too_long"))
-            return false
+            return
         }
         let id = "r" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(20).lowercased()
         replyInFlight = id
-        answering = item.key
-        client.send(["type": "reply", "id": item.id, "replyId": id, "text": trimmed])
-        return true
+        replyingTo = item
+        client.send(["type": "reply", "id": item.id, "replyId": id, "text": text])
     }
 
     func draft(for item: InboxItem) -> String { drafts[item.key] ?? "" }
@@ -576,8 +579,8 @@ enum BackgroundGrace {
 #if DEBUG
 /// `NOTCHY_DEMO=sessions|approval|question|finished` fills the store with a made-up picture, for looking at
 /// the screens in the simulator (`chat` opens the chat tab on it, in MainView), and `ato|mattermost|player|services`
-/// adds the services: a message of one or the player on the island, or everything quiet with Mattermost in focus.
-/// Never in a Release build; nothing of it is sent anywhere.
+/// adds the services: a message of one or the player on the island, or everything quiet with Mattermost in focus
+/// (`messages` opens Mattermost's list on it, in MainView). Never in a Release build; nothing of it is sent anywhere.
 enum DemoSeed {
     @MainActor static func applyIfAsked() {
         let env = ProcessInfo.processInfo.environment
@@ -665,7 +668,7 @@ extension PhoneStore {
                 ], multiSelect: false),
             ])
         }
-        if ["ato", "mattermost", "player", "services"].contains(mode) { seedServices(mode, now: now) }
+        if ["ato", "mattermost", "messages", "player", "services"].contains(mode) { seedServices(mode == "messages" ? "mattermost" : mode, now: now) }
         if mode == "chat" {
             chatModels = [ChatModel(id: "anthropic/claude-sonnet-5-5", provider: "anthropic", label: "Anthropic · claude-sonnet-5-5")]
             chatModelId = chatModels.first?.id

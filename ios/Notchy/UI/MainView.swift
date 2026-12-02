@@ -28,8 +28,14 @@ struct MainView: View {
     @State private var showSettings = false
     @State private var sheetSession: SessionInfo?
     /// The service whose messages are open in their sheet.
-    @State private var messages: PillInfo?
-    /// The message being answered on the island: it stays there until the keyboard goes, whatever arrives meanwhile.
+    @State private var messages: PillInfo? = {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["NOTCHY_DEMO"] == "messages" { return PillInfo(.mattermost) }
+        #endif
+        return nil
+    }()
+    /// The message being answered on the island: it stays there while the keyboard is up, whatever arrives meanwhile
+    /// (and until the computer has the reply, `PhoneStore.replyingTo`).
     @State private var answering: InboxItem?
     @AppStorage("phoneSounds") private var sounds = true
     @AppStorage(PhoneIslandPlace.key) private var place: PhoneIslandPlace = .top
@@ -294,7 +300,7 @@ struct MainView: View {
 
     private var hero: Hero {
         guard store.approval == nil, store.question == nil else { return .session }
-        if let answering { return .message(store.inbox.messages.first { $0.key == answering.key } ?? answering) }
+        if let held = answering ?? store.replyingTo { return .message(store.inbox.messages.first { $0.key == held.key } ?? held) }
         guard store.isConnected else { return .session }
         if store.home.showsPlayer, store.nowPlaying != nil { return .player }
         if let source = store.home.source, let item = store.inbox.last(from: source) { return .message(item) }

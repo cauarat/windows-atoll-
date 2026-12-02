@@ -170,6 +170,13 @@ struct MiniMochi: View {
 
 // MARK: - A service's Mochi
 
+extension PillInfo {
+    /// Ato is its own mascot and not a Mochi: what that one is doing, and nil for everybody else.
+    var ato: AtoState? {
+        source == .ato ? AtoState(state, link: link ?? .connected, presence: presence) : nil
+    }
+}
+
 extension SizedMochi {
     /// The Mochi of a service's pill, as big as the island draws the one it wears: its own character and colour, asleep
     /// with its pill, faded while its service cannot be reached — and Ato as Ato.

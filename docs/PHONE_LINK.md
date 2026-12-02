@@ -12,7 +12,7 @@ team; Notchy's Mac build is ad-hoc signed, so both phones use this link.
 | Side | Code |
 |---|---|
 | Mac (server) | `NotchBuddy/Sources/App/PhoneLink/`, tests in `tests/PhoneLinkTests.swift` (`scripts/test-phone-link.sh`) |
-| iPhone (client) | `ios/Notchy/Link/` |
+| iPhone (client) | `ios/Notchy/Link/`; the Mac's lines through the iPhone's parser: `tests/PhoneCardsTests.swift` (`scripts/test-phone-cards.sh`) |
 | Android (client) | `android/app/src/main/kotlin/com/cauarati/notchy/link/` |
 | Windows/Linux (server) | not yet: Coucou's `windows/src-tauri/src/phone_link/` is the one to port |
 
@@ -113,8 +113,8 @@ reconnect and learn. All off by default.
 | `answers` | Let the phone answer Claude Code's questions | `question` / `answer` |
 | `chat` | Let the phone chat with my AI providers | chat with the providers set up in Settings → Chat |
 | `character` | none: what Mochi wears says nothing about your work | `character: {accessory, eye, shape, festive}` per session, the Mac's stored raw values (Notchy addition) |
-| `nowPlaying` | Show what is playing on the phone, and let it play, pause and skip | `nowPlaying`, `artwork`; the phone may send `media` (Notchy addition) |
-| `inbox` | Show my messages on the phone | `inbox`; the phone may send `markRead` (Notchy addition) |
+| `nowPlaying` | Show what is playing on the phone, and let it play, pause and skip | `nowPlaying`, `artwork`, the player's pill in `pills`; the phone may send `media` (Notchy addition) |
+| `inbox` | Show my messages on the phone | `inbox`, the message services' pills in `pills`; the phone may send `markRead` (Notchy addition) |
 | `replies` | Let the phone reply to my messages (needs `inbox`) | the phone may send `reply`, answered `replyDone` / `replyError` (Notchy addition) |
 | `agenda` | Show today's Agenda on the phone | `agenda` (Notchy addition) |
 
@@ -123,24 +123,37 @@ still understands).
 
 ## The island's other cards (caps `nowPlaying`, `inbox`, `replies`, `agenda`)
 
-Everything the island shows besides the agents, so a phone draws the same thing: the player, the
-messages from Ato, Mattermost and WhatsApp, today's Agenda, and what Home holds. The Mac side is
-`PhoneLinkServices.swift` (the lines, tested by `scripts/test-phone-link.sh`); the iPhone side is
-`ios/Notchy/Link/IslandCards.swift`. Each line replaces the previous one of its type and is sent again
-only when something in it changed; a phone that connects gets the current one of each.
+Everything the island shows besides the agents, so a phone draws the same thing: the service pills and
+their Mochis, the player, the messages from Ato, Mattermost and WhatsApp, today's Agenda, and what Home
+holds. The Mac side is `PhoneLinkServices.swift` (the lines, tested by `scripts/test-phone-link.sh`); the
+iPhone side is `ios/Notchy/Link/IslandCards.swift`. Each line replaces the previous one of its type and is
+sent again only when something in it changed; a phone that connects gets the current one of each, `pills`
+first.
 
 | Direction | `type` | fields | cap |
 |---|---|---|---|
+| computer → phone | `pills` | `pills[]`, in the island's order: `{id, name, color, state, presence, link, character}` — see below | `nowPlaying` or `inbox` |
 | computer → phone | `nowPlaying` | `app` (bundle id), `appName`, `title`, `artist`, `album`, `playing`, `position` and `duration` (seconds), `rate`, `at` (ms), `artworkId`, `skipBack`, `skipForward`; a bare line when nothing is loaded | `nowPlaying` |
 | computer → phone | `artwork` | `id` (16 hex of the cover's SHA-256), `jpeg` (base64, at most 36 KiB before encoding, 300 px on its long side) | `nowPlaying` |
 | phone → computer | `media` | `action`: `toggle`, `next`, `previous`, `seek` (to `time` seconds) or `skip` (by `time` seconds, ±600); 30 per 10 s | `nowPlaying` |
-| computer → phone | `inbox` | `unread` per source, `sources` (the island's message pills, in order), `messages[]`: `{id, source, kind, sender, channel, text, at, read, audio, photo, files, canReply}`, newest first, the newest 15 of each source and 40 at most | `inbox` |
+| computer → phone | `inbox` | `unread` per source (of all the island holds), `messages[]`: `{id, source, kind, sender, channel, text, at, read, audio, photo, files, canReply}`, newest first, the newest 15 of each source and 40 at most | `inbox` |
 | phone → computer | `markRead` | `id`; 60 per 10 s | `inbox` |
 | phone → computer | `reply` | `id` (the message), `replyId` (1–64 of `[A-Za-z0-9_-]`, made by the phone), `text` (≤ 2000); 12 per minute | `replies` |
 | computer → phone | `replyDone` / `replyError` | `replyId`; `reason` one of `off rate empty too_long gone no_conversation failed` | `replies` |
 | computer → phone | `agenda` | `status` (`off signedOut loading ready noPanelAccess failed`), `meetings[]`: `{id, department, stage, start, end, title, publicId, attempt, attemptState, meetingState}`, `updatedAt` | `agenda` |
-| computer → phone | `home` | `content` (the island's Home choice), `focus` (the pill in focus), `showsPlayer`, `source` (whose last message Home shows) | any of the three above |
+| computer → phone | `home` | `focus` (the pill in focus), `showsPlayer`, `source` (whose last message Home shows) | `nowPlaying`, `inbox` or `agenda` |
 
+- **Every service has its own Mochi, the one the island draws.** A pill is who it is (`id` and `name` and
+  `color` as in PillCatalog, never the sender or song its label turns into on the island), what it wears
+  (`character`, as a session's), and the facts its Mochi is drawn from: `state` (a BotState, `question`
+  while something waits), `presence` (`awake`, `asleep` or `offline`) and, for a message service, `link`
+  (`connected`, `connecting` or `down`). What is drawn from those is the island's own rule, on both sides of
+  the link: `PillPresenceRules` (asleep only with nothing to say, the body faded while offline;
+  `tests/fixtures/pill-presence.tsv` holds a port to it) and, for Ato, which is its own mascot and not a
+  Mochi, `AtoState(_:link:presence:)`.
+- **A switch that is off says nothing.** A phone hears of the player's pill (`integration_music`) with
+  `nowPlaying` and of every other with `inbox`, and `home` names no focus, source or player of a service the
+  phone is not told of.
 - **The player is not a stream.** `position` is where the track was at `at`; the phone moves its own
   scrubber at `rate` while `playing`. The computer sends the line again only when the track, its
   state or its cover changes, or when the position is more than 1.5 s from where the phone reckons

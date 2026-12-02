@@ -376,6 +376,8 @@ private struct ReplyField: View {
     let onTyping: (Bool) -> Void
     @ObservedObject private var store = PhoneStore.shared
     @State private var text: String
+    /// Send was tapped and the keyboard is on its way out.
+    @State private var leaving = false
     @FocusState private var focused: Bool
 
     init(item: InboxItem, onTyping: @escaping (Bool) -> Void) {
@@ -388,7 +390,7 @@ private struct ReplyField: View {
         let sending = store.replyInFlight != nil
         let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         HStack(spacing: 8) {
-            TextField(String(localized: "Reply to \(item.senderName)…"), text: $text, axis: .vertical)
+            TextField(String(localized: "Reply to \(item.senderName)…"), text: typed, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .foregroundColor(Color(hex: "#F5F6F8"))
@@ -405,23 +407,39 @@ private struct ReplyField: View {
                     .contentShape(Rectangle().inset(by: -8))
             }
             .buttonStyle(PressStyle())
-            .disabled(empty || sending || !store.isConnected)
+            .disabled(empty || sending || leaving || !store.isConnected)
             .opacity(sending || !store.isConnected ? 0.4 : 1)
             .accessibilityLabel(Text("Send"))
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
         .background(Color.white.opacity(focused ? 0.12 : 0.07))
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .onChange(of: text) { _, new in store.keep(draft: new, for: item) }
         // Gone through: the store dropped its draft, and the field empties as the island's does.
         .onChange(of: store.lastReplySent) { _, _ in text = store.draft(for: item) }
         .onChange(of: focused) { _, now in onTyping(now) }
         .onDisappear { onTyping(false) }
     }
 
+    /// Kept as it is typed, not when the view next updates: this field can be gone by then (the link dropped, a
+    /// command came to be approved), and the last letters with it.
+    private var typed: Binding<String> {
+        Binding(get: { text }, set: { new in
+            text = new
+            store.keep(draft: new, for: item)
+        })
+    }
+
+    /// The keyboard goes first: that is when iOS settles an autocorrection or a word still being composed, and only
+    /// then is what the field shows what would be sent. Then the store sends what it holds for this message, once.
     private func send() {
-        guard store.reply(to: item, text: text) else { return }
+        guard !leaving else { return }
+        leaving = true
         focused = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(80))
+            store.reply(to: item)
+            leaving = false
+        }
     }
 }
 

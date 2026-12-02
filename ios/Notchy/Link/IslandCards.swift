@@ -66,7 +66,7 @@ struct PillInfo: Equatable, Identifiable, Sendable {
     /// Its name as this phone says it: "Now Playing" and "Notifications" are catalogue keys, the rest are names.
     var label: String { source?.displayName ?? String(localized: String.LocalizationValue(name)) }
 
-    // MARK: What its Mochi draws (MiniBotCanvasView, BotCanvasView)
+    // MARK: What its Mochi draws (MiniBotCanvasView, BotCanvasView). What Ato does is in PhoneBotView.swift.
 
     /// Asleep when the pill is not in use and has nothing to say (`BotState.shown`, PillPresenceWatcher.swift).
     var shownState: BotState {
@@ -75,11 +75,6 @@ struct PillInfo: Equatable, Identifiable, Sendable {
 
     /// Its colour, faded towards grey while its service cannot be reached.
     var bodyColor: String { PillPresenceRules.bodyHex(color, presence) }
-
-    /// Ato is its own mascot and not a Mochi: what that one is doing, and nil for everybody else.
-    var ato: AtoState? {
-        source == .ato ? AtoState(state, link: link ?? .connected, presence: presence) : nil
-    }
 }
 
 struct NowPlayingInfo: Equatable, Sendable {
