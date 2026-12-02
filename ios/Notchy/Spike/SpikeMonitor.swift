@@ -162,7 +162,7 @@ final class SpikeMonitor: ObservableObject {
     func quickTick() {
         let drawn = Self.drawsSince(&quickDraws)
         guard PipController.shared.active else { return }
-        log("draws", "\(drawn) in 10 s · \(PipController.shared.summary) · app \(Self.appState())")
+        log("draws", "\(drawn) in 10 s · \(PipController.shared.summary) · mochi \(PipModel.current().state) · app \(Self.appState())")
     }
 
     private static func drawsSince(_ last: inout [String: Int]) -> String {

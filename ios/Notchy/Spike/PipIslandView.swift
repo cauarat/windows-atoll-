@@ -27,8 +27,9 @@ struct PipModel {
 
     @MainActor static func make(store: PhoneStore, monitor: SpikeMonitor) -> PipModel {
         let focus = store.sessions.first { $0.pillId == store.focusedPillId } ?? store.sessions.first
+        // The last tests: an idle Mochi looks frozen, so he is always at work unless he has to ask something.
         let state: BotState = store.approval != nil ? .approval : store.question != nil ? .question
-            : store.isConnected ? (focus?.state ?? .idle) : .sleeping
+            : store.isConnected ? .working : .sleeping
         let color: String? = {
             guard let s = focus, let c = s.color, s.pillId != "integration_claude", c.uppercased() != "#F5F6F8" else { return nil }
             return c
@@ -69,6 +70,20 @@ final class PipDraws: @unchecked Sendable {
     func totals() -> [String: Int] {
         lock.lock(); defer { lock.unlock() }
         return counts
+    }
+}
+
+/// A hand that turns with every frame, in a corner of Mochi's canvas, so a frozen window can be told from a Mochi with
+/// nothing to do. One turn a second at 30 frames a second.
+enum PipSweep {
+    static func draw(_ context: GraphicsContext, size: CGSize, phase: Double) {
+        let c = CGPoint(x: 13, y: size.height - 13)
+        context.stroke(Path(ellipseIn: CGRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18)),
+                       with: .color(.white.opacity(0.4)), lineWidth: 1)
+        var hand = Path()
+        hand.move(to: c)
+        hand.addLine(to: CGPoint(x: c.x + 8 * cos(phase), y: c.y + 8 * sin(phase)))
+        context.stroke(hand, with: .color(Color(hex: "#34D399")), lineWidth: 3)
     }
 }
 
@@ -188,6 +203,7 @@ struct PipTickerRow: View {
 /// Mochi drawn from an engine that someone else steps (the sample-buffer frame loop).
 struct PipEngineMochi: View {
     let engine: BotEngine
+    var phase: Double = 0
 
     var body: some View {
         Canvas { context, size in
@@ -195,6 +211,7 @@ struct PipEngineMochi: View {
             engine.drawHandsBehind(context: context, size: size)
             engine.draw(context: context, size: size)
             engine.drawHandsAndExtras(context: context, size: size)
+            PipSweep.draw(context, size: size, phase: phase)
         }
     }
 }
@@ -225,7 +242,10 @@ struct PipIslandView: View {
                         PipCard(model: model, fps: pip.fps) {
                             PhoneBotView(state: model.state, color: model.color, character: model.character,
                                          particleOverhang: PipMochiGeometry.overhang, interactive: false, fps: pip.fps,
-                                         onDraw: live ? { PipDraws.shared.add("timeline") } : nil)
+                                         overlay: live ? { context, size, now in
+                                             PipDraws.shared.add("timeline")
+                                             PipSweep.draw(context, size: size, phase: now * 2 * .pi)
+                                         } : nil)
                         }
                     }
                 }
@@ -250,11 +270,11 @@ struct PipClockMochi: View {
     var body: some View {
         let tick = clock.tick
         Canvas { context, size in
-            _ = tick
             PipDraws.shared.add("clock")
             engine.drawHandsBehind(context: context, size: size)
             engine.draw(context: context, size: size)
             engine.drawHandsAndExtras(context: context, size: size)
+            PipSweep.draw(context, size: size, phase: Double(tick) * .pi / 15)
         }
     }
 }

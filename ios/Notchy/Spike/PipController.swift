@@ -31,7 +31,7 @@ final class PipController: NSObject, ObservableObject {
         var label: String { self == .videoCall ? "Video call view" : "Sample buffers" }
     }
 
-    @Published var mode: Mode { didSet { guard mode != oldValue else { return }; save(); log("mode", mode.rawValue); rebuild() } }
+    @Published var mode: Mode { didSet { guard mode != oldValue else { return }; save(); log("mode", mode.rawValue); rebuildSoon() } }
     @Published var fps: Double { didSet { guard fps != oldValue else { return }; save(); log("fps", "\(Int(fps))"); updateLoop() } }
     @Published var autoStart: Bool {
         didSet { save(); pip?.canStartPictureInPictureAutomaticallyFromInline = autoStart; log("autoStart", "\(autoStart)") }
@@ -110,6 +110,14 @@ final class PipController: NSObject, ObservableObject {
         source = view
         rebuild()
         if silentAudio { updateSilentAudio() }
+    }
+
+    /// Letting go of the controller while its window is up leaves an orphan window that nothing can stop (it happened on
+    /// the phone, 2026-12-02): a change of mode closes the window first and builds the new one on `didStop`.
+    private func rebuildSoon() {
+        guard windowUp || active else { rebuild(); return }
+        rebuildWhenStopped = true
+        pip?.stopPictureInPicture()
     }
 
     func rebuild() {
@@ -296,7 +304,12 @@ final class PipController: NSObject, ObservableObject {
         frameCount += 1
     }
 
+    /// Frames since launch, for the turning hand in sample-buffer mode.
+    private var steps = 0
+    private var rebuildWhenStopped = false
+
     private func stepEngine() {
+        steps &+= 1
         let model = PipModel.current()
         if model.state != engineState {
             engine.setState(model.state, force: engineState == nil)
@@ -314,7 +327,8 @@ final class PipController: NSObject, ObservableObject {
     private func enqueueFrame() {
         let model = PipModel.current()
         let engine = self.engine
-        let view = PipCard(model: model, fps: fps) { PipEngineMochi(engine: engine) }
+        let phase = Double(steps) * .pi / 15
+        let view = PipCard(model: model, fps: fps) { PipEngineMochi(engine: engine, phase: phase) }
             .frame(width: Self.design.width, height: Self.design.height)
             .environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: view)
@@ -332,7 +346,6 @@ final class PipController: NSObject, ObservableObject {
             output.flush()
         }
         output.enqueue(buffer)
-        frameCount += 1
     }
 
     private func sampleBuffer(from image: CGImage) -> CMSampleBuffer? {
@@ -416,6 +429,10 @@ final class PipController: NSObject, ObservableObject {
                 if let windowUp {
                     me.windowUp = windowUp
                     me.updateLoop()
+                }
+                if text == "didStop", me.rebuildWhenStopped {
+                    me.rebuildWhenStopped = false
+                    me.rebuild()
                 }
             }
         }
