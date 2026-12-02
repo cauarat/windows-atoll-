@@ -148,6 +148,15 @@ enum PhoneLinkKeychainTests {
             guard case .success = PhoneLinkSecrets.open(store: store, log: { _ in }) else { fail("did not open") }
             (Throwaway.self as ThrowawayKeychain.Type).lock()
             print(PhoneLinkIdentity.newToken(store: store) == nil ? "refused" : "kept")
+        case "pair-again-gone":
+            // A new token after the keychain file that has the pairing was deleted under the running link.
+            guard case .success = PhoneLinkSecrets.open(store: store, log: { _ in }) else { fail("did not open") }
+            // Only in the folder the script made: HOME is in it, and NSHomeDirectory() would be the real one.
+            let environment = ProcessInfo.processInfo.environment
+            guard let path = environment["NOTCHY_TEST_DELETE"], let home = environment["HOME"],
+                  home.contains("/notchy-phone-link-keychain."), path.hasPrefix(home + "/Library/Keychains/"), !path.contains("/../"),
+                  (try? FileManager.default.removeItem(atPath: path)) != nil else { fail("nothing to delete") }
+            print(PhoneLinkIdentity.newToken(store: store) == nil ? "refused" : "kept")
         case "damage":
             // Another key than the certificate's, where its own was.
             guard case .success = PhoneLinkSecrets.open(store: store, log: { _ in }) else { fail("did not open") }

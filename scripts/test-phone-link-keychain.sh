@@ -275,9 +275,6 @@ is "…nothing is put in that keychain" "$(elsewhere "$V1" items)" ""
 has "a new token can be made meanwhile" "$(elsewhere "$V1" pair-again)" "^token"
 TOKEN=$(token "$(elsewhere "$V1" open)")
 is "…and goes where the pairing is, not in that keychain" "$(elsewhere "$V1" items)" ""
-security lock-keychain "$KEYCHAIN"
-has "its keychain locked, the default one not: the link says so, and replaces nothing" "$(elsewhere "$V1" open)" "^FAILED locked"
-security unlock-keychain -p "$PASSWORD" "$KEYCHAIN"
 security default-keychain -d user -s "$KEYCHAIN"
 out=$(run "$V1" open)
 is "the default is what it was again: the same certificate" "$(fingerprint "$out")" "$THEN"
@@ -285,6 +282,43 @@ is "…with the new token" "$(token "$out")" "$TOKEN"
 has "…nothing to scan again" "$out" "replaced=false"
 is "…one item" "$(run "$V1" items)" "$(current)"
 security delete-keychain "$OTHER_KEYCHAIN"; search_list "$KEYCHAIN"
+
+# ── Another keychain does not stop the link ──────────────────────────────────
+# The other way round: the pairing was made while the default was another, whose password nobody has. With that
+# one locked and still on the search list, every start used to end in "your login keychain is locked".
+pairing_elsewhere() { # a fresh one, made while the default is OTHER_KEYCHAIN, which then stays on the search list
+  fresh_keychain
+  make_keychain "$OTHER_KEYCHAIN"
+  search_list "$KEYCHAIN" "$OTHER_KEYCHAIN"; security default-keychain -d user -s "$OTHER_KEYCHAIN"
+  THEN=$(fingerprint "$(elsewhere "$V1" open)")
+  security default-keychain -d user -s "$KEYCHAIN"
+}
+pairing_elsewhere
+is "made while the default was another keychain: kept when it changes back" "$(fingerprint "$(run "$V1" open)")" "$THEN"
+security lock-keychain "$OTHER_KEYCHAIN"
+out=$(run "$V1" open)
+has "…and with that one locked the link starts all the same, with a new pairing" "$out" "^OK .* replaced=true"
+NOW=$(fingerprint "$out"); ITEM=$(current)
+isnt "…with another certificate" "$NOW" "$THEN"
+is "…in the default keychain" "$(run "$V1" items)" "$ITEM"
+is "…for good: the next start has the same one" "$(fingerprint "$(run "$V1" open)")" "$NOW"
+security delete-keychain "$OTHER_KEYCHAIN"; search_list "$KEYCHAIN"
+
+pairing_elsewhere
+out=$(run "$V3" open)
+has "a later version refused by that keychain, unlocked this time: the link starts, with a new pairing" "$out" "^OK .* replaced=true"
+is "…which is made in the default keychain, not in the one that refused" "$(run "$V3" items)" "$(current)"
+security delete-keychain "$OTHER_KEYCHAIN"; search_list "$KEYCHAIN"
+
+pairing_elsewhere
+export NOTCHY_TEST_DELETE="$OTHER_KEYCHAIN"
+is "that keychain deleted while the link runs: a new token is kept all the same" "$(run "$V1" pair-again-gone)" "kept"
+unset NOTCHY_TEST_DELETE
+out=$(run "$V1" open)
+is "…with the same certificate, so the phones only need the code" "$(fingerprint "$out")" "$THEN"
+has "…and nothing is replaced at the next start" "$out" "replaced=false"
+is "…in the default keychain" "$(run "$V1" items)" "$(current)"
+search_list "$KEYCHAIN"
 
 # ── A locked keychain ────────────────────────────────────────────────────────
 out=$(run "$V1" open); THEN=$(fingerprint "$out")

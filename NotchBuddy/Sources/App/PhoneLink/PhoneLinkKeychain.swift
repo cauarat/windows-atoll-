@@ -31,7 +31,9 @@ import Security
 // The item in use stays where it is. The default keychain can be another for a while (`security
 // default-keychain -s`, which build scripts run), and looking only there would cost the pairing, and once
 // more when it changes back. So the link uses the keychain that has its item (`holder`), also for what it
-// writes next, and the default one only when no keychain has it.
+// writes next. That must not stop it either: another keychain than the default one can be one whose
+// password nobody has. What it does not give back is made anew in the default one, and what it does not
+// take goes there too.
 
 /// Which item is in use, by its name. Not a secret: the name says nothing about what is in it. The app
 /// keeps it in UserDefaults, the tests in a file.
@@ -49,7 +51,8 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
         case gone
         /// The Keychain does not give it back, or it is not what Notchy wrote.
         case refused(OSStatus)
-        /// The keychain it is in is locked: that says nothing about the item, so nothing is replaced.
+        /// The default keychain is locked, with the item in it: that says nothing about the item, so nothing is
+        /// replaced.
         case locked
     }
 
@@ -88,14 +91,24 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
         switch status {
         case errSecSuccess: break
         case errSecItemNotFound: return .gone
-        default: return isLocked ? .locked : .refused(status)
+        default: return notGiven(status)
         }
         guard let data, let stored = try? JSONDecoder().decode([String: String].self, from: data) else {
             note("decode \(account)", errSecDecode)
-            return .refused(errSecDecode)
+            return notGiven(errSecDecode)
         }
         values = stored
         return .opened
+    }
+
+    /// The item is there and does not come back. In the default keychain a lock is the likely reason, and the
+    /// user can undo that. In any other, the link goes on with the default one.
+    private func notGiven(_ status: OSStatus) -> Opening {
+        if let holder, let standard = PhoneLinkKeychains.standard().keychain, !CFEqual(holder, standard) {
+            self.holder = nil
+            return .refused(status)
+        }
+        return isLocked ? .locked : .refused(status)
     }
 
     func get(_ key: String) -> String? { values[key] }
@@ -146,16 +159,26 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
         return true
     }
 
-    /// A new item first, read back the way `open` will read it, then the pointer, and only then the others
-    /// removed, as far as macOS allows. Cut short anywhere, the item the pointer names is one that exists.
+    /// Where the pairing is. If that keychain no longer takes an item (it was deleted, say), the default one.
     private func write(_ next: [String: String]) -> Bool {
         guard let data = try? JSONEncoder().encode(next) else { return false }
-        let (keychain, found) = self.keychain
-        guard let keychain else {
+        if let holder, add(data, to: holder) { return true }
+        let (standard, found) = PhoneLinkKeychains.standard()
+        guard let standard else {
             writeStatus = found
             note("find the default keychain", found)
             return false
         }
+        if let holder, CFEqual(holder, standard) { return false }
+        return add(data, to: standard)
+    }
+
+    /// A new item first, read back the way `open` will read it, then the pointer, and only then the others in
+    /// that keychain removed, as far as macOS allows. Cut short anywhere, the item the pointer names is one
+    /// that exists.
+    private func add(_ data: Data, to keychain: SecKeychain) -> Bool {
+        let before = holder
+        holder = keychain
         let account = Self.prefix + PhoneLinkProtocol.hex((0..<8).map { _ in UInt8.random(in: 0...255) })
         var new = item(account)
         new[kSecMatchSearchList as String] = nil
@@ -166,17 +189,20 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
         new[kSecAttrSynchronizable as String] = false
         writeStatus = SecItemAdd(new as CFDictionary, nil)
         note("add \(account)", writeStatus)
-        guard writeStatus == errSecSuccess else { return false }
+        guard writeStatus == errSecSuccess else {
+            holder = before
+            return false
+        }
 
         let (back, readStatus) = read(account)
         note("read \(account) back", readStatus)
         guard back == data else {
             writeStatus = readStatus == errSecSuccess ? errSecDecode : readStatus
             remove(account)
+            holder = before
             return false
         }
         pointer.account = account
-        holder = keychain
         for other in accounts() where other != account { remove(other) }
         return true
     }

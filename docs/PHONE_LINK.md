@@ -57,16 +57,18 @@ Sparkle update included, is a stranger to what the build before it stored.
   (`errSecAuthFailed`, -25293) at the first step of every start, silently. That is why there is no key item.
 - **Refused, damaged, removed or not deletable: the link still starts.** It makes a new pairing in a new item, reads
   it back, remembers its name, and only then removes the old one as far as macOS lets it. Settings says that phones
-  paired before have to scan the code again, until one of them has. What stops it is a keychain that cannot take a
-  new item, because it is locked or there is none, and then nothing is replaced.
+  paired before have to scan the code again, until one of them has. What stops it is a default keychain that
+  cannot take a new item, because it is locked or there is none, and then nothing is replaced.
 - **The name of the item in use is kept outside the Keychain**, with Notchy's settings, so an item that another program
   adds under Notchy's service is not what Notchy reads. Picking "the newest" let any such item be read, and a huge
   number in its name once crashed the link at every start. It is no defence against a program that can change Notchy's
   settings: that one can name another item there, and macOS then asks the user about it.
 - **The link uses the keychain that has its item**, and the default one when none has it. Every call for the item names that
   keychain, so neither a replaced search list nor a default keychain that is another for a while (build scripts do
-  both) costs the pairing. Both at once do: then nothing finds the item. What an older Notchy kept is looked for on the
-  search list.
+  both) costs the pairing. Both at once do: then nothing finds the item.
+- **A keychain that is not the default one never stops the link.** It may be one whose password nobody has. What it does not
+  give back (it is locked, or the new build is refused) is made anew in the default keychain, and what it no longer takes
+  goes there too. What an older Notchy kept is looked for on the search list.
 - Every Keychain call, with its OSStatus and never a secret, is in `~/Library/Logs/Notchy/PhoneLink.log`.
 - An app with a Team ID (a paid Developer ID or the App Store) has the same partition at every build, so macOS
   has nothing to ask about an update. The App Store build has no phone link at all.
