@@ -90,6 +90,9 @@ struct PhoneLinkSettingsBox: View {
             plain(link.phones == 0
                   ? L("Listening on port \(port). No phone connected.")
                   : L("Listening on port \(port). Phones connected: \(link.phones)."))
+            if link.scanAgain {
+                note("Notchy could not use its old pairing code, so it made a new one. Phones paired before have to scan the code again.")
+            }
         }
     }
 

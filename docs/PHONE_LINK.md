@@ -7,11 +7,11 @@ the computer cannot tell them apart.
 
 There is no server anywhere: the phone connects to the computer directly over the local network.
 Coucou's iPhone app uses iCloud instead, which needs the Mac app signed by a paid Apple developer
-team; Notchy's Mac build is ad-hoc signed, so both phones use this link.
+team; Notchy's Mac build has no Team ID, so both phones use this link.
 
 | Side | Code |
 |---|---|
-| Mac (server) | `NotchBuddy/Sources/App/PhoneLink/`, tests in `tests/PhoneLinkTests.swift` (`scripts/test-phone-link.sh`) |
+| Mac (server) | `NotchBuddy/Sources/App/PhoneLink/`, tests in `tests/PhoneLinkTests.swift` (`scripts/test-phone-link.sh`) and, for the Keychain, `tests/PhoneLinkKeychainTests.swift` (`scripts/test-phone-link-keychain.sh`) |
 | iPhone (client) | `ios/Notchy/Link/` |
 | Android (client) | `android/app/src/main/kotlin/com/cauarati/notchy/link/` |
 | Windows/Linux (server) | not yet: Coucou's `windows/src-tauri/src/phone_link/` is the one to port |
@@ -24,11 +24,9 @@ team; Notchy's Mac build is ad-hoc signed, so both phones use this link.
 - No host name check and no certificate authority: the phone accepts exactly one certificate, the one
   whose SHA-256 it got when pairing (certificate pinning).
 - Default port **47830** (any port works; it is in the pairing link).
-- The Mac keeps the private key **inside the login keychain** (`SecKeyCreateRandomKey`, permanent): it
-  signs the certificate there and never reads the key out. Coucou imports a raw key instead, which needs
-  the keychain-access entitlement a team-signed app has; an ad-hoc signed Notchy gets
-  `errSecMissingEntitlement` (-34018). A new build of Notchy asks once, like its other Keychain items,
-  before it may use the key again.
+- The Mac keeps the private key, the certificate and the pairing token in **one item of the login keychain**
+  (a generic password, `phone-link.N`, where the highest N counts), and gives Network.framework an identity
+  made in memory from them (`SecIdentityCreate`). See "The Mac's Keychain item" below.
 
 ## Pairing
 
@@ -45,6 +43,24 @@ notchy://pair?v=1&host=192.168.1.20&port=47830&fp=<sha256 hex of the certificate
   camera app or the clipboard. A `host` that is not on a local network is refused.
 - **Pair again** on the computer makes a new token: the phone that held the old one is told `auth` and
   disconnected.
+
+## The Mac's Keychain item
+
+macOS ties an item to its list of applications *and* to a partition: the Team ID of the app that made it, or,
+for an app without one, that exact build's cdhash. Notchy's certificate has no Team ID, so each build, each
+Sparkle update included, is a stranger to what the build before it stored.
+
+- **A password item asks.** The new build reads it after one macOS question; *Always Allow* settles it for
+  that build and the phones stay paired. That is the one question per build, whatever the link keeps.
+- **A key item does not always ask.** Through 0.1.39 the link generated its key inside the keychain. The public
+  half of that key is an item open to anyone, with no question attached, so the next build was refused
+  (`errSecAuthFailed`, -25293) at the first step of every start, silently. That is why there is no key item.
+- **Refused, damaged or not deletable: the link still starts.** It makes a new pairing, in a new item, and only
+  then removes the old one as far as macOS lets it. Settings says that phones paired before have to scan the code
+  again, until one of them has. Only a locked keychain stops it, and then nothing is replaced.
+- Every Keychain call, with its OSStatus and never a secret, is in `~/Library/Logs/Notchy/PhoneLink.log`.
+- An app with a Team ID (a paid Developer ID or the App Store) has the same partition at every build, so macOS
+  has nothing to ask about an update. The App Store build has no phone link at all.
 
 ## Finding the computer again
 

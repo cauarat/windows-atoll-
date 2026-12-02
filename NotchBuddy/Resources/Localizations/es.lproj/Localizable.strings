@@ -966,8 +966,12 @@
 "Let the phone chat with my AI providers" = "Permitir que el teléfono chatee con mis proveedores de IA";
 "Your phone sends text and gets Mochi's answer back. Your Mac calls the providers set up in Chat, with its own keys: no key ever leaves this Mac." = "Tu teléfono envía texto y recibe la respuesta de Mochi. Tu Mac llama a los proveedores configurados en Chat, con sus propias claves: ninguna clave sale nunca de este Mac.";
 "The phone link could not start: %@" = "La conexión con el teléfono no pudo iniciarse: %@";
+"your login keychain is locked. Unlock it, then turn this off and on again." = "tu llavero de inicio de sesión está bloqueado. Desbloquéalo y luego apaga y enciende esta opción.";
+"the Keychain did not keep the pairing code (error %@)." = "el Llavero no guardó el código de emparejamiento (error %@).";
+"macOS did not accept the link's certificate." = "macOS no aceptó el certificado de la conexión.";
 "Listening on port %lld. No phone connected." = "Escuchando en el puerto %lld. Ningún teléfono conectado.";
 "Listening on port %lld. Phones connected: %lld." = "Escuchando en el puerto %lld. Teléfonos conectados: %lld.";
+"Notchy could not use its old pairing code, so it made a new one. Phones paired before have to scan the code again." = "Notchy no pudo usar su código de emparejamiento anterior, así que creó uno nuevo. Los teléfonos emparejados antes tienen que escanear el código otra vez.";
 "Open Notchy on your phone and scan this code, or paste the link. Your phone and this Mac must be on the same Wi-Fi." = "Abre Notchy en tu teléfono y escanea este código, o pega el enlace. Tu teléfono y este Mac deben estar en la misma Wi-Fi.";
 "Pairing code" = "Código de emparejamiento";
 "Copy the link" = "Copiar el enlace";
