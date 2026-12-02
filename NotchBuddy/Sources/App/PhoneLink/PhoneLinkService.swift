@@ -44,6 +44,23 @@ final class PhoneLinkDefaultsFeatures: PhoneLinkFeatures, @unchecked Sendable {
     func agenda() -> Bool { UserDefaults.standard.bool(forKey: Self.agendaKey) }
 }
 
+// MARK: Keychain item
+
+/// Which Keychain item holds the link's secrets: its name, kept with the app's other settings.
+final class PhoneLinkDefaultsPointer: PhoneLinkItemPointer {
+    static let key = "phoneLinkItem"
+
+    var account: String? {
+        get { UserDefaults.standard.string(forKey: Self.key) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.key)
+            // Out of this process before the item it replaces is removed, so that a crash in between leaves
+            // the name of an item that exists.
+            UserDefaults.standard.synchronize()
+        }
+    }
+}
+
 // MARK: Host
 
 /// Applies a phone's decision as a click on the island's own card would.
@@ -133,18 +150,23 @@ final class PhoneLinkAppHost: PhoneLinkHost, @unchecked Sendable {
 final class PhoneLinkService: ObservableObject {
     static let shared = PhoneLinkService()
     static let enabledKey = "phoneLinkEnabled"
+    static let scanAgainKey = "phoneLinkScanAgain"
 
     @Published private(set) var running = false
     @Published private(set) var port: UInt16 = 0
     @Published private(set) var error: String?
     /// Phones connected right now.
     @Published private(set) var phones = 0
+    /// The pairing had to be made anew, so phones paired before have to scan the code again. Remembered
+    /// until one has: Settings may be opened days after the start that made it.
+    @Published private(set) var scanAgain = UserDefaults.standard.bool(forKey: PhoneLinkService.scanAgainKey)
 
     private var hub: PhoneLinkHub?
     private var server: PhoneLinkServer?
-    private var identity: PhoneLinkMacIdentity?
+    private var identity: PhoneLinkIdentity?
     private var cancellable: AnyCancellable?
-    private let store = PhoneLinkKeychainStore()
+    private let store = PhoneLinkKeychainStore(service: Keychain.service, pointer: PhoneLinkDefaultsPointer(),
+                                               log: PhoneLinkService.log)
 
     nonisolated static func log(_ message: String) {
         appendAppLog("PhoneLink.log", message)
@@ -166,28 +188,27 @@ final class PhoneLinkService: ObservableObject {
 
     private func start() {
         guard server == nil else { return }
-        guard let token = PhoneLinkIdentity.token(store: store) else {
-            fail("no secure storage for the pairing code")
+        let secrets: PhoneLinkSecrets
+        switch PhoneLinkSecrets.open(store: store, log: Self.log) {
+        case .success(let opened): secrets = opened
+        case .failure(let reason):
+            fail(Self.sentence(reason), log: "\(reason)")
             return
         }
-        guard let identity = PhoneLinkMacIdentity.loadOrCreate(store: store) else {
-            fail("the Keychain refused the link's certificate")
-            return
-        }
-        let secIdentity = identity.secIdentity
+        if secrets.replaced { setScanAgain(true) }
         let hub = PhoneLinkHub(host: PhoneLinkAppHost()) { [weak self] count in
-            Task { @MainActor in self?.phones = count }
+            Task { @MainActor in self?.phonesChanged(count) }
         }
         let server = PhoneLinkServer(hub: hub, features: PhoneLinkDefaultsFeatures(), chat: PhoneLinkChatService.shared,
-                                     name: PhoneLinkProtocol.computerName(), token: token)
+                                     name: PhoneLinkProtocol.computerName(), token: secrets.token)
         server.onState = { [weak self] state in
             Task { @MainActor in self?.serverState(state) }
         }
         self.hub = hub
         self.server = server
-        self.identity = identity
+        identity = secrets.identity
         error = nil
-        server.start(identity: secIdentity, txt: PhoneLinkProtocol.txtRecord(fingerprint: identity.fingerprint) ?? [:])
+        server.start(identity: secrets.secIdentity, txt: PhoneLinkProtocol.txtRecord(fingerprint: secrets.identity.fingerprint) ?? [:])
         observe()
         Self.log("starting")
     }
@@ -202,6 +223,7 @@ final class PhoneLinkService: ObservableObject {
         server = nil
         hub = nil
         identity = nil
+        store.forget()
         PhoneLinkChatService.shared.reset()
         running = false
         port = 0
@@ -210,10 +232,31 @@ final class PhoneLinkService: ObservableObject {
         Self.log("stopped")
     }
 
-    private func fail(_ message: String) {
+    /// `message` is what Settings says, already translated; `log` what the log keeps, when that is something else.
+    private func fail(_ message: String, log: String? = nil) {
         error = message
         running = false
-        Self.log("could not start: \(message)")
+        Self.log("could not start: \(log ?? message)")
+    }
+
+    private static func sentence(_ reason: PhoneLinkSecrets.Failure) -> String {
+        switch reason {
+        case .locked: L("your login keychain is locked. Unlock it, then turn this off and on again.")
+        case .refused(let status): L("the Keychain did not keep the pairing code (error \(String(status))).")
+        case .noIdentity: L("macOS did not accept the link's certificate.")
+        }
+    }
+
+    private func phonesChanged(_ count: Int) {
+        phones = count
+        // A phone that got in has scanned the new code.
+        if count > 0 { setScanAgain(false) }
+    }
+
+    private func setScanAgain(_ on: Bool) {
+        guard scanAgain != on else { return }
+        scanAgain = on
+        UserDefaults.standard.set(on, forKey: Self.scanAgainKey)
     }
 
     private func serverState(_ state: PhoneLinkServer.State) {
