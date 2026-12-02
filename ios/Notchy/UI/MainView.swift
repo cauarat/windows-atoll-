@@ -34,9 +34,11 @@ struct MainView: View {
         #endif
         return nil
     }()
-    /// The message being answered on the island: it stays there while the keyboard is up, whatever arrives meanwhile
-    /// (and until the computer has the reply, `PhoneStore.replyingTo`).
+    /// The message being answered on the island: it stays there while the keyboard is up and until the computer has the
+    /// reply, whatever arrives meanwhile.
     @State private var answering: InboxItem?
+    /// Mochi has greeted on this island. He is away while the player fills it, and does not greet again coming back.
+    @State private var greeted = false
     @AppStorage("phoneSounds") private var sounds = true
     @AppStorage(PhoneIslandPlace.key) private var place: PhoneIslandPlace = .top
     /// How tall the island's header and card came out, measured, so the list starts right next to it
@@ -74,7 +76,8 @@ struct MainView: View {
 
                 island(geo, places)
 
-                if let toast = store.toast {
+                // The messages' sheet says it itself, over whatever part of the island it covers.
+                if let toast = store.toast, messages == nil {
                     toastView(toast, geo)
                 }
             }
@@ -295,7 +298,7 @@ struct MainView: View {
 
     private var hero: Hero {
         guard store.approval == nil, store.question == nil else { return .session }
-        if let held = answering ?? store.replyingTo { return .message(store.inbox.messages.first { $0.key == held.key } ?? held) }
+        if let answering { return .message(store.inbox.messages.first { $0.key == answering.key } ?? answering) }
         guard store.isConnected else { return .session }
         if store.home.showsPlayer, store.nowPlaying != nil { return .player }
         if let source = store.home.source, let item = store.inbox.last(from: source) { return .message(item) }
@@ -318,6 +321,7 @@ struct MainView: View {
                 HStack(alignment: .center, spacing: 0) {
                     mochi(hero, focus: focus)
                         .frame(width: 104)
+                        .onAppear { Task { greeted = true } }
                     card(hero, focus: focus)
                         .padding(.trailing, 14)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -337,14 +341,14 @@ struct MainView: View {
     private func mochi(_ hero: Hero, focus: SessionInfo?) -> SizedMochi {
         switch hero {
         case .message(let item):
-            return SizedMochi(store.pill(for: item.source), diameter: 62, cheer: lifts)
+            return SizedMochi(store.pill(for: item.source), diameter: 62, cheer: lifts, greets: !greeted)
         case .service(let pill):
-            return SizedMochi(pill, diameter: 62, cheer: lifts)
+            return SizedMochi(pill, diameter: 62, cheer: lifts, greets: !greeted)
         case .player, .session:
             let state: BotState = store.approval != nil ? .approval : store.question != nil ? .question
                 : store.isConnected ? (focus?.state ?? .idle) : .sleeping
             return SizedMochi(state: state, color: botColor(focus), character: focus?.character ?? MochiCharacter(), diameter: 62,
-                              cheer: lifts)
+                              cheer: lifts, greets: !greeted)
         }
     }
 
@@ -355,7 +359,7 @@ struct MainView: View {
             QuestionCard(request: question)
         } else if case .message(let item) = hero {
             HomeMessageCard(item: item, onOpen: { messages = store.pill(for: item.source) },
-                            onTyping: { answering = $0 ? item : nil })
+                            onAnswering: { answering = $0 ? item : nil })
         } else if !store.isConnected {
             ConnectingCard()
         } else if case .service(let pill) = hero {
@@ -385,7 +389,7 @@ struct MainView: View {
                 agents
                 if hero != .player { NowPlayingSection() }
                 MessagesSection { messages = $0 }
-                AgendaSection()
+                if !store.cutOff { AgendaSection() }
             }
             if place == .bottom { islandGap }
         }

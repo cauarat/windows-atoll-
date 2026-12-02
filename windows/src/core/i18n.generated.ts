@@ -1201,4 +1201,7 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "in %@": { "es": "en %@", "pt-BR": "em %@" },
   "%@ · direct": { "es": "%@ · directo", "pt-BR": "%@ · direta" },
   "Link lost while sending. Check on your computer.": { "es": "Se cortó el enlace al enviar. Compruébalo en tu ordenador.", "pt-BR": "O link caiu durante o envio. Confira no computador." },
+  "No answer from your computer. Check there.": { "es": "Tu ordenador no respondió. Compruébalo allí.", "pt-BR": "O computador não respondeu. Confira nele." },
+  "The rest of this message is on your computer.": { "es": "El resto de este mensaje está en tu ordenador.", "pt-BR": "O resto desta mensagem está no seu computador." },
+  "Replies": { "es": "Respuestas", "pt-BR": "Respostas" },
 };

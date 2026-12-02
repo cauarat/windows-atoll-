@@ -103,7 +103,10 @@ final class PhoneLinkAppHost: PhoneLinkHost, @unchecked Sendable {
     /// As the island's reply box sends one: through `MessageInbox.reply`, which marks the message read.
     func reply(messageId: String, text: String, reply: @escaping @Sendable (String?) -> Void) {
         Task { @MainActor in
-            guard let message = MessageInbox.shared.messages.first(where: { $0.id == messageId }) else {
+            // The last thing a source said outlives the history, and the phone shows it as Home does.
+            let inbox = MessageInbox.shared
+            guard let message = inbox.messages.first(where: { $0.id == messageId })
+                    ?? inbox.lastBySource.values.first(where: { $0.id == messageId }) else {
                 reply("gone")
                 return
             }
@@ -194,6 +197,7 @@ final class PhoneLinkService: ObservableObject {
         cardsCancellable = nil
         lastArtwork = nil
         lastArtworkJPEG = nil
+        sentInbox = nil
         server?.stop()
         server = nil
         hub = nil
@@ -278,6 +282,9 @@ final class PhoneLinkService: ObservableObject {
     /// The cover last turned into JPEG, so a track's cover is made smaller once, not on every change.
     private var lastArtwork: NSImage?
     private var lastArtworkJPEG: Data?
+    /// The messages the last `inbox` line was made of: an agent's step or a song changes nothing about them, and
+    /// fifty messages are not cleaned and written out again for it.
+    private var sentInbox: (messages: [InboxMessage], last: [MessageSource: InboxMessage])?
 
     /// The same, for the island's other cards. Still event driven: a song playing on sends nothing until
     /// something about it changes (the phone moves the scrubber itself).
@@ -343,7 +350,12 @@ final class PhoneLinkService: ObservableObject {
         }
 
         let inbox = MessageInbox.shared
-        hub.publishInbox(PhoneInboxIn(messages: on.inbox() ? Self.messages(from: inbox) : []))
+        let held = on.inbox() ? inbox.messages : [], last = on.inbox() ? inbox.lastBySource : [:]
+        let same = sentInbox.map { $0.messages == held && $0.last == last } ?? false
+        if !same {
+            sentInbox = (held, last)
+            hub.publishInbox(PhoneInboxIn(messages: Self.messages(held, last: last)))
+        }
 
         hub.publishAgenda(on.agenda() ? Self.agenda() : nil)
 
@@ -354,8 +366,7 @@ final class PhoneLinkService: ObservableObject {
            let focused = MessageSource.allCases.first(where: { $0.pillID == focus }), inbox.lastBySource[focused] != nil {
             source = focused
         }
-        hub.publishHome(PhoneHomeIn(focus: focus, showsPlayer: state.homeShowsPlayer,
-                                    source: state.homeShowsPlayer ? nil : source?.rawValue))
+        hub.publishHome(PhoneHomeIn(focus: focus, showsPlayer: state.homeShowsPlayer, source: source?.rawValue))
     }
 
     /// The cover as a small JPEG: 300 px on its long side, smaller if that is still too large to send.
@@ -395,9 +406,8 @@ final class PhoneLinkService: ObservableObject {
 
     /// What the island holds, and the last thing each source said when that has outlived its history: Home still shows
     /// it. No longer among the messages, it is not waiting for anything, whatever it was when it was put aside.
-    static func messages(from inbox: MessageInbox) -> [PhoneMessageIn] {
-        let held = inbox.messages
-        let outlived = inbox.lastBySource.values.filter { last in !held.contains { $0.id == last.id } }
+    static func messages(_ held: [InboxMessage], last: [MessageSource: InboxMessage]) -> [PhoneMessageIn] {
+        let outlived = last.values.filter { last in !held.contains { $0.id == last.id } }
         return held.map(message(from:)) + outlived.map {
             var m = message(from: $0)
             m.read = true

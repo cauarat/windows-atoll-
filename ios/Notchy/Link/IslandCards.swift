@@ -139,6 +139,8 @@ struct InboxItem: Hashable, Identifiable, Sendable {
     var photo: Bool
     var files: Int
     var canReply: Bool
+    /// The computer cut the text: there is more of it there.
+    var truncated: Bool
 
     /// Which message this is, whatever service it came from: two services may use the same id.
     var key: String { source.rawValue + "\u{1F}" + id }
@@ -171,7 +173,8 @@ struct InboxInfo: Equatable, Sendable {
                              text: PhoneLinkProtocol.clip(m["text"] as? String ?? "", S.maxMessageChars),
                              at: Date(timeIntervalSince1970: max(0, ms) / 1000), read: m["read"] as? Bool ?? false,
                              audio: m["audio"] as? Bool ?? false, photo: m["photo"] as? Bool ?? false,
-                             files: max(0, (m["files"] as? NSNumber)?.intValue ?? 0), canReply: m["canReply"] as? Bool ?? false)
+                             files: max(0, (m["files"] as? NSNumber)?.intValue ?? 0), canReply: m["canReply"] as? Bool ?? false,
+                             truncated: m["truncated"] as? Bool ?? false)
         }
         .prefix(S.maxMessages).map { $0 }
         for (k, v) in (o["unread"] as? [String: Any] ?? [:]) {
@@ -245,7 +248,7 @@ struct HomeInfo: Equatable, Sendable {
     /// The pill in focus: an agent's session or a service.
     var focus: String?
     var showsPlayer: Bool
-    /// The service whose last message Home holds.
+    /// The service whose last message Home holds whenever it does not hold the player.
     var source: MessageSource?
 
     init(focus: String? = nil, showsPlayer: Bool = false, source: MessageSource? = nil) {

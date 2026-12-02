@@ -1199,3 +1199,6 @@
 "in %@" = "em %@";
 "%@ · direct" = "%@ · direta";
 "Link lost while sending. Check on your computer." = "O link caiu durante o envio. Confira no computador.";
+"No answer from your computer. Check there." = "O computador não respondeu. Confira nele.";
+"The rest of this message is on your computer." = "O resto desta mensagem está no seu computador.";
+"Replies" = "Respostas";

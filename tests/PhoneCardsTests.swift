@@ -100,6 +100,12 @@ enum PhoneCardsTests {
               && first.at == Date(timeIntervalSince1970: 1019), "who, where, what, when")
         check(photo.photo && photo.files == 2 && !photo.audio && !photo.canReply && photo.text == "📷 Photo\nof the app", "what came with it")
         check(first.origin == "in support" && photo.origin == "Ato · direct", "the island's origin line")
+        let long = PhoneMessageIn(id: "l", source: "ato", kind: "directMessage", sender: "Ana 🤷‍♀️", text: String(repeating: "é", count: 9000),
+                                  at: 1, read: false, canReply: true)
+        if case .inbox(let cut)? = hear(S.inboxLine(PhoneInboxIn(messages: [long]))) {
+            check(cut.messages[0].truncated && cut.messages[0].text.count == S.maxMessageChars && !first.truncated, "a text that was cut says so")
+            check(cut.messages[0].sender == "Ana 🤷‍♀️", "and a name keeps its emoji")
+        } else { check(false, "a long message") }
         check(PillInfo(.ato).id == MessageSource.ato.pillID && PillInfo(.ato).color == MessageSource.ato.accentHex,
               "a message whose pill is not on the island still has somebody beside it")
     }

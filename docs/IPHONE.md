@@ -94,8 +94,8 @@ Optional switches on the Mac, in the same box, all off until you turn them on:
 | **Answer Claude** | Its question and choices show in the island; your answer asks for Face ID first |
 | **Read the diffs** | Open a session, tap a file |
 | **See your services** | Every service whose pill is on your island has a row with that very Mochi: the character and colour the pill wears on the Mac, asleep when the pill is, faded while the service is not connected, and Ato as Ato. What Home holds on the Mac (a message, the player, the service in focus) is on the phone's island too |
-| **Read and answer messages** | Tap a service for its latest messages, and one of them to read it whole; that marks it read in Notchy on the Mac. A reply goes when you tap the arrow, and it is the Mac that sends it, as its own reply box does. What you typed stays with its message until it is sent |
-| **Play, pause, skip** | The buttons and the scrubber press the Mac's player |
+| **Read and answer messages** | Tap a service for its latest messages, and one of them to read it (past 4,000 characters the rest is on the Mac, and it says so); that marks it read in Notchy on the Mac. A reply goes when you tap the arrow, and it is the Mac that sends it, as its own reply box does. What you typed stays with its message until it is sent. If the link drops before the Mac has answered, tap the arrow again: the same words never go out twice |
+| **Play, pause, skip** | The buttons and the scrubber press the Mac's player. Without the Mac the player and the Agenda go after ten seconds; messages stay, with their times |
 | **Today's Agenda** | The meetings the Mac shows, with their times and where each one stands |
 | **Chat with Mochi** | The chat tab, with the provider and model set up on your Mac. Your keys never leave the Mac |
 | **Mochi on the Lock Screen** | While an agent works and Notchy is open, Mochi goes to the Lock Screen and the Dynamic Island (Settings → Where Notchy sits → Mochi on the Lock Screen) |

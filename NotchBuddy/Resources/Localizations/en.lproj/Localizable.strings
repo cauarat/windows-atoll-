@@ -1199,3 +1199,6 @@
 "in %@" = "in %@";
 "%@ · direct" = "%@ · direct";
 "Link lost while sending. Check on your computer." = "Link lost while sending. Check on your computer.";
+"No answer from your computer. Check there." = "No answer from your computer. Check there.";
+"The rest of this message is on your computer." = "The rest of this message is on your computer.";
+"Replies" = "Replies";

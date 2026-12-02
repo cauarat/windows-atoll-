@@ -37,7 +37,8 @@ enum PhoneLinkServices {
     /// The newest messages of each source, and all of them together.
     static let maxMessagesPerSource = 15
     static let maxMessages = 40
-    static let maxMessageChars = 1000
+    /// A text longer than this is cut, and the message says so (`truncated`).
+    static let maxMessageChars = 4000
     static let maxSenderChars = 80
     static let maxMessageIdChars = 200
     /// An `inbox` line stays under this; texts are cut shorter, then the oldest messages go.
@@ -50,6 +51,8 @@ enum PhoneLinkServices {
     static let maxReplyChars = 2000
     static let maxReplies = 12
     static let replyWindow: TimeInterval = 60
+    /// How many replies the hub remembers, so that one asked for twice goes out once.
+    static let keptReplies = 64
     /// Why a reply was not sent, as `replyError.reason`.
     static let replyReasons: Set<String> = ["off", "rate", "empty", "too_long", "gone", "no_conversation", "failed"]
 
@@ -65,20 +68,34 @@ enum PhoneLinkServices {
             && !s.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
     }
 
+    /// What no text needs on its way to a phone: the control characters, and the ones that turn the direction of the
+    /// text around them. Not `CharacterSet.controlCharacters`, which holds the joiner that makes one emoji of three.
+    private static func isNoise(_ u: Unicode.Scalar) -> Bool {
+        switch u.value {
+        case 0x00...0x1F, 0x7F...0x9F, 0x202A...0x202E, 0x2066...0x2069: return true
+        default: return false
+        }
+    }
+
     /// One line of text: control characters and line breaks become spaces, then cut.
     static func oneLine(_ s: String, _ max: Int) -> String {
-        let flat = String(String.UnicodeScalarView(s.unicodeScalars.map {
-            CharacterSet.controlCharacters.contains($0) ? " " : $0
-        }))
+        let flat = String(String.UnicodeScalarView(s.unicodeScalars.map { isNoise($0) ? " " : $0 }))
         return PhoneLinkProtocol.clip(flat.trimmingCharacters(in: .whitespaces), max)
     }
 
-    /// A message body: line breaks kept, other control characters dropped, then cut.
-    static func body(_ s: String, _ max: Int) -> String {
-        let kept = String(String.UnicodeScalarView(s.unicodeScalars.filter {
-            $0 == "\n" || !CharacterSet.controlCharacters.contains($0)
-        }))
-        return PhoneLinkProtocol.clip(kept.trimmingCharacters(in: .whitespacesAndNewlines), max)
+    /// A message body: line breaks kept, other control characters dropped, then cut, and whether it was. It stops
+    /// reading where it cuts: a Mattermost post can be sixteen thousand characters, and this is done for fifty.
+    static func body(_ s: String, _ max: Int) -> (text: String, truncated: Bool) {
+        var kept = String.UnicodeScalarView()
+        var count = 0
+        var truncated = false
+        for u in s.unicodeScalars where u == "\n" || !isNoise(u) {
+            if count == 0, u.properties.isWhitespace { continue }
+            if count == max { truncated = true; break }
+            kept.append(u)
+            count += 1
+        }
+        return (String(kept).trimmingCharacters(in: .whitespacesAndNewlines), truncated)
     }
 
     static func ms(_ date: Date) -> UInt64 {
@@ -240,6 +257,8 @@ struct PhoneMessageIn: Equatable, Sendable {
     var files: Int = 0
     /// Whether the Mac can answer it (it has a conversation to answer into).
     var canReply: Bool
+    /// The text was longer than the phone is sent. Set on the way out.
+    var truncated: Bool = false
 }
 
 struct PhoneInboxIn: Equatable, Sendable {
@@ -276,7 +295,7 @@ extension PhoneLinkServices {
             clean.kind = kinds.contains(m.kind) ? m.kind : "generic"
             clean.sender = oneLine(m.sender, maxSenderChars)
             clean.channel = m.channel.map { oneLine($0, maxSenderChars) }.flatMap { $0.isEmpty ? nil : $0 }
-            clean.text = body(m.text, maxMessageChars)
+            (clean.text, clean.truncated) = body(m.text, maxMessageChars)
             clean.files = min(99, max(0, m.files))
             kept.append(clean)
         }
@@ -297,6 +316,7 @@ extension PhoneLinkServices {
         if m.audio { v["audio"] = true }
         if m.photo { v["photo"] = true }
         if m.files > 0 { v["files"] = m.files }
+        if m.truncated || PhoneLinkProtocol.length(m.text) > textChars { v["truncated"] = true }
         return v
     }
 
@@ -380,7 +400,8 @@ struct PhoneHomeIn: Equatable, Sendable {
     var focus: String?
     /// Whether Home holds the player right now.
     var showsPlayer: Bool
-    /// The source whose last message Home shows, nil when Home shows no message.
+    /// The source whose last message Home shows whenever it does not hold the player, nil when that is no message. The
+    /// same with a song on or without one: a phone that is not told of the player must not read it off this.
     var source: String?
 }
 

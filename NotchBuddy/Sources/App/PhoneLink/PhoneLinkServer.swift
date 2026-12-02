@@ -413,7 +413,7 @@ final class PhoneLinkConnection: @unchecked Sendable {
             sendLine(S.replyErrorLine(replyId: replyId, reason: refusal))
             return
         }
-        server.hubRef.reply(messageId: id, text: trimmed) { [weak self] reason in
+        server.hubRef.reply(replyId: replyId, messageId: id, text: trimmed) { [weak self] reason in
             self?.queue.async { [weak self] in
                 guard let self, !self.ended else { return }
                 self.sendLine(reason.map { S.replyErrorLine(replyId: replyId, reason: $0) } ?? S.replyDoneLine(replyId: replyId))

@@ -22,6 +22,8 @@ struct PhoneBotView: View {
     var ato: AtoState? = nil
     /// Dancing along, as the island's Mochi does while music plays.
     var dancing = false
+    /// Whether he greets when he first shows. Not when he comes back to a card that went without him.
+    var greets = true
 
     @StateObject private var engine = BotEngine()
     /// The big Ato plays its gestures at rest, a mini one does not, as on the island.
@@ -67,7 +69,7 @@ struct PhoneBotView: View {
         .onAppear {
             engine.isMini = mini
             engine.setState(state, force: true)
-            if !mini && !greeted {
+            if !mini && !greeted && greets {
                 greeted = true
                 engine.greet()
             }
@@ -138,6 +140,7 @@ struct SizedMochi: View {
     var cheer = 0
     var ato: AtoState? = nil
     var dancing = false
+    var greets = true
 
     var body: some View {
         let canvas = diameter / 0.6
@@ -145,7 +148,7 @@ struct SizedMochi: View {
         ZStack {
             if glow { BotGlow(state: state, diameter: diameter) }
             PhoneBotView(state: state, color: color, character: character, particleOverhang: overhang, interactive: interactive,
-                         cheer: cheer, ato: ato, dancing: dancing)
+                         cheer: cheer, ato: ato, dancing: dancing, greets: greets)
                 .frame(width: canvas, height: canvas + overhang)
                 .offset(y: -overhang / 2)
         }
@@ -180,9 +183,9 @@ extension PillInfo {
 extension SizedMochi {
     /// The Mochi of a service's pill, as big as the island draws the one it wears: its own character and colour, asleep
     /// with its pill, faded while its service cannot be reached — and Ato as Ato.
-    init(_ pill: PillInfo, diameter: CGFloat, cheer: Int = 0) {
+    init(_ pill: PillInfo, diameter: CGFloat, cheer: Int = 0, greets: Bool = true) {
         self.init(state: pill.shownState, color: pill.bodyColor, character: pill.character, diameter: diameter,
-                  cheer: cheer, ato: pill.ato)
+                  cheer: cheer, ato: pill.ato, greets: greets)
     }
 }
 

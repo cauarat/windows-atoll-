@@ -31,12 +31,16 @@ final class Recorder: PhoneLinkHost, @unchecked Sendable {
     var media: [(String, Double?)] = []
     var reads: [String] = []
     var replies: [(String, String)] = []
+    /// Replies are answered by hand when this is on, with `answerReply`.
+    var holdsReplies = false
+    var held: [@Sendable (String?) -> Void] = []
     func media(action: String, time: Double?) { media.append((action, time)) }
     func markRead(id: String) { reads.append(id) }
     func reply(messageId: String, text: String, reply: @escaping @Sendable (String?) -> Void) {
         replies.append((messageId, text))
-        reply(nil)
+        if holdsReplies { held.append(reply) } else { reply(nil) }
     }
+    func answerReply(_ reason: String?) { held.removeFirst()(reason) }
 }
 
 /// A fake phone: collects the lines the hub sends it.
@@ -71,7 +75,7 @@ enum PhoneLinkTests {
         let P = PhoneLinkProtocol.self
         fingerprints(P); pairing(P); discovery(P); local(P); text(P)
         framing(); incoming(); admission(); identity(); hub(); questions(); caps(); usage()
-        servicePills(); islandCards(); islandCommands()
+        servicePills(); islandCards(); islandCommands(); replyOnce(); messageTexts()
         if failures > 0 { print("\(failures) FAILED"); exit(1) }
         print("PhoneLink tests: all passed")
     }
@@ -600,6 +604,16 @@ enum PhoneLinkTests {
         hub.publishPills([music, mattermost, awake])
         check(both.lines.count == count + 1 && told(both)[2]["presence"] as? String == "awake", "a Mochi that wakes up is sent")
 
+        // A message waiting on Mattermost changes nothing a player-only phone is told, and so sends it nothing: the same
+        // line again would say when messages arrive, switch or no switch.
+        hub.publishHome(PhoneHomeIn(focus: "integration_music", showsPlayer: false, source: nil))
+        let quiet = player.lines.count, read = reader.lines.count
+        var idle = mattermost; idle.state = "idle"
+        hub.publishPills([music, idle, awake])
+        hub.publishHome(PhoneHomeIn(focus: "integration_music", showsPlayer: false, source: "mattermost"))
+        check(player.lines.count == quiet, "a phone without the messages does not notice one")
+        check(reader.lines.count == read + 2, "a phone with them hears of the pill and of Home")
+
         // Nonsense never leaves: an unknown state is idle, a colour that is none is grey, a nameless pill is dropped.
         let odd = PhoneLinkServices.cleanPills([PhonePillIn(id: "integration_new", name: "New\nthing", color: "red", state: "banana"),
                                                 PhonePillIn(id: "x", name: " ", color: "#FFFFFF"), PhonePillIn(id: "", name: "y", color: "#FFFFFF")])
@@ -612,8 +626,13 @@ enum PhoneLinkTests {
         check(player.last("home")?["focus"] == nil && player.last("home")?["source"] == nil, "and nothing of it to one that only plays")
         check(calendar.last("home")?["focus"] == nil && calendar.last("home")?["source"] == nil, "nor to one that only has the Agenda")
         check(!plain.types().contains("home"), "a phone without the cards hears nothing of Home")
+        // A song takes Home: the player to the phone that has it, the message behind it to the phone that only reads.
+        let before = reader.lines.count
+        hub.publishHome(PhoneHomeIn(focus: "integration_mattermost", showsPlayer: true, source: "mattermost"))
+        check(both.last("home")?["showsPlayer"] as? Bool == true && both.last("home")?["source"] as? String == "mattermost", "the player on Home")
+        check(reader.lines.count == before, "a phone without the player keeps its message, and cannot tell that a song came on")
         hub.publishHome(PhoneHomeIn(focus: "integration_music", showsPlayer: true, source: nil))
-        check(player.last("home")?["showsPlayer"] as? Bool == true && player.last("home")?["focus"] as? String == "integration_music", "the player on Home")
+        check(player.last("home")?["showsPlayer"] as? Bool == true && player.last("home")?["focus"] as? String == "integration_music", "the player in focus")
         check(reader.last("home")?["showsPlayer"] as? Bool == false && reader.last("home")?["focus"] == nil, "which a phone that only reads messages cannot draw")
         hub.publishHome(PhoneHomeIn(focus: "agent_codex", showsPlayer: false, source: "telegram"))
         check(calendar.last("home")?["focus"] as? String == "agent_codex" && reader.last("home")?["source"] == nil,
@@ -745,5 +764,73 @@ enum PhoneLinkTests {
         hub.markRead(id: "bad\nid")
         check(host.reads == ["ok"], "a message id has no control characters")
         check(PhoneLinkServices.replyErrorLine(replyId: "r", reason: "nonsense").contains("\"failed\""), "unknown reasons become failed")
+    }
+
+    /// The answer to a reply got lost with the link, and the phone asks again: the message goes out once.
+    static func replyOnce() {
+        final class Heard: @unchecked Sendable { var answers: [String?] = [] }
+        let host = Recorder(), heard = Heard()
+        let hub = PhoneLinkHub(host: host)
+        let hear: @Sendable (String?) -> Void = { heard.answers.append($0) }
+
+        hub.reply(replyId: "r1", messageId: "m1", text: "On it", answer: hear)
+        hub.reply(replyId: "r1", messageId: "m1", text: "On it", answer: hear)
+        check(host.replies.count == 1 && heard.answers == [nil, nil], "asked twice under one id: sent once, answered twice")
+        hub.reply(replyId: "r1", messageId: "m1", text: "On it!", answer: hear)
+        hub.reply(replyId: "r1", messageId: "m2", text: "On it", answer: hear)
+        hub.reply(replyId: "r2", messageId: "m1", text: "On it", answer: hear)
+        check(host.replies.count == 4, "another text, another message or another id is another reply")
+
+        // Asked again while the first is still on its way: it waits for that one.
+        host.holdsReplies = true
+        heard.answers = []
+        hub.reply(replyId: "r3", messageId: "m1", text: "Slow", answer: hear)
+        hub.reply(replyId: "r3", messageId: "m1", text: "Slow", answer: hear)
+        check(host.replies.count == 5 && heard.answers.isEmpty, "the second waits for the first")
+        host.answerReply(nil)
+        check(heard.answers == [nil, nil], "and hears what it hears")
+
+        // One that failed did not go out, so asking again sends it.
+        heard.answers = []
+        hub.reply(replyId: "r4", messageId: "m1", text: "Again", answer: hear)
+        host.answerReply("failed")
+        hub.reply(replyId: "r4", messageId: "m1", text: "Again", answer: hear)
+        host.answerReply(nil)
+        check(host.replies.count == 7 && heard.answers == ["failed", nil], "a failed reply can be tried again under its id")
+
+        // It remembers the latest, and never forgets one on its way.
+        host.holdsReplies = false
+        for n in 0..<(PhoneLinkServices.keptReplies + 5) { hub.reply(replyId: "many\(n)", messageId: "m", text: "t", answer: hear) }
+        let sent = host.replies.count
+        hub.reply(replyId: "many\(PhoneLinkServices.keptReplies + 4)", messageId: "m", text: "t", answer: hear)
+        check(host.replies.count == sent, "a recent one is remembered")
+        hub.reply(replyId: "r1", messageId: "m1", text: "On it", answer: hear)
+        check(host.replies.count == sent + 1, "an old one is not, for ever")
+    }
+
+    /// A text reaches the phone as it was written, up to a limit, and says when it was cut.
+    static func messageTexts() {
+        let S = PhoneLinkServices.self
+        func sent(_ text: String, sender: String = "Ana") -> [String: Any] {
+            let line = S.inboxLine(PhoneInboxIn(messages: [PhoneMessageIn(id: "m", source: "ato", kind: "directMessage", sender: sender, text: text,
+                                                                          at: 1, read: false, canReply: true)]))
+            let o = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]
+            return (o?["messages"] as? [[String: Any]])?.first ?? [:]
+        }
+        check(sent("All of it")["text"] as? String == "All of it" && sent("All of it")["truncated"] == nil, "a short text is whole, and says nothing")
+        let long = sent(String(repeating: "abcde ", count: 1000))
+        check((long["text"] as? String)?.count ?? 0 <= S.maxMessageChars && (long["text"] as? String)?.count ?? 0 > S.maxMessageChars - 2
+              && long["truncated"] as? Bool == true, "a long one is cut, and says so")
+        check(sent(String(repeating: "x", count: S.maxMessageChars))["truncated"] == nil, "exactly the limit is whole")
+        let emoji = "🤷‍♀️ 👨‍👩‍👧 ❤️‍🔥"
+        check(sent(emoji, sender: emoji)["text"] as? String == emoji && sent(emoji, sender: emoji)["sender"] as? String == emoji, "an emoji made of three stays one")
+        check(sent("  \n a\u{0007}b\u{202E}c\nd  ")["text"] as? String == "abc\nd", "control characters and turned text go, line breaks stay")
+
+        // Forty long posts: the line fits, every text is shorter, and every one of them says so.
+        let many = (0..<40).map { PhoneMessageIn(id: "m\($0)", source: ["ato", "mattermost", "whatsapp"][$0 % 3], kind: "channel", sender: "Ana",
+                                                 text: String(repeating: "é", count: 4000), at: UInt64($0), read: false, canReply: true) }
+        let line = S.inboxLine(PhoneInboxIn(messages: many))
+        let list = ((try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any])?["messages"] as? [[String: Any]] ?? []
+        check(line.utf8.count <= S.inboxLineBudget && list.count == 40 && list.allSatisfy { $0["truncated"] as? Bool == true }, "forty long posts fit one line")
     }
 }

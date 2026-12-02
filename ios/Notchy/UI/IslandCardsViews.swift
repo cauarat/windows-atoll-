@@ -23,7 +23,7 @@ struct PlayerCard: View {
     var body: some View {
         if let n = store.nowPlaying {
             // Twice a second while it plays and not at all while it does not, as on the Mac.
-            TimelineView(.animation(minimumInterval: 0.5, paused: !n.playing)) { context in
+            TimelineView(.animation(minimumInterval: 0.5, paused: !n.playing || !store.isConnected)) { context in
                 HStack(spacing: 14) {
                     artwork(n)
                     VStack(alignment: .leading, spacing: 0) {
@@ -36,6 +36,9 @@ struct PlayerCard: View {
                 }
             }
             .frame(height: 108)
+            // The buttons press the computer's: with nobody at the other end they are off, and look it.
+            .disabled(!store.isConnected)
+            .opacity(store.isConnected ? 1 : 0.5)
         }
     }
 
@@ -245,7 +248,7 @@ struct MessageText: View {
             if item.audio, !item.text.hasPrefix("🎤") { Image(systemName: "waveform").font(.system(size: 10)) }
             if item.photo, !item.text.hasPrefix("📷") { Image(systemName: "photo").font(.system(size: 10)) }
             if item.files > 0, !item.photo, !item.audio, !item.text.hasPrefix("📎") { Image(systemName: "paperclip").font(.system(size: 10)) }
-            Text(verbatim: item.text.isEmpty ? " " : item.text)
+            Text(verbatim: item.text.isEmpty ? " " : item.truncated ? item.text + "…" : item.text)
                 .font(.system(size: 12))
                 .lineLimit(lines)
                 .fixedSize(horizontal: false, vertical: true)
@@ -259,7 +262,7 @@ struct MessageText: View {
 struct HomeMessageCard: View {
     var item: InboxItem
     var onOpen: () -> Void
-    var onTyping: (Bool) -> Void
+    var onAnswering: (Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -267,7 +270,7 @@ struct HomeMessageCard: View {
             MessageText(item: item)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
-            ReplyBox(item: item, onTyping: onTyping)
+            ReplyBox(item: item, onAnswering: onAnswering)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -357,40 +360,36 @@ extension PillInfo {
 // MARK: The reply box
 
 /// The island's reply row: a field, and the white arrow that sends it. Only where the computer lets the phone
-/// answer, and only for a message that has somewhere to go. One box per message: what was typed under one is
-/// never under another, and is still there when that message comes back (`PhoneStore.draft`).
+/// answer, and only for a message that has somewhere to go. The words belong to the message and not to the box
+/// (ReplyDrafts): the island's box and the sheet's show the same ones, and the arrow sends those.
 struct ReplyBox: View {
     var item: InboxItem
-    var onTyping: (Bool) -> Void = { _ in }
+    /// Told when this box must stay where it is, and when it need not any more.
+    var onAnswering: (Bool) -> Void = { _ in }
     @ObservedObject private var store = PhoneStore.shared
 
     var body: some View {
         if store.canReply && item.canReply {
-            ReplyField(item: item, onTyping: onTyping).id(item.key)
+            ReplyField(item: item, onAnswering: onAnswering).id(item.key)
         }
     }
 }
 
 private struct ReplyField: View {
     let item: InboxItem
-    let onTyping: (Bool) -> Void
+    let onAnswering: (Bool) -> Void
     @ObservedObject private var store = PhoneStore.shared
-    @State private var text: String
+    @ObservedObject private var drafts = PhoneStore.shared.drafts
     /// Send was tapped and the keyboard is on its way out.
     @State private var leaving = false
     @FocusState private var focused: Bool
 
-    init(item: InboxItem, onTyping: @escaping (Bool) -> Void) {
-        self.item = item
-        self.onTyping = onTyping
-        _text = State(initialValue: PhoneStore.shared.draft(for: item))
-    }
-
     var body: some View {
         let sending = store.replyInFlight != nil
-        let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let empty = drafts[item].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         HStack(spacing: 8) {
-            TextField(String(localized: "Reply to \(item.senderName)…"), text: typed, axis: .vertical)
+            TextField(String(localized: "Reply to \(item.senderName)…"),
+                      text: Binding(get: { drafts[item] }, set: { drafts[item] = $0 }), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .foregroundColor(Color(hex: "#F5F6F8"))
@@ -414,20 +413,13 @@ private struct ReplyField: View {
         .padding(.horizontal, 10).padding(.vertical, 5)
         .background(Color.white.opacity(focused ? 0.12 : 0.07))
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        // Gone through: the store dropped its draft, and the field empties as the island's does.
-        .onChange(of: store.lastReplySent) { _, _ in text = store.draft(for: item) }
-        .onChange(of: focused) { _, now in onTyping(now) }
-        .onDisappear { onTyping(false) }
+        // From the start: a box that comes back while its words are still on their way has to say so again.
+        .onChange(of: answering, initial: true) { _, now in onAnswering(now) }
+        .onDisappear { onAnswering(false) }
     }
 
-    /// Kept as it is typed, not when the view next updates: this field can be gone by then (the link dropped, a
-    /// command came to be approved), and the last letters with it.
-    private var typed: Binding<String> {
-        Binding(get: { text }, set: { new in
-            text = new
-            store.keep(draft: new, for: item)
-        })
-    }
+    /// It has the keyboard, or its words are on their way and the computer has not answered yet.
+    private var answering: Bool { focused || leaving || store.replyingTo?.key == item.key }
 
     /// The keyboard goes first: that is when iOS settles an autocorrection or a word still being composed, and only
     /// then is what the field shows what would be sent. Then the store sends what it holds for this message, once.
@@ -533,7 +525,9 @@ struct NowPlayingSection: View {
     @ObservedObject private var store = PhoneStore.shared
 
     var body: some View {
-        if store.nowPlaying != nil {
+        if store.cutOff {
+            EmptyView()
+        } else if store.nowPlaying != nil {
             SectionHeader(title: String(localized: "Now Playing"))
             PlayerCard()
                 .padding(.horizontal, 14).padding(.vertical, 12)
@@ -561,7 +555,7 @@ struct MessageListSheet: View {
     var pill: PillInfo
     @ObservedObject private var store = PhoneStore.shared
     @State private var opened: InboxItem?
-    @State private var detent: PresentationDetent = .medium
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let now = store.pills.first { $0.id == pill.id } ?? pill
@@ -611,15 +605,17 @@ struct MessageListSheet: View {
             }
         }
         .overlay(alignment: .bottom) {
-            // Pulled all the way up, the sheet covers the island and the line under it: a reply that did not go has to
-            // be seen from here too.
-            if detent == .large, let toast = store.toast {
+            // The sheet can cover the island and the line beside it, wherever the island sits: a reply that did not go
+            // is said here, and only here while the sheet is up.
+            if let toast = store.toast {
                 Toast(text: toast)
                     .padding(.bottom, 24)
                     .transition(.opacity)
             }
         }
-        .presentationDetents([.medium, .large], selection: $detent)
+        // The messages were switched off on the computer: what was open of them closes.
+        .onChange(of: store.offered.contains(PhoneLinkServices.capInbox)) { _, on in if !on { dismiss() } }
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(.black)
     }
@@ -669,6 +665,7 @@ struct MessageDetailView: View {
     @ObservedObject private var store = PhoneStore.shared
 
     var body: some View {
+        let item = current
         ZStack {
             Color.black.ignoresSafeArea()
             ScrollView {
@@ -681,7 +678,12 @@ struct MessageDetailView: View {
                     }
                     MessageText(item: item, lines: nil)
                         .textSelection(.enabled)
-                    ReplyBox(item: current)
+                    if item.truncated {
+                        Text("The rest of this message is on your computer.")
+                            .font(.system(size: 11))
+                            .foregroundColor(IslandPalette.tertiary)
+                    }
+                    ReplyBox(item: item)
                 }
                 .padding(16)
                 .background(CardBackground(wash: nil))
@@ -694,7 +696,7 @@ struct MessageDetailView: View {
         .onAppear { store.markRead(item) }
     }
 
-    /// The message as the store has it now (its read state moves).
+    /// The message as the store has it now: it gets read, and a voice message gets its transcript.
     private var current: InboxItem {
         store.inbox.messages.first { $0.key == item.key } ?? item
     }
@@ -706,22 +708,28 @@ struct MessageDetailView: View {
 struct AgendaSection: View {
     @ObservedObject private var store = PhoneStore.shared
 
+    /// Today's by this phone's clock: a list from yesterday under "today" would be somebody's missed meeting.
+    private func today(_ now: Date) -> [MeetingInfo] {
+        store.agenda.meetings.filter { Calendar.current.isDate($0.start, inSameDayAs: now) }
+    }
+
     var body: some View {
         if store.agenda.status != "off" {
             VStack(spacing: 8) {
                 SectionHeader(title: String(localized: "Agenda · today"),
                               trailing: store.agenda.updatedAt.map { String(localized: "Updated \(Self.clock.string(from: $0))") })
                 TimelineView(.periodic(from: .now, by: 20)) { context in
+                    let meetings = today(context.date)
                     VStack(spacing: 4) {
-                        if store.agenda.meetings.isEmpty {
+                        if meetings.isEmpty {
                             Text(verbatim: emptyText)
                                 .font(.system(size: 12))
                                 .foregroundColor(IslandPalette.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.vertical, 6)
                         }
-                        ForEach(store.agenda.meetings) { m in
-                            let focus = AgendaRules.focus(store.agenda.meetings.map(\.meeting), now: context.date)?.attemptID == m.id
+                        ForEach(meetings) { m in
+                            let focus = AgendaRules.focus(meetings.map(\.meeting), now: context.date)?.attemptID == m.id
                             AgendaRowView(meeting: m.meeting, now: context.date, isFocus: focus)
                         }
                     }
