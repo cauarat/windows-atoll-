@@ -14,6 +14,18 @@ import Security
 /// The service the items live under, and the old key items' tag: the app's own names, in this keychain.
 let service = "com.cauarati.Notchy"
 
+/// Which item is in use, in a file. The app's is in UserDefaults, which nothing here may touch: these
+/// bundles have the app's own identifier (its designated requirement is part of what is tested), so
+/// `UserDefaults.standard` would be the settings of the Notchy whoever runs the suite really uses.
+final class FilePointer: PhoneLinkItemPointer {
+    let path: String
+    init(_ path: String) { self.path = path }
+    var account: String? {
+        get { (try? String(contentsOfFile: path, encoding: .utf8)).flatMap { $0.isEmpty ? nil : $0 } }
+        set { try! (newValue ?? "").write(toFile: path, atomically: true, encoding: .utf8) }
+    }
+}
+
 nonisolated(unsafe) var lines: [String] = []
 
 func fail(_ what: String) -> Never {
@@ -23,8 +35,11 @@ func fail(_ what: String) -> Never {
 
 /// The default keychain must be the throwaway one the script made: nothing here may reach the login one.
 /// The calls that tell are deprecated, with no replacement for a file-based keychain (PhoneLinkKeychainLock).
-protocol ThrowawayKeychain { static func require() }
+protocol ThrowawayKeychain { static func require(); static func lock() }
 enum Throwaway: ThrowawayKeychain {
+    @available(macOS, deprecated: 10.10)
+    static func lock() { SecKeychainLock(nil) }
+
     @available(macOS, deprecated: 10.10)
     static func require() {
         guard let wanted = ProcessInfo.processInfo.environment["NOTCHY_TEST_KEYCHAIN"] else { fail("NOTCHY_TEST_KEYCHAIN is not set") }
@@ -54,11 +69,20 @@ func keepTheOldWay() {
     }
 }
 
+/// Secrets in memory, for what needs no keychain at all.
+final class MemoryStore: PhoneLinkSecretStore {
+    var values: [String: String] = [:]
+    func get(_ key: String) -> String? { values[key] }
+    func set(_ key: String, _ value: String) -> Bool { values[key] = value; return true }
+}
+
 /// Every item of the link there is, by name: passwords, then key items under the old tag.
 func items() -> [String] {
     var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecMatchLimit as String: kSecMatchLimitAll, kSecReturnAttributes as String: true,
                                 kSecUseDataProtectionKeychain as String: false]
+    // The default keychain by name: the search list may not have it, and then this would show nothing.
+    if let keychain = PhoneLinkDefaultKeychain.current().keychain { query[kSecMatchSearchList as String] = [keychain] }
     var found: CFTypeRef?
     _ = SecItemCopyMatching(query as CFDictionary, &found)
     var names = (found as? [[String: Any]] ?? []).compactMap { $0[kSecAttrAccount as String] as? String }.sorted()
@@ -102,7 +126,8 @@ func serveTLS(_ secrets: PhoneLinkSecrets, then done: @escaping @Sendable (Strin
 enum PhoneLinkKeychainTests {
     static func main() {
         (Throwaway.self as ThrowawayKeychain.Type).require()
-        let store = PhoneLinkKeychainStore(service: service) { lines.append($0) }
+        guard let path = ProcessInfo.processInfo.environment["NOTCHY_TEST_POINTER"] else { fail("NOTCHY_TEST_POINTER is not set") }
+        let store = PhoneLinkKeychainStore(service: service, pointer: FilePointer(path)) { lines.append($0) }
         switch CommandLine.arguments.dropFirst().first {
         case "items":
             print(items().joined(separator: " "))
@@ -112,6 +137,15 @@ enum PhoneLinkKeychainTests {
         case "open":
             report(PhoneLinkSecrets.open(store: store) { lines.append($0) })
             lines.forEach { print("LOG \($0)") }
+        case "certified":
+            let one = PhoneLinkIdentity.loadOrCreate(store: MemoryStore())!, two = P256.Signing.PrivateKey()
+            let wrong = PhoneLinkIdentity(certificateDER: one.certificateDER, fingerprint: one.fingerprint, privateKey: two)
+            print("\(one.isKeyCertified) \(wrong.isKeyCertified) \(wrong.secIdentity() == nil)")
+        case "pair-again-locked":
+            // A new token with the keychain locked: nothing can be written, and nothing may be lost.
+            guard case .success = PhoneLinkSecrets.open(store: store, log: { _ in }) else { fail("did not open") }
+            (Throwaway.self as ThrowawayKeychain.Type).lock()
+            print(PhoneLinkIdentity.newToken(store: store) == nil ? "refused" : "kept")
         case "damage":
             // Another key than the certificate's, where its own was.
             guard case .success = PhoneLinkSecrets.open(store: store, log: { _ in }) else { fail("did not open") }

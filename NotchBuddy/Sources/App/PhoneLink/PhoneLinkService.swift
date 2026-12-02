@@ -36,6 +36,23 @@ final class PhoneLinkDefaultsFeatures: PhoneLinkFeatures, @unchecked Sendable {
     func chat() -> Bool { UserDefaults.standard.bool(forKey: Self.chatKey) }
 }
 
+// MARK: Keychain item
+
+/// Which Keychain item holds the link's secrets: its name, kept with the app's other settings.
+final class PhoneLinkDefaultsPointer: PhoneLinkItemPointer {
+    static let key = "phoneLinkItem"
+
+    var account: String? {
+        get { UserDefaults.standard.string(forKey: Self.key) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.key)
+            // Out of this process before the item it replaces is removed, so that a crash in between leaves
+            // the name of an item that exists.
+            UserDefaults.standard.synchronize()
+        }
+    }
+}
+
 // MARK: Host
 
 /// Applies a phone's decision as a click on the island's own card would.
@@ -94,7 +111,8 @@ final class PhoneLinkService: ObservableObject {
     private var server: PhoneLinkServer?
     private var identity: PhoneLinkIdentity?
     private var cancellable: AnyCancellable?
-    private let store = PhoneLinkKeychainStore(service: Keychain.service, log: PhoneLinkService.log)
+    private let store = PhoneLinkKeychainStore(service: Keychain.service, pointer: PhoneLinkDefaultsPointer(),
+                                               log: PhoneLinkService.log)
 
     nonisolated static func log(_ message: String) {
         appendAppLog("PhoneLink.log", message)
