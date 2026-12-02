@@ -32,6 +32,8 @@ final class SpikeMonitor: ObservableObject {
     private var lastTickAt = Date()
     private var lastCPU = SpikeMonitor.cpuSeconds()
     private var lastEnergy = SpikeMonitor.taskEnergy()
+    private var tickDraws: [String: Int] = [:]
+    private var quickDraws: [String: Int] = [:]
     private var observers: [NSObjectProtocol] = []
     private var connected = false
     private var linkSince = Date()
@@ -59,6 +61,12 @@ final class SpikeMonitor: ObservableObject {
             while true {
                 try? await Task.sleep(for: .seconds(60))
                 SpikeMonitor.shared.tick()
+            }
+        }
+        Task { @MainActor in
+            while true {
+                try? await Task.sleep(for: .seconds(10))
+                SpikeMonitor.shared.quickTick()
             }
         }
     }
@@ -136,7 +144,7 @@ final class SpikeMonitor: ObservableObject {
         let remaining = background ? (app.backgroundTimeRemaining > 1e6 ? "∞" : "\(Int(app.backgroundTimeRemaining)) s") : "-"
         let pongAge = lastPong.map { "\(Int(now.timeIntervalSince($0))) s" } ?? "never"
         let frames = PipController.shared.takeFrameCount()
-        let draws = PipDraws.shared.take().map { "\($0.key) \($0.value)" }.sorted().joined(separator: " + ")
+        let draws = Self.drawsSince(&tickDraws)
         let activities = Activity<MochiActivityAttributes>.activities.map {
             "\($0.activityState) '\($0.content.state.detail.prefix(32))'"
         }
@@ -145,8 +153,26 @@ final class SpikeMonitor: ObservableObject {
             + "bright \(String(format: "%.2f", UIScreen.main.brightness)) · audio \(category) · cpu \(String(format: "%.1f", cpuPercent)) % · memFree \(os_proc_available_memory() / 1_048_576) MB · "
             + "thermal \(Self.thermal()) · lowPower \(ProcessInfo.processInfo.isLowPowerModeEnabled ? 1 : 0) · app \(Self.appState()) · "
             + "bgLeft \(remaining) · protected \(app.isProtectedDataAvailable ? 1 : 0) · PiP \(PipController.shared.summary) · "
-            + "frames \(frames) · draws \(draws.isEmpty ? "0" : draws) · silentPlaying \(PipController.shared.silentPlaying ? 1 : 0) · link \(connected ? "up" : "down") · pings \(pings) pongs \(pongs) lastPong \(pongAge) · "
+            + "frames \(frames) · draws \(draws) · silentPlaying \(PipController.shared.silentPlaying ? 1 : 0) · link \(connected ? "up" : "down") · pings \(pings) pongs \(pongs) lastPong \(pongAge) · "
             + "LA \(activities.isEmpty ? "none" : activities.joined(separator: ", "))")
+    }
+
+    /// Every ten seconds with the window open: what was really drawn, so half a minute in another app is enough
+    /// to compare the ways of driving the Mochi.
+    func quickTick() {
+        let drawn = Self.drawsSince(&quickDraws)
+        guard PipController.shared.active else { return }
+        log("draws", "\(drawn) in 10 s · \(PipController.shared.summary) · app \(Self.appState())")
+    }
+
+    private static func drawsSince(_ last: inout [String: Int]) -> String {
+        let now = PipDraws.shared.totals()
+        let parts = now.compactMap { name, n -> String? in
+            let d = n - (last[name] ?? 0)
+            return d > 0 ? "\(name) \(d)" : nil
+        }
+        last = now
+        return parts.isEmpty ? "0" : parts.sorted().joined(separator: " + ")
     }
 
     // MARK: System events

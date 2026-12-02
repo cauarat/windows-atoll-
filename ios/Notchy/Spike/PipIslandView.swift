@@ -54,8 +54,8 @@ struct PipModel {
     }
 }
 
-/// How often each kind of Mochi was really drawn since the last minute tick. SwiftUI calls a Canvas closure when it
-/// renders, so this is the window's own evidence of movement; the frame timer's count only says the app stepped.
+/// How often each kind of Mochi has really been drawn since launch. SwiftUI calls a Canvas closure when it renders,
+/// so this is the window's own evidence of movement; the frame timer's count only says the app stepped.
 final class PipDraws: @unchecked Sendable {
     static let shared = PipDraws()
     private let lock = NSLock()
@@ -66,11 +66,9 @@ final class PipDraws: @unchecked Sendable {
         counts[name, default: 0] += 1
     }
 
-    func take() -> [String: Int] {
+    func totals() -> [String: Int] {
         lock.lock(); defer { lock.unlock() }
-        let taken = counts
-        counts = [:]
-        return taken
+        return counts
     }
 }
 
