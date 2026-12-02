@@ -11,7 +11,7 @@ team; Notchy's Mac build has no Team ID, so both phones use this link.
 
 | Side | Code |
 |---|---|
-| Mac (server) | `NotchBuddy/Sources/App/PhoneLink/`, tests in `tests/PhoneLinkTests.swift` (`scripts/test-phone-link.sh`) and, for the Keychain, `tests/PhoneLinkKeychainTests.swift` (`scripts/test-phone-link-keychain.sh`) |
+| Mac (server) | `NotchBuddy/Sources/App/PhoneLink/`, tests in `tests/PhoneLinkTests.swift` (`scripts/test-phone-link.sh`); its connections over real TLS in `tests/PhoneLinkServerTests.swift` (`scripts/test-phone-link-server.sh`) and the Keychain in `tests/PhoneLinkKeychainTests.swift` (`scripts/test-phone-link-keychain.sh`) |
 | iPhone (client) | `ios/Notchy/Link/` |
 | Android (client) | `android/app/src/main/kotlin/com/cauarati/notchy/link/` |
 | Windows/Linux (server) | not yet: Coucou's `windows/src-tauri/src/phone_link/` is the one to port |
