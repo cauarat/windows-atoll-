@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Read the PiP spike's log (Documents/pip-spike.log on the phone) and print what the report needs.
+
+  spike-report.py pip-spike.log            timeline, then one block per MARK, then battery per frame rate
+  spike-report.py pip-spike.log --all      the timeline with every ping and pong too
+
+Pull the log from the phone first:
+  xcrun devicectl device copy from --device <udid> --domain-type appDataContainer \
+      --domain-identifier com.cauarati.NotchyPhone --source Documents/pip-spike.log --destination pip-spike.log
+"""
+import argparse
+import datetime as dt
+import re
+import sys
+
+NOISE = re.compile(r'^(link\tping|recv\tpong)')
+
+
+def parse(path):
+    rows = []
+    with open(path, encoding='utf-8', errors='replace') as f:
+        for raw in f:
+            parts = raw.rstrip('\n').split('\t', 2)
+            if len(parts) != 3:
+                continue
+            try:
+                ts = dt.datetime.fromisoformat(parts[0].replace('Z', '+00:00'))
+            except ValueError:
+                continue
+            rows.append((ts, parts[1], parts[2]))
+    return rows
+
+
+def hms(seconds):
+    seconds = int(round(seconds))
+    h, rest = divmod(seconds, 3600)
+    m, s = divmod(rest, 60)
+    return f'{h}:{m:02d}:{s:02d}' if h else f'{m}:{s:02d}'
+
+
+def battery(msg):
+    m = re.search(r'battery ([0-9.]+|\?) (\w+)', msg)
+    if not m or m.group(1) == '?':
+        return None, None
+    return float(m.group(1)), m.group(2)
+
+
+def fps_of(msg):
+    m = re.search(r'PiP (\w+) (\d+)fps (ACTIVE|off)', msg)
+    return (m.group(1), int(m.group(2)), m.group(3) == 'ACTIVE') if m else (None, None, False)
+
+
+def field(msg, name, pattern=r'([^ ·]+)'):
+    m = re.search(re.escape(name) + ' ' + pattern, msg)
+    return m.group(1) if m else None
+
+
+def timeline(rows, everything):
+    print('== Timeline (minutes from the first line) ==')
+    t0 = rows[0][0]
+    for ts, cat, msg in rows:
+        if cat == 'tick':
+            bat, state = battery(msg)
+            mode, fps, active = fps_of(msg)
+            line = (f'tick  bat {bat if bat is not None else "?"} {state or ""} · cpu {field(msg, "cpu")} % · '
+                    f'app {field(msg, "app")} · PiP {"on" if active else "off"} {fps or ""}fps · '
+                    f'frames {field(msg, "frames")} · link {field(msg, "link")} · lastPong {field(msg, "lastPong")} · '
+                    f'LA {msg.split("LA ", 1)[1][:48] if "LA " in msg else "?"}')
+            print(f'{(ts - t0).total_seconds() / 60:7.1f}  {ts:%H:%M:%S}  {line}')
+            continue
+        if not everything and NOISE.match(f'{cat}\t{msg}'):
+            continue
+        print(f'{(ts - t0).total_seconds() / 60:7.1f}  {ts:%H:%M:%S}  {cat:<10} {msg}')
+    print()
+
+
+def segments(rows):
+    """Split at each MARK; the first segment runs from the log's start."""
+    out, current, name = [], [], 'start'
+    for row in rows:
+        if row[1] == 'MARK':
+            if current:
+                out.append((name, current))
+            name, current = row[2].split(' · ')[0], [row]
+        else:
+            current.append(row)
+    if current:
+        out.append((name, current))
+    return out
+
+
+def link_uptime(rows, start, end, up_at_start):
+    """Seconds up between start and end, from the UP/DOWN lines."""
+    up, since, total = up_at_start, start, 0.0
+    for ts, cat, msg in rows:
+        if cat != 'link' or not (msg.startswith('UP') or msg.startswith('DOWN')):
+            continue
+        if up:
+            total += (ts - since).total_seconds()
+        up, since = msg.startswith('UP'), ts
+    if up:
+        total += (end - since).total_seconds()
+    return total, up
+
+
+def summary(rows):
+    print('== Per mark ==')
+    up = False
+    for name, seg in segments(rows):
+        start, end = seg[0][0], seg[-1][0]
+        span = (end - start).total_seconds()
+        if span < 1:
+            continue
+        upt, up_after = link_uptime(seg, start, end, up)
+        ticks = [r for r in seg if r[1] == 'tick']
+        cats = lambda c, p='': [r for r in seg if r[1] == c and r[2].startswith(p)]
+        gaps = [int(re.match(r'(\d+)', r[2]).group(1)) for r in cats('gap')]
+        bats = [(r[0], *battery(r[2])) for r in ticks if battery(r[2])[0] is not None]
+        cpu = [float(field(r[2], 'cpu')) for r in ticks if field(r[2], 'cpu')]
+        frames = [int(field(r[2], 'frames')) for r in ticks if field(r[2], 'frames')]
+        pongs = [r for r in seg if r[1] == 'recv' and r[2].startswith('pong')]
+        apps = sorted({field(r[2], 'app') for r in ticks if field(r[2], 'app')})
+        pip = sorted({' '.join(str(x) for x in fps_of(r[2])) for r in ticks})
+        print(f'-- {name}  ({start:%H:%M:%S} → {end:%H:%M:%S}, {hms(span)})')
+        print(f'   link up {upt / span * 100:5.1f} % of the time · drops {len(cats("link", "DOWN"))} · '
+              f'reconnects {len(cats("link", "UP"))} · pongs {len(pongs)} '
+              f'(expected ~{int(span // 20)}) · grace {len(cats("grace"))} lines')
+        print(f'   suspended gaps {len(gaps)} totalling {hms(sum(gaps))} · ticks {len(ticks)} '
+              f'(expected ~{int(span // 60)}) · app {", ".join(apps) or "-"}')
+        print(f'   PiP {"; ".join(pip) or "-"} · pip events: '
+              + ', '.join(r[2][:40] for r in seg if r[1] == 'pip.kvo' or r[1] == 'pip')[:300])
+        if frames:
+            print(f'   frames/min avg {sum(frames) / len(frames):.0f} (≈ {sum(frames) / len(frames) / 60:.1f} fps drawn) · '
+                  f'cpu avg {sum(cpu) / max(len(cpu), 1):.1f} % max {max(cpu, default=0):.1f} %')
+        print(f'   approvals {len(cats("recv", "APPROVAL"))} · notifications posted '
+              f'{len([r for r in seg if r[1] == "notify" and r[2].startswith("posted")])} · '
+              f'LA updates {len(cats("LA", "updated"))} · LA failures {len([r for r in seg if r[1] == "LA" and "FAILED" in r[2]])}')
+        if len(bats) >= 2:
+            (t1, b1, s1), (t2, b2, s2) = bats[0], bats[-1]
+            hours = (t2 - t1).total_seconds() / 3600
+            rate = (b1 - b2) * 100 / hours if hours > 0 else 0
+            print(f'   battery {b1:.2f} ({s1}) → {b2:.2f} ({s2}) over {hms((t2 - t1).total_seconds())}'
+                  + (f' = {rate:.1f} %/h' if s1 == s2 == 'unplugged' else ' (not unplugged throughout)'))
+        up = up_after
+    print()
+
+
+def battery_by_fps(rows):
+    """Consecutive unplugged ticks with the same PiP state, as runs; drain from a least-squares slope."""
+    print('== Battery by PiP state (unplugged ticks only) ==')
+    runs, current, key = [], [], None
+    for ts, cat, msg in rows:
+        if cat != 'tick':
+            continue
+        level, state = battery(msg)
+        mode, fps, active = fps_of(msg)
+        k = (mode, fps, active, field(msg, 'app'))
+        if level is None or state != 'unplugged':
+            if current:
+                runs.append((key, current))
+            current, key = [], None
+            continue
+        if k != key and current:
+            runs.append((key, current))
+            current = []
+        key = k
+        current.append((ts, level))
+    if current:
+        runs.append((key, current))
+    for (mode, fps, active, app), pts in runs:
+        if len(pts) < 3:
+            continue
+        t0 = pts[0][0]
+        xs = [(t - t0).total_seconds() / 3600 for t, _ in pts]
+        ys = [lvl * 100 for _, lvl in pts]
+        n, mx, my = len(xs), sum(xs) / len(xs), sum(ys) / len(ys)
+        sxx = sum((x - mx) ** 2 for x in xs)
+        slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx if sxx else 0
+        steps = sorted({round(y, 1) for y in ys}, reverse=True)
+        print(f'   {mode} {fps} fps PiP {"on" if active else "off"} · app {app} · {hms(xs[-1] * 3600)} · '
+              f'{ys[0]:.0f} → {ys[-1]:.0f} % · slope {-slope:.1f} %/h · levels seen {steps[:8]}')
+    print()
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('log')
+    p.add_argument('--all', action='store_true', help='keep every ping and pong in the timeline')
+    p.add_argument('--no-timeline', action='store_true')
+    args = p.parse_args()
+    rows = parse(args.log)
+    if not rows:
+        sys.exit('No lines in that log.')
+    if not args.no_timeline:
+        timeline(rows, args.all)
+    summary(rows)
+    battery_by_fps(rows)
+
+
+if __name__ == '__main__':
+    main()
