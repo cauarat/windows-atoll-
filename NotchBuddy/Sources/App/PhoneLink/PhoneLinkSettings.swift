@@ -35,6 +35,10 @@ struct PhoneLinkSettingsBox: View {
     @AppStorage(PhoneLinkDefaultsFeatures.answersKey) private var answers = false
     @AppStorage(PhoneLinkDefaultsFeatures.diffsKey) private var diffs = false
     @AppStorage(PhoneLinkDefaultsFeatures.chatKey) private var chat = false
+    @AppStorage(PhoneLinkDefaultsFeatures.nowPlayingKey) private var nowPlaying = false
+    @AppStorage(PhoneLinkDefaultsFeatures.inboxKey) private var inbox = false
+    @AppStorage(PhoneLinkDefaultsFeatures.repliesKey) private var replies = false
+    @AppStorage(PhoneLinkDefaultsFeatures.agendaKey) private var agenda = false
     @State private var showCode = false
     @State private var pairing: String?
 
@@ -77,6 +81,22 @@ struct PhoneLinkSettingsBox: View {
                     .disabled(!enabled)
                     .onChange(of: chat) { _, _ in link.switchesChanged() }
                 note("Your phone sends text and gets Mochi's answer back. Your Mac calls the providers set up in Chat, with its own keys: no key ever leaves this Mac.")
+                Toggle("Show what is playing on the phone, and let it play, pause and skip", isOn: $nowPlaying)
+                    .disabled(!enabled)
+                    .onChange(of: nowPlaying) { _, _ in link.switchesChanged() }
+                note("The song, its cover and where it is, as the island's player shows them. The phone's buttons press the island's.")
+                Toggle("Show my messages on the phone", isOn: $inbox)
+                    .disabled(!enabled)
+                    .onChange(of: inbox) { _, _ in link.switchesChanged() }
+                note("The latest messages from Ato, Mattermost and WhatsApp: who sent them, where, and what they said. Never a link or a file.")
+                Toggle("Let the phone reply to my messages", isOn: $replies)
+                    .disabled(!enabled || !inbox)
+                    .onChange(of: replies) { _, _ in link.switchesChanged() }
+                note("A reply typed on the phone is sent by this Mac, exactly as the island's reply box sends one.")
+                Toggle("Show today's Agenda on the phone", isOn: $agenda)
+                    .disabled(!enabled)
+                    .onChange(of: agenda) { _, _ in link.switchesChanged() }
+                note("Today's meetings from the commercial panel, with their times and where each one stands.")
             }
             .padding(6)
         }

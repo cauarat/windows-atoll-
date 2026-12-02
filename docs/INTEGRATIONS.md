@@ -316,6 +316,16 @@ Un onglet de l'île avec les réunions du jour de la personne connectée, lues d
 
 ---
 
+## 6quinquies. Les services sur le téléphone (iPhone)
+
+Le téléphone jumelé montre les mêmes connexions que l'island, si on l'a permis : Réglages → General → Phone, un interrupteur par chose, tous coupés par défaut (« Show my messages on the phone », « Let the phone reply to my messages », « Show what is playing on the phone… », « Show today's Agenda on the phone »). Le protocole est dans `docs/PHONE_LINK.md`.
+
+- **Chaque service a son propre Mochi, celui de sa pastille.** La ligne `pills` donne son nom et sa couleur (`PillCatalog`), le personnage choisi pour la pastille, son état, s'il dort (`PillPresence`) et si son service répond. Le téléphone le dessine avec les règles de l'island, compilées telles quelles (`PillPresence.swift`, `AtoBotView.swift`) : endormi seulement s'il n'a rien à dire, pâli tant que le service est injoignable, et Ato en Ato.
+- **L'island du téléphone montre ce que montre l'Accueil du Mac** (ligne `home`) : le lecteur, un message avec le Mochi de son service, ou le service en focus au repos. Une demande d'autorisation ou une question passent devant, et un agent au travail passe devant un service qui n'a rien à montrer.
+- **Répondre** : seulement sur un appui sur la flèche. Le Mac envoie, par `MessageInbox.reply`, comme sa propre boîte de réponse ; jamais le téléphone. Un brouillon appartient à son message : si un autre message prend l'Accueil pendant la frappe, la carte reste, et le texte ne change jamais de destinataire. Une réponse trop longue est refusée entière, jamais coupée. Si le lien tombe avant la confirmation, le téléphone le dit et garde le texte ; un second appui repart sous le même identifiant, et le Mac, qui s'en souvient, ne l'envoie qu'une fois.
+- Ouvrir un message sur le téléphone le marque lu dans Notchy, sur le Mac (comme la croix de sa ligne), et rien d'autre : ni Mattermost, ni Ato, ni WhatsApp n'en savent rien.
+- Android : pas encore.
+
 ## 7. Permissions macOS demandées (récapitulatif pour Louis)
 
 | Permission | Pourquoi | Quand |

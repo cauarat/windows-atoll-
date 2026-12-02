@@ -136,6 +136,7 @@
 		BC0127F56B8B048E49112F4A /* AppRingTrigger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F92DF82A9970D6549B7F671 /* AppRingTrigger.swift */; };
 		BDFD7B2BBA536BB7B1CFABBC /* AppRingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E44F5D75C6668F558A839DF /* AppRingView.swift */; };
 		BFECE35E009544D10EBFC6E9 /* ReplyAttachment.swift in Sources */ = {isa = PBXBuildFile; fileRef = A54F0A30A89DB5D0632F08C0 /* ReplyAttachment.swift */; };
+		C018DC120E9432019FFBFD14 /* PhoneLinkServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92FEF099C73A4A6A76CDE404 /* PhoneLinkServices.swift */; };
 		C0F681AFDF1CA1F37692BC83 /* WebChatHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10340C491199DDFA10752AE /* WebChatHostView.swift */; };
 		C24D863967D8D32D828ED4B1 /* BotEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4540F630F8BA04AFFFA3979 /* BotEngine.swift */; };
 		C3CD24D3E6A4C0D8BE9AA015 /* UpdateCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DD14873A940CE40545C2555 /* UpdateCardView.swift */; };
@@ -302,6 +303,7 @@
 		8D3CE3617E9D336DDBA10F7A /* IslandTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandTypes.swift; sourceTree = "<group>"; };
 		8E8EE6A2734A10A0236E2F7D /* WhatsAppRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsAppRules.swift; sourceTree = "<group>"; };
 		90A055CF287E8B93A8A88EEB /* AppRingCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingCoordinator.swift; sourceTree = "<group>"; };
+		92FEF099C73A4A6A76CDE404 /* PhoneLinkServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLinkServices.swift; sourceTree = "<group>"; };
 		97F17825095F343165FC657D /* PhoneLinkServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLinkServer.swift; sourceTree = "<group>"; };
 		9893E25FD718AD7D526FB2F9 /* MessageBodyMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageBodyMetrics.swift; sourceTree = "<group>"; };
 		9DD14873A940CE40545C2555 /* UpdateCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateCardView.swift; sourceTree = "<group>"; };
@@ -636,6 +638,7 @@
 				9FD40F04D89ED284ACD98F20 /* PhoneLinkProtocol.swift */,
 				97F17825095F343165FC657D /* PhoneLinkServer.swift */,
 				3B67B54BAF40B35C964BF51F /* PhoneLinkService.swift */,
+				92FEF099C73A4A6A76CDE404 /* PhoneLinkServices.swift */,
 				80E4EFEBF1F1DAF690F6DD74 /* PhoneLinkSettings.swift */,
 			);
 			path = PhoneLink;
@@ -951,6 +954,7 @@
 				FE881803A742E2DB3B85E289 /* PhoneLinkProtocol.swift in Sources */,
 				19972491D459B749ADC3A909 /* PhoneLinkServer.swift in Sources */,
 				1942E44AAAA06D50F2E65D77 /* PhoneLinkService.swift in Sources */,
+				C018DC120E9432019FFBFD14 /* PhoneLinkServices.swift in Sources */,
 				F78D285FBD342E4A05C4C339 /* PhoneLinkSettings.swift in Sources */,
 				B3EC72BA0322FB7A70665A3F /* PillActions.swift in Sources */,
 				D58B1E93AF65DE404C40E21E /* PillCatalog.swift in Sources */,

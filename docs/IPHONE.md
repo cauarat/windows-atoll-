@@ -2,7 +2,8 @@
 
 Your computer does the work; Mochi keeps you in the loop on your iPhone: your agents live, a permission
 request you can deny or allow (with Face ID), Claude's questions, the files an agent changed, and a chat
-with Mochi through the AI providers set up on your computer.
+with Mochi through the AI providers set up on your computer. And the services your island has, each with
+its own Mochi: Mattermost, Ato and WhatsApp messages you can answer, what is playing, today's Agenda.
 
 The iPhone connects to Notchy on your computer **directly, over your local network**. There is no
 account, no server and no iCloud in between.
@@ -18,6 +19,12 @@ account, no server and no iCloud in between.
 <img src="../ios/screenshots/approval-bottom.png" width="180" alt="A command waiting, with the island at the bottom">
 <img src="../ios/screenshots/question-bottom.png" width="180" alt="Claude's question, with the island at the bottom">
 <img src="../ios/screenshots/chat-bottom.png" width="180" alt="Chatting with Mochi, the island grown up from the bottom">
+</p>
+<p align="center">
+<img src="../ios/screenshots/ato.png" width="180" alt="An Ato message on the island with Ato's own mascot, and under it the agents, the player and the message services, each with its Mochi">
+<img src="../ios/screenshots/mattermost.png" width="180" alt="A Mattermost message with the Mochi Mattermost's pill wears on the Mac">
+<img src="../ios/screenshots/messages.png" width="180" alt="Mattermost's messages, its Mochi beside the name">
+<img src="../ios/screenshots/player.png" width="180" alt="The player on the island, its Mochi on the cover">
 </p>
 
 ## What you need
@@ -68,8 +75,14 @@ script's header for the one-time setup (an App Store Connect API key and your te
    pairs.
 3. Allow notifications and local network access when the iPhone asks.
 
-Optional switches on the Mac, in the same box: session details (every step), the files an agent changed
-(with their diffs), answering Claude Code's questions, and chatting with your AI providers.
+Optional switches on the Mac, in the same box, all off until you turn them on:
+
+- session details (every step), the files an agent changed (with their diffs), answering Claude Code's
+  questions, and chatting with your AI providers;
+- **Show my messages on the phone**: Mattermost, Ato and WhatsApp, each with its Mochi, and their latest
+  messages. **Let the phone reply to my messages** adds the reply box;
+- **Show what is playing on the phone, and let it play, pause and skip**;
+- **Show today's Agenda on the phone**.
 
 ## What you can do
 
@@ -80,6 +93,10 @@ Optional switches on the Mac, in the same box: session details (every step), the
 | **Allow or Deny** | The island turns amber with the command. Deny goes at once; Allow asks for Face ID first. A command longer than the phone can show can only be denied from the phone |
 | **Answer Claude** | Its question and choices show in the island; your answer asks for Face ID first |
 | **Read the diffs** | Open a session, tap a file |
+| **See your services** | Every service whose pill is on your island has a row with that very Mochi: the character and colour the pill wears on the Mac, asleep when the pill is, faded while the service is not connected, and Ato as Ato. What Home holds on the Mac (a message, the player, the service in focus) is on the phone's island too |
+| **Read and answer messages** | Tap a service for its latest messages, and one of them to read it (past 4,000 characters the rest is on the Mac, and it says so); that marks it read in Notchy on the Mac. A reply goes when you tap the arrow, and it is the Mac that sends it, as its own reply box does. What you typed stays with its message until it is sent. If the link drops before the Mac has answered, tap the arrow again: the same words never go out twice |
+| **Play, pause, skip** | The buttons and the scrubber press the Mac's player. Without the Mac the player and the Agenda go after ten seconds; messages stay, with their times |
+| **Today's Agenda** | The meetings the Mac shows, with their times and where each one stands |
 | **Chat with Mochi** | The chat tab, with the provider and model set up on your Mac. Your keys never leave the Mac |
 | **Mochi on the Lock Screen** | While an agent works and Notchy is open, Mochi goes to the Lock Screen and the Dynamic Island (Settings → Where Notchy sits → Mochi on the Lock Screen) |
 
@@ -110,6 +127,9 @@ background; iOS does not allow that without Apple's push service, which needs a 
 - No account, no analytics, no server. Unpairing on the phone (Settings → Unpair) or **Pair again** on the
   Mac ends it.
 - Never sent to the phone: a prompt, a command's output, file contents, full paths, API keys.
+- Messages, the player and the Agenda reach the phone only with their switch on, and a switch that is off
+  does not even say which services you have. A message's text and who sent it go; its links, files, photos
+  and audio never do. The phone keeps them in memory, not on disk.
 
 ## Troubleshooting
 
@@ -131,7 +151,8 @@ the Mac's own Mochi sources from `NotchBuddy/Sources/App` (BotEngine, MochiShape
 character is the island's line for line; `ios/Shared/MacShims.swift` supplies the few AppKit names they
 expect. The link protocol is in [PHONE_LINK.md](PHONE_LINK.md).
 
-For screenshots without a computer, a Debug build reads `NOTCHY_DEMO=sessions|approval|question|finished|chat`,
-and `NOTCHY_ISLAND_POSITION=top-centre|bottom-centre` for where the island sits (kept afterwards, as a drag
-would keep it). In the Simulator: `SIMCTL_CHILD_NOTCHY_DEMO=approval SIMCTL_CHILD_NOTCHY_ISLAND_POSITION=bottom-centre
+For screenshots without a computer, a Debug build reads
+`NOTCHY_DEMO=sessions|approval|question|finished|chat|ato|mattermost|messages|player|services` (the last five add
+the services), and `NOTCHY_ISLAND_POSITION=top-centre|bottom-centre` for where the island sits (kept afterwards,
+as a drag would keep it). In the Simulator: `SIMCTL_CHILD_NOTCHY_DEMO=approval SIMCTL_CHILD_NOTCHY_ISLAND_POSITION=bottom-centre
 xcrun simctl launch booted com.cauarati.NotchyPhone`.

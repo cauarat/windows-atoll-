@@ -117,6 +117,20 @@ struct CodeBlock: View {
     }
 }
 
+/// A line from the store, for a few seconds.
+struct Toast: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundColor(IslandPalette.text)
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(Capsule().fill(Color(hex: "#1D1F23")))
+            .overlay(Capsule().stroke(Color.white.opacity(0.06)))
+    }
+}
+
 /// PrimaryButton: the light capsule (Allow, Send).
 struct PrimaryButton: View {
     let title: LocalizedStringKey

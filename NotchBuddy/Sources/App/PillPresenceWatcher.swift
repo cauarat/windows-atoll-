@@ -26,6 +26,11 @@ final class PillPresenceWatcher {
 
     private init() {}
 
+    /// A message service's connection, as its mascot hears it: what the phone
+    /// link tells a phone that draws the same mascot. Nil for a pill with no
+    /// service behind it.
+    func link(of pillID: String) -> PillLink? { inputs.links[pillID] }
+
     func start() {
         guard !started else { return }
         started = true
@@ -141,7 +146,7 @@ final class PillPresenceWatcher {
         }
     }
 
-    private static func link(_ s: AtoClient.ConnectionState) -> PillLink {
+    static func link(_ s: AtoClient.ConnectionState) -> PillLink {
         switch s {
         case .connected:             return .connected
         case .connecting:            return .connecting

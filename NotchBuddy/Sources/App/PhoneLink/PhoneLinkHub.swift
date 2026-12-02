@@ -121,8 +121,13 @@ struct PhoneLinkCaps: Equatable, Sendable {
     /// what a character looks like says nothing about the user's work.
     var character = false
     var chat = false
+    /// Notchy's own (PhoneLinkServices.swift): the player, the messages, answering them, the Agenda.
+    var nowPlaying = false
+    var inbox = false
+    var replies = false
+    var agenda = false
 
-    /// The `caps` of the welcome line, in the Rust order; empty means the field is left out.
+    /// The `caps` of the welcome line, in the Rust order and then Notchy's; empty means the field is left out.
     var offered: [String] {
         var list: [String] = []
         if details { list.append("details") }
@@ -131,8 +136,18 @@ struct PhoneLinkCaps: Equatable, Sendable {
         if diffs { list.append("diffs") }
         if character { list.append("character") }
         if chat { list.append("chat") }
+        if nowPlaying { list.append(PhoneLinkServices.capNowPlaying) }
+        if inbox { list.append(PhoneLinkServices.capInbox) }
+        if replies { list.append(PhoneLinkServices.capReplies) }
+        if agenda { list.append(PhoneLinkServices.capAgenda) }
         return list
     }
+
+    /// Whether this phone is told what Home shows: it is, as soon as it draws any of the island's other cards.
+    var home: Bool { nowPlaying || inbox || agenda }
+
+    /// Whether it draws the Mochi of any service: the player's, the messages' or both.
+    var pills: Bool { nowPlaying || inbox }
 
     /// The parts of a `sessions` line that depend on what this phone was offered.
     var sessionsKey: Int { (details ? 1 : 0) | (diffs ? 2 : 0) | (character ? 4 : 0) }
@@ -157,10 +172,21 @@ protocol PhoneLinkHost: AnyObject, Sendable {
     /// The lines of one file a session changed, read from the island; `reply(nil)` when it no longer has it.
     /// Called from the link's queue; `reply` may be called on any queue.
     func diff(pillId: String, fileId: Int, reply: @escaping @Sendable (PhoneDiffIn?) -> Void)
+    /// The player's buttons (cap `nowPlaying`): `toggle`, `next`, `previous`, `seek` to `time` seconds, `skip` by
+    /// `time` seconds. Already checked against `PhoneLinkServices.mediaActions`.
+    func media(action: String, time: Double?)
+    /// A message was read on the phone (cap `inbox`), as a click on its row would.
+    func markRead(id: String)
+    /// A reply typed on the phone (cap `replies`), sent as the island's reply box sends one. `reply(nil)` when it
+    /// went, or a reason of `PhoneLinkServices.replyReasons`. May be called on any queue.
+    func reply(messageId: String, text: String, reply: @escaping @Sendable (String?) -> Void)
 }
 
 extension PhoneLinkHost {
     func diff(pillId: String, fileId: Int, reply: @escaping @Sendable (PhoneDiffIn?) -> Void) { reply(nil) }
+    func media(action: String, time: Double?) {}
+    func markRead(id: String) {}
+    func reply(messageId: String, text: String, reply: @escaping @Sendable (String?) -> Void) { reply("off") }
 }
 
 /// What became of a decision from a phone.
@@ -226,6 +252,14 @@ final class PhoneLinkHub: @unchecked Sendable {
         let id: UInt64
         let send: PhoneLinkSender
         let caps: PhoneLinkCaps
+        /// The lines it was last sent of those each phone has a version of its own of (`pills`, `home`).
+        var told: [String: String] = [:]
+    }
+
+    /// A reply a phone asked for: on its way, with whoever waits to hear, or gone.
+    private enum Reply {
+        case sending([@Sendable (String?) -> Void])
+        case sent
     }
 
     private let host: PhoneLinkHost
@@ -235,6 +269,18 @@ final class PhoneLinkHub: @unchecked Sendable {
     private var question: Question?
     /// The last `usage` line (nil: the island has nothing to say).
     private var usage: String?
+    /// The island's service pills, nil until it said which there are.
+    private var pills: [PhonePillIn]?
+    /// The island's other cards (PhoneLinkServices.swift): the last line of each, nil until the island said something.
+    private var nowPlaying: PhoneNowPlayingIn?
+    private var nowPlayingLine: String?
+    private var artworkLine: String?
+    private var inboxLine: String?
+    private var agendaLine: String?
+    private var home: PhoneHomeIn?
+    /// The replies asked for lately, by the phone's id, the message and the text, oldest first in `replyOrder`.
+    private var replies: [String: Reply] = [:]
+    private var replyOrder: [String] = []
     private var subs: [Sub] = []
     private var nextSub: UInt64 = 0
 
@@ -340,6 +386,153 @@ final class PhoneLinkHub: @unchecked Sendable {
         broadcast(next ?? PhoneLinkProtocol.json(["type": "usage"]), onlyTo: { $0.usage })
     }
 
+    // MARK: The island's other cards
+
+    /// The service pills on the island and what each one's Mochi looks like. Each phone hears only of those behind
+    /// what it was offered, and only when one of those changed.
+    func publishPills(_ incoming: [PhonePillIn]) {
+        lock.lock(); defer { lock.unlock() }
+        let next = PhoneLinkServices.cleanPills(incoming)
+        if next == pills { return }
+        pills = next
+        tell("pills") { $0.pills ? Self.pillsLine(next, caps: $0) : nil }
+        // Which pills there are decides whether a phone may hear of the one in focus.
+        if let home { tell("home") { $0.home ? homeLine(home, caps: $0) : nil } }
+    }
+
+    /// Sends every phone its own version of a line, and only when that version changed. Compared as the phone gets it:
+    /// the same line again would tell a phone without the messages when one arrives.
+    private func tell(_ type: String, _ line: (PhoneLinkCaps) -> String?) {
+        var kept: [Sub] = []
+        for var s in subs {
+            if let l = line(s.caps), s.told[type] != l {
+                s.told[type] = l
+                if !s.send(.line(l)) { continue }
+            }
+            kept.append(s)
+        }
+        subs = kept
+    }
+
+    private static func pillsLine(_ pills: [PhonePillIn], caps: PhoneLinkCaps) -> String {
+        PhoneLinkServices.pillsLine(pills, nowPlaying: caps.nowPlaying, inbox: caps.inbox)
+    }
+
+    /// What is playing, nil when nothing is loaded. Sent again only when it changed, or when the position moved
+    /// away from where a phone reckons it (a seek), so a playing track costs one line, not one a second.
+    func publishNowPlaying(_ incoming: PhoneNowPlayingIn?) {
+        lock.lock(); defer { lock.unlock() }
+        switch (nowPlaying, incoming) {
+        case (nil, nil) where nowPlayingLine != nil: return
+        case (let old?, let new?) where PhoneLinkServices.sameNowPlaying(old, new): return
+        default: break
+        }
+        nowPlaying = incoming
+        let line = PhoneLinkServices.nowPlayingLine(incoming)
+        nowPlayingLine = line
+        broadcast(line, onlyTo: { $0.nowPlaying })
+    }
+
+    /// The cover of what is playing, as JPEG. Sent before the `nowPlaying` line that names it.
+    func publishArtwork(_ jpeg: Data?) {
+        lock.lock(); defer { lock.unlock() }
+        guard let jpeg, let line = PhoneLinkServices.artworkLine(jpeg) else { return }
+        if line == artworkLine { return }
+        artworkLine = line
+        broadcast(line, onlyTo: { $0.nowPlaying })
+    }
+
+    func publishInbox(_ incoming: PhoneInboxIn) {
+        lock.lock(); defer { lock.unlock() }
+        let line = PhoneLinkServices.inboxLine(incoming)
+        if line == inboxLine { return }
+        inboxLine = line
+        broadcast(line, onlyTo: { $0.inbox })
+    }
+
+    /// Today's meetings; nil when the Agenda is off.
+    func publishAgenda(_ incoming: PhoneAgendaIn?) {
+        lock.lock(); defer { lock.unlock() }
+        let line = PhoneLinkServices.agendaLine(incoming)
+        if line == agendaLine { return }
+        agendaLine = line
+        broadcast(line, onlyTo: { $0.agenda })
+    }
+
+    func publishHome(_ incoming: PhoneHomeIn) {
+        lock.lock(); defer { lock.unlock() }
+        if incoming == home { return }
+        home = incoming
+        tell("home") { $0.home ? homeLine(incoming, caps: $0) : nil }
+    }
+
+    /// What Home shows, as far as this phone may hear: no player without `nowPlaying`, no message source without
+    /// `inbox`, and no focus on a service it is not told of.
+    private func homeLine(_ h: PhoneHomeIn, caps: PhoneLinkCaps) -> String {
+        var told = h
+        if !caps.nowPlaying { told.showsPlayer = false }
+        if !caps.inbox { told.source = nil }
+        if let focus = h.focus, (pills ?? []).contains(where: { $0.id == focus }),
+           !PhoneLinkServices.shows(focus, nowPlaying: caps.nowPlaying, inbox: caps.inbox) { told.focus = nil }
+        return PhoneLinkServices.homeLine(told)
+    }
+
+    /// The phone's player buttons, its read messages and its replies go straight to the island.
+    func media(action: String, time: Double?) {
+        guard PhoneLinkServices.mediaActions.contains(action) else { return }
+        if action == "seek" || action == "skip" {
+            guard let time, time.isFinite else { return }
+            host.media(action: action, time: action == "seek" ? max(0, time) : min(600, max(-600, time)))
+        } else {
+            host.media(action: action, time: nil)
+        }
+    }
+
+    func markRead(id: String) {
+        guard PhoneLinkServices.isMessageId(id) else { return }
+        host.markRead(id: id)
+    }
+
+    /// A reply typed on a phone, handed to the island once. A phone that lost the link before the answer asks again
+    /// under the same id: if the first one is still on its way it waits for that one's answer, and if it went it is
+    /// told so. Only a reply that failed, or another text, goes to the island again.
+    func reply(replyId: String, messageId: String, text: String, answer: @escaping @Sendable (String?) -> Void) {
+        let key = PhoneLinkProtocol.sha256Hex(Data([replyId, messageId, text].joined(separator: "\u{1F}").utf8))
+        lock.lock()
+        switch replies[key] {
+        case .sent?:
+            lock.unlock()
+            answer(nil)
+            return
+        case .sending(let waiting)?:
+            replies[key] = .sending(waiting + [answer])
+            lock.unlock()
+            return
+        case nil:
+            replies[key] = .sending([answer])
+            replyOrder.append(key)
+            // The oldest that are over and done with make room; one still on its way is never forgotten.
+            while replyOrder.count > PhoneLinkServices.keptReplies, let i = replyOrder.firstIndex(where: { if case .sent? = replies[$0] { true } else { false } }) {
+                replies[replyOrder.remove(at: i)] = nil
+            }
+        }
+        lock.unlock()
+        host.reply(messageId: messageId, text: text) { [weak self] reason in
+            guard let self else { answer(reason); return }
+            self.lock.lock()
+            var waiting: [@Sendable (String?) -> Void] = []
+            if case .sending(let all)? = self.replies[key] { waiting = all }
+            if reason == nil {
+                self.replies[key] = .sent
+            } else {
+                self.replies[key] = nil
+                self.replyOrder.removeAll { $0 == key }
+            }
+            self.lock.unlock()
+            for each in waiting { each(reason) }
+        }
+    }
+
     // MARK: Subscribers
 
     /// Registers a connection that has authenticated. It is sent what brings it up to date: the
@@ -354,7 +547,25 @@ final class PhoneLinkHub: @unchecked Sendable {
         if let a = approval { _ = send(.line(Self.approvalLine(a))) }
         if caps.answers, let q = question { _ = send(.line(Self.questionLine(q))) }
         if caps.usage, let u = usage { _ = send(.line(u)) }
-        subs.append(Sub(id: id, send: send, caps: caps))
+        var sub = Sub(id: id, send: send, caps: caps)
+        // Who they are before what they say: the phone draws no message beside a Mochi it does not know yet.
+        if caps.pills, let p = pills {
+            let line = Self.pillsLine(p, caps: caps)
+            sub.told["pills"] = line
+            _ = send(.line(line))
+        }
+        if caps.home, let h = home {
+            let line = homeLine(h, caps: caps)
+            sub.told["home"] = line
+            _ = send(.line(line))
+        }
+        if caps.nowPlaying {
+            if let a = artworkLine { _ = send(.line(a)) }
+            if let n = nowPlayingLine { _ = send(.line(n)) }
+        }
+        if caps.inbox, let i = inboxLine { _ = send(.line(i)) }
+        if caps.agenda, let a = agendaLine { _ = send(.line(a)) }
+        subs.append(sub)
         onClients?(subs.count)
         return id
     }

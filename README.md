@@ -148,8 +148,10 @@ so there it opens as a regular window. See [`windows/README.md`](windows/README.
 
 Mochi comes to your phone: your agents live, Allow (with Face ID or your screen lock) or Deny a
 permission request, answer Claude's questions, read what an agent changed, and chat with Mochi through
-the AI providers set up on your Mac. The phone talks to the Mac directly over your Wi-Fi, with no
-account and no server; turn it on in **Settings → General → Phone** and scan the code.
+the AI providers set up on your Mac. On the iPhone, also the services your island has, each with its own
+Mochi: Mattermost, Ato and WhatsApp messages to read and answer, the player, today's Agenda. The phone
+talks to the Mac directly over your Wi-Fi, with no account and no server; turn it on in **Settings →
+General → Phone** and scan the code.
 
 - **iPhone** — [`docs/IPHONE.md`](docs/IPHONE.md): from Xcode with a free Apple ID, or the `.ipa` of an
   `ios-v*` release with SideStore or AltStore; TestFlight once there is a paid developer account.

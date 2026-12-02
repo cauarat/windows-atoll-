@@ -96,6 +96,10 @@ struct SettingsSheet: View {
         if store.caps.contains("diffs") { parts.append(String(localized: "Diffs")) }
         if store.caps.contains("answers") { parts.append(String(localized: "Questions")) }
         if store.caps.contains("chat") { parts.append(String(localized: "Chat")) }
+        if store.caps.contains(PhoneLinkServices.capInbox) { parts.append(String(localized: "Messages")) }
+        if store.caps.contains(PhoneLinkServices.capReplies) { parts.append(String(localized: "Replies")) }
+        if store.caps.contains(PhoneLinkServices.capNowPlaying) { parts.append(String(localized: "Now Playing")) }
+        if store.caps.contains(PhoneLinkServices.capAgenda) { parts.append(String(localized: "Agenda")) }
         return parts.joined(separator: ", ")
     }
 }

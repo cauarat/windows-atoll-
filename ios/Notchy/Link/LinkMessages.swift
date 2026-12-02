@@ -98,6 +98,15 @@ enum ServerMessage: Sendable {
     case chatDelta(id: String, text: String)
     case chatDone(id: String, text: String?)
     case chatError(id: String, reason: String, message: String)
+    /// The island's service pills and its other cards (IslandCards.swift): a nil player is nothing loaded.
+    case pills([PillInfo])
+    case nowPlaying(NowPlayingInfo?)
+    case artwork(id: String, jpeg: Data)
+    case inbox(InboxInfo)
+    case agenda(AgendaInfo)
+    case home(HomeInfo)
+    case replyDone(replyId: String)
+    case replyError(replyId: String, reason: String)
     case pong
     case other
 
@@ -165,6 +174,26 @@ enum ServerMessage: Sendable {
         case "chatError":
             guard let id = o["id"] as? String else { return .other }
             return .chatError(id: id, reason: o["reason"] as? String ?? "internal", message: clip(o["message"] as? String ?? "", 200))
+        case "pills":
+            return .pills(PillInfo.list(o))
+        case "nowPlaying":
+            return .nowPlaying(NowPlayingInfo(o))
+        case "artwork":
+            guard let id = o["id"] as? String, !id.isEmpty, let b64 = o["jpeg"] as? String,
+                  let data = Data(base64Encoded: b64), data.count <= PhoneLinkServices.maxArtworkBytes else { return .other }
+            return .artwork(id: id, jpeg: data)
+        case "inbox":
+            return .inbox(InboxInfo(o))
+        case "agenda":
+            return .agenda(AgendaInfo(o))
+        case "home":
+            return .home(HomeInfo(o))
+        case "replyDone":
+            guard let id = o["replyId"] as? String else { return .other }
+            return .replyDone(replyId: id)
+        case "replyError":
+            guard let id = o["replyId"] as? String else { return .other }
+            return .replyError(replyId: id, reason: o["reason"] as? String ?? "failed")
         case "pong":
             return .pong
         default:
