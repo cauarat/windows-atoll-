@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Read the PiP spike's log (Documents/pip-spike.log on the phone) and print what the report needs.
 
-  spike-report.py pip-spike.log            timeline, then one block per MARK, then battery per frame rate
+  spike-report.py pip-spike.log            timeline, then each stay in the background, then one block per MARK,
+                                           then energy and battery per frame rate
   spike-report.py pip-spike.log --all      the timeline with every ping and pong too
+  spike-report.py pip-spike.log --since 2026-12-02T13:17   leave out everything before that time
 
 Pull the log from the phone first:
   xcrun devicectl device copy from --device <udid> --domain-type appDataContainer \
@@ -55,6 +57,68 @@ def field(msg, name, pattern=r'([^ ·]+)'):
     return m.group(1) if m else None
 
 
+def milliwatts(msg):
+    v = field(msg, 'energy', r'(\d+) mW')
+    return int(v) if v else None
+
+
+def mean(xs):
+    xs = [x for x in xs if x is not None]
+    return sum(xs) / len(xs) if xs else None
+
+
+def show(x, fmt='.0f'):
+    return '?' if x is None else format(x, fmt)
+
+
+def stays(rows):
+    """[(start, end or None)] of the app in the background with the PiP window open."""
+    out, app, pip, start = [], None, False, None
+    for ts, cat, msg in rows:
+        if cat == 'event' and msg.startswith('app → background'):
+            app = 'background'
+        elif cat == 'event' and (msg.startswith('app → foreground') or msg.startswith('app active')):
+            app = 'foreground'
+        elif cat == 'pip.kvo' and 'active = ' in msg:
+            pip = 'active = true' in msg
+        on = app == 'background' and pip
+        if on and start is None:
+            start = ts
+        elif not on and start is not None:
+            out.append((start, ts))
+            start = None
+    if start is not None:
+        out.append((start, None))
+    return out
+
+
+def started_by(rows, start):
+    asked = [r[0] for r in rows if r[1] == 'pip.start' and r[0] <= start]
+    will = [r[0] for r in rows if r[1] == 'pip' and r[2].startswith('willStart') and r[0] <= start]
+    return '?' if not will else 'button' if any(abs((will[-1] - a).total_seconds()) < 2 for a in asked) else 'by itself'
+
+
+def background(rows):
+    print('== Stays in the background with the window open ==')
+    print('   start     how        length  longest silence  drops  approvals/notified  LA  verdict')
+    for start, end in stays(rows):
+        last = end or rows[-1][0]
+        span = (last - start).total_seconds()
+        if span < 20:
+            continue
+        inside = [r for r in rows if start <= r[0] <= last]
+        gap, at = 0.0, start
+        for a, b in zip(inside, inside[1:]):
+            d = (b[0] - a[0]).total_seconds()
+            if d > gap:
+                gap, at = d, a[0]
+        count = lambda c, p: sum(1 for r in inside if r[1] == c and r[2].startswith(p))
+        print(f'   {start:%H:%M:%S}  {started_by(rows, start):<9}  {hms(span):>7}  {gap:5.0f} s at {at:%H:%M:%S}  '
+              f'{count("link", "DOWN"):>5}  {count("recv", "APPROVAL"):>9} / {count("notify", "posted")}  '
+              f'{count("LA", "updated"):>8}  {"SUSPENDED" if gap > 45 else "alive"}{"" if end else " (log ends here)"}')
+    print()
+
+
 def timeline(rows, everything):
     print('== Timeline (minutes from the first line) ==')
     t0 = rows[0][0]
@@ -62,7 +126,7 @@ def timeline(rows, everything):
         if cat == 'tick':
             bat, state = battery(msg)
             mode, fps, active = fps_of(msg)
-            line = (f'tick  bat {bat if bat is not None else "?"} {state or ""} · cpu {field(msg, "cpu")} % · '
+            line = (f'tick  bat {bat if bat is not None else "?"} {state or ""} · {show(milliwatts(msg))} mW · cpu {field(msg, "cpu")} % · '
                     f'app {field(msg, "app")} · PiP {"on" if active else "off"} {fps or ""}fps · '
                     f'frames {field(msg, "frames")} · link {field(msg, "link")} · lastPong {field(msg, "lastPong")} · '
                     f'LA {msg.split("LA ", 1)[1][:48] if "LA " in msg else "?"}')
@@ -145,6 +209,27 @@ def summary(rows):
     print()
 
 
+def energy_by_fps(rows):
+    """The app's own energy, CPU and frames per PiP state: whole minutes only (the tick after a change is mixed)."""
+    print('== What the app itself costs, per PiP state (energy the kernel bills to the process) ==')
+    groups, previous = {}, None
+    for ts, cat, msg in rows:
+        if cat in ('pip.ladder', 'pip.fps', 'pip.mode', 'scene', 'pip.audio', 'gap'):
+            previous = None
+        if cat != 'tick':
+            continue
+        mode, fps, active = fps_of(msg)
+        key = (field(msg, 'app'), mode, fps, active, '+silent' in msg)
+        if key == previous:
+            groups.setdefault(key, []).append(msg)
+        previous = key
+    for (app, mode, fps, active, silent), msgs in sorted(groups.items(), key=lambda kv: str(kv[0])):
+        print(f'   app {app:<10} {mode} {fps:>2} fps PiP {"on " if active else "off"}{" +silent" if silent else ""}: '
+              f'{show(mean([milliwatts(m) for m in msgs]))} mW · cpu {show(mean([float(field(m, "cpu")) for m in msgs if field(m, "cpu")]), ".1f")} % · '
+              f'{show(mean([int(field(m, "frames")) / 60 for m in msgs if field(m, "frames")]), ".1f")} fps drawn · {len(msgs)} full minutes')
+    print()
+
+
 def battery_by_fps(rows):
     """Consecutive unplugged ticks with the same PiP state, as runs; drain from a least-squares slope."""
     print('== Battery by PiP state (unplugged ticks only) ==')
@@ -187,13 +272,20 @@ def main():
     p.add_argument('log')
     p.add_argument('--all', action='store_true', help='keep every ping and pong in the timeline')
     p.add_argument('--no-timeline', action='store_true')
+    p.add_argument('--since', help='a time like 2026-12-02T13:17: skip everything before it')
     args = p.parse_args()
     rows = parse(args.log)
+    if args.since:
+        at = dt.datetime.fromisoformat(args.since).astimezone()
+        rows = [r for r in rows if r[0] >= at]
     if not rows:
         sys.exit('No lines in that log.')
     if not args.no_timeline:
         timeline(rows, args.all)
-    summary(rows)
+    background(rows)
+    if any(r[1] == 'MARK' for r in rows):
+        summary(rows)
+    energy_by_fps(rows)
     battery_by_fps(rows)
 
 
