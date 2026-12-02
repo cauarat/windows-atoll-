@@ -1047,7 +1047,14 @@ struct PromptView: View {
             .padding(.bottom, 14)
         }
         .padding(.bottom, 10)
-        .onAppear { focused = true }
+        // Only while the chat is the card on screen. The island builds every
+        // card at once, so appearing means the island opened, whatever it
+        // opened on: this field took the cursor each time, unseen, under the
+        // card that was asked for. Writing to somebody from the ring lost its
+        // cursor to it, and with the cursor what held that card open.
+        .onChange(of: isOnScreen, initial: true) { _, onScreen in
+            if onScreen { focused = true }
+        }
         // What the island asks to decide whether the pointer leaving may fold
         // this card. A sentence typed but not sent, or an answer still coming,
         // is the one thing 0.12 s of grace must not take away.
@@ -1064,6 +1071,10 @@ struct PromptView: View {
             }
         }
     }
+
+    /// The chat is the card on screen, rather than one of the others the
+    /// island keeps built behind it.
+    private var isOnScreen: Bool { state.mode == .expanded && state.view == .prompt }
 
     /// Draft or answer in flight — see `AppState.chatInProgress`.
     private func syncHold() {
@@ -1087,7 +1098,9 @@ struct PromptView: View {
             await MainActor.run {
                 awaiting = false
                 syncHold()
-                focused = true
+                // An answer can land with another card up, and somebody
+                // writing on it: the cursor is not the chat's to take back.
+                if isOnScreen { focused = true }
             }
         }
     }

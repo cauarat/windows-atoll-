@@ -118,7 +118,7 @@ export function buildDirect(actions: ViewActions): ViewHost {
 
   function leave() {
     draft.blur();
-    actions.setPinned(false);
+    actions.noteDraft("");
   }
 
   /** The card went away, by its X, Escape, the timer or another view. */
@@ -162,7 +162,6 @@ export function buildDirect(actions: ViewActions): ViewHost {
       void VoiceNote.stop();
       return;
     }
-    actions.setPinned(true);
     void VoiceNote.start();
   });
   scrap.addEventListener("click", () => VoiceNote.cancel());
@@ -173,6 +172,9 @@ export function buildDirect(actions: ViewActions): ViewHost {
 
   draft.addEventListener("input", () => {
     measure();
+    // Words hold the card, and nothing else about it does: with none, the
+    // pointer that came and went folds it like any other.
+    actions.noteDraft(draft.value);
     send.disabled = !canSend() || Composer.isSending;
   });
   // A pasted screenshot: Tauri takes drops before the page sees them, not pastes.
@@ -185,21 +187,14 @@ export function buildDirect(actions: ViewActions): ViewHost {
   // Clicking into the field is a request for the keyboard, and the window has
   // to be allowed to take it before the keystrokes can land.
   draft.addEventListener("mousedown", () => void actions.focusField(true));
-  // The island closes on its own timer, which knows nothing about a
-  // half-written sentence. The cursor being in the field is what holds it.
-  draft.addEventListener("focus", () => {
-    actions.setPinned(true);
-    // The bar lights as the reply bar does while its field has the caret.
-    bar.classList.add("focused");
-  });
+  // The bar lights as the reply bar does while its field has the caret. The
+  // caret does not hold the card, which has it from the moment it opens.
+  draft.addEventListener("focus", () => bar.classList.add("focused"));
   draft.addEventListener("blur", () => {
     bar.classList.remove("focused");
-    // Still held while the card is up: a click on the clip, the mic or Open
-    // takes the caret in a page, where on the Mac the field keeps it.
-    if (!isOpen()) {
-      actions.setPinned(false);
-      void actions.focusField(false);
-    }
+    // The keyboard stays while the card is up: a click on the clip, the mic or
+    // Open takes the caret in a page, where on the Mac the field keeps it.
+    if (!isOpen()) void actions.focusField(false);
   });
   draft.addEventListener("keydown", (e) => {
     // Return while an accent is being composed belongs to the input method.
@@ -257,10 +252,9 @@ export function buildDirect(actions: ViewActions): ViewHost {
           VoiceNote.cancel();
           ReplyAttachments.clear();
         }
-        // Held from the moment it opens, not from when the caret lands: the
-        // card was asked for, and an island opened away from the pointer
-        // must not fold before anyone has seen it.
-        actions.setPinned(true);
+        // What keeps the card up until something is written on it is the
+        // island waiting for the pointer (`openFromTab`), not the caret.
+        actions.noteDraft(draft.value);
         void actions.focusField(true);
         window.setTimeout(() => { if (isOpen()) draft.focus(); }, 0);
       }

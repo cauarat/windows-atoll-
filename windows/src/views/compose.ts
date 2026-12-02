@@ -129,7 +129,15 @@ export function buildCompose(actions: ViewActions): ViewHost {
   function leave() {
     search.blur();
     input.blur();
-    actions.setPinned(false);
+    actions.noteDraft("");
+  }
+
+  /**
+   * Words hold the card, whichever field they are in: what is typed while
+   * somebody is being looked for, then what is written to them.
+   */
+  function noteDraft() {
+    actions.noteDraft(Composer.recipient == null ? search.value : input.value);
   }
 
   /** The card went away, by its X, Escape, the timer or another view. */
@@ -173,8 +181,14 @@ export function buildCompose(actions: ViewActions): ViewHost {
   send.addEventListener("click", () => void submit());
   clip.addEventListener("click", () => void ReplyAttachments.pickFiles());
 
-  search.addEventListener("input", () => Composer.setQuery(search.value));
-  input.addEventListener("input", () => { send.disabled = !canSend() || Composer.isSending; });
+  search.addEventListener("input", () => {
+    Composer.setQuery(search.value);
+    noteDraft();
+  });
+  input.addEventListener("input", () => {
+    send.disabled = !canSend() || Composer.isSending;
+    noteDraft();
+  });
 
   // A pasted screenshot: Tauri takes drops before the page sees them, not pastes.
   input.addEventListener("paste", (e) => {
@@ -188,11 +202,7 @@ export function buildCompose(actions: ViewActions): ViewHost {
     // Clicking into a field is a request for the keyboard, and the window has
     // to be allowed to take it before the keystrokes can land.
     field.addEventListener("mousedown", () => void actions.focusField(true));
-    // The island closes on its own timer, which knows nothing about a
-    // half-written sentence. The cursor being in a field is what holds it.
-    field.addEventListener("focus", () => actions.setPinned(true));
     field.addEventListener("blur", () => {
-      actions.setPinned(false);
       if (!isOpen()) void actions.focusField(false);
     });
   }
@@ -228,7 +238,12 @@ export function buildCompose(actions: ViewActions): ViewHost {
    */
   function choose(person: ComposeRecipient) {
     Composer.pick(person, actions.openUrl);
-    if (person.canWrite && writesOnCard(person.source)) actions.setView("direct");
+    if (!person.canWrite) return;
+    if (writesOnCard(person.source)) actions.setView("direct");
+    // Picked here as on the ring: the card stays until it has been written on,
+    // or come to and left. The direct card is shorter than the list, so without
+    // this it opened with the pointer below it and folded.
+    actions.awaitPointer();
   }
 
   /** Why the list is empty, in a catalogue key's words or the client's own. */
@@ -270,6 +285,7 @@ export function buildCompose(actions: ViewActions): ViewHost {
         // elsewhere since, and no change of view will bring it back.
         void actions.focusField(true);
         focusField();
+        noteDraft();
       }
 
       const accent = SOURCE_COLOR[Composer.source];

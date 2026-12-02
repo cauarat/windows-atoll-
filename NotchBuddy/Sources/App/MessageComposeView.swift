@@ -50,19 +50,27 @@ struct MessageComposeView: View {
         // Closing is only for a card that was open: every other view appears
         // with this one, and must not let go of a hold that is not its own.
         .onChange(of: isOpen, initial: true) { was, open in
-            if open { takeKeyboard() } else if was { closed() }
+            if open {
+                takeKeyboard()
+                draftChanged()
+            } else if was {
+                closed()
+            }
         }
         // Addressed to somebody else, or back to the list, while already up.
         .onChange(of: composer.opened) { _, _ in
-            if isOpen { takeKeyboard() }
+            guard isOpen else { return }
+            takeKeyboard()
+            draftChanged()
         }
-        // The island closes on its own timer, which knows nothing about a
-        // half-written sentence. The cursor being in a field is what holds it.
+        // Who has the cursor, for whatever asks before interrupting. What holds
+        // the card is below: the words, in whichever field they are.
         .onChange(of: focus) { _, field in
             guard isOpen else { return }
             state.isReplying = field != nil
-            state.isPinned = field != nil
         }
+        .onChange(of: text) { _, _ in draftChanged() }
+        .onChange(of: composer.query) { _, _ in draftChanged() }
     }
 
     // MARK: Header
@@ -147,8 +155,12 @@ struct MessageComposeView: View {
     /// the direct card, the incoming message's shape; WhatsApp stays here.
     private func choose(_ person: ComposeRecipient) {
         composer.pick(person)
-        guard person.canWrite, ComposeRules.writesOnCard(person.source) else { return }
-        state.view = .direct
+        guard person.canWrite else { return }
+        if ComposeRules.writesOnCard(person.source) { state.view = .direct }
+        // Picked here as on the ring: the card stays until it has been written
+        // on, or come to and left. The direct card is shorter than the list, so
+        // without this it opened with the pointer below it and folded.
+        NotificationCenter.default.post(name: .islandAwaitsPointer, object: nil)
     }
 
     /// Why the list is empty, in a catalogue key or the client's own words.
@@ -277,6 +289,14 @@ struct MessageComposeView: View {
         focus = nil
         state.isReplying = false
         state.isPinned = false
+        state.composeHasDraft = false
+    }
+
+    /// Words hold the card, whoever has the cursor: what is typed in the search
+    /// while somebody is being looked for, then what is written to them.
+    private func draftChanged() {
+        guard isOpen else { return }
+        state.noteDraft(composer.recipient == nil ? composer.query : text)
     }
 
     /// The card went away, by its X, Escape, the timer or another view.
@@ -433,6 +453,9 @@ struct DirectMessageView: View {
         .onChange(of: composer.opened) { _, _ in
             if isOpen { opened() }
         }
+        .onChange(of: text) { _, words in
+            if isOpen { state.noteDraft(words) }
+        }
     }
 
     // MARK: Rows
@@ -573,25 +596,30 @@ struct DirectMessageView: View {
     }
 
     /// The card is here because somebody was picked, so it takes the keyboard.
+    ///
+    /// What keeps it up is not here. Opened, it waits for the pointer to come
+    /// to it and go (`IslandWindowController.openByRequest`); written on, it is
+    /// held by its words (`AppState.noteDraft`). The cursor used to do both, and
+    /// the card folded whenever another field took it, and never otherwise.
     private func opened() {
         let id = composer.recipient?.id
+        var words = text
         if draftFor != id {
             draftFor = id
-            text = ""
+            words = ""
             state.draftOverflow = 0
             // Files and half a sentence meant for the last person must not
             // ride along to this one.
             VoiceRecorder.shared.cancel()
             ReplyAttachmentStore.clear(state: state)
         }
-        if let seeded = composer.takeDraft() { text = seeded }
+        if let seeded = composer.takeDraft() { words = seeded }
+        text = words
         takeKeyboard()
-        // Held from the moment it opens, not from when the cursor lands: the
-        // cursor arrives a few turns later, and an island opened away from
-        // the pointer arms its 0.12 s leave in between — checking for a hold
-        // only then — and folded the card before anyone saw it.
+        // Said now rather than when the cursor lands, a few turns from here: a
+        // message arriving in between must not take the card.
         state.isReplying = true
-        state.isPinned = true
+        state.noteDraft(words)
     }
 
     /// The panel first, then the editor: `islandWantsKeyboard` is delivered
@@ -604,10 +632,9 @@ struct DirectMessageView: View {
     private func focusChanged(_ isFocused: Bool) {
         focused = isFocused
         guard isOpen else { return }
-        // The island closes on its own timer, which knows nothing about a
-        // half-written sentence. The cursor being in the editor holds it.
+        // Who has the cursor, for whatever asks before interrupting. It does
+        // not hold the card: `noteDraft` does.
         state.isReplying = isFocused
-        state.isPinned = isFocused
     }
 
     private func heightChanged(_ height: CGFloat) {
@@ -646,6 +673,7 @@ struct DirectMessageView: View {
         focused = false
         state.isReplying = false
         state.isPinned = false
+        state.composeHasDraft = false
     }
 
     /// The card went away, by its X, Escape, the timer or another view.

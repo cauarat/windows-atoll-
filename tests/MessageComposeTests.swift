@@ -31,6 +31,18 @@ enum MessageComposeTests {
         check("and so does Ato", R.writesOnCard(.ato))
         check("WhatsApp keeps the list's card", !R.writesOnCard(.whatsapp))
 
+        print("\nWhat holds the island open")
+        check("a card to write on, with nothing on it yet, does not",
+              !R.holdsCard(composing: true, hasDraft: false, replyFocused: false))
+        check("…not even with the cursor in it, which it has from the start",
+              !R.holdsCard(composing: true, hasDraft: false, replyFocused: true))
+        check("words on it do", R.holdsCard(composing: true, hasDraft: true, replyFocused: true))
+        check("…whoever has the cursor", R.holdsCard(composing: true, hasDraft: true, replyFocused: false))
+        check("a reply is held by its cursor", R.holdsCard(composing: false, hasDraft: false, replyFocused: true))
+        check("…and not without it", !R.holdsCard(composing: false, hasDraft: false, replyFocused: false))
+        check("words left on a card that is not up hold nothing",
+              !R.holdsCard(composing: false, hasDraft: true, replyFocused: false))
+
         print("\nMattermost: a direct conversation in its own app")
         check("server, team, messages, @handle",
               R.mattermostDirectURL(base: "https://chat.example.com", team: "acme", username: "ana.s")

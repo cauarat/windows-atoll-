@@ -9,7 +9,7 @@
 // Run by scripts/test-message-compose.sh.
 
 import {
-  PEOPLE_ON_FAN, SEARCH_DEBOUNCE, SEARCH_MIN_CHARS, filtered, initials, rank, whatsappRecents, writesOnCard,
+  PEOPLE_ON_FAN, SEARCH_DEBOUNCE, SEARCH_MIN_CHARS, filtered, holdsCard, initials, rank, whatsappRecents, writesOnCard,
 } from "../windows/src/core/compose.ts";
 
 let failures = 0;
@@ -23,6 +23,15 @@ console.log("\nWhich card a picked person is written to on");
 check("Mattermost writes on the direct card", writesOnCard("mattermost"));
 check("and so does Ato", writesOnCard("ato"));
 check("WhatsApp keeps the list's card", !writesOnCard("whatsapp"));
+
+console.log("\nWhat holds the island open");
+check("a card to write on, with nothing on it yet, does not", !holdsCard(true, false, false));
+check("…not even with the cursor in it, which it has from the start", !holdsCard(true, false, true));
+check("words on it do", holdsCard(true, true, true));
+check("…whoever has the cursor", holdsCard(true, true, false));
+check("a reply is held by its cursor", holdsCard(false, false, true));
+check("…and not without it", !holdsCard(false, false, false));
+check("words left on a card that is not up hold nothing", !holdsCard(false, true, false));
 
 console.log("\nA face without a picture");
 check("first and last name", initials("Ana Maria Souza") === "AS");

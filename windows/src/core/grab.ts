@@ -142,6 +142,11 @@ export class Gesture {
 export class HoverGate {
   private isQuiet = false;
   private isAwaitingPointer = false;
+  /**
+   * The wait has not seen the pointer off the card yet. Only a card to write
+   * on starts this way — see `afterClickOpen`.
+   */
+  private awaitingArrival = false;
 
   get quiet(): boolean {
     return this.isQuiet;
@@ -158,10 +163,17 @@ export class HoverGate {
   /**
    * A click opened the card. A click is the hand asking for it, so whatever
    * quiet a drop left is over as well.
+   *
+   * `untilVisited` is for a card somebody asked for to write on, which stays
+   * until the pointer has come to it and gone. Opened under the pointer that
+   * picked the person, it has not been come to: the first time the pointer
+   * moves off is it getting out of the way, not it leaving. Any other card the
+   * pointer is already on is one it is on, and folds when it leaves.
    */
-  afterClickOpen(): void {
+  afterClickOpen(untilVisited = false): void {
     this.isQuiet = false;
     this.isAwaitingPointer = true;
+    this.awaitingArrival = untilVisited;
   }
 
   /**
@@ -170,6 +182,7 @@ export class HoverGate {
    */
   folded(): void {
     this.isAwaitingPointer = false;
+    this.awaitingArrival = false;
   }
 
   /**
@@ -179,14 +192,25 @@ export class HoverGate {
    * what ends the quiet and a frame inside is what ends the wait —
    * `hovering(inside:)` on the Mac, which once answered "may it open?" with a
    * yes wherever the pointer was.
+   *
+   * `reshaped` is the grace an island gives a pointer it changed shape under:
+   * it keeps a card the pointer was on, and does not stand for the pointer
+   * arriving at one it is still waiting for. The Mac used to fold it into
+   * `inside`, and the wait then ended on the first frame of every card asked
+   * for from the ring.
    */
-  hovering(inside: boolean): boolean {
+  hovering(inside: boolean, reshaped = false): boolean {
     if (this.isAwaitingPointer) {
-      if (inside) this.isAwaitingPointer = false;
+      if (this.awaitingArrival) {
+        if (!inside) this.awaitingArrival = false;
+      } else if (inside) {
+        this.isAwaitingPointer = false;
+      }
       return true;
     }
-    if (!this.isQuiet) return inside;
-    if (!inside) this.isQuiet = false;
+    const over = inside || reshaped;
+    if (!this.isQuiet) return over;
+    if (!over) this.isQuiet = false;
     return false;
   }
 }

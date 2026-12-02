@@ -206,6 +206,14 @@ final class AppState: ObservableObject {
     /// timer cannot take a half-written sentence away mid-word.
     var isReplying: Bool = false
 
+    /// Words are on the card that writes to somebody, typed and not sent.
+    ///
+    /// Its own flag, set by that card alone. `isReplying` says some reply field
+    /// has the cursor, and every reply field the island keeps built behind the
+    /// card on screen writes it: the card a message is written on used to be
+    /// held by it, and let go of by a field nobody could see.
+    var composeHasDraft: Bool = false
+
     /// A message is half-written in the built-in chat, or its answer is still
     /// coming.
     ///
@@ -1082,6 +1090,29 @@ final class AppState: ObservableObject {
     /// Only while the island is open: a view left behind by a collapse must not
     /// keep holding a compact island that is no longer showing it.
     var viewHoldsIslandOpen: Bool { mode == .expanded && view.isScreen }
+
+    /// The card on screen is one for writing to somebody: the direct card, or
+    /// the "New message" one.
+    var isComposing: Bool { mode == .expanded && (view == .direct || view == .compose) }
+
+    /// What is written on the card for writing to somebody, each time it
+    /// changes. Words hold the card, and pin it against an Escape meant for
+    /// another app; taken back to nothing, it goes back to waiting for the
+    /// pointer, as it did when it opened — the card shrinks as they go, and the
+    /// pointer that was on its last line would otherwise be read as leaving.
+    func noteDraft(_ words: String) {
+        let had = composeHasDraft
+        composeHasDraft = !words.isEmpty
+        isPinned = composeHasDraft
+        if had, !composeHasDraft {
+            NotificationCenter.default.post(name: .islandAwaitsPointer, object: nil)
+        }
+    }
+
+    /// Somebody is writing, or has just asked to. Not a reason for the island
+    /// to stay open — `ComposeRules.holdsCard` is — but one for anything that
+    /// can wait not to take the card from them.
+    var isWriting: Bool { isReplying || isComposing }
 
     /// The built-in chat is on screen with something in it — see
     /// `chatInProgress`.

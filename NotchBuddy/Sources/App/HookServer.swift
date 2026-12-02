@@ -80,9 +80,15 @@ final class HookServer: @unchecked Sendable {
         }
         state.noteMessage = note
         state.view = .note
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            NotificationCenter.default.post(name: .islandCollapse, object: nil)
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Self.foldNote() }
+    }
+
+    /// The note's three seconds are up. Only while it is still the card on
+    /// screen: whatever took its place was opened by somebody, and is theirs.
+    @MainActor
+    private static func foldNote() {
+        guard AppState.shared.view == .note else { return }
+        NotificationCenter.default.post(name: .islandCollapse, object: nil)
     }
 
     // MARK: - Question fd helpers
@@ -112,9 +118,7 @@ final class HookServer: @unchecked Sendable {
         if !note.isEmpty {
             state.noteMessage = note
             state.view = .note
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                NotificationCenter.default.post(name: .islandCollapse, object: nil)
-            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { Self.foldNote() }
         } else {
             state.view = state.tasks.isEmpty ? .empty : .overview
         }

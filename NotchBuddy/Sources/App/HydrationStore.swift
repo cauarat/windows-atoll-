@@ -382,7 +382,7 @@ final class HydrationStore: ObservableObject {
         }
         // Never in front of something waiting on an answer, or over a reply
         // half-written: water can wait two minutes.
-        if state.pendingApproval != nil || state.pendingQuestion != nil || state.isReplying || state.viewHoldsIslandOpen {
+        if state.pendingApproval != nil || state.pendingQuestion != nil || state.isWriting || state.viewHoldsIslandOpen {
             armWork(at: Date().addingTimeInterval(2 * 60)) { [weak self] in self?.due() }
             return
         }

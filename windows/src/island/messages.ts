@@ -139,9 +139,10 @@ function handle(island: Island, event: MessageEvent) {
   }
 
   Sound.play("question");
-  // Nor over a screen — ChatGPT, the site: the inbox has taken it in and the
-  // pill carries it, and it is waiting in the list once the screen is put away.
-  if (!typing && !island.viewHoldsIslandOpen) {
+  // Nor over a screen — ChatGPT, the site — or a message being written to
+  // somebody: the inbox has taken it in and the pill carries it, and it is
+  // waiting in the list once that is put away.
+  if (!typing && !State.isComposing && !island.viewHoldsIslandOpen) {
     island.reveal();
     island.setView("message");
   }

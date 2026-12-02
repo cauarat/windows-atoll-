@@ -214,5 +214,50 @@ console.log("\nThe fold waits exactly as long as it was told to");
   is(m, "petit", "a short delay still folds nothing while always-visible is on");
 }
 
+// ── A card asked for ──────────────────────────────────────────────────────────
+//
+// A slot of the tab, a mascot or a person on the app ring. The same shapes as
+// "a card asked for from outside" in tests/IslandStateMachineTests.swift.
+
+console.log("\nA card asked for from outside");
+{
+  const m = resting(false);
+  advance(A_MINUTE);
+  is(m, "hidden", "the island has gone");
+  m.requested();
+  is(m, "home", "asked for then, it opens");
+  advance(A_LONG_WHILE);
+  is(m, "home", "…on no time of its own: it is not a notification");
+  m.mouseEntered();
+  m.mouseLeft();
+  advance(1_000);
+  is(m, "petit", "…and the pointer that came and went folds it");
+}
+{
+  const m = resting(true);
+  m.forceHome();
+  advance(500);
+  m.requested();
+  advance(A_LONG_WHILE);
+  is(m, "home", "asked for over a notification, it does not fold on that one's time");
+}
+{
+  const m = resting(true);
+  m.mouseEntered();
+  m.mouseLeft();
+  m.requested();
+  advance(1_000);
+  is(m, "home", "asked for as the island was folding, it stays");
+}
+{
+  const m = resting(true);
+  m.requested();
+  m.mouseEntered();
+  m.heldOpen = true;
+  m.mouseLeft();
+  advance(A_LONG_WHILE);
+  is(m, "home", "words on it, and the pointer leaving does not fold it");
+}
+
 console.log(failures === 0 ? "\nAll good.\n" : `\n${failures} failing.\n`);
 process.exit(failures === 0 ? 0 : 1);

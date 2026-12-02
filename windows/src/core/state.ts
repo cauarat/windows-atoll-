@@ -591,6 +591,15 @@ class AppState {
    * disk, so the app came back on after every restart. One source of truth means
    * the guards that already read `State.paused` keep working untouched.
    */
+  /**
+   * The card on screen is one for writing to somebody: the direct card, or the
+   * "New message" one — `AppState.isComposing`. Anything that can wait does not
+   * take it from them.
+   */
+  get isComposing(): boolean {
+    return this.mode === "expanded" && (this.view === "direct" || this.view === "compose");
+  }
+
   get paused(): boolean {
     return !this.settings.enabled;
   }
