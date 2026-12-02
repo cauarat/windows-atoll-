@@ -209,6 +209,22 @@ final class PipController: NSObject, ObservableObject {
         }
     }
 
+    var silentPlaying: Bool { silentPlayer?.isPlaying ?? false }
+
+    /// A call, Siri or an alarm pauses the loop for good unless the app plays it again (the WhatsApp call of
+    /// 2026-12-02 left it stopped, and the next lock put the app to sleep).
+    func resumeSilentAudio() {
+        guard silentAudio else { return }
+        configureAudio()
+        silentPlayer?.play()
+        log("audio", "silent loop resumed after an interruption (playing \(silentPlaying))")
+    }
+
+    /// The switch is remembered between launches, the player is not.
+    func launchSilentAudio() {
+        if silentAudio { updateSilentAudio() }
+    }
+
     /// One second of 8 kHz, 16-bit mono silence, as a WAV file.
     static func silentWAV() -> Data {
         let rate: UInt32 = 8000, samples = 8000

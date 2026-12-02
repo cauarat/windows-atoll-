@@ -62,6 +62,12 @@ def milliwatts(msg):
     return int(v) if v else None
 
 
+def canvas_draws(msg):
+    """The Mochi canvases SwiftUI really drew that minute (the app's own steps are `frames`); None before the build that counts them."""
+    m = re.search(r'draws ([^·]+) ·', msg)
+    return None if not m else sum(int(n) for n in re.findall(r'(\d+)', m.group(1)))
+
+
 def mean(xs):
     xs = [x for x in xs if x is not None]
     return sum(xs) / len(xs) if xs else None
@@ -226,7 +232,8 @@ def energy_by_fps(rows):
     for (app, mode, fps, active, silent), msgs in sorted(groups.items(), key=lambda kv: str(kv[0])):
         print(f'   app {app:<10} {mode} {fps:>2} fps PiP {"on " if active else "off"}{" +silent" if silent else ""}: '
               f'{show(mean([milliwatts(m) for m in msgs]))} mW · cpu {show(mean([float(field(m, "cpu")) for m in msgs if field(m, "cpu")]), ".1f")} % · '
-              f'{show(mean([int(field(m, "frames")) / 60 for m in msgs if field(m, "frames")]), ".1f")} fps drawn · {len(msgs)} full minutes')
+              f'{show(mean([int(field(m, "frames")) / 60 for m in msgs if field(m, "frames")]), ".1f")} app steps/s · '
+              f'{show(mean([canvas_draws(m) / 60 for m in msgs if canvas_draws(m) is not None]), ".1f")} canvas draws/s · {len(msgs)} full minutes')
     print()
 
 

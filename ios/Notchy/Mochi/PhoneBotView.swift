@@ -17,6 +17,8 @@ struct PhoneBotView: View {
     var paused = false
     /// PiP spike: caps the frame rate (nil is the display's).
     var fps: Double? = nil
+    /// PiP spike: called from the canvas each time it is drawn.
+    var onDraw: (@Sendable () -> Void)? = nil
 
     @StateObject private var engine = BotEngine()
     @State private var look: CGPoint = .zero
@@ -25,6 +27,7 @@ struct PhoneBotView: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: fps.map { 1 / $0 }, paused: paused)) { timeline in
             Canvas { context, size in
+                onDraw?()
                 let now = timeline.date.timeIntervalSinceReferenceDate
                 let dt = min(0.05, now - engine.lastTime)
                 engine.isMini = mini

@@ -53,6 +53,7 @@ final class SpikeMonitor: ObservableObject {
         }
         probeAppGroup()
         observe()
+        PipController.shared.launchSilentAudio()
         Task { await SpikeMonitor.logNotificationSettings() }
         Task { @MainActor in
             while true {
@@ -135,6 +136,7 @@ final class SpikeMonitor: ObservableObject {
         let remaining = background ? (app.backgroundTimeRemaining > 1e6 ? "∞" : "\(Int(app.backgroundTimeRemaining)) s") : "-"
         let pongAge = lastPong.map { "\(Int(now.timeIntervalSince($0))) s" } ?? "never"
         let frames = PipController.shared.takeFrameCount()
+        let draws = PipDraws.shared.take().map { "\($0.key) \($0.value)" }.sorted().joined(separator: " + ")
         let activities = Activity<MochiActivityAttributes>.activities.map {
             "\($0.activityState) '\($0.content.state.detail.prefix(32))'"
         }
@@ -143,7 +145,7 @@ final class SpikeMonitor: ObservableObject {
             + "bright \(String(format: "%.2f", UIScreen.main.brightness)) · audio \(category) · cpu \(String(format: "%.1f", cpuPercent)) % · memFree \(os_proc_available_memory() / 1_048_576) MB · "
             + "thermal \(Self.thermal()) · lowPower \(ProcessInfo.processInfo.isLowPowerModeEnabled ? 1 : 0) · app \(Self.appState()) · "
             + "bgLeft \(remaining) · protected \(app.isProtectedDataAvailable ? 1 : 0) · PiP \(PipController.shared.summary) · "
-            + "frames \(frames) · link \(connected ? "up" : "down") · pings \(pings) pongs \(pongs) lastPong \(pongAge) · "
+            + "frames \(frames) · draws \(draws.isEmpty ? "0" : draws) · silentPlaying \(PipController.shared.silentPlaying ? 1 : 0) · link \(connected ? "up" : "down") · pings \(pings) pongs \(pongs) lastPong \(pongAge) · "
             + "LA \(activities.isEmpty ? "none" : activities.joined(separator: ", "))")
     }
 
@@ -177,6 +179,7 @@ final class SpikeMonitor: ObservableObject {
             let type = (info[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init(rawValue:))
             let reason = (info[AVAudioSessionInterruptionReasonKey] as? UInt).flatMap(AVAudioSession.InterruptionReason.init(rawValue:))
             let options = (info[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0
+            if type == .ended { PipController.shared.resumeSilentAudio() }
             return "audio interruption \(type == .began ? "BEGAN" : type == .ended ? "ENDED" : "?") · reason \(reason.map { "\($0.rawValue)" } ?? "-") · options \(options)"
         }
         on(AVAudioSession.routeChangeNotification) { note in

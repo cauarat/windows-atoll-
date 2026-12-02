@@ -54,6 +54,26 @@ struct PipModel {
     }
 }
 
+/// How often each kind of Mochi was really drawn since the last minute tick. SwiftUI calls a Canvas closure when it
+/// renders, so this is the window's own evidence of movement; the frame timer's count only says the app stepped.
+final class PipDraws: @unchecked Sendable {
+    static let shared = PipDraws()
+    private let lock = NSLock()
+    private var counts: [String: Int] = [:]
+
+    func add(_ name: String) {
+        lock.lock(); defer { lock.unlock() }
+        counts[name, default: 0] += 1
+    }
+
+    func take() -> [String: Int] {
+        lock.lock(); defer { lock.unlock() }
+        let taken = counts
+        counts = [:]
+        return taken
+    }
+}
+
 /// Mochi's canvas around his body, as SizedMochi lays it out (diameter / 0.6, 40 pt for particles).
 enum PipMochiGeometry {
     static let diameter: CGFloat = 54
@@ -173,6 +193,7 @@ struct PipEngineMochi: View {
 
     var body: some View {
         Canvas { context, size in
+            PipDraws.shared.add("buffer")
             engine.drawHandsBehind(context: context, size: size)
             engine.draw(context: context, size: size)
             engine.drawHandsAndExtras(context: context, size: size)
@@ -205,7 +226,8 @@ struct PipIslandView: View {
                     fitted(scale: scale, in: geo.size) {
                         PipCard(model: model, fps: pip.fps) {
                             PhoneBotView(state: model.state, color: model.color, character: model.character,
-                                         particleOverhang: PipMochiGeometry.overhang, interactive: false, fps: pip.fps)
+                                         particleOverhang: PipMochiGeometry.overhang, interactive: false, fps: pip.fps,
+                                         onDraw: live ? { PipDraws.shared.add("timeline") } : nil)
                         }
                     }
                 }
@@ -231,6 +253,7 @@ struct PipClockMochi: View {
         let tick = clock.tick
         Canvas { context, size in
             _ = tick
+            PipDraws.shared.add("clock")
             engine.drawHandsBehind(context: context, size: size)
             engine.draw(context: context, size: size)
             engine.drawHandsAndExtras(context: context, size: size)
