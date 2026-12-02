@@ -146,6 +146,9 @@ struct PhoneLinkCaps: Equatable, Sendable {
     /// Whether this phone is told what Home shows: it is, as soon as it draws any of the island's other cards.
     var home: Bool { nowPlaying || inbox || agenda }
 
+    /// Whether it draws the Mochi of any service: the player's, the messages' or both.
+    var pills: Bool { nowPlaying || inbox }
+
     /// The parts of a `sessions` line that depend on what this phone was offered.
     var sessionsKey: Int { (details ? 1 : 0) | (diffs ? 2 : 0) | (character ? 4 : 0) }
 }
@@ -258,13 +261,15 @@ final class PhoneLinkHub: @unchecked Sendable {
     private var question: Question?
     /// The last `usage` line (nil: the island has nothing to say).
     private var usage: String?
+    /// The island's service pills, nil until it said which there are.
+    private var pills: [PhonePillIn]?
     /// The island's other cards (PhoneLinkServices.swift): the last line of each, nil until the island said something.
     private var nowPlaying: PhoneNowPlayingIn?
     private var nowPlayingLine: String?
     private var artworkLine: String?
     private var inboxLine: String?
     private var agendaLine: String?
-    private var homeLine: String?
+    private var home: PhoneHomeIn?
     private var subs: [Sub] = []
     private var nextSub: UInt64 = 0
 
@@ -372,6 +377,20 @@ final class PhoneLinkHub: @unchecked Sendable {
 
     // MARK: The island's other cards
 
+    /// The service pills on the island and what each one's Mochi looks like. Sent again only when one of them
+    /// changed, and each phone hears only of those behind what it was offered.
+    func publishPills(_ incoming: [PhonePillIn]) {
+        lock.lock(); defer { lock.unlock() }
+        let next = PhoneLinkServices.cleanPills(incoming)
+        if next == pills { return }
+        pills = next
+        subs.removeAll { $0.caps.pills && !$0.send(.line(Self.pillsLine(next, caps: $0.caps))) }
+    }
+
+    private static func pillsLine(_ pills: [PhonePillIn], caps: PhoneLinkCaps) -> String {
+        PhoneLinkServices.pillsLine(pills, nowPlaying: caps.nowPlaying, inbox: caps.inbox)
+    }
+
     /// What is playing, nil when nothing is loaded. Sent again only when it changed, or when the position moved
     /// away from where a phone reckons it (a seek), so a playing track costs one line, not one a second.
     func publishNowPlaying(_ incoming: PhoneNowPlayingIn?) {
@@ -415,10 +434,20 @@ final class PhoneLinkHub: @unchecked Sendable {
 
     func publishHome(_ incoming: PhoneHomeIn) {
         lock.lock(); defer { lock.unlock() }
-        let line = PhoneLinkServices.homeLine(incoming)
-        if line == homeLine { return }
-        homeLine = line
-        broadcast(line, onlyTo: { $0.home })
+        if incoming == home { return }
+        home = incoming
+        subs.removeAll { $0.caps.home && !$0.send(.line(homeLine(incoming, caps: $0.caps))) }
+    }
+
+    /// What Home shows, as far as this phone may hear: no player without `nowPlaying`, no message source without
+    /// `inbox`, and no focus on a service it is not told of.
+    private func homeLine(_ h: PhoneHomeIn, caps: PhoneLinkCaps) -> String {
+        var told = h
+        if !caps.nowPlaying { told.showsPlayer = false }
+        if !caps.inbox { told.source = nil }
+        if let focus = h.focus, (pills ?? []).contains(where: { $0.id == focus }),
+           !PhoneLinkServices.shows(focus, nowPlaying: caps.nowPlaying, inbox: caps.inbox) { told.focus = nil }
+        return PhoneLinkServices.homeLine(told)
     }
 
     /// The phone's player buttons, its read messages and its replies go straight to the island.
@@ -455,7 +484,9 @@ final class PhoneLinkHub: @unchecked Sendable {
         if let a = approval { _ = send(.line(Self.approvalLine(a))) }
         if caps.answers, let q = question { _ = send(.line(Self.questionLine(q))) }
         if caps.usage, let u = usage { _ = send(.line(u)) }
-        if caps.home, let h = homeLine { _ = send(.line(h)) }
+        // Who they are before what they say: the phone draws no message beside a Mochi it does not know yet.
+        if caps.pills, let p = pills { _ = send(.line(Self.pillsLine(p, caps: caps))) }
+        if caps.home, let h = home { _ = send(.line(homeLine(h, caps: caps))) }
         if caps.nowPlaying {
             if let a = artworkLine { _ = send(.line(a)) }
             if let n = nowPlayingLine { _ = send(.line(n)) }

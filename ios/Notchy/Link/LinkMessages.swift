@@ -98,7 +98,8 @@ enum ServerMessage: Sendable {
     case chatDelta(id: String, text: String)
     case chatDone(id: String, text: String?)
     case chatError(id: String, reason: String, message: String)
-    /// The island's other cards (IslandCards.swift): nil is nothing loaded.
+    /// The island's service pills and its other cards (IslandCards.swift): a nil player is nothing loaded.
+    case pills([PillInfo])
     case nowPlaying(NowPlayingInfo?)
     case artwork(id: String, jpeg: Data)
     case inbox(InboxInfo)
@@ -173,6 +174,8 @@ enum ServerMessage: Sendable {
         case "chatError":
             guard let id = o["id"] as? String else { return .other }
             return .chatError(id: id, reason: o["reason"] as? String ?? "internal", message: clip(o["message"] as? String ?? "", 200))
+        case "pills":
+            return .pills(PillInfo.list(o))
         case "nowPlaying":
             return .nowPlaying(NowPlayingInfo(o))
         case "artwork":

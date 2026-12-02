@@ -71,7 +71,7 @@ enum PhoneLinkTests {
         let P = PhoneLinkProtocol.self
         fingerprints(P); pairing(P); discovery(P); local(P); text(P)
         framing(); incoming(); admission(); identity(); hub(); questions(); caps(); usage()
-        islandCards(); islandCommands()
+        servicePills(); islandCards(); islandCommands()
         if failures > 0 { print("\(failures) FAILED"); exit(1) }
         print("PhoneLink tests: all passed")
     }
@@ -558,6 +558,74 @@ enum PhoneLinkTests {
         check(late.types().contains("usage"), "late phone gets usage")
     }
 
+    // MARK: The service pills (PhoneLinkServices.swift)
+
+    static func servicePills() {
+        let mattermost = PhonePillIn(id: "integration_mattermost", name: "Mattermost", color: "#1B6FF3", state: "question", link: .connected,
+                                     character: ["accessory": "beret", "eye": "sleepy", "shape": "fluffy",
+                                                 "festive": "beanie.-.snowyPines.-", "token": "secret"])
+        let ato = PhonePillIn(id: "integration_ato", name: "Ato", color: "#1B2FEB", presence: .offline, link: .connecting)
+        let music = PhonePillIn(id: "integration_music", name: "Now Playing", color: "#FA2D48", presence: .asleep, character: ["shape": "heart"])
+
+        let hub = PhoneLinkHub(host: Recorder())
+        let both = Phone(), player = Phone(), reader = Phone(), calendar = Phone(), plain = Phone()
+        hub.subscribe(caps: PhoneLinkCaps(nowPlaying: true, inbox: true), now: 0, send: both.send)
+        hub.subscribe(caps: PhoneLinkCaps(nowPlaying: true), now: 0, send: player.send)
+        hub.subscribe(caps: PhoneLinkCaps(inbox: true), now: 0, send: reader.send)
+        hub.subscribe(caps: PhoneLinkCaps(agenda: true), now: 0, send: calendar.send)
+        hub.subscribe(caps: PhoneLinkCaps(details: true, character: true), now: 0, send: plain.send)
+        hub.publishPills([music, mattermost, ato, ato])
+
+        func told(_ phone: Phone) -> [[String: Any]] { phone.last("pills")?["pills"] as? [[String: Any]] ?? [] }
+        func ids(_ phone: Phone) -> [String] { told(phone).compactMap { $0["id"] as? String } }
+        check(ids(both) == ["integration_music", "integration_mattermost", "integration_ato"], "the island's order, each pill once")
+        check(ids(player) == ["integration_music"], "a phone offered only the player hears of no other service")
+        check(ids(reader) == ["integration_mattermost", "integration_ato"], "a phone offered only the messages hears of no player")
+        check(!calendar.types().contains("pills") && !plain.types().contains("pills"), "no player and no messages, no pills")
+
+        // Each Mochi as the island has it: its own character and colour, awake or not, its service answering or not.
+        let m = told(reader)[0], a = told(reader)[1], s = told(player)[0]
+        check(m["name"] as? String == "Mattermost" && m["color"] as? String == "#1B6FF3" && m["state"] as? String == "question", "name, colour, state")
+        check(m["character"] as? [String: String] == ["accessory": "beret", "eye": "sleepy", "shape": "fluffy", "festive": "beanie.-.snowyPines.-"],
+              "what it wears, and nothing else")
+        check(m["presence"] as? String == "awake" && m["link"] as? String == "connected", "awake and connected")
+        check(a["presence"] as? String == "offline" && a["link"] as? String == "connecting" && a["character"] == nil, "Ato offline, still trying")
+        check(s["presence"] as? String == "asleep" && s["link"] == nil, "the player's Mochi sleeps, and has no service behind it")
+
+        // Unchanged is not resent; one Mochi waking up is.
+        let count = both.lines.count
+        hub.publishPills([music, mattermost, ato])
+        check(both.lines.count == count, "the same pills are sent once")
+        var awake = ato; awake.presence = .awake; awake.link = .connected
+        hub.publishPills([music, mattermost, awake])
+        check(both.lines.count == count + 1 && told(both)[2]["presence"] as? String == "awake", "a Mochi that wakes up is sent")
+
+        // Nonsense never leaves: an unknown state is idle, a colour that is none is grey, a nameless pill is dropped.
+        let odd = PhoneLinkServices.cleanPills([PhonePillIn(id: "integration_new", name: "New\nthing", color: "red", state: "banana"),
+                                                PhonePillIn(id: "x", name: " ", color: "#FFFFFF"), PhonePillIn(id: "", name: "y", color: "#FFFFFF")])
+        check(odd.count == 1 && odd[0].name == "New thing" && odd[0].state == "idle" && odd[0].color == PillPresenceRules.offlineGrey, "cleaned")
+
+        // Home follows the same switches: the focus and the source of a service a phone is not told of stay on the Mac.
+        hub.publishHome(PhoneHomeIn(focus: "integration_mattermost", showsPlayer: false, source: "mattermost"))
+        check(reader.last("home")?["focus"] as? String == "integration_mattermost" && reader.last("home")?["source"] as? String == "mattermost",
+              "Home's message, to a phone that reads messages")
+        check(player.last("home")?["focus"] == nil && player.last("home")?["source"] == nil, "and nothing of it to one that only plays")
+        check(calendar.last("home")?["focus"] == nil && calendar.last("home")?["source"] == nil, "nor to one that only has the Agenda")
+        check(!plain.types().contains("home"), "a phone without the cards hears nothing of Home")
+        hub.publishHome(PhoneHomeIn(focus: "integration_music", showsPlayer: true, source: nil))
+        check(player.last("home")?["showsPlayer"] as? Bool == true && player.last("home")?["focus"] as? String == "integration_music", "the player on Home")
+        check(reader.last("home")?["showsPlayer"] as? Bool == false && reader.last("home")?["focus"] == nil, "which a phone that only reads messages cannot draw")
+        hub.publishHome(PhoneHomeIn(focus: "agent_codex", showsPlayer: false, source: "telegram"))
+        check(calendar.last("home")?["focus"] as? String == "agent_codex" && reader.last("home")?["source"] == nil,
+              "an agent in focus is in the sessions anyway, and only message sources are sources")
+
+        // A phone that connects late: who they are comes before what they say.
+        hub.publishInbox(PhoneInboxIn(messages: []))
+        let late = Phone()
+        hub.subscribe(caps: PhoneLinkCaps(inbox: true), now: 0, send: late.send)
+        check(late.types() == ["sessions", "pills", "home", "inbox"], "pills, then Home, then the messages")
+    }
+
     // MARK: The island's other cards (PhoneLinkServices.swift)
 
     static func islandCards() {
@@ -618,7 +686,7 @@ enum PhoneLinkTests {
                                        text: "Olá\nTudo bem?", at: 1_000, read: false, photo: true, canReply: true))
         messages.append(PhoneMessageIn(id: "", source: "ato", kind: "x", sender: "", text: "", at: 5, read: false, canReply: false))
         messages.append(PhoneMessageIn(id: "z", source: "slack", kind: "generic", sender: "", text: "", at: 6, read: false, canReply: false))
-        ihub.publishInbox(PhoneInboxIn(messages: messages, sources: ["mattermost", "ato", "music"]))
+        ihub.publishInbox(PhoneInboxIn(messages: messages))
         let inbox = reader.last("inbox")
         let list = inbox?["messages"] as? [[String: Any]] ?? []
         check(list.filter { $0["source"] as? String == "mattermost" }.count == S.maxMessagesPerSource, "newest 15 per source")
@@ -627,12 +695,12 @@ enum PhoneLinkTests {
         check(ato?["text"] as? String == "Olá\nTudo bem?" && ato?["sender"] as? String == "Cliente" && ato?["photo"] as? Bool == true,
               "an old Ato message is kept, line breaks kept, control characters dropped")
         check(!list.contains { ($0["id"] as? String) == "" || $0["source"] as? String == "slack" }, "invalid messages dropped")
-        check(inbox?["sources"] as? [String] == ["mattermost", "ato"], "only message sources")
-        check((inbox?["unread"] as? [String: Int])?["ato"] == 1, "unread counted per source")
+        check((inbox?["unread"] as? [String: Int]) == ["ato": 1, "mattermost": 30],
+              "unread counted per source, over everything the island holds and not only the 15 in the line")
         check((reader.lines.last?.utf8.count ?? .max) <= S.inboxLineBudget, "inbox under its budget")
         check(!deaf.types().contains("inbox"), "no cap, no messages")
         let n = reader.lines.count
-        ihub.publishInbox(PhoneInboxIn(messages: messages, sources: ["mattermost", "ato"]))
+        ihub.publishInbox(PhoneInboxIn(messages: messages))
         check(reader.lines.count == n, "the same inbox is sent once")
 
         // Agenda and home.
@@ -650,10 +718,6 @@ enum PhoneLinkTests {
         check(meetings.first?["publicId"] as? String == "GM3941" && meetings.first?["attempt"] as? Int == 2, "case code and attempt")
         ahub.publishAgenda(nil)
         check(cal.last("agenda")?["status"] as? String == "off", "Agenda off")
-        ahub.publishHome(PhoneHomeIn(content: "claudeCode", focus: "integration_music", showsPlayer: true, source: nil))
-        check(cal.last("home")?["showsPlayer"] as? Bool == true && cal.last("home")?["focus"] as? String == "integration_music", "home")
-        ahub.publishHome(PhoneHomeIn(content: "ato", focus: nil, showsPlayer: false, source: "telegram"))
-        check(cal.last("home")?["source"] == nil, "only message sources on Home")
         let plain = Phone()
         ahub.subscribe(caps: PhoneLinkCaps(details: true), now: 0, send: plain.send)
         check(plain.types() == ["sessions"], "a phone without the cards hears nothing of them")

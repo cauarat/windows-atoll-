@@ -1198,4 +1198,7 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Sign in to the commercial panel on your computer.": { "es": "Inicia sesión en el panel comercial en tu ordenador.", "pt-BR": "Entre no painel comercial no seu computador." },
   "This account has no access to the commercial panel.": { "es": "Esta cuenta no tiene acceso al panel comercial.", "pt-BR": "Esta conta não tem acesso ao painel comercial." },
   "Your computer could not read the Agenda.": { "es": "Tu ordenador no pudo leer la Agenda.", "pt-BR": "Seu computador não conseguiu ler a Agenda." },
+  "in %@": { "es": "en %@", "pt-BR": "em %@" },
+  "%@ · direct": { "es": "%@ · directo", "pt-BR": "%@ · direta" },
+  "Link lost while sending. Check on your computer.": { "es": "Se cortó el enlace al enviar. Compruébalo en tu ordenador.", "pt-BR": "O link caiu durante o envio. Confira no computador." },
 };

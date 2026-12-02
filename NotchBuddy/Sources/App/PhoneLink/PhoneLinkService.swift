@@ -253,6 +253,7 @@ final class PhoneLinkService: ObservableObject {
 
     /// A switch changed: phones reconnect once, to be told what is offered now.
     func switchesChanged() {
+        publishCards()
         hub?.kickAll(code: "closed", message: "settings changed")
         if !PhoneLinkDefaultsFeatures().chat() { PhoneLinkChatService.shared.reset() }
     }
@@ -267,6 +268,7 @@ final class PhoneLinkService: ObservableObject {
             s.$pendingApproval.map { _ in () }.eraseToAnyPublisher(),
             s.$pendingQuestion.map { _ in () }.eraseToAnyPublisher(),
             s.$pillCharacters.map { _ in () }.eraseToAnyPublisher(),
+            s.$defaultCharacter.map { _ in () }.eraseToAnyPublisher(),
         ]
         // @Published sends before the property changes: the debounce lets the value settle, and it is read back.
         cancellable = Publishers.MergeMany(sources)
@@ -293,6 +295,8 @@ final class PhoneLinkService: ObservableObject {
             void(music.$sourceBundleIdentifier), void(music.$showingChristmas),
             void(s.$musicPlaying), void(s.$musicHasTrack), void(s.$homeContent), void(s.$focusId),
             void(s.$activeIntegrations), void(s.$skipBackSeconds), void(s.$skipForwardSeconds),
+            void(s.$pillPresence), void(MattermostClient.shared.$state), void(AtoClient.shared.$state),
+            void(WhatsAppWebController.shared.$state),
             void(inbox.$messages), void(inbox.$lastBySource), void(inbox.$lastSource),
             void(agenda.$meetings), void(agenda.$status), void(agenda.$lastUpdated),
         ]
@@ -312,15 +316,18 @@ final class PhoneLinkService: ObservableObject {
         publishCards()
     }
 
-    /// The player, the messages, the Agenda and Home, as the island has them now. The hub sends only what changed,
-    /// and only to the phones that were offered it.
+    /// The pills, the player, the messages, the Agenda and Home, as the island has them now. The hub sends only what
+    /// changed, and only to the phones that were offered it; what a switch keeps from the phone never gets that far.
     private func publishCards() {
         guard let hub else { return }
+        let on = PhoneLinkDefaultsFeatures()
         let state = AppState.shared
         let music = MusicController.shared
         let now = PhoneLinkProtocol.nowMs()
 
-        if let title = music.trackTitle, !title.isEmpty {
+        hub.publishPills(Self.pills(state: state, hasTrack: music.trackTitle != nil))
+
+        if on.nowPlaying(), let title = music.trackTitle, !title.isEmpty {
             let jpeg = artworkJPEG(music.artwork)
             hub.publishArtwork(jpeg)
             let playing = music.isPlaying
@@ -336,9 +343,9 @@ final class PhoneLinkService: ObservableObject {
         }
 
         let inbox = MessageInbox.shared
-        hub.publishInbox(PhoneInboxIn(messages: inbox.messages.map(Self.message(from:)), sources: Self.messageSources(state: state, inbox: inbox)))
+        hub.publishInbox(PhoneInboxIn(messages: on.inbox() ? Self.messages(from: inbox) : []))
 
-        hub.publishAgenda(Self.agenda())
+        hub.publishAgenda(on.agenda() ? Self.agenda() : nil)
 
         // What Home shows: the island's own decision, so the phone draws the same card without a rule of its own.
         let focus = state.focusTask?.id
@@ -347,7 +354,7 @@ final class PhoneLinkService: ObservableObject {
            let focused = MessageSource.allCases.first(where: { $0.pillID == focus }), inbox.lastBySource[focused] != nil {
             source = focused
         }
-        hub.publishHome(PhoneHomeIn(content: state.homeContent.rawValue, focus: focus, showsPlayer: state.homeShowsPlayer,
+        hub.publishHome(PhoneHomeIn(focus: focus, showsPlayer: state.homeShowsPlayer,
                                     source: state.homeShowsPlayer ? nil : source?.rawValue))
     }
 
@@ -386,13 +393,29 @@ final class PhoneLinkService: ObservableObject {
                        canReply: !(m.conversationID ?? "").isEmpty && m.source.supportsReply)
     }
 
-    /// The message services the island has a pill for, in the island's order. The Notifications pill speaks for all of
-    /// them, so with it on, every source that has said something counts.
-    static func messageSources(state: AppState, inbox: MessageInbox) -> [String] {
-        let everyone = state.activeIntegrations.contains(PillCatalog.notificationsID)
-        return PillCatalog.all.compactMap { pill in MessageSource.allCases.first { $0.pillID == pill.id } }
-            .filter { state.activeIntegrations.contains($0.pillID) || (everyone && inbox.lastBySource[$0] != nil) }
-            .map(\.rawValue)
+    /// What the island holds, and the last thing each source said when that has outlived its history: Home still shows
+    /// it. No longer among the messages, it is not waiting for anything, whatever it was when it was put aside.
+    static func messages(from inbox: MessageInbox) -> [PhoneMessageIn] {
+        let held = inbox.messages
+        let outlived = inbox.lastBySource.values.filter { last in !held.contains { $0.id == last.id } }
+        return held.map(message(from:)) + outlived.map {
+            var m = message(from: $0)
+            m.read = true
+            return m
+        }
+    }
+
+    /// The island's service pills, in its own order, each as its mascot is drawn right now: the character and colour it
+    /// wears, whether it is awake, whether its service answers. The player can be used with its pill switched off, so
+    /// while a track is loaded its pill comes along for the Mochi on the cover.
+    static func pills(state: AppState, hasTrack: Bool) -> [PhonePillIn] {
+        PillCatalog.available.filter { $0.category == .service }.compactMap { pill in
+            let task = state.tasks.first { $0.id == pill.id }
+            guard task != nil || (hasTrack && pill.id == PillPresenceRules.music) else { return nil }
+            return PhonePillIn(id: pill.id, name: pill.name, color: pill.color, state: (task?.state ?? .idle).rawValue,
+                               presence: state.presence(of: pill.id), link: PillPresenceWatcher.shared.link(of: pill.id),
+                               character: character(state.character(for: pill.id)))
+        }
     }
 
     /// Today's meetings, or nil while the Agenda is off.

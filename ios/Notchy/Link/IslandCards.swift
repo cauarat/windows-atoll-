@@ -2,9 +2,85 @@ import Foundation
 
 // MARK: - The island's other cards, as the computer sends them
 //
-// The player, the messages from Ato, Mattermost and WhatsApp, today's Agenda and what Home shows
-// (docs/PHONE_LINK.md, "The island's other cards"; the Mac side is PhoneLinkServices.swift). Parsed as
-// strictly as the rest: a field that breaks the limits drops the item, never the connection.
+// The service pills and their Mochis, the player, the messages from Ato, Mattermost and WhatsApp, today's
+// Agenda and what Home shows (docs/PHONE_LINK.md, "The island's other cards"; the Mac side is
+// PhoneLinkServices.swift). Parsed as strictly as the rest: a field that breaks the limits drops the item,
+// never the connection.
+
+/// One of the island's service pills — Mattermost, Ato, WhatsApp, Notifications, Now Playing — and what its
+/// Mochi looks like on the computer right now. The computer sends the facts; what is drawn from them is the
+/// island's own rule (PillPresence.swift, AtoBotView.swift), so the Mochi here is the one over there.
+struct PillInfo: Equatable, Identifiable, Sendable {
+    var id: String
+    var name: String
+    var color: String
+    var state: BotState = .idle
+    var presence: PillPresence = .awake
+    /// Whether its service answers; nil for a pill with no service behind it (the player, Notifications).
+    var link: PillLink?
+    var character = MochiCharacter()
+
+    init(id: String, name: String, color: String, state: BotState = .idle, presence: PillPresence = .awake,
+         link: PillLink? = nil, character: MochiCharacter = MochiCharacter()) {
+        self.id = id
+        self.name = name
+        self.color = color
+        self.state = state
+        self.presence = presence
+        self.link = link
+        self.character = character
+    }
+
+    init?(_ o: [String: Any]) {
+        let S = PhoneLinkServices.self
+        guard let id = o["id"] as? String, !id.isEmpty, PhoneLinkProtocol.length(id) <= S.maxPillChars,
+              let name = o["name"] as? String, !name.isEmpty,
+              let color = o["color"] as? String, PhoneLinkProtocol.isColor(color) else { return nil }
+        self.init(id: id, name: PhoneLinkProtocol.clip(name, S.maxPillChars), color: color,
+                  state: BotState(rawValue: o["state"] as? String ?? "") ?? .idle,
+                  presence: PillPresence(rawValue: o["presence"] as? String ?? "") ?? .awake,
+                  link: (o["link"] as? String).flatMap(PillLink.init(rawValue:)),
+                  character: ServerMessage.character(o["character"] as? [String: String]))
+    }
+
+    /// A service whose pill the computer did not name: its own colour on a plain Mochi.
+    init(_ source: MessageSource) {
+        self.init(id: source.pillID, name: source.displayName, color: source.accentHex)
+    }
+
+    /// The `pills` line, in the island's order.
+    static func list(_ o: [String: Any]) -> [PillInfo] {
+        var seen = Set<String>()
+        return Array((o["pills"] as? [Any] ?? []).compactMap { ($0 as? [String: Any]).flatMap(PillInfo.init(_:)) }
+            .filter { seen.insert($0.id).inserted }
+            .prefix(PhoneLinkServices.maxPills))
+    }
+
+    // MARK: Whose it is
+
+    /// The service whose messages it stands for; nil for the player, and for Notifications, which stands for all.
+    var source: MessageSource? { MessageSource.allCases.first { $0.pillID == id } }
+    var isPlayer: Bool { id == PillPresenceRules.music }
+    var isNotifications: Bool { id == PillPresenceRules.notifications }
+
+    /// Its name as this phone says it: "Now Playing" and "Notifications" are catalogue keys, the rest are names.
+    var label: String { source?.displayName ?? String(localized: String.LocalizationValue(name)) }
+
+    // MARK: What its Mochi draws (MiniBotCanvasView, BotCanvasView)
+
+    /// Asleep when the pill is not in use and has nothing to say (`BotState.shown`, PillPresenceWatcher.swift).
+    var shownState: BotState {
+        PillPresenceRules.sleeps(ownIsIdle: state == .idle, presence) ? .sleeping : state
+    }
+
+    /// Its colour, faded towards grey while its service cannot be reached.
+    var bodyColor: String { PillPresenceRules.bodyHex(color, presence) }
+
+    /// Ato is its own mascot and not a Mochi: what that one is doing, and nil for everybody else.
+    var ato: AtoState? {
+        source == .ato ? AtoState(state, link: link ?? .connected, presence: presence) : nil
+    }
+}
 
 struct NowPlayingInfo: Equatable, Sendable {
     var app: String
@@ -69,18 +145,20 @@ struct InboxItem: Hashable, Identifiable, Sendable {
     var files: Int
     var canReply: Bool
 
-    /// "in channel", or "Ato · direct": the island's origin line, word for word as HomeMessageView writes it.
+    /// Which message this is, whatever service it came from: two services may use the same id.
+    var key: String { source.rawValue + "\u{1F}" + id }
+
+    /// "in channel", or "Ato · direct": the island's origin line (HomeMessageView), in this phone's language.
     var origin: String {
-        if let channel, !channel.isEmpty { return "in \(channel)" }
-        return "\(source.displayName) · direct"
+        if let channel, !channel.isEmpty { return String(localized: "in \(channel)") }
+        return String(localized: "\(source.displayName) · direct")
     }
 }
 
 struct InboxInfo: Equatable, Sendable {
     var messages: [InboxItem] = []
+    /// How many wait, per service: every one the island holds, which can be more than came in `messages`.
     var unread: [MessageSource: Int] = [:]
-    /// The services with a pill on the island, in its order.
-    var sources: [MessageSource] = []
 
     init() {}
 
@@ -104,22 +182,18 @@ struct InboxInfo: Equatable, Sendable {
         for (k, v) in (o["unread"] as? [String: Any] ?? [:]) {
             if let source = MessageSource(rawValue: k), let n = (v as? NSNumber)?.intValue, n > 0 { unread[source] = n }
         }
-        sources = (o["sources"] as? [Any] ?? []).compactMap { ($0 as? String).flatMap(MessageSource.init(rawValue:)) }
     }
 
-    /// The newest message of a source, read or not: what Home shows for it.
-    func last(from source: MessageSource) -> InboxItem? {
-        messages.filter { $0.source == source }.max { $0.at < $1.at }
+    /// The messages of a service, newest first; of every service for nil, which is the Notifications pill's list.
+    func messages(from source: MessageSource?) -> [InboxItem] {
+        messages.filter { source == nil || $0.source == source }.sorted { $0.at > $1.at }
     }
 
-    func messages(from source: MessageSource) -> [InboxItem] {
-        messages.filter { $0.source == source }.sorted { $0.at > $1.at }
-    }
+    /// The newest message, read or not: what Home shows for a service.
+    func last(from source: MessageSource?) -> InboxItem? { messages(from: source).first }
 
-    /// The services worth a row: those with a pill, and any other that has said something.
-    var shownSources: [MessageSource] {
-        let extra = MessageSource.allCases.filter { s in !sources.contains(s) && messages.contains { $0.source == s } }
-        return sources + extra
+    func waiting(from source: MessageSource?) -> Int {
+        source.map { unread[$0] ?? 0 } ?? unread.values.reduce(0, +)
     }
 }
 
@@ -173,20 +247,19 @@ struct AgendaInfo: Equatable, Sendable {
 
 /// What the island's Home shows right now, decided by the computer.
 struct HomeInfo: Equatable, Sendable {
-    var content: HomeContent
+    /// The pill in focus: an agent's session or a service.
     var focus: String?
     var showsPlayer: Bool
+    /// The service whose last message Home holds.
     var source: MessageSource?
 
-    init(content: HomeContent = .defaultChoice, focus: String? = nil, showsPlayer: Bool = false, source: MessageSource? = nil) {
-        self.content = content
+    init(focus: String? = nil, showsPlayer: Bool = false, source: MessageSource? = nil) {
         self.focus = focus
         self.showsPlayer = showsPlayer
         self.source = source
     }
 
     init(_ o: [String: Any]) {
-        content = (o["content"] as? String).flatMap(HomeContent.init(rawValue:)) ?? .defaultChoice
         focus = o["focus"] as? String
         showsPlayer = o["showsPlayer"] as? Bool ?? false
         source = (o["source"] as? String).flatMap(MessageSource.init(rawValue:))

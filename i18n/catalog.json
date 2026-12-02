@@ -4844,5 +4844,17 @@
   "Your computer could not read the Agenda.": {
     "es": "Tu ordenador no pudo leer la Agenda.",
     "pt-BR": "Seu computador não conseguiu ler a Agenda."
+  },
+  "in %@": {
+    "es": "en %@",
+    "pt-BR": "em %@"
+  },
+  "%@ · direct": {
+    "es": "%@ · directo",
+    "pt-BR": "%@ · direta"
+  },
+  "Link lost while sending. Check on your computer.": {
+    "es": "Se cortó el enlace al enviar. Compruébalo en tu ordenador.",
+    "pt-BR": "O link caiu durante o envio. Confira no computador."
   }
 }

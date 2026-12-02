@@ -3,10 +3,12 @@ import UIKit
 
 // MARK: - The island's other cards, on the phone
 //
-// The player, the message Home shows, the message lists with their reply box, and today's Agenda,
-// drawn with the values of the Mac's own views: NowPlayingCardView.swift, HomeMessageView.swift,
-// MessagesListView/MessageRow (IslandViewContent.swift) and AgendaRow (AgendaView.swift). What the
-// phone cannot have (the playing app's icon, the volume, attachments) is left out, not imitated.
+// The player, the message Home shows, a service at rest, the message lists with their reply box, and today's
+// Agenda, drawn with the values of the Mac's own views: NowPlayingCardView.swift, HomeMessageView.swift,
+// IntegrationCardView, MessagesListView and MessageRow (IslandViewContent.swift) and AgendaRow (AgendaView.swift).
+// Beside each service sits its own Mochi, the one the island draws: in the character and colour its pill wears on
+// the computer, asleep with it, and Ato as Ato (PillInfo, IslandCards.swift). What the phone cannot have (the
+// playing app's icon, the volume, attachments) is left out, not imitated.
 
 // MARK: Player
 
@@ -14,28 +16,26 @@ import UIKit
 /// and the transport. The phone's buttons press the island's.
 struct PlayerCard: View {
     @ObservedObject private var store = PhoneStore.shared
-    @State private var scrubbing: Double?
+    /// Where the finger holds the scrubber. Nil again by itself when it lifts, or when the list takes the touch away
+    /// to scroll, which then seeks nowhere.
+    @GestureState private var scrubbing: Double?
 
     var body: some View {
         if let n = store.nowPlaying {
-            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            // Twice a second while it plays and not at all while it does not, as on the Mac.
+            TimelineView(.animation(minimumInterval: 0.5, paused: !n.playing)) { context in
                 HStack(spacing: 14) {
                     artwork(n)
                     VStack(alignment: .leading, spacing: 0) {
                         titleRows(n)
                         Spacer(minLength: 6)
-                        scrubber(n, now: context.date)
+                        scrubber(n, now: n.playing ? context.date : Date())
                         Spacer(minLength: 8)
                         transport(n)
                     }
                 }
             }
             .frame(height: 108)
-        } else {
-            Text("Nothing playing.")
-                .font(.system(size: 12))
-                .foregroundColor(Color(hex: "#8E939C"))
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -65,12 +65,15 @@ struct PlayerCard: View {
             .offset(x: -6, y: 6)
         }
         .overlay(alignment: .bottomTrailing) {
+            // The player's own Mochi, on the record: a body of 23, as on the Mac.
             ZStack {
                 Circle().fill(Color(hex: "#0B0C0E")).frame(width: 28, height: 28)
-                MiniMochi(state: .idle, color: "#FA2D48", character: MochiCharacter(), size: 23, dancing: n.playing)
+                MiniMochi(store.playerPill, size: 23 / 0.6, dancing: n.playing)
+                    .frame(width: 23, height: 23)
             }
             .offset(x: 6, y: 6)
         }
+        .accessibilityHidden(true)
     }
 
     private func titleRows(_ n: NowPlayingInfo) -> some View {
@@ -111,11 +114,8 @@ struct PlayerCard: View {
                 .contentShape(Rectangle().inset(by: -10))
                 .gesture(
                     DragGesture(minimumDistance: 0)
-                        .onChanged { g in scrubbing = min(max(g.location.x / geo.size.width, 0), 1) * total }
-                        .onEnded { g in
-                            store.media("seek", time: min(max(g.location.x / geo.size.width, 0), 1) * total)
-                            scrubbing = nil
-                        }
+                        .updating($scrubbing) { g, held, _ in held = min(max(g.location.x / geo.size.width, 0), 1) * total }
+                        .onEnded { g in store.media("seek", time: min(max(g.location.x / geo.size.width, 0), 1) * total) }
                 )
             }
             .frame(height: 4)
@@ -129,16 +129,22 @@ struct PlayerCard: View {
         }
     }
 
+    /// The Mac's five buttons, 18 apart where there is room and closer together where there is not: the card is
+    /// never wider than the phone.
     private func transport(_ n: NowPlayingInfo) -> some View {
-        HStack(spacing: 18) {
-            Spacer()
+        HStack(spacing: 0) {
             skipButton(seconds: n.skipBack, forward: false)
-            button("backward.fill", size: 13) { store.media("previous") }
-            button(n.playing ? "pause.fill" : "play.fill", size: 17) { store.media("toggle") }
-            button("forward.fill", size: 13) { store.media("next") }
+            Spacer(minLength: 2)
+            button("backward.fill", "Previous", size: 13) { store.media("previous") }
+            Spacer(minLength: 2)
+            button(n.playing ? "pause.fill" : "play.fill", "Play / Pause", size: 17) { store.media("toggle") }
+            Spacer(minLength: 2)
+            button("forward.fill", "Next", size: 13) { store.media("next") }
+            Spacer(minLength: 2)
             skipButton(seconds: n.skipForward, forward: true)
-            Spacer()
         }
+        .frame(maxWidth: 5 * 26 + 4 * 18)
+        .frame(maxWidth: .infinity)
     }
 
     /// NowPlayingCardView's dial: SF Symbols has a numbered one for these, anything else carries its number.
@@ -158,22 +164,30 @@ struct PlayerCard: View {
                         .offset(y: 1)
                 }
             }
-            .foregroundColor(Color(hex: "#F1F2F4"))
-            .frame(width: 26, height: 26)
-            .contentShape(Rectangle())
+            .modifier(TransportKey())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(forward ? Text("Skip forward") : Text("Skip back"))
     }
 
-    private func button(_ symbol: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+    private func button(_ symbol: String, _ label: LocalizedStringKey, size: CGFloat, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size))
-                .foregroundColor(Color(hex: "#F1F2F4"))
-                .frame(width: 26, height: 26)
-                .contentShape(Rectangle())
+                .modifier(TransportKey())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
+    }
+
+    /// Drawn at the Mac's size, touched at a finger's.
+    private struct TransportKey: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+                .foregroundColor(Color(hex: "#F1F2F4"))
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle().inset(by: -8))
+        }
     }
 
     /// `m:ss`, or `h:mm:ss` for anything long enough to need it.
@@ -186,11 +200,6 @@ struct PlayerCard: View {
 }
 
 // MARK: Messages
-
-extension MessageSource {
-    /// The colour of the source's pill and its Mochi on the island.
-    var pillColor: String { accentHex }
-}
 
 /// The mark a source wears on the island: Ato's own mascot, still, where the others have a dot (HomeMessageView).
 struct SourceMark: View {
@@ -207,9 +216,17 @@ struct SourceMark: View {
     }
 }
 
-enum InboxTime {
-    /// InboxMessage.timeAgo: "now" under a minute, then the abbreviated relative time.
-    static func ago(_ date: Date, now: Date = Date()) -> String {
+/// InboxMessage.timeAgo: "now" under a minute, then the abbreviated relative time, kept true while it is on screen.
+struct TimeAgo: View {
+    var date: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: date, by: 60)) { context in
+            Text(verbatim: Self.text(date, now: max(context.date, Date())))
+        }
+    }
+
+    static func text(_ date: Date, now: Date) -> String {
         guard now.timeIntervalSince(date) >= 60 else { return String(localized: "now") }
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
@@ -224,9 +241,10 @@ struct MessageText: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            if item.audio { Image(systemName: "waveform").font(.system(size: 10)) }
-            if item.photo { Image(systemName: "photo").font(.system(size: 10)) }
-            if item.files > 0 { Image(systemName: "paperclip").font(.system(size: 10)) }
+            // What came with the words, unless they already begin by saying it ("📷 Photo", "🎤 Voice message").
+            if item.audio, !item.text.hasPrefix("🎤") { Image(systemName: "waveform").font(.system(size: 10)) }
+            if item.photo, !item.text.hasPrefix("📷") { Image(systemName: "photo").font(.system(size: 10)) }
+            if item.files > 0, !item.photo, !item.audio, !item.text.hasPrefix("📎") { Image(systemName: "paperclip").font(.system(size: 10)) }
             Text(verbatim: item.text.isEmpty ? " " : item.text)
                 .font(.system(size: 12))
                 .lineLimit(lines)
@@ -241,6 +259,7 @@ struct MessageText: View {
 struct HomeMessageCard: View {
     var item: InboxItem
     var onOpen: () -> Void
+    var onTyping: (Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -248,7 +267,7 @@ struct HomeMessageCard: View {
             MessageText(item: item)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
-            ReplyBox(item: item)
+            ReplyBox(item: item, onTyping: onTyping)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -260,16 +279,17 @@ struct WhoRow: View {
     var body: some View {
         HStack(spacing: 6) {
             SourceMark(source: item.source)
-            Text(verbatim: item.sender.isEmpty ? item.source.displayName : item.sender)
+            Text(verbatim: item.senderName)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Color(hex: "#F5F6F8"))
                 .lineLimit(1)
+                .layoutPriority(1)
             Text(verbatim: item.origin)
                 .font(.system(size: 12))
                 .foregroundColor(Color(hex: "#8E939C"))
                 .lineLimit(1)
             Spacer(minLength: 6)
-            Text(verbatim: InboxTime.ago(item.at))
+            TimeAgo(date: item.at)
                 .font(.system(size: 11))
                 .foregroundColor(Color(hex: "#6B7079"))
                 .fixedSize()
@@ -277,147 +297,273 @@ struct WhoRow: View {
     }
 }
 
-/// The island's reply row: a field, and the white arrow that sends it. Only where the computer lets the phone
-/// answer, and only for a message that has somewhere to go.
-struct ReplyBox: View {
-    var item: InboxItem
+extension InboxItem {
+    /// Who it is from: the service itself when it did not say.
+    var senderName: String { sender.isEmpty ? source.displayName : sender }
+}
+
+/// IntegrationCardView at rest: a service with nothing to show, and how it is doing.
+struct ServiceCard: View {
+    var pill: PillInfo
     @ObservedObject private var store = PhoneStore.shared
-    @State private var text = ""
-    @State private var pending: String?
-    @FocusState private var focused: Bool
 
     var body: some View {
-        if store.canReply && item.canReply {
-            let sending = store.replyInFlight != nil
-            HStack(spacing: 8) {
-                TextField(String(localized: "Reply to \(item.sender.isEmpty ? item.source.displayName : item.sender)…"),
-                          text: $text, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .lineLimit(1...4)
-                    .focused($focused)
-                    .disabled(sending)
-                    .submitLabel(.send)
-                    .onSubmit(send)
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Color(hex: "#0B0C0E"))
-                        .frame(width: 28, height: 28)
-                        .background(Color(hex: "#F5F6F8"))
-                        .clipShape(Circle())
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Circle().fill(Color(hex: pill.color)).frame(width: 7, height: 7)
+                Text(verbatim: pill.label)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Color(hex: "#F5F6F8"))
+                if !pill.isPlayer {
+                    Text("Messages")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(hex: "#8E939C"))
                 }
-                .buttonStyle(PressStyle())
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
-                .opacity(sending ? 0.4 : 1)
-                .accessibilityLabel(Text("Send"))
             }
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Color.white.opacity(focused ? 0.12 : 0.07))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .onChange(of: store.lastReplySent) { _, sent in
-                // Gone through: the field empties, as the island's does.
-                if let sent, sent == pending { text = ""; pending = nil }
+            if pill.isPlayer {
+                Text("Nothing playing.")
+                    .font(.system(size: 12))
+                    .foregroundColor(Color(hex: "#8E939C"))
+            } else {
+                HStack(spacing: 5) {
+                    Circle().fill(Color(hex: pill.connectionProblem == nil ? "#22C55E" : "#F4505E")).frame(width: 5, height: 5)
+                    status
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(hex: "#6B7079"))
+                }
             }
         }
     }
 
+    private var status: Text {
+        if let problem = pill.connectionProblem { return Text(problem) }
+        let waiting = store.inbox.waiting(from: pill.source)
+        return waiting > 0 ? Text("\(waiting) waiting") : pill.link == nil ? Text("Nothing waiting.") : Text("Connected")
+    }
+}
+
+extension PillInfo {
+    /// Why nothing arrives, when the reason is the connection and not a quiet morning (MessageSource.connectionProblem).
+    var connectionProblem: LocalizedStringKey? {
+        switch link {
+        case .down: return "Not connected."
+        // Still trying after it dropped is not connected either, and its Mochi is drawn that way.
+        case .connecting: return presence == .offline ? "Not connected." : "Connecting…"
+        case .connected, nil: return nil
+        }
+    }
+}
+
+// MARK: The reply box
+
+/// The island's reply row: a field, and the white arrow that sends it. Only where the computer lets the phone
+/// answer, and only for a message that has somewhere to go. One box per message: what was typed under one is
+/// never under another, and is still there when that message comes back (`PhoneStore.draft`).
+struct ReplyBox: View {
+    var item: InboxItem
+    var onTyping: (Bool) -> Void = { _ in }
+    @ObservedObject private var store = PhoneStore.shared
+
+    var body: some View {
+        if store.canReply && item.canReply {
+            ReplyField(item: item, onTyping: onTyping).id(item.key)
+        }
+    }
+}
+
+private struct ReplyField: View {
+    let item: InboxItem
+    let onTyping: (Bool) -> Void
+    @ObservedObject private var store = PhoneStore.shared
+    @State private var text: String
+    @FocusState private var focused: Bool
+
+    init(item: InboxItem, onTyping: @escaping (Bool) -> Void) {
+        self.item = item
+        self.onTyping = onTyping
+        _text = State(initialValue: PhoneStore.shared.draft(for: item))
+    }
+
+    var body: some View {
+        let sending = store.replyInFlight != nil
+        let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        HStack(spacing: 8) {
+            TextField(String(localized: "Reply to \(item.senderName)…"), text: $text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .foregroundColor(Color(hex: "#F5F6F8"))
+                .lineLimit(1...4)
+                .focused($focused)
+                .disabled(sending)
+            Button(action: send) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Color(hex: "#0B0C0E"))
+                    .frame(width: 28, height: 28)
+                    .background(Color(hex: "#F5F6F8"))
+                    .clipShape(Circle())
+                    .contentShape(Rectangle().inset(by: -8))
+            }
+            .buttonStyle(PressStyle())
+            .disabled(empty || sending || !store.isConnected)
+            .opacity(sending || !store.isConnected ? 0.4 : 1)
+            .accessibilityLabel(Text("Send"))
+        }
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(Color.white.opacity(focused ? 0.12 : 0.07))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .onChange(of: text) { _, new in store.keep(draft: new, for: item) }
+        // Gone through: the store dropped its draft, and the field empties as the island's does.
+        .onChange(of: store.lastReplySent) { _, _ in text = store.draft(for: item) }
+        .onChange(of: focused) { _, now in onTyping(now) }
+        .onDisappear { onTyping(false) }
+    }
+
     private func send() {
         guard store.reply(to: item, text: text) else { return }
-        pending = store.replyInFlight
         focused = false
     }
 }
 
-/// One line per service, as the island's message pills: its mark, how many wait, and the newest message.
-struct MessagesSection: View {
+// MARK: The services
+
+/// A service's row: its own Mochi, how many wait, and the newest message — the island's pill and its queue in one.
+struct ServiceRow: View {
+    var pill: PillInfo
     @ObservedObject private var store = PhoneStore.shared
-    var open: (MessageSource) -> Void
 
     var body: some View {
-        let sources = store.inbox.shownSources
-        if store.hasInbox && !sources.isEmpty {
-            VStack(spacing: 8) {
+        let last = store.inbox.last(from: pill.source)
+        let waiting = store.inbox.waiting(from: pill.source)
+        HStack(spacing: 12) {
+            MiniMochi(pill, size: 34)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(verbatim: pill.label)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(IslandPalette.text)
+                        .lineLimit(1)
+                    if let problem = pill.connectionProblem {
+                        Text(problem)
+                            .font(.system(size: 12))
+                            .foregroundColor(Color(hex: "#FF8D97"))
+                            .lineLimit(1)
+                    } else if waiting > 0 {
+                        Text("\(waiting) waiting")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(Color(hex: "#C5C8CD"))
+                            .lineLimit(1)
+                    }
+                }
+                Group {
+                    if let last {
+                        Text(verbatim: "\(last.senderName): \(last.oneLine)")
+                    } else {
+                        Text("Nothing waiting.")
+                    }
+                }
+                .font(.system(size: 12))
+                .foregroundColor(last == nil ? IslandPalette.tertiary : IslandPalette.secondary)
+                .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if let last {
+                TimeAgo(date: last.at)
+                    .font(.system(size: 11))
+                    .foregroundColor(IslandPalette.tertiary)
+                    .fixedSize()
+            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(IslandPalette.faint)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        // The wash its queue has on the island, while there is one.
+        .background(CardBackground(wash: waiting > 0 ? .indigo : nil))
+        .contentShape(Rectangle())
+    }
+}
+
+extension InboxItem {
+    /// Its text for a row of one line.
+    var oneLine: String { text.replacingOccurrences(of: "\n", with: " ") }
+}
+
+/// The message services on the island, each with its Mochi, in the island's order.
+struct MessagesSection: View {
+    @ObservedObject private var store = PhoneStore.shared
+    var open: (PillInfo) -> Void
+
+    var body: some View {
+        let pills = store.pills.filter { !$0.isPlayer }
+        if !pills.isEmpty {
+            VStack(spacing: 10) {
                 SectionHeader(title: String(localized: "Messages"))
-                ForEach(sources, id: \.self) { source in
-                    Button { open(source) } label: { row(source) }
+                ForEach(pills) { pill in
+                    Button { open(pill) } label: { ServiceRow(pill: pill) }
                         .buttonStyle(PressStyle())
                 }
             }
         }
     }
+}
 
-    private func row(_ source: MessageSource) -> some View {
-        let last = store.inbox.last(from: source)
-        let waiting = store.inbox.unread[source] ?? 0
-        return HStack(spacing: 12) {
-            ZStack {
-                if source == .ato {
-                    MiniMochi(state: waiting > 0 ? .question : .idle, color: nil, character: MochiCharacter(), size: 34, ato: true)
-                } else {
-                    MiniMochi(state: waiting > 0 ? .question : .idle, color: source.pillColor, character: MochiCharacter(), size: 34)
-                }
-            }
-            .frame(width: 34, height: 34)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(verbatim: source.displayName)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(IslandPalette.text)
-                    if waiting > 0 {
-                        Text("\(waiting) waiting")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(Color(hex: source.accentHex == "#1B2FEB" ? "#8B9BFF" : source.accentHex))
-                    }
-                }
-                if let last {
-                    Text(verbatim: (last.sender.isEmpty ? "" : last.sender + ": ") + last.text.replacingOccurrences(of: "\n", with: " "))
-                        .font(.system(size: 12))
-                        .foregroundColor(IslandPalette.secondary)
-                        .lineLimit(1)
-                } else {
-                    Text("Nothing waiting.")
-                        .font(.system(size: 12))
-                        .foregroundColor(IslandPalette.tertiary)
-                }
-            }
-            Spacer(minLength: 0)
-            if let last {
-                Text(verbatim: InboxTime.ago(last.at))
-                    .font(.system(size: 11))
+/// The player in the list: the card, or its Mochi asleep beside "Nothing playing." when nothing is loaded.
+struct NowPlayingSection: View {
+    @ObservedObject private var store = PhoneStore.shared
+
+    var body: some View {
+        if store.nowPlaying != nil {
+            SectionHeader(title: String(localized: "Now Playing"))
+            PlayerCard()
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .background(CardBackground(wash: nil))
+        } else if let pill = store.pills.first(where: \.isPlayer) {
+            SectionHeader(title: String(localized: "Now Playing"))
+            HStack(spacing: 12) {
+                MiniMochi(pill, size: 34)
+                    .accessibilityHidden(true)
+                Text("Nothing playing.")
+                    .font(.system(size: 12))
                     .foregroundColor(IslandPalette.tertiary)
+                Spacer(minLength: 0)
             }
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(IslandPalette.faint)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(CardBackground(wash: nil))
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(CardBackground(wash: waiting > 0 ? .indigo : nil))
     }
 }
 
-/// A service's messages, newest first (MessagesListView and MessageRow), each opening with its reply box.
+/// A service's messages, newest first (MessagesListView and MessageRow), each opening with its reply box. The
+/// Notifications pill's list holds every service's. Its Mochi sits beside the name, as in the island's list.
 struct MessageListSheet: View {
-    var source: MessageSource
+    var pill: PillInfo
     @ObservedObject private var store = PhoneStore.shared
-    @Environment(\.dismiss) private var dismiss
     @State private var opened: InboxItem?
 
     var body: some View {
+        let now = store.pills.first { $0.id == pill.id } ?? pill
+        let list = store.inbox.messages(from: pill.source)
         NavigationStack {
             ZStack {
                 Color.black.ignoresSafeArea()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
-                        let list = store.inbox.messages(from: source)
-                        if list.isEmpty {
+                        if let problem = now.connectionProblem {
+                            Text(problem)
+                                .font(.system(size: 13))
+                                .foregroundColor(Color(hex: "#FF8D97"))
+                                .padding(.horizontal, 10)
+                        } else if list.isEmpty {
                             Text("Nothing waiting.")
                                 .font(.system(size: 13))
                                 .foregroundColor(IslandPalette.secondary)
-                                .padding(.top, 20)
+                                .padding(.horizontal, 10)
                         }
-                        ForEach(list) { item in
+                        ForEach(list, id: \.key) { item in
                             Button { opened = item } label: { MessageRowView(item: item) }
                                 .buttonStyle(PressStyle())
                         }
@@ -425,8 +571,20 @@ struct MessageListSheet: View {
                     .padding(14)
                 }
             }
-            .navigationTitle(Text(verbatim: source.displayName))
+            .navigationTitle(Text(verbatim: now.label))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 8) {
+                        MiniMochi(now, size: 26 / 0.6)
+                            .frame(width: 26, height: 26)
+                            .accessibilityHidden(true)
+                        Text(verbatim: now.label)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(IslandPalette.text)
+                    }
+                }
+            }
             .toolbarBackground(.black, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .navigationDestination(item: $opened) { item in
@@ -448,20 +606,22 @@ struct MessageRowView: View {
             HStack(spacing: 6) {
                 Circle().fill(Color(hex: item.source.accentHex)).frame(width: 5, height: 5)
                     .opacity(item.read ? 0.35 : 1)
-                Text(verbatim: item.sender.isEmpty ? item.source.displayName : item.sender)
+                Text(verbatim: item.senderName)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(Color(hex: item.read ? "#8E939C" : "#C5C8CD"))
                     .lineLimit(1)
+                    .layoutPriority(1)
                 Text(verbatim: item.origin)
                     .font(.system(size: 11.5))
                     .foregroundColor(Color(hex: "#6B7079"))
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                Text(verbatim: InboxTime.ago(item.at))
+                TimeAgo(date: item.at)
                     .font(.system(size: 11.5))
                     .foregroundColor(Color(hex: "#6B7079"))
+                    .fixedSize()
             }
-            Text(verbatim: item.text.replacingOccurrences(of: "\n", with: " "))
+            Text(verbatim: item.oneLine)
                 .font(.system(size: 12.5))
                 .foregroundColor(Color(hex: "#9398A1"))
                 .lineLimit(1)
@@ -470,10 +630,12 @@ struct MessageRowView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(hex: item.source.accentHex).opacity(item.read ? 0.04 : 0.08))
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .contentShape(Rectangle())
     }
 }
 
-/// One message, whole, with its reply box. Opening it reads it, on the computer too.
+/// One message, whole, its service's Mochi beside it as on the card it arrives on, with its reply box. Opening it
+/// reads it, on the computer too.
 struct MessageDetailView: View {
     var item: InboxItem
     @ObservedObject private var store = PhoneStore.shared
@@ -483,7 +645,12 @@ struct MessageDetailView: View {
             Color.black.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    WhoRow(item: item)
+                    HStack(spacing: 10) {
+                        MiniMochi(store.pill(for: item.source), size: 40 / 0.6)
+                            .frame(width: 44, height: 44)
+                            .accessibilityHidden(true)
+                        WhoRow(item: item)
+                    }
                     MessageText(item: item, lines: nil)
                         .textSelection(.enabled)
                     ReplyBox(item: current)
@@ -492,15 +659,16 @@ struct MessageDetailView: View {
                 .background(CardBackground(wash: nil))
                 .padding(14)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
-        .navigationTitle(Text(verbatim: item.sender.isEmpty ? item.source.displayName : item.sender))
+        .navigationTitle(Text(verbatim: item.senderName))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { store.markRead(item) }
     }
 
     /// The message as the store has it now (its read state moves).
     private var current: InboxItem {
-        store.inbox.messages.first { $0.id == item.id && $0.source == item.source } ?? item
+        store.inbox.messages.first { $0.key == item.key } ?? item
     }
 }
 
@@ -511,7 +679,7 @@ struct AgendaSection: View {
     @ObservedObject private var store = PhoneStore.shared
 
     var body: some View {
-        if store.hasAgenda && store.agenda.status != "off" {
+        if store.agenda.status != "off" {
             VStack(spacing: 8) {
                 SectionHeader(title: String(localized: "Agenda · today"),
                               trailing: store.agenda.updatedAt.map { String(localized: "Updated \(Self.clock.string(from: $0))") })

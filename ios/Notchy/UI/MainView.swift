@@ -5,9 +5,10 @@ import UIKit
 //
 // The top of the screen is the island, hanging from the Dynamic Island the way it hangs from the
 // notch on the Mac: black, rounded below, Mochi on the left, the island's own cards on the right —
-// the session in focus with its ticker, a permission request with Deny and Allow, Claude's question.
-// The agents are listed under it, one card per pill, as the island's pill column lists them. The
-// header has the island's tabs: Home and Chat, then Settings and sound on the right.
+// the session in focus with its ticker, a permission request with Deny and Allow, Claude's question,
+// and what Home holds on the computer: the player, a message, a service (IslandCardsViews.swift).
+// The agents and the services are listed under it, one card per pill, each with its own Mochi, as the
+// island's pills are. The header has the island's tabs: Home and Chat, then Settings and sound on the right.
 //
 // Or the bottom of the screen (IslandPlace.swift): the same island the other way up, flat along the
 // bottom edge and rounded on top, growing upward as the Mac's bottom places do. Its header stays on
@@ -26,7 +27,10 @@ struct MainView: View {
     }()
     @State private var showSettings = false
     @State private var sheetSession: SessionInfo?
-    @State private var messageSource: MessageSource?
+    /// The service whose messages are open in their sheet.
+    @State private var messages: PillInfo?
+    /// The message being answered on the island: it stays there until the keyboard goes, whatever arrives meanwhile.
+    @State private var answering: InboxItem?
     @AppStorage("phoneSounds") private var sounds = true
     @AppStorage(PhoneIslandPlace.key) private var place: PhoneIslandPlace = .top
     /// How tall the island's header and card came out, measured, so the list starts right next to it
@@ -54,6 +58,7 @@ struct MainView: View {
                     list(geo)
                 }
                 .scrollDisabled(tab == .chat)
+                .scrollDismissesKeyboard(.interactively)
                 .refreshable { store.retry() }
 
                 if carry != nil {
@@ -70,7 +75,7 @@ struct MainView: View {
         }
         .sheet(isPresented: $showSettings) { SettingsSheet().environmentObject(store) }
         .sheet(item: $sheetSession) { s in SessionSheet(pillId: s.pillId).environmentObject(store) }
-        .sheet(item: $messageSource) { source in MessageListSheet(source: source) }
+        .sheet(item: $messages) { pill in MessageListSheet(pill: pill) }
         .sheet(isPresented: Binding(get: { store.diff != nil }, set: { if !$0 { store.closeDiff() } })) {
             DiffSheet().environmentObject(store)
         }
@@ -228,6 +233,12 @@ struct MainView: View {
         guard tab == .home else { return nil }
         if store.approval != nil { return .amber }
         if store.question != nil { return .cyan }
+        switch hero {
+        // The wash a message arrives with on the Mac, until it has been read; Home there has none.
+        case .message(let item): return item.read ? nil : .indigo
+        case .player, .service: return nil
+        case .session: break
+        }
         switch store.sessions.first(where: { $0.pillId == store.focusedPillId })?.state {
         case .finished: return .green
         case .error: return .red
@@ -272,87 +283,87 @@ struct MainView: View {
         .buttonStyle(.plain)
     }
 
-    /// What the island's Home holds on the computer, when nothing waits for an answer: the player, a message,
-    /// or the pill in focus. The computer decides (`home`); the phone draws the same card.
+    /// What the island's Home holds on the computer, when nothing waits for an answer: the player, a message, a
+    /// service at rest, or an agent's session. The computer decides (`home`); the phone draws the same card.
     private enum Hero: Equatable {
         case player
         case message(InboxItem)
-        case pill
+        case service(PillInfo)
+        case session
     }
 
     private var hero: Hero {
-        guard store.approval == nil, store.question == nil, store.isConnected else { return .pill }
-        if store.hasPlayer, store.home.showsPlayer, store.nowPlaying != nil { return .player }
-        if store.hasInbox, let source = store.home.source, let item = store.inbox.last(from: source) { return .message(item) }
-        return .pill
-    }
-
-    /// The player in the list, when it is not already on top.
-    @ViewBuilder private var nowPlayingBelow: some View {
-        if store.hasPlayer, store.nowPlaying != nil, hero != .player {
-            SectionHeader(title: String(localized: "Now Playing"))
-            PlayerCard()
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                .background(CardBackground(wash: nil))
-        }
+        guard store.approval == nil, store.question == nil else { return .session }
+        if let answering { return .message(store.inbox.messages.first { $0.key == answering.key } ?? answering) }
+        guard store.isConnected else { return .session }
+        if store.home.showsPlayer, store.nowPlaying != nil { return .player }
+        if let source = store.home.source, let item = store.inbox.last(from: source) { return .message(item) }
+        // A service with nothing to show gives way to an agent that is doing something.
+        if let pill = store.focusedService, store.sessions.allSatisfy({ $0.state == .idle }) { return .service(pill) }
+        return .session
     }
 
     @ViewBuilder private var islandBody: some View {
+        let hero = hero
         let focus = store.sessions.first { $0.pillId == store.focusedPillId }
-        let botState: BotState = store.approval != nil ? .approval : store.question != nil ? .question
-            : store.isConnected ? (focus?.state ?? .idle) : .sleeping
-        switch hero {
-        case .player:
-            // As on the island: the player fills Home, Mochi listens along on the cover.
-            PlayerCard()
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .padding(.bottom, 8)
-                .transition(.opacity)
-        case .message(let item):
-            HStack(alignment: .center, spacing: 0) {
-                // Ato speaks as Ato; the others as a Mochi in their pill's colour.
-                SizedMochi(state: item.read ? .idle : .question, color: item.source == .ato ? nil : item.source.pillColor,
-                           character: MochiCharacter(), diameter: 62, ato: item.source == .ato)
-                    .frame(width: 104)
-                HomeMessageCard(item: item) { messageSource = item.source }
-                    .padding(.trailing, 14)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        Group {
+            if hero == .player {
+                // As on the island: the player fills Home, and its Mochi listens along on the cover.
+                PlayerCard()
+                    .padding(.horizontal, 14)
+                    .padding(.top, 2)
                     .transition(.opacity)
-            }
-            .padding(.vertical, 6)
-            .padding(.bottom, 8)
-        case .pill:
-            pillBody(focus: focus, botState: botState)
-        }
-    }
-
-    @ViewBuilder private func pillBody(focus: SessionInfo?, botState: BotState) -> some View {
-        HStack(alignment: .center, spacing: 0) {
-            SizedMochi(state: botState, color: botColor(focus), character: focus?.character ?? MochiCharacter(), diameter: 62,
-                       cheer: lifts)
-                .frame(width: 104)
-            Group {
-                if let approval = store.approval {
-                    ApprovalCard(request: approval)
-                } else if let question = store.question {
-                    QuestionCard(request: question)
-                } else if !store.isConnected {
-                    ConnectingCard()
-                } else if let focus {
-                    FocusCard(session: focus) { sheetSession = focus }
-                } else {
-                    EmptyCard()
+            } else {
+                HStack(alignment: .center, spacing: 0) {
+                    mochi(hero, focus: focus)
+                        .frame(width: 104)
+                    card(hero, focus: focus)
+                        .padding(.trailing, 14)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .transition(.opacity)
                 }
             }
-            .padding(.trailing, 14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .transition(.opacity)
         }
         .padding(.vertical, 6)
         .padding(.bottom, 8)
         .animation(.easeInOut(duration: 0.2), value: store.approval)
         .animation(.easeInOut(duration: 0.2), value: store.question)
+        .animation(.easeInOut(duration: 0.2), value: hero)
+    }
+
+    /// The big Mochi, as whoever the card is about: the service in its pill's own look, Ato as Ato, or the agent. One
+    /// view whoever it is, so he goes on from one to the next as the island's does, and greets only once.
+    private func mochi(_ hero: Hero, focus: SessionInfo?) -> SizedMochi {
+        switch hero {
+        case .message(let item):
+            return SizedMochi(store.pill(for: item.source), diameter: 62, cheer: lifts)
+        case .service(let pill):
+            return SizedMochi(pill, diameter: 62, cheer: lifts)
+        case .player, .session:
+            let state: BotState = store.approval != nil ? .approval : store.question != nil ? .question
+                : store.isConnected ? (focus?.state ?? .idle) : .sleeping
+            return SizedMochi(state: state, color: botColor(focus), character: focus?.character ?? MochiCharacter(), diameter: 62,
+                              cheer: lifts)
+        }
+    }
+
+    @ViewBuilder private func card(_ hero: Hero, focus: SessionInfo?) -> some View {
+        if let approval = store.approval {
+            ApprovalCard(request: approval)
+        } else if let question = store.question {
+            QuestionCard(request: question)
+        } else if case .message(let item) = hero {
+            HomeMessageCard(item: item, onOpen: { messages = store.pill(for: item.source) },
+                            onTyping: { answering = $0 ? item : nil })
+        } else if !store.isConnected {
+            ConnectingCard()
+        } else if case .service(let pill) = hero {
+            ServiceCard(pill: pill)
+        } else if let focus {
+            FocusCard(session: focus) { sheetSession = focus }
+        } else {
+            EmptyCard()
+        }
     }
 
     /// Claude Code wears the state's colours; a pill with a brand colour of its own wears that.
@@ -361,18 +372,18 @@ struct MainView: View {
         return c
     }
 
-    // MARK: The agents
+    // MARK: The agents and the services
 
-    /// The agents, next to the island: hanging from it at the top, standing on it at the bottom until
-    /// there are more than the screen holds, and then read from the top as at the top. The island's
-    /// height goes in as a gap on its side.
+    /// The agents, the player, the message services and the Agenda, next to the island: hanging from it at
+    /// the top, standing on it at the bottom until there are more than the screen holds, and then read from
+    /// the top as at the top. The island's height goes in as a gap on its side.
     private func list(_ geo: GeometryProxy) -> some View {
         VStack(spacing: 10) {
             if place == .top { islandGap }
             if tab == .home {
                 agents
-                nowPlayingBelow
-                MessagesSection { messageSource = $0 }
+                if hero != .player { NowPlayingSection() }
+                MessagesSection { messages = $0 }
                 AgendaSection()
             }
             if place == .bottom { islandGap }
@@ -410,7 +421,7 @@ struct MainView: View {
                         sheetSession = s
                     }
             }
-        } else if store.isConnected {
+        } else if store.isConnected, store.pills.isEmpty {
             Text("No agent sessions on your computer yet. Start Claude Code there and it shows up here.")
                 .font(.system(size: 12.5))
                 .foregroundColor(IslandPalette.tertiary)

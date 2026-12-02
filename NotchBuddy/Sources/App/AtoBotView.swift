@@ -261,6 +261,26 @@ extension AtoState {
         case .sleeping:                       self = .sleep
         }
     }
+
+    /// The pill's state, unless Ato itself is not reachable — then it is
+    /// offline, whatever the pill says, and still thinking while it connects.
+    ///
+    /// `presence` is what the mascot is being shown as (`PillPresence`). Once
+    /// that says offline, Ato stays offline through the retries too: the
+    /// client alternates "failed" and "connecting" while it backs off, and an
+    /// Ato that thought about it every few seconds said nothing useful.
+    ///
+    /// No `AtoClient` here: this file is also compiled into Notchy for iPhone,
+    /// which hears the two from the computer and draws the same Ato.
+    /// `AtoState.current` (AtoClient.swift) asks with this Mac's own client.
+    init(_ state: BotState, link: PillLink, presence: PillPresence) {
+        if presence == .offline { self = .offline; return }
+        switch link {
+        case .connected:  self.init(state)
+        case .connecting: self = .thinking
+        case .down:       self = .offline
+        }
+    }
 }
 
 // MARK: - Reacting like a Mochi

@@ -10,7 +10,9 @@ import Foundation
 //   * `inbox`      — the `inbox` line; the phone may send `markRead`.
 //   * `replies`    — the phone may send `reply` (only with `inbox`), answered `replyDone` / `replyError`.
 //   * `agenda`     — the `agenda` line.
-//   * any of the three above brings the `home` line: what Home shows, decided by the Mac.
+//   * `nowPlaying` and `inbox` each bring their pills in the `pills` line: whose Mochi is on the island,
+//     what it wears and whether it is awake, so the phone draws that very Mochi.
+//   * any of `nowPlaying`, `inbox` and `agenda` brings the `home` line: what Home shows, decided by the Mac.
 //
 // Pure, like PhoneLinkProtocol.swift: these are the shapes and the lines, checked by
 // scripts/test-phone-link.sh. The island fills the `…In` values; the hub keeps the last line of each.
@@ -81,6 +83,66 @@ enum PhoneLinkServices {
 
     static func ms(_ date: Date) -> UInt64 {
         UInt64(max(0, date.timeIntervalSince1970 * 1000))
+    }
+}
+
+// MARK: - Pills (with `nowPlaying` or `inbox`)
+
+/// One of the island's service pills, and what its Mochi looks like right now. What the Mochi draws from this is
+/// the island's own rule (`PillPresenceRules`, `AtoState`), compiled into the phone; only the facts travel.
+struct PhonePillIn: Equatable, Sendable {
+    /// The pill's id, a contract value (`integration_mattermost`, `integration_ato`…).
+    var id: String
+    /// Its name and colour as PillCatalog has them: the island's own label changes to a sender or a song, and that
+    /// belongs to the `inbox` and `nowPlaying` lines.
+    var name: String
+    var color: String
+    /// A BotState: `question` while something waits.
+    var state: String = "idle"
+    var presence: PillPresence = .awake
+    /// The service's connection; nil for a pill with no service behind it (the player, Notifications).
+    var link: PillLink? = nil
+    /// What it wears, as a session's `character`.
+    var character: [String: String] = [:]
+}
+
+extension PhoneLinkServices {
+    static let maxPills = 12
+    static let maxPillChars = 64
+
+    /// The pills a phone can draw: one of each id, names on one line, a colour that is one, a state it knows.
+    static func cleanPills(_ pills: [PhonePillIn]) -> [PhonePillIn] {
+        var seen = Set<String>()
+        return Array(pills.compactMap { p -> PhonePillIn? in
+            var clean = p
+            clean.id = oneLine(p.id, maxPillChars)
+            clean.name = oneLine(p.name, maxPillChars)
+            guard !clean.id.isEmpty, !clean.name.isEmpty, seen.insert(clean.id).inserted else { return nil }
+            clean.color = PhoneLinkProtocol.isColor(p.color) ? p.color : PillPresenceRules.offlineGrey
+            clean.state = PhoneLinkProtocol.states.contains(p.state) ? p.state : "idle"
+            clean.character = PhoneLinkProtocol.cleanCharacter(p.character)
+            return clean
+        }.prefix(maxPills))
+    }
+
+    /// Whether a phone hears of a service's pill: the player's comes with `nowPlaying` and every other with `inbox`, so
+    /// a switch that is off does not even say which services there are.
+    static func shows(_ pillId: String, nowPlaying: Bool, inbox: Bool) -> Bool {
+        pillId == PillPresenceRules.music ? nowPlaying : inbox
+    }
+
+    /// The `pills` line, in the island's order, for a phone that was offered the player, the messages or both.
+    static func pillsLine(_ pills: [PhonePillIn], nowPlaying: Bool, inbox: Bool) -> String {
+        let shown: [[String: Any]] = pills
+            .filter { Self.shows($0.id, nowPlaying: nowPlaying, inbox: inbox) }
+            .map { p in
+                var v: [String: Any] = ["id": p.id, "name": p.name, "color": p.color, "state": p.state,
+                                        "presence": p.presence.rawValue]
+                if let l = p.link { v["link"] = l.rawValue }
+                if !p.character.isEmpty { v["character"] = p.character }
+                return v
+            }
+        return PhoneLinkProtocol.json(["type": "pills", "pills": shown])
     }
 }
 
@@ -181,15 +243,23 @@ struct PhoneMessageIn: Equatable, Sendable {
 }
 
 struct PhoneInboxIn: Equatable, Sendable {
-    /// Newest first, as the island keeps them.
+    /// Newest first, as the island keeps them. Which services have a pill is the `pills` line's to say.
     var messages: [PhoneMessageIn]
-    /// The sources that have a pill on the island right now, in the island's order.
-    var sources: [String]
 }
 
 extension PhoneLinkServices {
     static let sources: Set<String> = ["ato", "mattermost", "whatsapp"]
     static let kinds: Set<String> = ["directMessage", "mention", "channel", "generic"]
+
+    /// How many wait, per source: of everything the island holds, not only of what fits in the line.
+    static func unread(_ messages: [PhoneMessageIn]) -> [String: Int] {
+        var seen = Set<String>()
+        return messages.reduce(into: [:]) { counts, m in
+            guard !m.read, sources.contains(m.source), isMessageId(m.id),
+                  seen.insert(m.source + "\u{1F}" + m.id).inserted else { return }
+            counts[m.source, default: 0] += 1
+        }
+    }
 
     /// The messages the phone is sent: valid ones, the newest `maxMessagesPerSource` of each source, at most
     /// `maxMessages`, newest first. The newest of each source is always among them, because Home may show it.
@@ -230,18 +300,16 @@ extension PhoneLinkServices {
         return v
     }
 
-    /// The `inbox` line: unread counts per source, the sources on the island, and the messages. Texts are cut
-    /// shorter, then the oldest messages dropped, until the line fits `inboxLineBudget`.
+    /// The `inbox` line: how many wait per source, and the messages. Texts are cut shorter, then the oldest
+    /// messages dropped, until the line fits `inboxLineBudget`.
     static func inboxLine(_ inbox: PhoneInboxIn) -> String {
         let messages = cleanMessages(inbox.messages)
-        var unread: [String: Int] = [:]
-        for m in messages where !m.read { unread[m.source, default: 0] += 1 }
-        let shown = inbox.sources.filter { sources.contains($0) }
+        let unread = Self.unread(inbox.messages)
         var textChars = maxMessageChars
         var keep = messages.count
         while true {
             let list = messages.prefix(keep).map { messageJSON($0, textChars: textChars) }
-            let line = PhoneLinkProtocol.json(["type": "inbox", "unread": unread, "sources": shown, "messages": Array(list)])
+            let line = PhoneLinkProtocol.json(["type": "inbox", "unread": unread, "messages": Array(list)])
             if line.utf8.count <= inboxLineBudget || keep == 0 { return line }
             if textChars > 200 { textChars /= 2 } else { keep /= 2 }
         }
@@ -308,9 +376,7 @@ extension PhoneLinkServices {
 // MARK: - Home (with any of the caps above)
 
 struct PhoneHomeIn: Equatable, Sendable {
-    /// The island's Home choice (HomeContent's raw value).
-    var content: String
-    /// The pill in focus on the island.
+    /// The pill in focus on the island: an agent's session or a service.
     var focus: String?
     /// Whether Home holds the player right now.
     var showsPlayer: Bool
@@ -320,7 +386,7 @@ struct PhoneHomeIn: Equatable, Sendable {
 
 extension PhoneLinkServices {
     static func homeLine(_ h: PhoneHomeIn) -> String {
-        var v: [String: Any] = ["type": "home", "content": oneLine(h.content, 32), "showsPlayer": h.showsPlayer]
+        var v: [String: Any] = ["type": "home", "showsPlayer": h.showsPlayer]
         if let f = h.focus, !f.isEmpty { v["focus"] = oneLine(f, 128) }
         if let s = h.source, sources.contains(s) { v["source"] = s }
         return PhoneLinkProtocol.json(v)

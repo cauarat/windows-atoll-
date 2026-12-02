@@ -1196,3 +1196,6 @@
 "Sign in to the commercial panel on your computer." = "Inicia sesión en el panel comercial en tu ordenador.";
 "This account has no access to the commercial panel." = "Esta cuenta no tiene acceso al panel comercial.";
 "Your computer could not read the Agenda." = "Tu ordenador no pudo leer la Agenda.";
+"in %@" = "en %@";
+"%@ · direct" = "%@ · directo";
+"Link lost while sending. Check on your computer." = "Se cortó el enlace al enviar. Compruébalo en tu ordenador.";

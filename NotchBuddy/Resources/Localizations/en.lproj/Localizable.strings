@@ -1196,3 +1196,6 @@
 "Sign in to the commercial panel on your computer." = "Sign in to the commercial panel on your computer.";
 "This account has no access to the commercial panel." = "This account has no access to the commercial panel.";
 "Your computer could not read the Agenda." = "Your computer could not read the Agenda.";
+"in %@" = "in %@";
+"%@ · direct" = "%@ · direct";
+"Link lost while sending. Check on your computer." = "Link lost while sending. Check on your computer.";

@@ -35,16 +35,26 @@ final class PhoneStore: ObservableObject {
     @Published private(set) var chat: [ChatEntry] = []
     @Published private(set) var chatRunningId: String?
 
-    // The island's other cards: the player, the messages, the Agenda, and what Home shows on the computer.
+    // The island's service pills and their Mochis, and its other cards: the player, the messages, the Agenda, and what
+    // Home shows on the computer.
+    @Published private(set) var pills: [PillInfo] = []
     @Published private(set) var nowPlaying: NowPlayingInfo?
     @Published private(set) var artwork: UIImage?
     @Published private(set) var inbox = InboxInfo()
     @Published private(set) var agenda = AgendaInfo()
     @Published private(set) var home = HomeInfo()
+    /// What the computer offered last. `caps` empties the moment the link drops; this does not, so the cards, and the
+    /// reply being typed under one, stay where they are while the phone reconnects.
+    @Published private(set) var offered: Set<String> = []
     /// The reply on its way to the computer, by the id the phone gave it.
     @Published private(set) var replyInFlight: String?
     /// The last reply the computer sent, by the same id: the box that sent it empties.
     @Published private(set) var lastReplySent: String?
+    /// What is typed under each message, until it is sent: a card that gives way to another keeps its text, and no
+    /// message ever gets the text of another. In memory only.
+    private var drafts: [String: String] = [:]
+    /// The message the reply in flight answers.
+    private var answering: String?
     /// The last covers received, by id: the `artwork` line comes before the `nowPlaying` line that names it.
     private var covers: [(id: String, image: UIImage)] = []
 
@@ -165,9 +175,17 @@ final class PhoneStore: ObservableObject {
             break
         case .unauthorized:
             caps = []
+            offered = []
+            dropWhatIsNotOffered()
             show(String(localized: "Your computer no longer knows this phone. Pair again from its Settings."))
         default:
             caps = []
+        }
+        // The answer to a reply cannot come any more, and whether it went is not known here: say so, rather than
+        // leave the box waiting for good or let it be sent twice without a second look.
+        if replyInFlight != nil, !isConnected {
+            replyInFlight = nil
+            show(String(localized: "Link lost while sending. Check on your computer."))
         }
     }
 
@@ -178,6 +196,8 @@ final class PhoneStore: ObservableObject {
         switch message {
         case .welcome(_, _, _, let offered):
             caps = offered
+            self.offered = offered
+            dropWhatIsNotOffered()
             if offered.contains("chat") { client.send(["type": "chatModels"]) }
         case .sessions(let list):
             let before = lastStates
@@ -242,6 +262,8 @@ final class PhoneStore: ObservableObject {
             if chatRunningId == id { chatRunningId = nil }
             guard reason != "canceled" else { return }
             chat.append(ChatEntry(id: id + "-error", role: .error, text: Self.chatErrorText(reason) ?? message))
+        case .pills(let list):
+            pills = list
         case .nowPlaying(let info):
             nowPlaying = info
             artwork = info?.artworkId.flatMap { id in covers.first { $0.id == id }?.image }
@@ -258,6 +280,7 @@ final class PhoneStore: ObservableObject {
         case .replyDone(let id):
             guard replyInFlight == id else { return }
             replyInFlight = nil
+            if let answering { drafts[answering] = nil }
             lastReplySent = id
             SoundEngine.shared.play("send")
             show(String(localized: "Reply sent."))
@@ -293,14 +316,28 @@ final class PhoneStore: ObservableObject {
         chatRunningId = nil
         lastStates = [:]
         focusedPillId = nil
-        nowPlaying = nil
-        artwork = nil
-        covers = []
-        inbox = InboxInfo()
-        agenda = AgendaInfo()
-        home = HomeInfo()
+        offered = []
+        dropWhatIsNotOffered()
         replyInFlight = nil
+        lastReplySent = nil
+        drafts = [:]
         status = .idle
+    }
+
+    /// A card whose switch went off on the computer goes with it: nothing here outlives the offer.
+    private func dropWhatIsNotOffered() {
+        if !offered.contains(PhoneLinkServices.capNowPlaying) {
+            nowPlaying = nil
+            artwork = nil
+            covers = []
+        }
+        if !offered.contains(PhoneLinkServices.capInbox) { inbox = InboxInfo() }
+        if !offered.contains(PhoneLinkServices.capAgenda) { agenda = AgendaInfo() }
+        // The computer sends the two lines again for what it does offer.
+        if !offered.contains(PhoneLinkServices.capNowPlaying), !offered.contains(PhoneLinkServices.capInbox) { pills = [] }
+        if offered.isDisjoint(with: [PhoneLinkServices.capNowPlaying, PhoneLinkServices.capInbox, PhoneLinkServices.capAgenda]) {
+            home = HomeInfo()
+        }
     }
 
     func agentName(_ pillId: String) -> String {
@@ -425,15 +462,25 @@ final class PhoneStore: ObservableObject {
 
     // MARK: The island's other cards
 
-    var hasPlayer: Bool { caps.contains(PhoneLinkServices.capNowPlaying) }
-    var hasInbox: Bool { caps.contains(PhoneLinkServices.capInbox) }
-    var canReply: Bool { caps.contains(PhoneLinkServices.capReplies) }
-    var hasAgenda: Bool { caps.contains(PhoneLinkServices.capAgenda) }
+    var canReply: Bool { offered.contains(PhoneLinkServices.capReplies) }
+
+    /// A service's pill as the island has it, or a plain Mochi in the service's colour when the island has none.
+    func pill(for source: MessageSource) -> PillInfo {
+        pills.first { $0.source == source } ?? PillInfo(source)
+    }
+
+    /// The player's pill, for the Mochi on the cover; the Now Playing red on a plain Mochi when the island has none.
+    var playerPill: PillInfo {
+        pills.first(where: \.isPlayer) ?? PillInfo(id: PillPresenceRules.music, name: "Now Playing", color: "#FA2D48")
+    }
+
+    /// The service the island has in focus; nil while that is an agent's session.
+    var focusedService: PillInfo? { pills.first { $0.id == home.focus } }
 
     /// The island's player buttons: `toggle`, `next`, `previous`, `seek` to `time`, `skip` by `time` seconds.
     /// The phone moves its own player at once; the computer's next line puts it right.
     func media(_ action: String, time: Double? = nil) {
-        guard hasPlayer else { return }
+        guard caps.contains(PhoneLinkServices.capNowPlaying) else { return }
         var line: [String: Any] = ["type": "media", "action": action]
         if let time { line["time"] = time }
         client.send(line)
@@ -454,23 +501,32 @@ final class PhoneStore: ObservableObject {
 
     /// Read on the phone: read on the computer too, as the xmark on the island's row does.
     func markRead(_ item: InboxItem) {
-        guard hasInbox, !item.read else { return }
+        guard caps.contains(PhoneLinkServices.capInbox), !item.read else { return }
         client.send(["type": "markRead", "id": item.id])
         guard let i = inbox.messages.firstIndex(where: { $0.id == item.id && $0.source == item.source }) else { return }
         inbox.messages[i].read = true
         inbox.unread[item.source] = max(0, (inbox.unread[item.source] ?? 1) - 1)
     }
 
-    /// A reply, sent by the computer as its island's reply box sends one. False when it cannot go now.
+    /// A reply, sent by the computer as its island's reply box sends one: whole, or not at all. False when it cannot
+    /// go now; the box keeps the text.
     func reply(to item: InboxItem, text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canReply, item.canReply, !trimmed.isEmpty, replyInFlight == nil else { return false }
+        guard caps.contains(PhoneLinkServices.capReplies), item.canReply, !trimmed.isEmpty, replyInFlight == nil else { return false }
+        guard PhoneLinkProtocol.length(trimmed) <= PhoneLinkServices.maxReplyChars else {
+            show(Self.replyErrorText("too_long"))
+            return false
+        }
         let id = "r" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(20).lowercased()
         replyInFlight = id
-        client.send(["type": "reply", "id": item.id, "replyId": id,
-                     "text": String(trimmed.prefix(PhoneLinkServices.maxReplyChars))])
+        answering = item.key
+        client.send(["type": "reply", "id": item.id, "replyId": id, "text": trimmed])
         return true
     }
+
+    func draft(for item: InboxItem) -> String { drafts[item.key] ?? "" }
+
+    func keep(draft text: String, for item: InboxItem) { drafts[item.key] = text.isEmpty ? nil : text }
 
     static func replyErrorText(_ reason: String) -> String {
         switch reason {
@@ -518,8 +574,9 @@ enum BackgroundGrace {
 // MARK: - Screenshots without a computer (Debug builds only)
 
 #if DEBUG
-/// `NOTCHY_DEMO=sessions|approval|question|finished|player|ato|cards` fills the store with a made-up
-/// picture, for looking at the screens in the simulator (`chat` opens the chat tab on it, in MainView).
+/// `NOTCHY_DEMO=sessions|approval|question|finished` fills the store with a made-up picture, for looking at
+/// the screens in the simulator (`chat` opens the chat tab on it, in MainView), and `ato|mattermost|player|services`
+/// adds the services: a message of one or the player on the island, or everything quiet with Mattermost in focus.
 /// Never in a Release build; nothing of it is sent anywhere.
 enum DemoSeed {
     @MainActor static func applyIfAsked() {
@@ -608,43 +665,7 @@ extension PhoneStore {
                 ], multiSelect: false),
             ])
         }
-        if ["player", "ato", "cards"].contains(mode) {
-            // The island's other cards: `player` puts the player on top, `ato` an Ato message, `cards` neither.
-            caps.formUnion([PhoneLinkServices.capNowPlaying, PhoneLinkServices.capInbox, PhoneLinkServices.capReplies,
-                            PhoneLinkServices.capAgenda])
-            nowPlaying = NowPlayingInfo(["title": "Marimush", "artist": "Demo Artist", "appName": "Spotify", "playing": true,
-                                         "position": 47, "duration": 214, "rate": 1, "at": now.timeIntervalSince1970 * 1000,
-                                         "skipBack": 15, "skipForward": 15])
-            func message(_ id: String, _ source: String, _ sender: String, _ channel: String?, _ text: String,
-                         _ ago: Double, read: Bool = false, kind: String = "directMessage") -> [String: Any] {
-                var m: [String: Any] = ["id": id, "source": source, "kind": kind, "sender": sender, "text": text,
-                                        "at": (now.timeIntervalSince1970 - ago) * 1000, "read": read, "canReply": true]
-                if let channel { m["channel"] = channel }
-                return m
-            }
-            inbox = InboxInfo(["sources": ["mattermost", "ato"], "unread": ["ato": 2, "mattermost": 1],
-                               "messages": [
-                                message("a1", "ato", "Academia Fit", nil, "Oi! O app não está abrindo o check-in hoje, conseguem ver?", 120),
-                                message("m1", "mattermost", "Ana", "suporte", "Alguém pode revisar o PR do link do celular?", 600, kind: "channel"),
-                                message("a2", "ato", "Studio Move", nil, "Obrigada pelo retorno 🙏", 3600),
-                                message("m2", "mattermost", "Bruno", nil, "Fechado, até amanhã", 7200, read: true),
-                               ]])
-            let start = Calendar.current.date(bySettingHour: 14, minute: 0, second: 0, of: now) ?? now
-            func meeting(_ id: String, _ dept: String, _ stage: String, _ offset: Double, _ title: String, _ code: String?) -> [String: Any] {
-                var m: [String: Any] = ["id": id, "department": dept, "stage": stage,
-                                        "start": (start.timeIntervalSince1970 + offset) * 1000,
-                                        "end": (start.timeIntervalSince1970 + offset + 3600) * 1000,
-                                        "title": title, "attempt": 1, "attemptState": "confirmed", "meetingState": "scheduled"]
-                if let code { m["publicId"] = code }
-                return m
-            }
-            agenda = AgendaInfo(["status": "ready", "updatedAt": now.timeIntervalSince1970 * 1000, "meetings": [
-                meeting("x1", "onboarding", "connection", 0, "Academia Fit", "GM3941"),
-                meeting("x2", "backoffice", "contact", 7200, "Studio Move", nil),
-            ]])
-            home = HomeInfo(content: mode == "player" ? .automatic : .claudeCode, focus: mode == "ato" ? "integration_ato" : nil,
-                            showsPlayer: mode == "player", source: mode == "ato" ? .ato : nil)
-        }
+        if ["ato", "mattermost", "player", "services"].contains(mode) { seedServices(mode, now: now) }
         if mode == "chat" {
             chatModels = [ChatModel(id: "anthropic/claude-sonnet-5-5", provider: "anthropic", label: "Anthropic · claude-sonnet-5-5")]
             chatModelId = chatModels.first?.id
@@ -653,6 +674,59 @@ extension PhoneStore {
                 ChatEntry(id: "1", role: .assistant, text: "Claude Code is **running the tests** in `windows-atoll-`. It edited two files so far:\n\n- `LinkClient.swift` +42 −7\n- `PhoneStore.swift`, new"),
             ]
         }
+    }
+
+    /// The services' pills, a song, a few messages and two meetings. The characters are ones anybody can pick on the
+    /// Mac; WhatsApp is not connected, for the look of it.
+    private func seedServices(_ mode: String, now: Date) {
+        let quiet = mode == "services"
+        offered = [PhoneLinkServices.capNowPlaying, PhoneLinkServices.capInbox, PhoneLinkServices.capReplies, PhoneLinkServices.capAgenda]
+        caps.formUnion(offered)
+        sessions = quiet ? [] : Array(sessions.prefix(1))
+        func pill(_ id: String, _ name: String, _ color: String, _ character: MochiCharacter, waits: Bool = false,
+                  presence: PillPresence = .awake, link: PillLink? = .connected) -> PillInfo {
+            PillInfo(id: id, name: name, color: color, state: waits && !quiet ? .question : .idle, presence: presence, link: link,
+                     character: character)
+        }
+        pills = [
+            pill(PillPresenceRules.music, "Now Playing", "#FA2D48", MochiCharacter(accessory: .sprout, eye: .glossy, shape: .heart),
+                 presence: quiet ? .asleep : .awake, link: nil),
+            pill("integration_mattermost", "Mattermost", "#1B6FF3", MochiCharacter(accessory: .beret, eye: .sleepy, shape: .fluffy), waits: true),
+            pill("integration_ato", "Ato", "#1B2FEB", MochiCharacter(), waits: true),
+            pill("integration_whatsapp", "WhatsApp", "#25D366", MochiCharacter(accessory: .crown, eye: .glossy, shape: .boxy),
+                 presence: .offline, link: .down),
+        ]
+        home = HomeInfo(focus: mode == "ato" ? "integration_ato" : "integration_mattermost", showsPlayer: mode == "player",
+                        source: MessageSource(rawValue: mode))
+        guard !quiet else { return }
+        nowPlaying = NowPlayingInfo(["title": "Marimush", "artist": "Demo Artist", "appName": "Spotify", "playing": true,
+                                     "position": 47, "duration": 214, "rate": 1, "at": now.timeIntervalSince1970 * 1000])
+        func message(_ id: String, _ source: String, _ sender: String, _ channel: String?, _ text: String, _ ago: Double,
+                     read: Bool = false) -> [String: Any] {
+            var m: [String: Any] = ["id": id, "source": source, "kind": channel == nil ? "directMessage" : "channel", "sender": sender,
+                                    "text": text, "at": (now.timeIntervalSince1970 - ago) * 1000, "read": read, "canReply": true]
+            if let channel { m["channel"] = channel }
+            return m
+        }
+        inbox = InboxInfo(["unread": ["ato": 2, "mattermost": 1], "messages": [
+            message("a1", "ato", "Studio Move", nil, "Hi! Check-in isn't opening on the app today, could you take a look?", 120),
+            message("m1", "mattermost", "Ana", "support", "Can someone review the phone link PR before lunch?", 600),
+            message("a2", "ato", "Fit Academy", nil, "Thanks for getting back to us 🙏", 3600),
+            message("m2", "mattermost", "Bruno", nil, "Deal, see you tomorrow", 7200, read: true),
+        ]])
+        let start = Calendar.current.date(bySettingHour: 14, minute: 0, second: 0, of: now) ?? now
+        func meeting(_ id: String, _ department: String, _ stage: String, _ offset: Double, _ title: String, _ code: String?) -> [String: Any] {
+            var m: [String: Any] = ["id": id, "department": department, "stage": stage, "title": title, "attempt": 1,
+                                    "start": (start.timeIntervalSince1970 + offset) * 1000,
+                                    "end": (start.timeIntervalSince1970 + offset + 3600) * 1000,
+                                    "attemptState": "confirmed", "meetingState": "scheduled"]
+            if let code { m["publicId"] = code }
+            return m
+        }
+        agenda = AgendaInfo(["status": "ready", "updatedAt": now.timeIntervalSince1970 * 1000, "meetings": [
+            meeting("x1", "onboarding", "connection", 0, "Fit Academy", "GM3941"),
+            meeting("x2", "backoffice", "contact", 7200, "Studio Move", nil),
+        ]])
     }
 }
 #endif

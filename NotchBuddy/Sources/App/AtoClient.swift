@@ -1397,24 +1397,14 @@ private extension String {
 // MARK: - Ato's face follows the connection
 
 extension AtoState {
-    /// The pill's state, unless Ato itself is not reachable — then it is
-    /// offline, whatever the pill says, and still thinking while it connects.
+    /// What Ato is doing on this Mac: its pill's state, or what its own
+    /// connection says when that is not up.
     ///
-    /// `presence` is what the mascot is being shown as (`PillPresence`). Once
-    /// that says offline, Ato stays offline through the retries too: the
-    /// client alternates "failed" and "connecting" while it backs off, and an
-    /// Ato that thought about it every few seconds said nothing useful.
-    ///
-    /// Here rather than beside `AtoState(_:)` in AtoBotView.swift, so that file
-    /// compiles on its own where there is no `AtoClient`: Notchy for iPhone
-    /// draws the same Ato.
+    /// Here rather than beside the rule it asks (`AtoState(_:link:presence:)`,
+    /// AtoBotView.swift), so that file compiles where there is no `AtoClient`:
+    /// Notchy for iPhone draws the same Ato.
     @MainActor
     static func current(_ state: BotState, presence: PillPresence = .awake) -> AtoState {
-        if presence == .offline { return .offline }
-        switch AtoClient.shared.state {
-        case .connected:              return AtoState(state)
-        case .connecting:             return .thinking
-        case .disconnected, .failed:  return .offline
-        }
+        AtoState(state, link: PillPresenceWatcher.link(AtoClient.shared.state), presence: presence)
     }
 }
