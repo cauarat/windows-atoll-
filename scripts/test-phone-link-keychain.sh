@@ -66,18 +66,22 @@ bash scripts/create-signing-identity.sh >"$WORK/creator.log" 2>&1 || { cat "$WOR
 # shellcheck source=scripts/signing.sh
 source scripts/signing.sh
 
+# Not called Notchy: a crash report is named after its process, and scripts/check-crashes.sh counts every
+# Notchy one as the app's. The item's list of applications has the bundle's name, so this changes nothing there.
+EXECUTABLE=notchy-link-test
+
 # A bundle of its own version: the Info.plist is sealed in the signature, so every version is a cdhash
 # of its own, as every release is. $1 the bundle, $2 the version, $3 "adhoc" for the old signature.
 build() {
   local app=$1 version=$2 how=${3:-}
   mkdir -p "$app/Contents/MacOS"
-  cp "$WORK/notchy" "$app/Contents/MacOS/Notchy"
+  cp "$WORK/notchy" "$app/Contents/MacOS/$EXECUTABLE"
   cat >"$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleIdentifier</key><string>$SERVICE</string>
-  <key>CFBundleExecutable</key><string>Notchy</string>
+  <key>CFBundleExecutable</key><string>$EXECUTABLE</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>$version</string>
 </dict></plist>
@@ -88,7 +92,7 @@ PLIST
     notchy_sign "$app" >"$WORK/sign.log" 2>&1 || { cat "$WORK/sign.log"; exit 1; }
   fi
 }
-run() { "$1/Contents/MacOS/Notchy" "$2" 2>&1; }
+run() { "$1/Contents/MacOS/$EXECUTABLE" "$2" 2>&1; }
 cdhash() { codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p'; }
 fingerprint() { sed -n 's/^OK \([0-9a-f]*\) .*/\1/p' <<<"$1"; }
 token() { sed -n 's/^OK [0-9a-f]* \([0-9a-f]*\) .*/\1/p' <<<"$1"; }
@@ -115,7 +119,7 @@ is "…and the same token" "$(token "$again")" "$FIRST_TOKEN"
 has "…and nothing to scan again" "$again" "replaced=false"
 is "TLS is served from that identity" "$(run "$V1" tls)" "TLS ok"
 is "one item holds it all" "$(run "$V1" items)" "phone-link.$(newest "$V1")"
-lacks "the log never holds the token or the key" "$(run "$V1" open)" "BEGIN\|[0-9a-f]\{64\}"
+lacks "the log never holds the token, the key or the certificate" "$out$again" "LEAK"
 
 # ── An update the user allows ────────────────────────────────────────────────
 N=$(newest "$V1")
@@ -168,6 +172,17 @@ out=$(run "$V1" open)
 has "a key that is not the certificate's: the link opens with new ones" "$out" "^OK .* replaced=true"
 has "…and the log says so" "$out" "the stored certificate and key make no identity"
 lacks "…the certificate is another" "$(fingerprint "$out")" "$THEN"
+
+# ── Names another program put there ──────────────────────────────────────────
+# Any program of this user can add an item under our service. The largest number an Int holds used to
+# overflow the count, and that crashed the link at every start.
+fresh_keychain
+security add-generic-password -A -s "$SERVICE" -a "phone-link.9223372036854775807" -w junk "$KEYCHAIN"
+security add-generic-password -A -s "$SERVICE" -a "phone-link.+7" -w junk "$KEYCHAIN"
+security add-generic-password -A -s "$SERVICE" -a "phone-link.x" -w junk "$KEYCHAIN"
+out=$(run "$V1" open)
+has "items with names we never make: the link opens" "$out" "^OK .* replaced=false"
+is "…and keeps finding its own" "$(fingerprint "$(run "$V1" open)")" "$(fingerprint "$out")"
 
 # ── A locked keychain ────────────────────────────────────────────────────────
 out=$(run "$V1" open); THEN=$(fingerprint "$out")

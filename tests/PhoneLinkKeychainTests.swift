@@ -134,6 +134,9 @@ enum PhoneLinkKeychainTests {
     static func report(_ result: Result<PhoneLinkSecrets, PhoneLinkSecrets.Failure>) {
         switch result {
         case .success(let s):
+            let secrets = [s.token, PhoneLinkProtocol.hex(s.identity.privateKey.rawRepresentation),
+                           PhoneLinkProtocol.hex(s.identity.certificateDER)]
+            if lines.contains(where: { line in secrets.contains { line.contains($0) } }) { print("LEAK") }
             print("OK \(s.identity.fingerprint.prefix(16)) \(PhoneLinkProtocol.sha256Hex(Data(s.token.utf8)).prefix(8)) replaced=\(s.replaced)")
         case .failure(let reason):
             print("FAILED \(reason)")

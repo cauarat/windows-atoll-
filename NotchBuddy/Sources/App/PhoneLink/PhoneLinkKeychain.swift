@@ -145,11 +145,17 @@ final class PhoneLinkKeychainStore: PhoneLinkSecretStore {
 
     // MARK: Items
 
+    /// Far more than one item per write will ever reach, and far from where counting on overflows: any
+    /// program of this user can add an item named like ours, and a name must not be able to crash Notchy.
+    static let highest = 1_000_000_000
+
     static func account(_ number: Int) -> String { "phone-link.\(number)" }
 
+    /// nil for a name that is not one this makes: what another program put there is not read or counted.
     static func number(_ account: String) -> Int? {
-        guard account.hasPrefix("phone-link.") else { return nil }
-        return Int(account.dropFirst("phone-link.".count))
+        guard account.hasPrefix("phone-link."), let number = Int(account.dropFirst("phone-link.".count)),
+              (1...highest).contains(number), account == Self.account(number) else { return nil }
+        return number
     }
 
     /// The accounts of the link's items, oldest first. Attributes only: this never asks.
