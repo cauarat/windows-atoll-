@@ -141,11 +141,6 @@ final class PhoneLinkService: ObservableObject {
     private var server: PhoneLinkServer?
     private var identity: PhoneLinkMacIdentity?
     private var cancellable: AnyCancellable?
-    /// The island's other cards: the player, the messages, the Agenda, Home.
-    private var cardsCancellable: AnyCancellable?
-    /// The cover last turned into JPEG, so a track's cover is made smaller once, not on every change.
-    private var lastArtwork: NSImage?
-    private var lastArtworkJPEG: Data?
     private let store = PhoneLinkKeychainStore()
 
     nonisolated static func log(_ message: String) {
@@ -278,6 +273,11 @@ final class PhoneLinkService: ObservableObject {
             }
         observeCards()
     }
+
+    private var cardsCancellable: AnyCancellable?
+    /// The cover last turned into JPEG, so a track's cover is made smaller once, not on every change.
+    private var lastArtwork: NSImage?
+    private var lastArtworkJPEG: Data?
 
     /// The same, for the island's other cards. Still event driven: a song playing on sends nothing until
     /// something about it changes (the phone moves the scrubber itself).

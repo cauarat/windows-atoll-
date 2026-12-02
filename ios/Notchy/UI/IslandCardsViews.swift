@@ -561,6 +561,7 @@ struct MessageListSheet: View {
     var pill: PillInfo
     @ObservedObject private var store = PhoneStore.shared
     @State private var opened: InboxItem?
+    @State private var detent: PresentationDetent = .medium
 
     var body: some View {
         let now = store.pills.first { $0.id == pill.id } ?? pill
@@ -609,7 +610,16 @@ struct MessageListSheet: View {
                 MessageDetailView(item: item)
             }
         }
-        .presentationDetents([.medium, .large])
+        .overlay(alignment: .bottom) {
+            // Pulled all the way up, the sheet covers the island and the line under it: a reply that did not go has to
+            // be seen from here too.
+            if detent == .large, let toast = store.toast {
+                Toast(text: toast)
+                    .padding(.bottom, 24)
+                    .transition(.opacity)
+            }
+        }
+        .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
         .presentationBackground(.black)
     }

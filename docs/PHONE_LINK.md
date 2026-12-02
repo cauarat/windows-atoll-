@@ -12,7 +12,7 @@ team; Notchy's Mac build is ad-hoc signed, so both phones use this link.
 | Side | Code |
 |---|---|
 | Mac (server) | `NotchBuddy/Sources/App/PhoneLink/`, tests in `tests/PhoneLinkTests.swift` (`scripts/test-phone-link.sh`) |
-| iPhone (client) | `ios/Notchy/Link/`; the Mac's lines through the iPhone's parser: `tests/PhoneCardsTests.swift` (`scripts/test-phone-cards.sh`) |
+| iPhone (client) | `ios/Notchy/Link/` |
 | Android (client) | `android/app/src/main/kotlin/com/cauarati/notchy/link/` |
 | Windows/Linux (server) | not yet: Coucou's `windows/src-tauri/src/phone_link/` is the one to port |
 
@@ -126,9 +126,9 @@ still understands).
 Everything the island shows besides the agents, so a phone draws the same thing: the service pills and
 their Mochis, the player, the messages from Ato, Mattermost and WhatsApp, today's Agenda, and what Home
 holds. The Mac side is `PhoneLinkServices.swift` (the lines, tested by `scripts/test-phone-link.sh`); the
-iPhone side is `ios/Notchy/Link/IslandCards.swift`. Each line replaces the previous one of its type and is
-sent again only when something in it changed; a phone that connects gets the current one of each, `pills`
-first.
+iPhone side is `ios/Notchy/Link/IslandCards.swift`, and `scripts/test-phone-cards.sh` feeds it the Mac's own
+lines. Each line replaces the previous one of its type and is sent again only when something in it changed; a
+phone that connects gets the current one of each, `pills` first.
 
 | Direction | `type` | fields | cap |
 |---|---|---|---|

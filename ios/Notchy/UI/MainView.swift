@@ -225,12 +225,7 @@ struct MainView: View {
     /// reaches up to the status bar, it rides over the header's empty middle instead.
     private func toastView(_ toast: String, _ geo: GeometryProxy) -> some View {
         let gap = measured + 12
-        return Text(verbatim: toast)
-            .font(.system(size: 12.5, weight: .medium))
-            .foregroundColor(IslandPalette.text)
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(Capsule().fill(Color(hex: "#1D1F23")))
-            .overlay(Capsule().stroke(Color.white.opacity(0.06)))
+        return Toast(text: toast)
             .padding(place == .top ? .top : .bottom, place == .top ? gap : min(gap, max(0, geo.size.height - 52)))
             .transition(.move(edge: place == .top ? .top : .bottom).combined(with: .opacity))
     }
