@@ -17,8 +17,18 @@ struct PhoneBotView: View {
     var paused = false
     /// Each change is a happy emote, as the Mac's island gives one when it is taken up to be carried.
     var cheer = 0
+    /// Ato's own mascot in Mochi's place, doing this, moved by the same engine as the island moves it
+    /// (BotCanvasView); nil for everybody else, who is a Mochi.
+    var ato: AtoState? = nil
+    /// Dancing along, as the island's Mochi does while music plays.
+    var dancing = false
+    /// Whether he greets when he first shows. Not when he comes back to a card that went without him.
+    var greets = true
 
     @StateObject private var engine = BotEngine()
+    /// The big Ato plays its gestures at rest, a mini one does not, as on the island.
+    @StateObject private var bigAto = AtoBotDriver(lively: true)
+    @StateObject private var miniAto = AtoBotDriver(lively: false)
     @State private var look: CGPoint = .zero
     @State private var greeted = false
 
@@ -33,10 +43,16 @@ struct PhoneBotView: View {
                 engine.particleOverhang = particleOverhang
                 engine.bodyColor = color.flatMap(cgColorFromHex)
                 engine.character = character
+                engine.setDancing(dancing)
                 engine.update(dt: dt)
                 var ctx = context
                 engine.applyDance(&ctx, size: size)
-                if mini {
+                if let ato {
+                    let frame = (mini ? miniAto : bigAto).frame(now: now, state: ato, reaction: AtoReaction.from(engine))
+                    AtoBotView.draw(frame, in: ctx, size: size, overhang: mini ? 0 : particleOverhang,
+                                    festive: engine.character.festive, time: now)
+                    engine.drawParticlesOnly(context: ctx, size: size)
+                } else if mini {
                     engine.draw(context: ctx, size: size)
                 } else {
                     engine.drawHandsBehind(context: ctx, size: size)
@@ -53,7 +69,7 @@ struct PhoneBotView: View {
         .onAppear {
             engine.isMini = mini
             engine.setState(state, force: true)
-            if !mini && !greeted {
+            if !mini && !greeted && greets {
                 greeted = true
                 engine.greet()
             }
@@ -122,6 +138,9 @@ struct SizedMochi: View {
     var glow = true
     var interactive = true
     var cheer = 0
+    var ato: AtoState? = nil
+    var dancing = false
+    var greets = true
 
     var body: some View {
         let canvas = diameter / 0.6
@@ -129,7 +148,7 @@ struct SizedMochi: View {
         ZStack {
             if glow { BotGlow(state: state, diameter: diameter) }
             PhoneBotView(state: state, color: color, character: character, particleOverhang: overhang, interactive: interactive,
-                         cheer: cheer)
+                         cheer: cheer, ato: ato, dancing: dancing, greets: greets)
                 .frame(width: canvas, height: canvas + overhang)
                 .offset(y: -overhang / 2)
         }
@@ -137,15 +156,43 @@ struct SizedMochi: View {
     }
 }
 
-/// A pill's little Mochi, as in the island's pill column (MiniBotCanvasView).
+/// A pill's little Mochi, as in the island's pill column (MiniBotCanvasView). `size` is the canvas; his body is 0.6 of it.
 struct MiniMochi: View {
     var state: BotState
     var color: String?
     var character: MochiCharacter
     var size: CGFloat = 30
+    var ato: AtoState? = nil
+    var dancing = false
 
     var body: some View {
-        PhoneBotView(state: state, color: color, character: character, mini: true, interactive: false)
+        PhoneBotView(state: state, color: color, character: character, mini: true, interactive: false, ato: ato, dancing: dancing)
             .frame(width: size, height: size)
+    }
+}
+
+// MARK: - A service's Mochi
+
+extension PillInfo {
+    /// Ato is its own mascot and not a Mochi: what that one is doing, and nil for everybody else.
+    var ato: AtoState? {
+        source == .ato ? AtoState(state, link: link ?? .connected, presence: presence) : nil
+    }
+}
+
+extension SizedMochi {
+    /// The Mochi of a service's pill, as big as the island draws the one it wears: its own character and colour, asleep
+    /// with its pill, faded while its service cannot be reached — and Ato as Ato.
+    init(_ pill: PillInfo, diameter: CGFloat, cheer: Int = 0, greets: Bool = true) {
+        self.init(state: pill.shownState, color: pill.bodyColor, character: pill.character, diameter: diameter,
+                  cheer: cheer, ato: pill.ato, greets: greets)
+    }
+}
+
+extension MiniMochi {
+    /// The same Mochi, small.
+    init(_ pill: PillInfo, size: CGFloat, dancing: Bool = false) {
+        self.init(state: pill.shownState, color: pill.bodyColor, character: pill.character, size: size,
+                  ato: pill.ato, dancing: dancing)
     }
 }

@@ -269,13 +269,16 @@ extension AtoState {
     /// that says offline, Ato stays offline through the retries too: the
     /// client alternates "failed" and "connecting" while it backs off, and an
     /// Ato that thought about it every few seconds said nothing useful.
-    @MainActor
-    static func current(_ state: BotState, presence: PillPresence = .awake) -> AtoState {
-        if presence == .offline { return .offline }
-        switch AtoClient.shared.state {
-        case .connected:              return AtoState(state)
-        case .connecting:             return .thinking
-        case .disconnected, .failed:  return .offline
+    ///
+    /// No `AtoClient` here: this file is also compiled into Notchy for iPhone,
+    /// which hears the two from the computer and draws the same Ato.
+    /// `AtoState.current` (AtoClient.swift) asks with this Mac's own client.
+    init(_ state: BotState, link: PillLink, presence: PillPresence) {
+        if presence == .offline { self = .offline; return }
+        switch link {
+        case .connected:  self.init(state)
+        case .connecting: self = .thinking
+        case .down:       self = .offline
         }
     }
 }

@@ -289,6 +289,11 @@ enum PhoneLinkIncoming: Equatable {
     case chatSend(id: String, model: String, text: String)
     case chatCancel(id: String)
     case chatReset
+    /// The island's other cards (Notchy additions, PhoneLinkServices.swift): a player button (cap `nowPlaying`),
+    /// a message read on the phone (cap `inbox`), a reply typed there (cap `replies`).
+    case media(action: String, time: Double?)
+    case markRead(id: String)
+    case reply(id: String, replyId: String, text: String)
     /// A well-formed message of a type this version ignores (unknown types are ignored, by contract).
     case other(type: String)
 
@@ -319,6 +324,16 @@ enum PhoneLinkIncoming: Equatable {
             guard let id = object["id"] as? String, PhoneLinkProtocol.isChatId(id) else { return .other(type: type) }
             return .chatCancel(id: id)
         case "chatReset": return .chatReset
+        case "media":
+            guard let action = object["action"] as? String else { return .other(type: type) }
+            return .media(action: action, time: (object["time"] as? NSNumber)?.doubleValue)
+        case "markRead":
+            guard let id = object["id"] as? String else { return .other(type: type) }
+            return .markRead(id: id)
+        case "reply":
+            guard let id = object["id"] as? String, let replyId = object["replyId"] as? String,
+                  PhoneLinkProtocol.isChatId(replyId) else { return .other(type: type) }
+            return .reply(id: id, replyId: replyId, text: object["text"] as? String ?? "")
         default:
             return .other(type: type)
         }

@@ -28,12 +28,20 @@ final class PhoneLinkDefaultsFeatures: PhoneLinkFeatures, @unchecked Sendable {
     static let answersKey = "phoneLinkAnswers"
     static let diffsKey = "phoneLinkDiffs"
     static let chatKey = "phoneLinkChat"
+    static let nowPlayingKey = "phoneLinkNowPlaying"
+    static let inboxKey = "phoneLinkInbox"
+    static let repliesKey = "phoneLinkReplies"
+    static let agendaKey = "phoneLinkAgenda"
 
     func details() -> Bool { UserDefaults.standard.bool(forKey: Self.detailsKey) }
     func answers() -> Bool { UserDefaults.standard.bool(forKey: Self.answersKey) }
     func usage() -> Bool { false }
     func diffs() -> Bool { UserDefaults.standard.bool(forKey: Self.diffsKey) }
     func chat() -> Bool { UserDefaults.standard.bool(forKey: Self.chatKey) }
+    func nowPlaying() -> Bool { UserDefaults.standard.bool(forKey: Self.nowPlayingKey) }
+    func inbox() -> Bool { UserDefaults.standard.bool(forKey: Self.inboxKey) }
+    func replies() -> Bool { UserDefaults.standard.bool(forKey: Self.repliesKey) }
+    func agenda() -> Bool { UserDefaults.standard.bool(forKey: Self.agendaKey) }
 }
 
 // MARK: Host
@@ -69,6 +77,52 @@ final class PhoneLinkAppHost: PhoneLinkHost, @unchecked Sendable {
         Task { @MainActor in
             let diff = AppState.shared.sessionDiffs[pillId]?.first { $0.id == fileId }
             reply(diff.map(PhoneLinkService.diff(from:)))
+        }
+    }
+
+    /// The player's buttons, as the island's own card presses them.
+    func media(action: String, time: Double?) {
+        Task { @MainActor in
+            let music = MusicController.shared
+            switch action {
+            case "toggle": music.playPause()
+            case "next": music.nextTrack()
+            case "previous": music.previousTrack()
+            case "seek": if let time { music.seek(to: time) }
+            case "skip": if let time { music.skip(by: time) }
+            default: break
+            }
+        }
+    }
+
+    /// As the xmark on the message's row does.
+    func markRead(id: String) {
+        Task { @MainActor in MessageInbox.shared.markRead(id) }
+    }
+
+    /// As the island's reply box sends one: through `MessageInbox.reply`, which marks the message read.
+    func reply(messageId: String, text: String, reply: @escaping @Sendable (String?) -> Void) {
+        Task { @MainActor in
+            // The last thing a source said outlives the history, and the phone shows it as Home does.
+            let inbox = MessageInbox.shared
+            guard let message = inbox.messages.first(where: { $0.id == messageId })
+                    ?? inbox.lastBySource.values.first(where: { $0.id == messageId }) else {
+                reply("gone")
+                return
+            }
+            guard let conversation = message.conversationID, !conversation.isEmpty, message.source.supportsReply else {
+                reply("no_conversation")
+                return
+            }
+            do {
+                try await MessageInbox.shared.reply(to: message, text: text)
+                // Never what was written.
+                PhoneLinkService.log("replied to a \(message.source.rawValue) message from the phone")
+                reply(nil)
+            } catch {
+                PhoneLinkService.log("a reply from the phone to \(message.source.rawValue) failed")
+                reply("failed")
+            }
         }
     }
 }
@@ -140,6 +194,10 @@ final class PhoneLinkService: ObservableObject {
 
     private func stop() {
         cancellable = nil
+        cardsCancellable = nil
+        lastArtwork = nil
+        lastArtworkJPEG = nil
+        sentInbox = nil
         server?.stop()
         server = nil
         hub = nil
@@ -194,6 +252,7 @@ final class PhoneLinkService: ObservableObject {
 
     /// A switch changed: phones reconnect once, to be told what is offered now.
     func switchesChanged() {
+        publishCards()
         hub?.kickAll(code: "closed", message: "settings changed")
         if !PhoneLinkDefaultsFeatures().chat() { PhoneLinkChatService.shared.reset() }
     }
@@ -208,12 +267,50 @@ final class PhoneLinkService: ObservableObject {
             s.$pendingApproval.map { _ in () }.eraseToAnyPublisher(),
             s.$pendingQuestion.map { _ in () }.eraseToAnyPublisher(),
             s.$pillCharacters.map { _ in () }.eraseToAnyPublisher(),
+            s.$defaultCharacter.map { _ in () }.eraseToAnyPublisher(),
         ]
         // @Published sends before the property changes: the debounce lets the value settle, and it is read back.
         cancellable = Publishers.MergeMany(sources)
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .sink { [weak self] in
                 MainActor.assumeIsolated { self?.publish() }
+            }
+        observeCards()
+    }
+
+    private var cardsCancellable: AnyCancellable?
+    /// The cover last turned into JPEG, so a track's cover is made smaller once, not on every change.
+    private var lastArtwork: NSImage?
+    private var lastArtworkJPEG: Data?
+    /// The messages the last `inbox` line was made of: an agent's step or a song changes nothing about them, and
+    /// fifty messages are not cleaned and written out again for it.
+    private var sentInbox: (messages: [InboxMessage], last: [MessageSource: InboxMessage])?
+
+    /// The same, for the island's other cards. Still event driven: a song playing on sends nothing until
+    /// something about it changes (the phone moves the scrubber itself).
+    private func observeCards() {
+        let s = AppState.shared
+        let music = MusicController.shared
+        let inbox = MessageInbox.shared
+        let agenda = AgendaClient.shared
+        func void<P: Publisher>(_ p: P) -> AnyPublisher<Void, Never> where P.Failure == Never {
+            p.map { _ in () }.eraseToAnyPublisher()
+        }
+        let sources: [AnyPublisher<Void, Never>] = [
+            void(NowPlayingController.shared.$playbackState),
+            void(music.$trackTitle), void(music.$artist), void(music.$artwork),
+            void(music.$sourceBundleIdentifier), void(music.$showingChristmas),
+            void(s.$musicPlaying), void(s.$musicHasTrack), void(s.$homeContent), void(s.$focusId),
+            void(s.$activeIntegrations), void(s.$skipBackSeconds), void(s.$skipForwardSeconds),
+            void(s.$pillPresence), void(MattermostClient.shared.$state), void(AtoClient.shared.$state),
+            void(WhatsAppWebController.shared.$state),
+            void(inbox.$messages), void(inbox.$lastBySource), void(inbox.$lastSource),
+            void(agenda.$meetings), void(agenda.$status), void(agenda.$lastUpdated),
+        ]
+        cardsCancellable = Publishers.MergeMany(sources)
+            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
+            .sink { [weak self] in
+                MainActor.assumeIsolated { self?.publishCards() }
             }
     }
 
@@ -223,6 +320,133 @@ final class PhoneLinkService: ObservableObject {
         let now = PhoneLinkProtocol.nowMs()
         hub.publish(sessions: Self.sessions(from: state.tasks, state: state), approval: state.pendingApproval.flatMap(Self.approval(from:)), now: now)
         hub.publishQuestion(state.pendingQuestion.flatMap(Self.question(from:)), now: now)
+        publishCards()
+    }
+
+    /// The pills, the player, the messages, the Agenda and Home, as the island has them now. The hub sends only what
+    /// changed, and only to the phones that were offered it; what a switch keeps from the phone never gets that far.
+    private func publishCards() {
+        guard let hub else { return }
+        let on = PhoneLinkDefaultsFeatures()
+        let state = AppState.shared
+        let music = MusicController.shared
+        let now = PhoneLinkProtocol.nowMs()
+
+        hub.publishPills(Self.pills(state: state, hasTrack: music.trackTitle != nil))
+
+        if on.nowPlaying(), let title = music.trackTitle, !title.isEmpty {
+            let jpeg = artworkJPEG(music.artwork)
+            hub.publishArtwork(jpeg)
+            let playing = music.isPlaying
+            let rate = music.showingChristmas ? 1 : NowPlayingController.shared.playbackState.playbackRate
+            hub.publishNowPlaying(PhoneNowPlayingIn(
+                app: music.sourceBundleIdentifier, appName: music.sourceName, title: title,
+                artist: music.artist ?? "", album: music.album ?? "", playing: playing,
+                position: music.elapsed, duration: music.duration, rate: playing ? (rate > 0 ? rate : 1) : 0, at: now,
+                artworkId: jpeg.map(PhoneLinkServices.artworkId),
+                skipBack: state.skipBackSeconds, skipForward: state.skipForwardSeconds))
+        } else {
+            hub.publishNowPlaying(nil)
+        }
+
+        let inbox = MessageInbox.shared
+        let held = on.inbox() ? inbox.messages : [], last = on.inbox() ? inbox.lastBySource : [:]
+        let same = sentInbox.map { $0.messages == held && $0.last == last } ?? false
+        if !same {
+            sentInbox = (held, last)
+            hub.publishInbox(PhoneInboxIn(messages: Self.messages(held, last: last)))
+        }
+
+        hub.publishAgenda(on.agenda() ? Self.agenda() : nil)
+
+        // What Home shows: the island's own decision, so the phone draws the same card without a rule of its own.
+        let focus = state.focusTask?.id
+        var source = inbox.homeMessage?.source
+        if state.homeContent == .claudeCode, let focus,
+           let focused = MessageSource.allCases.first(where: { $0.pillID == focus }), inbox.lastBySource[focused] != nil {
+            source = focused
+        }
+        hub.publishHome(PhoneHomeIn(focus: focus, showsPlayer: state.homeShowsPlayer, source: source?.rawValue))
+    }
+
+    /// The cover as a small JPEG: 300 px on its long side, smaller if that is still too large to send.
+    private func artworkJPEG(_ image: NSImage?) -> Data? {
+        guard let image else {
+            lastArtwork = nil
+            lastArtworkJPEG = nil
+            return nil
+        }
+        if image === lastArtwork { return lastArtworkJPEG }
+        lastArtwork = image
+        var jpeg = Self.jpeg(image, side: 300, quality: 0.7)
+        if let j = jpeg, j.count > PhoneLinkServices.maxArtworkBytes { jpeg = Self.jpeg(image, side: 180, quality: 0.6) }
+        lastArtworkJPEG = jpeg
+        return jpeg
+    }
+
+    private static func jpeg(_ image: NSImage, side: CGFloat, quality: Double) -> Data? {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil), cg.width > 0, cg.height > 0 else { return nil }
+        let scale = min(1, side / CGFloat(max(cg.width, cg.height)))
+        let w = max(1, Int((CGFloat(cg.width) * scale).rounded())), h = max(1, Int((CGFloat(cg.height) * scale).rounded()))
+        guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let scaled = context.makeImage() else { return nil }
+        return NSBitmapImageRep(cgImage: scaled).representation(using: .jpeg, properties: [.compressionFactor: quality])
+    }
+
+    /// A message as the phone gets it: what the island's row and card show, never a link or a file's contents.
+    static func message(from m: InboxMessage) -> PhoneMessageIn {
+        PhoneMessageIn(id: m.id, source: m.source.rawValue, kind: m.kind.rawValue, sender: m.sender, channel: m.channel,
+                       text: m.body, at: PhoneLinkServices.ms(m.timestamp), read: m.isRead,
+                       audio: m.audio != nil, photo: m.photo != nil, files: m.files.count,
+                       canReply: !(m.conversationID ?? "").isEmpty && m.source.supportsReply)
+    }
+
+    /// What the island holds, and the last thing each source said when that has outlived its history: Home still shows
+    /// it. No longer among the messages, it is not waiting for anything, whatever it was when it was put aside.
+    static func messages(_ held: [InboxMessage], last: [MessageSource: InboxMessage]) -> [PhoneMessageIn] {
+        let outlived = last.values.filter { last in !held.contains { $0.id == last.id } }
+        return held.map(message(from:)) + outlived.map {
+            var m = message(from: $0)
+            m.read = true
+            return m
+        }
+    }
+
+    /// The island's service pills, in its own order, each as its mascot is drawn right now: the character and colour it
+    /// wears, whether it is awake, whether its service answers. The player can be used with its pill switched off, so
+    /// while a track is loaded its pill comes along for the Mochi on the cover.
+    static func pills(state: AppState, hasTrack: Bool) -> [PhonePillIn] {
+        PillCatalog.available.filter { $0.category == .service }.compactMap { pill in
+            let task = state.tasks.first { $0.id == pill.id }
+            guard task != nil || (hasTrack && pill.id == PillPresenceRules.music) else { return nil }
+            return PhonePillIn(id: pill.id, name: pill.name, color: pill.color, state: (task?.state ?? .idle).rawValue,
+                               presence: state.presence(of: pill.id), link: PillPresenceWatcher.shared.link(of: pill.id),
+                               character: character(state.character(for: pill.id)))
+        }
+    }
+
+    /// Today's meetings, or nil while the Agenda is off.
+    static func agenda() -> PhoneAgendaIn? {
+        guard AgendaSettings.enabled else { return nil }
+        let client = AgendaClient.shared
+        let status: String
+        switch client.status {
+        case .off: status = "off"
+        case .signedOut: status = "signedOut"
+        case .loading: status = "loading"
+        case .ready: status = "ready"
+        case .noPanelAccess: status = "noPanelAccess"
+        case .failed: status = "failed"
+        }
+        let meetings = client.meetings.map { m in
+            PhoneMeetingIn(id: m.attemptID, department: m.department.rawValue, stage: m.stageKey,
+                           start: PhoneLinkServices.ms(m.start), end: PhoneLinkServices.ms(m.end), title: m.title,
+                           publicId: m.publicID, attempt: m.attemptSequence, attemptState: m.attemptState, meetingState: m.meetingState)
+        }
+        return PhoneAgendaIn(status: status, meetings: meetings, updatedAt: client.lastUpdated.map(PhoneLinkServices.ms))
     }
 
     // MARK: Mapping (AppState → the phone's picture)

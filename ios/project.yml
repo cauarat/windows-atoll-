@@ -81,6 +81,20 @@ targets:
         group: From the Mac
       - path: ../NotchBuddy/Sources/App/PhoneLink/PhoneLinkProtocol.swift
         group: From the Mac
+      - path: ../NotchBuddy/Sources/App/PhoneLink/PhoneLinkServices.swift
+        group: From the Mac
+      # The island's other cards: who sleeps and who is offline, Ato's mascot as the island draws it, and the
+      # Agenda's rules (phase, labels), so the phone shows a service's Mochi and a meeting exactly as the Mac does.
+      - path: ../NotchBuddy/Sources/App/PillPresence.swift
+        group: From the Mac
+      - path: ../NotchBuddy/Sources/App/AtoBot.swift
+        group: From the Mac
+      - path: ../NotchBuddy/Sources/App/AtoBotView.swift
+        group: From the Mac
+      - path: ../NotchBuddy/Sources/App/AtoLogo.swift
+        group: From the Mac
+      - path: ../NotchBuddy/Sources/App/AgendaRules.swift
+        group: From the Mac
       - path: ../NotchBuddy/Resources/sounds
         type: folder
         buildPhase: resources

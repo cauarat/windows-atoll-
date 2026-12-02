@@ -1393,3 +1393,18 @@ private extension String {
         return trimmed.isEmpty ? nil : trimmed
     }
 }
+
+// MARK: - Ato's face follows the connection
+
+extension AtoState {
+    /// What Ato is doing on this Mac: its pill's state, or what its own
+    /// connection says when that is not up.
+    ///
+    /// Here rather than beside the rule it asks (`AtoState(_:link:presence:)`,
+    /// AtoBotView.swift), so that file compiles where there is no `AtoClient`:
+    /// Notchy for iPhone draws the same Ato.
+    @MainActor
+    static func current(_ state: BotState, presence: PillPresence = .awake) -> AtoState {
+        AtoState(state, link: PillPresenceWatcher.link(AtoClient.shared.state), presence: presence)
+    }
+}
