@@ -63,7 +63,7 @@ import { ChristmasMusic, mediaCommand } from "./christmasMusic";
 import type { RingDo } from "../core/appRing/protocol";
 import { NowPlayingControls } from "../views/nowplaying";
 import { Composer } from "./composer";
-import { writesOnCard } from "../core/compose";
+import { holdsCard, writesOnCard } from "../core/compose";
 import * as VoiceNote from "./voiceNote";
 import { isFestiveSeason } from "../mochi/character";
 import { t } from "../core/i18n";
@@ -313,6 +313,8 @@ export class Island {
   private pages!: PageHost;
   /** The reply field has the cursor: what `setPinned` was last told. */
   private fieldHeld = false;
+  /** Words are on the card for writing to somebody — `AppState.composeHasDraft`. */
+  private draftHeld = false;
   /**
    * Set while `dropCaret` takes the caret out of a view that has gone: the
    * field it was in is letting go because its card went, not because the
@@ -524,6 +526,8 @@ export class Island {
         }
         State.notify();
       },
+      noteDraft: (words) => this.noteDraft(words),
+      awaitPointer: () => this.waitForPointerAgain(),
       blip: () => Sound.play("blip"),
     };
 
@@ -766,6 +770,8 @@ export class Island {
     if (prev === "expanded") {
       Sound.play("close");
       State.isPinned = false;
+      // The words go with the card they were on.
+      this.draftHeld = false;
       void Bridge.focusWindow(false);
       // The pages lie over the island's cards, so they go before it starts to
       // fold. Here rather than in `collapse()` because this covers every route
@@ -887,7 +893,9 @@ export class Island {
     // nothing else holds the card while someone talks into it. Listening to a
     // voice message, for the same reason: a click, not a focus, and the card
     // folding would cut it off. And a screen, which is somewhere the user went.
-    return this.fieldHeld || State.pickingFile
+    //
+    // Writing to somebody is held by the words instead (`holdsCard`).
+    return holdsCard(State.isComposing, this.draftHeld, this.fieldHeld) || State.pickingFile
       || State.replyAttachments.length > 0
       || State.recordingSince !== null
       || VoicePlayer.busy()
@@ -2373,14 +2381,47 @@ export class Island {
    * outside it, and the pointer that clicked is not on the card it opened.
    * `HoverGate` holds the card until the pointer has been on it; without that
    * the next poll read a leave and folded it at once.
+   *
+   * A card for writing to somebody waits for more than that: it stays until the
+   * pointer has come to it and gone with nothing written, however long that
+   * takes, and words on it hold it past then (`holdsCard`).
    */
   private openFromTab(view: IslandViewName | null) {
     if (!State.settings.enabled || this.carry) return;
     this.setPickerOpen(false);
-    if (this.fsm.state !== "home") this.fsm.click();
+    this.fsm.requested();
+    // Whatever was counting down was the card this one replaces.
+    this.homeCollapseAt = null;
     if (view) this.setView(view);
-    // `fsm.click()` expands synchronously, through `onTransition`.
-    if (State.mode === "expanded") this.hoverGate.afterClickOpen();
+    // `fsm.requested()` expands synchronously, through `onTransition`.
+    if (State.mode === "expanded") this.hoverGate.afterClickOpen(State.isComposing);
+  }
+
+  /**
+   * The card being written on starts waiting for the pointer again: it was just
+   * addressed to somebody picked on it, or its words were taken back. Either
+   * one can shrink the card out from under a pointer that has not gone
+   * anywhere, and neither is the user leaving.
+   */
+  private waitForPointerAgain() {
+    if (!State.isComposing) return;
+    this.fsm.requested();
+    this.homeCollapseAt = null;
+    this.hoverGate.afterClickOpen(true);
+  }
+
+  /**
+   * What is written on the card for writing to somebody. Words hold it, and pin
+   * it against an Escape meant for another card; taken back to nothing, it goes
+   * back to waiting for the pointer, as it did when it opened.
+   */
+  private noteDraft(words: string) {
+    const had = this.draftHeld;
+    this.draftHeld = words.length > 0;
+    State.isPinned = this.draftHeld;
+    this.fsm.pinned = this.draftHeld;
+    this.fsm.heldOpen = this.holdsOpen();
+    if (had && !this.draftHeld) this.waitForPointerAgain();
   }
 
   // The card the "+" opens — IslandTabPickerView: everything the tab can
@@ -3730,6 +3771,10 @@ export class Island {
     const expanded = State.mode === "expanded";
     const greetingActive = expanded && State.view === "greeting";
 
+    // A file staged or taken off, a recording started or over: none of them is
+    // a field gaining or losing the caret, which was all that used to say so.
+    this.fsm.heldOpen = this.holdsOpen();
+
     const contentShown = expanded && !greetingActive;
     this.contentEl.style.opacity = contentShown ? "1" : "0";
     this.contentEl.style.pointerEvents = contentShown ? "auto" : "none";
@@ -3763,6 +3808,9 @@ export class Island {
       if (left === "compose" || left === "direct") {
         Composer.cancel();
         ReplyAttachments.clear();
+        // Nor its words holding the card that took its place. The list's pick
+        // moves on to the direct card, which says what is on it as it opens.
+        if (!State.isComposing) this.noteDraft("");
       }
       if (left === "direct") {
         VoiceNote.cancel();
@@ -3988,8 +4036,7 @@ export class Island {
         // own shape; WhatsApp's people on the list's card.
         Composer.begin(source, person);
         State.setFocus(what.pill);
-        this.openFromTab(null);
-        this.setView(person && writesOnCard(source) ? "direct" : "compose");
+        this.openFromTab(person && writesOnCard(source) ? "direct" : "compose");
         return;
       }
       default: return;

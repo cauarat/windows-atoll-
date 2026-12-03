@@ -88,11 +88,7 @@ enum AppRingPreview {
                 // Which view the island ended up on, now and once it settled:
                 // a request another view took over is otherwise invisible.
                 appendAppLog("radial.log", "preview compose: view \(AppState.shared.view.rawValue)")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                    appendAppLog("radial.log", "preview compose: settled on \(AppState.shared.view.rawValue), "
-                                 + "mode \(AppState.shared.mode.rawValue), "
-                                 + "held \(AppState.shared.isReplying)")
-                }
+                logCard("compose", after: [0.6])
             }
         }
         // `query=ana` types into the card's search, which a script cannot.
@@ -104,6 +100,29 @@ enum AppRingPreview {
         }
         open(seed: seed, style: fields["style"].flatMap(AppRingLook.init(rawValue:)),
              target: fields["target"].flatMap(Int.init), at: fields["at"].flatMap(point))
+        // `pick=0` chooses that person on the fan the seed opened, as a click
+        // would, and writes down whether the card is still there 1, 3 and 10
+        // seconds later. Nothing is sent: the card only opens.
+        if let pick = fields["pick"].flatMap(Int.init) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                let said = AppRingController.shared.debugPick(pick)
+                appendAppLog("radial.log", "preview pick: \(said)")
+                logCard("pick", after: [1, 3, 10])
+            }
+        }
+    }
+
+    /// Where the island is, and what holds its card, some seconds from now.
+    @MainActor
+    private static func logCard(_ what: String, after seconds: [TimeInterval]) {
+        for s in seconds {
+            DispatchQueue.main.asyncAfter(deadline: .now() + s) {
+                let state = AppState.shared
+                appendAppLog("radial.log", "preview \(what): after \(s) s on \(state.view.rawValue), "
+                             + "mode \(state.mode.rawValue), cursor \(state.isReplying), "
+                             + "draft \(state.composeHasDraft)")
+            }
+        }
     }
 }
 

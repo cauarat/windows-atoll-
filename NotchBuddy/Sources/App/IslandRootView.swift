@@ -868,7 +868,7 @@ struct CountdownBar: View {
     }
 
     private func currentWidth() -> CGFloat {
-        guard state.mode == .expanded, !state.isReplying, !state.viewHoldsIslandOpen,
+        guard state.mode == .expanded, !state.isWriting, !state.viewHoldsIslandOpen,
               let until = state.holdingUntil else {
             return 0
         }

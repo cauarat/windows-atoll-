@@ -79,5 +79,50 @@ clicked.afterClickOpen();
 check(clicked.quiet, false, "a click after a drop ends the quiet");
 check(clicked.hovering(false), true, "…and the card it opened waits too");
 
+console.log("\nIslandGrab — a card that changes shape as it opens");
+
+// The island keeps a pointer that has not moved when it changes shape under
+// it. A card asked for from the ring changes the island's view, so that grace
+// was read as the pointer arriving, on the first frame, and the card folded
+// half a second later with nobody near it.
+const shaped = new HoverGate();
+shaped.afterClickOpen();
+check(shaped.hovering(false, true), true, "a shape that changed is not the pointer arriving");
+check(shaped.awaitingPointer, true, "…so the card still waits for it");
+check(shaped.hovering(false), true, "…and stays once the grace is over");
+check(shaped.hovering(true), true, "the pointer arriving ends the wait");
+check(shaped.hovering(false, true), true, "…after which a shape changing under it keeps it");
+check(shaped.hovering(false), false, "…and leaving is leaving");
+
+console.log("\nIslandGrab — a card to write on");
+
+const under = new HoverGate();
+under.afterClickOpen(true);
+check(under.hovering(true), true, "opened under the pointer, it is on it");
+check(under.hovering(true), true, "…and stays on it for as long as it rests there");
+check(under.hovering(false), true, "moving off is not leaving: it never came");
+check(under.hovering(false), true, "…however long it stays off");
+check(under.hovering(true), true, "coming back is the visit");
+check(under.hovering(false), false, "…and leaving after that is a leave");
+
+const far = new HoverGate();
+far.afterClickOpen(true);
+check(far.hovering(false), true, "opened away from the pointer, it waits");
+check(far.hovering(true), true, "…the pointer arriving is the visit");
+check(far.hovering(false), false, "…and leaving is a leave");
+
+const tab = new HoverGate();
+tab.afterClickOpen();
+check(tab.hovering(true), true, "a tab's card the pointer is already on");
+check(tab.hovering(false), false, "…folds when it leaves, as before");
+
+const gone = new HoverGate();
+gone.afterClickOpen(true);
+check(gone.hovering(true), true, "a card to write on, up under the pointer");
+gone.folded();
+gone.afterClickOpen();
+check(gone.hovering(true), true, "…that folded leaves nothing for the next one: on it…");
+check(gone.hovering(false), false, "…and off it is a leave");
+
 console.log(failures === 0 ? "\nAll good." : `\n${failures} failed.`);
 process.exit(failures === 0 ? 0 : 1);

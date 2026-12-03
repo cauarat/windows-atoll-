@@ -187,6 +187,23 @@ export class IslandStateMachine {
     this.transition("home");
   }
 
+  /**
+   * A card was asked for by hand from outside the island: a slot of its tab, a
+   * mascot or a person on the app ring — `requested()` on the Mac.
+   *
+   * Closed, it opens, from nothing as well as from the bar. `click()` here only
+   * answers the bar, and a card asked for with the island gone came up the way
+   * a notification does, on a notification's five seconds. Already open,
+   * whatever was counting down was the card this one takes the place of, and
+   * would fold the new card on the old one's time.
+   */
+  requested() {
+    if (this.state === "coucou") return;
+    this.cancelTimers();
+    this.openedByHover = false;
+    this.transition("home");
+  }
+
   /** Greeting animation finished (T.end). */
   greetComplete() {
     if (this.state !== "coucou") return;

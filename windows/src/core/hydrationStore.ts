@@ -566,7 +566,7 @@ class HydrationStore {
     }
     // Never in front of something waiting on an answer, or over a reply
     // half-written.
-    if (State.pendingApproval || State.isPinned) {
+    if (State.pendingApproval || State.isPinned || State.isComposing) {
       this.retryIn(BUSY_RETRY_MS);
       return;
     }

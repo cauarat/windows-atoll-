@@ -125,6 +125,11 @@ final class IslandStateMachine {
     private var greetCollapseWork: DispatchWorkItem?
     private var notificationHoldWork: DispatchWorkItem?
 
+    /// What last folded the open island, for the line it leaves in the log.
+    /// A card that "closed by itself" was chased three times through temporary
+    /// logging before it was one.
+    private(set) var foldedBy = ""
+
     /// True while the panel is open only because the pointer is on it, having
     /// opened from nothing. Leaving then returns to nothing rather than parking
     /// a compact island on screen for a minute — that bar belongs to a work
@@ -211,6 +216,19 @@ final class IslandStateMachine {
         transition(to: .home)
     }
 
+    /// A card was asked for by hand from outside the island: a slot of its tab,
+    /// a mascot or a person on the app ring.
+    ///
+    /// Closed, that is a click. Already open, whatever was counting down was
+    /// the card this one takes the place of — a notification's hold, the grace
+    /// of a pointer that had just left — and would fold the new card on the old
+    /// one's time.
+    func requested() {
+        guard state == .home else { click(); return }
+        cancelTimers()
+        openedByHover = false
+    }
+
     /// The app hid the island on its own (e.g. `AppState.syncMode()` when the last
     /// task ends). Mirror it without side effects, so the next hover peeks again
     /// instead of being swallowed by a FSM that still thinks the island is `.petit`.
@@ -252,6 +270,7 @@ final class IslandStateMachine {
         guard state == .home || state == .coucou else { return }
         cancelTimers()
         openedByHover = false
+        foldedBy = "it was asked to"
         transition(to: .petit)
     }
 
@@ -265,6 +284,7 @@ final class IslandStateMachine {
         greetCollapseWork?.cancel()
         let item = DispatchWorkItem { [weak self] in
             guard let self, self.state == .coucou else { return }
+            self.foldedBy = "the greeting ended"
             self.transition(to: .petit)
         }
         greetCollapseWork = item
@@ -313,6 +333,7 @@ final class IslandStateMachine {
             // holding. On its own cadence: leaveGraceDelay is 0.12s, and re-checking a held
             // view eight times a second would be pure waste.
             if self.holdsHomeOpen?() == true { self.scheduleHomeCollapse(delay: 1.0); return }
+            self.foldedBy = "the pointer left"
             self.openedByHover = false
             self.transition(to: back)
         }
@@ -337,6 +358,7 @@ final class IslandStateMachine {
             // mid-reply, it stays until they leave and the ordinary leave grace
             // takes it from there.
             if self.pointerInside || (self.isHeldOpen?() ?? false) { return }
+            self.foldedBy = "its time was up"
             self.transition(to: .petit)
         }
         notificationHoldWork = item

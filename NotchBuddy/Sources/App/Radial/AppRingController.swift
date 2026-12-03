@@ -999,6 +999,21 @@ final class AppRingController: NSObject {
         model.hint = ""
     }
 
+    /// Chooses the nth person on the fan a seed opened, by the road a click
+    /// takes: the ring in click mode with the keyboard, then closing, handing
+    /// it back, and the card opening once it has gone. Opening the card directly
+    /// (`compose=`) skips all of that, and two fixes of a card that "closed by
+    /// itself" were checked that way while it went on closing.
+    func debugPick(_ n: Int) -> String {
+        guard let slot = model.fanSlot else { return "no fan is open" }
+        let people = model.fanItems.indices.filter { model.fanItems[$0].mascot == .person }
+        guard people.indices.contains(n) else { return "\(people.count) people on the fan" }
+        frozen = false
+        stayOpen()
+        runFan(slot: slot, index: people[n])
+        return "picked person \(n + 1) of \(people.count)"
+    }
+
     /// Made-up windows on every open app — a number on each — and one app's
     /// fan open: `windows` as cards, `thumbnails` as pictures, `tabs` as a
     /// browser's tabs, `column` as the list more than six windows make. The

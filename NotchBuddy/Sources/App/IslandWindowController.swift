@@ -202,12 +202,23 @@ final class IslandWindowController: NSWindowController {
         // Which display the island thinks it is on, and at what size. Two rounds
         // of this went on guesswork about behaviour that cannot be seen from a
         // build machine; one line in ~/Library/Logs/Notchy/island.log is cheaper.
-        appendAppLog("island.log",
-                     "→ \(IslandDisplays.localizedName(for: screen)) "
-                     + "[\(id.map(String.init) ?? "?")] \(key ?? "?") "
-                     + "\(Int(geometry.width))×\(Int(geometry.height)) "
-                     + "notch=\(geometry.hasNotch) at \(position)")
+        //
+        // Once per place, not once per call: macOS announces new screen
+        // parameters many times a second while a display's brightness moves,
+        // and a thousand copies of this line a minute pushed everything else
+        // out of the log.
+        let line = "→ \(IslandDisplays.localizedName(for: screen)) "
+            + "[\(id.map(String.init) ?? "?")] \(key ?? "?") "
+            + "\(Int(geometry.width))×\(Int(geometry.height)) "
+            + "notch=\(geometry.hasNotch) at \(position)"
+        if line != lastPlaced {
+            lastPlaced = line
+            appendAppLog("island.log", line)
+        }
     }
+
+    /// The last placement written to the log.
+    private var lastPlaced = ""
 
     /// Measures `screen`'s notch and publishes it: the views redraw at the new size.
     private func measure(_ screen: NSScreen) -> IslandScreenGeometry {
@@ -364,6 +375,10 @@ final class IslandWindowController: NSWindowController {
     /// tab is outside it, and the pointer that clicked is not on the card it
     /// opened. `HoverGate` holds the card until the pointer has been on it;
     /// without that the next poll read a leave and folded it at once.
+    ///
+    /// A card for writing to somebody waits for more than that: it stays until
+    /// the pointer has come to it and gone with nothing written, however long
+    /// that takes, and words on it hold it past then (`ComposeRules.holdsCard`).
     func openByRequest(_ view: IslandView?) {
         guard state.isEnabled, !grab.isCarrying else { return }
         state.tabPickerOpen = false
@@ -371,11 +386,23 @@ final class IslandWindowController: NSWindowController {
         // to it: the cards the opening inserts start from the first view they
         // see, and Home would fade out of a card that was never Home.
         requestedLanding = view
-        if fsm.state != .home { fsm.click() }
+        fsm.requested()
         requestedLanding = nil
+        // Whatever was counting down was the card this one replaces.
+        state.holdingUntil = nil
         if let view { expand(to: view) }
-        // `fsm.click()` expands synchronously, through `onTransition`.
-        if state.mode == .expanded { hoverGate.afterClickOpen() }
+        // `fsm.requested()` expands synchronously, through `onTransition`.
+        if state.mode == .expanded { hoverGate.afterClickOpen(untilVisited: state.isComposing) }
+    }
+
+    /// The card being written on starts waiting for the pointer again: it was
+    /// just addressed to somebody picked on it, or its words were taken back.
+    /// Either one can shrink the card out from under a pointer that has not
+    /// gone anywhere, and neither is the user leaving.
+    private func waitForPointerAgain() {
+        guard state.isComposing else { return }
+        fsm.requested()
+        hoverGate.afterClickOpen(untilVisited: true)
     }
 
     /// The open picker's rectangle in panel coordinates, AppKit y-up — where
@@ -878,6 +905,14 @@ final class IslandWindowController: NSWindowController {
             MainActor.assumeIsolated { self?.islandPanel.makeKey() }
         }
 
+        // Delivered synchronously like the one above, before the card it was
+        // posted from has changed shape under the pointer.
+        NotificationCenter.default.addObserver(
+            forName: .islandAwaitsPointer, object: nil, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.waitForPointerAgain() }
+        }
+
         // The close shortcut, registered again whenever Settings changes it.
         // Whether the system took it is handed back for Settings to show.
         closeHotkeySubscription = Publishers.CombineLatest3(
@@ -892,6 +927,16 @@ final class IslandWindowController: NSWindowController {
     }
 
     // MARK: - FSM wiring
+
+    /// Why an open island folded, and what it was holding when it did. One line
+    /// a fold, read back from `~/Library/Logs/Notchy/island.log` when a card
+    /// "closed by itself".
+    private func logFold() {
+        appendAppLog("island.log",
+                     "folded from \(state.view.rawValue): \(fsm.foldedBy) — "
+                     + "draft=\(state.composeHasDraft) cursor=\(state.isReplying) "
+                     + "waiting=\(hoverGate.awaitingPointer) on it=\(wasInIsland)")
+    }
 
     /// Carries the two fold preferences into the machine.
     ///
@@ -916,6 +961,7 @@ final class IslandWindowController: NSWindowController {
 
         fsm.onTransition = { [weak self] from, to in
             guard let self else { return }
+            if from == .home, to != .home { self.logFold() }
             switch to {
             case .hidden:
                 self.setMode(.hidden)
@@ -1019,12 +1065,17 @@ final class IslandWindowController: NSWindowController {
         // A screen — the site, the ChatGPT page — is held on the same terms: it
         // is somewhere the user went, and the pointer wandering off is not them
         // asking to leave. `viewHoldsIslandOpen` is what both now go through.
+        // Writing to somebody is held by the words, not by the cursor, which is
+        // in that card from the start: see `ComposeRules.holdsCard`.
         fsm.isHeldOpen = { () -> Bool in
             let state = AppState.shared
+            let writing = ComposeRules.holdsCard(composing: state.isComposing,
+                                                 hasDraft: state.composeHasDraft,
+                                                 replyFocused: state.isReplying)
             // Recording belongs in this list for the picker's reason exactly:
             // the mic is a click, not a focus, so nothing else is holding the
             // card while someone talks into it.
-            return state.isReplying || state.viewHoldsIslandOpen
+            return writing || state.viewHoldsIslandOpen
                 || state.isPickingFile || !state.replyAttachments.isEmpty
                 || VoiceRecorder.shared.isRecording
                 // Listening to a voice message, for the same reason: a click,
@@ -1151,9 +1202,12 @@ final class IslandWindowController: NSWindowController {
         // that hand has left it once.
         // A button being dragged along the tab keeps the hand on it however
         // far the pointer strays; letting go is what can end the hover.
+        //
+        // The grace above is for a card the pointer was on. It does not stand
+        // for the pointer arriving at one that is still waiting for it.
         let hovering = hoverGate.hovering(
-            inside: inIsland || state.tabDrag != nil
-                || (state.mode == .expanded && justReshaped && pointerStill))
+            inside: inIsland || state.tabDrag != nil,
+            reshaped: state.mode == .expanded && justReshaped && pointerStill)
 
         // Click-through covers the buttons in every mode, open or not.
         var clickRect = !state.drawsInNotch && state.mode != .expanded
@@ -1403,11 +1457,27 @@ final class IslandWindowController: NSWindowController {
         if mode == .expanded { SoundEngine.shared.play("open") }
         if prev == .expanded {
             SoundEngine.shared.play("close")
+            // The words go with the card they were on, and so does its cursor.
+            if state.view == .direct || state.view == .compose { state.isReplying = false }
+            state.composeHasDraft = false
             if fsm.isHeldOpen?() != true { state.isPinned = false }
+            giveKeyboardBack()
             // A card that folded before the pointer reached it is not waiting
             // for it any more: the resting tab's own hover takes over.
             hoverGate.folded()
         }
+    }
+
+    /// A folded island keeps no keyboard. The panel takes it without Notchy
+    /// becoming the active app, so the app the user was in goes on looking like
+    /// the one that has it: left with a card that has gone, what they typed next
+    /// went nowhere. `collapse()` always gave it back; a card folding because
+    /// the pointer left it did not, and one that has the cursor can, now that
+    /// the cursor is no reason to stay.
+    private func giveKeyboardBack() {
+        guard islandPanel.isKeyWindow else { return }
+        islandPanel.makeFirstResponder(nil)
+        islandPanel.resignKey()
     }
 
     /// Folds the screen on the island away — the site, the ChatGPT page.
@@ -1469,6 +1539,7 @@ final class IslandWindowController: NSWindowController {
             fsm.hiddenExternally()
             state.isPinned = false
             state.isReplying = false
+            state.composeHasDraft = false
             setMode(.hidden)
             frameTimer?.invalidate()
             frameTimer = nil
@@ -1574,6 +1645,7 @@ final class IslandWindowController: NSWindowController {
         if VoiceRecorder.shared.isRecording { VoiceRecorder.shared.cancel() }
         ReplyAttachmentStore.clear(state: state)
         state.isReplying = false
+        state.composeHasDraft = false
         state.isPinned = false
         islandPanel.makeFirstResponder(nil)
         collapse()
@@ -1644,7 +1716,7 @@ final class IslandWindowController: NSWindowController {
             // Sendable, so the event itself stays out here.
             let handled = MainActor.assumeIsolated { () -> Bool in
                 let state = AppState.shared
-                guard state.isReplying,
+                guard state.isWriting,
                       MessageInbox.shared.replyAcceptsFiles(for: state.view),
                       ReplyAttachmentStore.pasteboardHasFiles()
                 else { return false }
@@ -1771,7 +1843,7 @@ final class IslandWindowController: NSWindowController {
         // once the island is free.
         NotificationCenter.default.addObserver(forName: .inboxMessageArrived, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, !self.state.isReplying, !self.state.chatHoldsIsland else { return }
+                guard let self, !self.state.isWriting, !self.state.chatHoldsIsland else { return }
                 SoundEngine.shared.play("question")
                 // What just arrived outranks whatever was asked for earlier.
                 self.notify(.message)
@@ -2426,6 +2498,9 @@ extension Notification.Name {
     /// Somebody put the cursor in a field inside the island. Posted before the
     /// focus is requested, so the panel is key in time to receive the keys.
     static let islandWantsKeyboard = Notification.Name("islandWantsKeyboard")
+    /// The card being written on waits for the pointer again, as it did when it
+    /// opened: somebody was picked on it, or its words were all taken back.
+    static let islandAwaitsPointer = Notification.Name("notchBuddy.islandAwaitsPointer")
 
     static let triggerEmote     = Notification.Name("notchBuddy.triggerEmote")
     /// The island was put somewhere else — dragged there, or picked from the

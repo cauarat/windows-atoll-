@@ -73,6 +73,19 @@ enum ComposeRules {
         }
     }
 
+    /// Whether what is being written holds the island open.
+    ///
+    /// A card opened to write to somebody is held by its words. With none on
+    /// it the pointer that came and went folds it, like any other card; with
+    /// some it stays, wherever the pointer is. Having the cursor is no reason:
+    /// that card has it from the moment it opens, so held by it the card never
+    /// folded at all — and the moment another field took the cursor, nothing
+    /// held it. A reply card is held by its cursor, as it always was: nobody
+    /// puts one there for the user, so it means somebody clicked into it.
+    static func holdsCard(composing: Bool, hasDraft: Bool, replyFocused: Bool) -> Bool {
+        composing ? hasDraft : replyFocused
+    }
+
     // MARK: Mattermost
 
     /// What Mattermost shows for a person, in the order its own "full name"

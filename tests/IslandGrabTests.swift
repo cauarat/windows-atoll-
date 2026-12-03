@@ -92,6 +92,53 @@ enum IslandGrabTests {
         check("a click after a drop ends the quiet", clicked.quiet, false)
         check("…and the card it opened waits too", clicked.hovering(inside: false), true)
 
+        print("\nIslandGrab — a card that changes shape as it opens")
+
+        // The island keeps a pointer that has not moved when it changes shape
+        // under it. A card asked for from the ring changes the island's view,
+        // so that grace was read as the pointer arriving, on the first frame,
+        // and the card folded half a second later with nobody near it.
+        var shaped = G.HoverGate()
+        shaped.afterClickOpen()
+        check("a shape that changed is not the pointer arriving",
+              shaped.hovering(inside: false, reshaped: true), true)
+        check("…so the card still waits for it", shaped.awaitingPointer, true)
+        check("…and stays once the grace is over", shaped.hovering(inside: false), true)
+        check("the pointer arriving ends the wait", shaped.hovering(inside: true), true)
+        check("…after which a shape changing under it keeps it",
+              shaped.hovering(inside: false, reshaped: true), true)
+        check("…and leaving is leaving", shaped.hovering(inside: false), false)
+
+        print("\nIslandGrab — a card to write on")
+
+        var under = G.HoverGate()
+        under.afterClickOpen(untilVisited: true)
+        check("opened under the pointer, it is on it", under.hovering(inside: true), true)
+        check("…and stays on it for as long as it rests there", under.hovering(inside: true), true)
+        check("moving off is not leaving: it never came", under.hovering(inside: false), true)
+        check("…however long it stays off", under.hovering(inside: false), true)
+        check("coming back is the visit", under.hovering(inside: true), true)
+        check("…and leaving after that is a leave", under.hovering(inside: false), false)
+
+        var far = G.HoverGate()
+        far.afterClickOpen(untilVisited: true)
+        check("opened away from the pointer, it waits", far.hovering(inside: false), true)
+        check("…the pointer arriving is the visit", far.hovering(inside: true), true)
+        check("…and leaving is a leave", far.hovering(inside: false), false)
+
+        var tab = G.HoverGate()
+        tab.afterClickOpen()
+        check("a tab's card the pointer is already on", tab.hovering(inside: true), true)
+        check("…folds when it leaves, as before", tab.hovering(inside: false), false)
+
+        var gone = G.HoverGate()
+        gone.afterClickOpen(untilVisited: true)
+        check("a card to write on, up under the pointer", gone.hovering(inside: true), true)
+        gone.folded()
+        gone.afterClickOpen()
+        check("…that folded leaves nothing for the next one: on it…", gone.hovering(inside: true), true)
+        check("…and off it is a leave", gone.hovering(inside: false), false)
+
         print(failures == 0 ? "\nAll good." : "\n\(failures) failed.")
         exit(failures == 0 ? 0 : 1)
     }

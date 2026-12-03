@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+Picking somebody on the radial menu opens their card and leaves it open for you to write.
+
+- **The card stays.** It used to fold half a second after opening, before you could reach it. It now waits for you however long that takes, wherever the pointer is.
+- **Pass over it and leave, and it folds,** as any other card does, when nothing has been written. With words on it, a file or a recording, it stays whatever the pointer does. The X, Escape and sending close it.
+- **A message that arrives while you are writing waits its turn.** On Windows and Linux it used to take the card's place.
+- **On the Mac, the chat's field no longer takes the cursor unseen** each time the island opens: what you typed could go there instead of to the card in front of you.
+
 ## 0.1.39 — December 1, 2026
 
 On Windows and Linux, the glass of water now leaves the side tab along with the cue you right-clicked off it. In 0.1.38 it stayed on screen, adrift below the +.

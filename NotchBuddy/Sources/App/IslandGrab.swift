@@ -107,19 +107,33 @@ enum IslandGrab {
     struct HoverGate: Equatable, Sendable {
         private(set) var quiet = false
         private(set) var awaitingPointer = false
+        /// The wait has not seen the pointer off the card yet. Only a card to
+        /// write on starts this way — see `afterClickOpen(untilVisited:)`.
+        private var awaitingArrival = false
 
         mutating func afterDrop() { quiet = true }
 
         /// A click opened the card. A click is the hand asking for it, so
         /// whatever quiet a drop left is over as well.
-        mutating func afterClickOpen() {
+        ///
+        /// `untilVisited` is for a card somebody asked for to write on, which
+        /// stays until the pointer has come to it and gone. Opened under the
+        /// pointer that picked the person, it has not been come to: the first
+        /// time the pointer moves off is it getting out of the way, not it
+        /// leaving. Any other card the pointer is already on is one it is on,
+        /// and folds when it leaves.
+        mutating func afterClickOpen(untilVisited: Bool = false) {
             quiet = false
             awaitingPointer = true
+            awaitingArrival = untilVisited
         }
 
         /// The card went — its X, Escape, a notification's hold, a carry —
         /// before the pointer ever reached it: nothing is waiting any more.
-        mutating func folded() { awaitingPointer = false }
+        mutating func folded() {
+            awaitingPointer = false
+            awaitingArrival = false
+        }
 
         /// Whether the pointer counts as over the island: where it is, unless
         /// the island was just put down under it, or just opened by a click
@@ -129,13 +143,26 @@ enum IslandGrab {
         /// with one: the first cut answered "may it open?" with a yes wherever
         /// the pointer was, and the island took every pointer, anywhere, for
         /// one on it.
-        mutating func hovering(inside: Bool) -> Bool {
+        ///
+        /// `reshaped` is the grace an island gives a pointer it changed shape
+        /// under: it keeps a card the pointer was on, and does not stand for
+        /// the pointer arriving at one it is still waiting for. It used to be
+        /// folded into `inside`, and opening a card on another view changes
+        /// the shape with the pointer still — so the wait ended on the first
+        /// frame of every card asked for from the ring, and the card folded
+        /// half a second later with nobody near it.
+        mutating func hovering(inside: Bool, reshaped: Bool = false) -> Bool {
             if awaitingPointer {
-                if inside { awaitingPointer = false }
+                if awaitingArrival {
+                    if !inside { awaitingArrival = false }
+                } else if inside {
+                    awaitingPointer = false
+                }
                 return true
             }
-            guard quiet else { return inside }
-            if !inside { quiet = false }
+            let over = inside || reshaped
+            guard quiet else { return over }
+            if !over { quiet = false }
             return false
         }
     }

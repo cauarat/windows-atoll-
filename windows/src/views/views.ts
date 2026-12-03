@@ -45,6 +45,17 @@ export interface ViewActions {
    */
   setPinned(on: boolean): void;
   /**
+   * What is written on the card for writing to somebody, each time it changes.
+   * Its words hold that card, rather than the cursor, which it has from the
+   * moment it opens — `AppState.noteDraft` on the Mac.
+   */
+  noteDraft(words: string): void;
+  /**
+   * The card being written on waits for the pointer again, as it did when it
+   * opened: somebody was picked on it.
+   */
+  awaitPointer(): void;
+  /**
    * Lets the island's window take the keyboard, or gives it back. Only ever
    * called from a click into a field: a card arriving must never take it.
    * Giving it back waits for the press under way, and does not happen if what

@@ -14,6 +14,14 @@ run loop that is not main's):
      AXObserverCreate / IOServiceAddMatchingNotification / CFRunLoopPerformBlock
      given a closure written in the file, rather than a free function
 
+A fourth is not a closure at all, and traps the same way, at runtime only:
+
+  4. Process.waitUntilExit(): it turns the run loop while it waits. On the main
+     thread that runs whatever the main queue holds in the middle of the call,
+     and from inside a singleton's initialiser the first of it to ask for that
+     singleton is a recursive lock. Read the pipe to its end, or take the exit
+     in a terminationHandler.
+
 Only files that declare @MainActor somewhere are considered. A file with no
 main-actor type in it can dispatch wherever it likes; there is no isolation to
 violate. That keeps the rule narrow enough to carry no false positives today,
@@ -39,6 +47,7 @@ QUEUE_LABEL = re.compile(r"\bqueue:\s*")
 GLOBAL_QUEUE = re.compile(r"DispatchQueue\.global\s*\([^)]*\)\s*\.\s*(async|asyncAfter|sync)\b")
 C_CALLBACK = re.compile(r"\b(CGEvent\.tapCreate|MTRegisterContactFrameCallback\w*|InstallEventHandler|"
                         r"AXObserverCreate\w*|IOServiceAddMatchingNotification|CFRunLoopPerformBlock)\s*\(")
+SPINNING_WAIT = re.compile(r"\.waitUntilExit\s*\(")
 
 
 def queue_argument(text: str) -> str | None:
@@ -109,6 +118,10 @@ def scan(path: Path) -> list[tuple[int, str, str]]:
             found.append((i + 1, line.strip(),
                           "work scheduled on DispatchQueue.global()"))
 
+        if SPINNING_WAIT.search(line.split("//")[0]):
+            found.append((i + 1, line.strip(),
+                          "waitUntilExit() turns the main run loop while it waits"))
+
         m = C_CALLBACK.search(line)
         if m:
             # The arguments may run over several lines.
@@ -137,13 +150,15 @@ def main() -> int:
 
     print("")
     if failures == 0:
-        print(f"No @MainActor closure goes to a background queue "
-              f"({len(swift_files)} files checked).")
+        print(f"No @MainActor closure goes to a background queue, and no wait "
+              f"turns the main run loop ({len(swift_files)} files checked).")
         return 0
-    print(f"{failures} closure(s) a @MainActor type hands to a background queue.")
+    print(f"{failures} line(s) that hand a @MainActor closure to a background queue, "
+          "or turn the main run loop while they wait.")
     print("Swift 6 traps on these at runtime, not at build time — the app just "
           "disappears.")
-    print("Move the work to DispatchQueue.main, or waive the line with "
+    print("Move the work to DispatchQueue.main (or read the pipe to its end), or "
+          "waive the line with "
           f"// {ALLOW} <reason>.")
     return 1
 

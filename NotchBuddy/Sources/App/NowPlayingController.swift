@@ -203,8 +203,13 @@ final class NowPlayingController: ObservableObject {
         listing.standardOutput = pipe
 
         guard (try? listing.run()) != nil else { return }
+        // The end of its output is the end of `ps`, so there is nothing more to
+        // wait for. `waitUntilExit()` would turn the main run loop while it
+        // waited, and this runs inside `MusicController`'s initialiser: whatever
+        // the main queue held then ran early, and the first thing in it to ask
+        // for `MusicController.shared` (the phone link, saying its server is
+        // ready) trapped on the half-made singleton. The app was gone at launch.
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        listing.waitUntilExit()
 
         guard let text = String(data: data, encoding: .utf8) else { return }
 

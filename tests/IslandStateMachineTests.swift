@@ -313,6 +313,63 @@ enum IslandStateMachineTests {
         advance(0.09)
         check("…and the hold does not fire afterwards", k.state, IslandStateMachine.State.petit)
 
+        print("IslandStateMachine — a card asked for from outside")
+
+        let asked = makeFSM()
+        asked.requested()
+        check("asked for with the island gone, it opens", asked.state, IslandStateMachine.State.home)
+        asked.mouseLeft()
+        advance(0.06)
+        check("…and leaving puts it back as the bar, like a click", asked.state,
+              IslandStateMachine.State.petit)
+        check("…for the reason it says", asked.foldedBy, "the pointer left")
+
+        // Somebody picked on the ring while a notification is up: the card that
+        // takes its place must not fold on the notification's time.
+        let over = makeFSM()
+        over.openedExternally()
+        advance(0.02)
+        over.requested()
+        check("asked for over a notification, it stays open", over.state, IslandStateMachine.State.home)
+        check("…with nothing counting down any more", over.holdRunning, false)
+        advance(0.3)
+        check("…however long the notification would have had", over.state, IslandStateMachine.State.home)
+
+        // Or while the pointer's leave is already counting.
+        let leaving = makeFSM()
+        leaving.mouseEntered()
+        leaving.mouseLeft()
+        leaving.requested()
+        advance(0.06)
+        check("asked for as the island was folding, it stays", leaving.state, IslandStateMachine.State.home)
+
+        // The card for writing to somebody, end to end, as the controller drives
+        // it: the hover gate answers "on it" until the pointer has come and gone,
+        // and words hold it past that.
+        let writing = makeFSM()
+        var words = false
+        writing.isHeldOpen = { words }
+        writing.requested()
+        writing.mouseEntered()
+        advance(2)
+        check("nothing written and nobody near it, it stays", writing.state, IslandStateMachine.State.home)
+        words = true
+        writing.mouseLeft()
+        advance(0.06)
+        check("words on it, and the pointer leaving does not fold it", writing.state,
+              IslandStateMachine.State.home)
+        words = false
+        writing.mouseEntered()
+        writing.mouseLeft()
+        advance(0.06)
+        check("nothing written, and the pointer came and went: it folds", writing.state,
+              IslandStateMachine.State.petit)
+
+        let dismissed = makeFSM()
+        dismissed.requested()
+        dismissed.collapse()
+        check("its X says so in the log", dismissed.foldedBy, "it was asked to")
+
         // The compact bar still times out on its own after a work event.
         let l = makeFSM()
         l.reveal()
