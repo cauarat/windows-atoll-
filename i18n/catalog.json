@@ -3952,6 +3952,18 @@
     "es": "La conexión con el teléfono no pudo iniciarse: %@",
     "pt-BR": "A conexão com o celular não pôde começar: %@"
   },
+  "your login keychain is locked. Unlock it, then turn this off and on again.": {
+    "es": "tu llavero de inicio de sesión está bloqueado. Desbloquéalo y luego apaga y enciende esta opción.",
+    "pt-BR": "suas chaves de login estão bloqueadas. Desbloqueie-as e depois desligue e ligue esta opção."
+  },
+  "the Keychain did not keep the pairing code (error %@).": {
+    "es": "el Llavero no guardó el código de emparejamiento (error %@).",
+    "pt-BR": "as Chaves não guardaram o código de pareamento (erro %@)."
+  },
+  "macOS did not accept the link's certificate.": {
+    "es": "macOS no aceptó el certificado de la conexión.",
+    "pt-BR": "o macOS não aceitou o certificado da conexão."
+  },
   "Listening on port %lld. No phone connected.": {
     "es": "Escuchando en el puerto %lld. Ningún teléfono conectado.",
     "pt-BR": "Escutando na porta %lld. Nenhum celular conectado."
@@ -3959,6 +3971,10 @@
   "Listening on port %lld. Phones connected: %lld.": {
     "es": "Escuchando en el puerto %lld. Teléfonos conectados: %lld.",
     "pt-BR": "Escutando na porta %lld. Celulares conectados: %lld."
+  },
+  "Notchy could not use its old pairing code, so it made a new one. Phones paired before have to scan the code again.": {
+    "es": "Notchy no pudo usar su código de emparejamiento anterior, así que creó uno nuevo. Los teléfonos emparejados antes tienen que escanear el código otra vez.",
+    "pt-BR": "O Notchy não conseguiu usar o código de pareamento anterior, então criou um novo. Os celulares pareados antes precisam escanear o código de novo."
   },
   "Open Notchy on your phone and scan this code, or paste the link. Your phone and this Mac must be on the same Wi-Fi.": {
     "es": "Abre Notchy en tu teléfono y escanea este código, o pega el enlace. Tu teléfono y este Mac deben estar en la misma Wi-Fi.",

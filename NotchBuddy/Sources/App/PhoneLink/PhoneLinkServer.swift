@@ -258,7 +258,12 @@ final class PhoneLinkConnection: @unchecked Sendable {
             switch state {
             case .ready:
                 self.receive()
-            case .failed, .cancelled:
+            case .failed:
+                // Cancelled, not only finished with: a connection that failed keeps its socket until it is. A phone
+                // whose pairing was replaced fails the TLS handshake every time it tries again, and one that looks
+                // for the Mac never starts it.
+                self.cancel()
+            case .cancelled:
                 self.finish()
             default:
                 break
