@@ -1056,9 +1056,10 @@ final class AppState: ObservableObject {
     #endif
 
 
-    // ChatGPT website in the island. Off by default: nothing contacts OpenAI until the user
-    // asks for it, which is what keeps "network calls only to services the user configured"
-    // literally true.
+    // ChatGPT website in the island. On for a new install (see `load`), off for one that
+    // already had its settings: the chat tab is ChatGPT from the first launch. Being on
+    // still contacts nobody by itself — `WebChatController.activate` loads chatgpt.com
+    // only once the chat tab is open, so the first call to OpenAI is the user's tap.
     @Published var webChatEnabled: Bool = false {
         didSet { UserDefaults.standard.set(webChatEnabled, forKey: "webChatEnabled") }
     }
@@ -1183,6 +1184,15 @@ final class AppState: ObservableObject {
         if let v = ud.string(forKey: "language"),
            let parsed = AppLanguage(rawValue: v) { language = parsed }
         if let v = ud.string(forKey: "userName") { userName = v }
+        // A Mac that has never been through the welcome is a new install; read before the
+        // line below, whose didSet writes the key.
+        #if APPSTORE
+        // No ChatGPT here: its switch is not in Settings, and the controller's view guard
+        // is compiled out, so on would load the site on any expanded view.
+        let freshInstall = false
+        #else
+        let freshInstall = ud.object(forKey: "onboardingVersion") == nil
+        #endif
         onboardingVersion = ud.integer(forKey: "onboardingVersion")
         if let d = ud.data(forKey: "displaySelection"),
            let a = try? JSONDecoder().decode([String].self, from: d) { displaySelection = Set(a) }
@@ -1242,8 +1252,10 @@ final class AppState: ObservableObject {
             }
             ud.set(true, forKey: "edgeRingHasHydrationAgenda")
         }
-        if let v = ud.object(forKey: "webChatEnabled") as? Bool { webChatEnabled = v }
-        if let v = ud.object(forKey: "useWebChat") as? Bool { useWebChat = v }
+        // A stored choice stands; with none, a new install starts on ChatGPT and an older
+        // one keeps the built-in chat it had.
+        webChatEnabled = (ud.object(forKey: "webChatEnabled") as? Bool) ?? freshInstall
+        useWebChat = (ud.object(forKey: "useWebChat") as? Bool) ?? freshInstall
 
         // Sync SoundEngine volume on launch
         SoundEngine.shared.volume = Float(soundVolume)

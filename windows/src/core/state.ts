@@ -500,7 +500,7 @@ export const DEFAULT_SETTINGS: Settings = {
   model: "claude-opus-5",
   islandEdgeButtons: null,
   siteUrl: "https://caus-macbook-pro.tail8e18f9.ts.net/",
-  webChat: false,
+  webChat: true,
   messageFullBody: false,
   islandSnow: true,
   christmasMusic: true,
