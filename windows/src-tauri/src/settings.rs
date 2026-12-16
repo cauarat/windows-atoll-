@@ -178,7 +178,10 @@ pub struct Settings {
     #[serde(default = "default_site_url")]
     pub site_url: String,
     /// Whether the chat tab opens ChatGPT's website instead of the built-in
-    /// chat. Off by default, exactly as `useWebChat` is on the Mac.
+    /// chat. On for a new install (`Default` below), as `useWebChat` is on the
+    /// Mac; a bare `#[serde(default)]` on purpose, so a settings.json from
+    /// before it existed keeps the built-in chat it had. On loads nothing by
+    /// itself: the page stays on about:blank until the chat tab first shows it.
     #[serde(default)]
     pub web_chat: bool,
     /// Whether the message card grows to hold the whole message instead of
@@ -528,7 +531,7 @@ impl Default for Settings {
             model: default_model(),
             island_edge_buttons: None,
             site_url: default_site_url(),
-            web_chat: false,
+            web_chat: true,
             message_full_body: false,
             island_snow: true,
             christmas_music: true,
@@ -766,6 +769,24 @@ mod tests {
         assert_eq!(loaded.user_name, "");
         assert_eq!(loaded.onboarding_version, 0);
         assert!(loaded.onboarding_pending());
+    }
+
+    /// A new install opens ChatGPT from the chat tab; an install whose
+    /// settings.json predates the setting keeps the built-in chat, and one
+    /// that chose keeps its choice.
+    #[test]
+    fn chatgpt_is_on_for_a_new_install_only() {
+        assert!(Settings::default().web_chat);
+
+        let mut old = serde_json::to_value(Settings::default()).unwrap();
+        assert!(old.as_object_mut().unwrap().remove("webChat").is_some());
+        let loaded: Settings = serde_json::from_value(old).unwrap();
+        assert!(!loaded.web_chat);
+
+        let mut chose = serde_json::to_value(Settings::default()).unwrap();
+        chose.as_object_mut().unwrap().insert("webChat".into(), serde_json::json!(false));
+        let loaded: Settings = serde_json::from_value(chose).unwrap();
+        assert!(!loaded.web_chat);
     }
 
     #[test]

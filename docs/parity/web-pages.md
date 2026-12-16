@@ -382,7 +382,7 @@ RECOMMENDATION: A on Windows (closest to the Mac: the page lives in the island, 
 - Main-frame-only filtering: WebView2 NavigationStarting is main-frame, matching the Mac's `targetFrame.isMainFrame` guard, so Turnstile and sign-in iframes are not gated.
 - A disallowed main-frame navigation opens in the default browser (platform::open_url vs NSWorkspace.open).
 - A browser-like UA is used so ChatGPT and WhatsApp do not reject the embedded view.
-- The ChatGPT website is off by default (settings.rs:388 web_chat false; AppState useWebChat/webChatEnabled false).
+- The ChatGPT website is on for a new install and off for an older one (settings.rs Default web_chat true; AppState useWebChat/webChatEnabled from `freshInstall`); it loads only once the chat tab is open.
 - Same default site URL (state.ts:398, settings.rs:349 vs NotchSite.swift:15) and the same ring tint #38BDF8 (edgeRing.ts:194 vs IslandEdgeAction.swift:41).
 - Page height 650 = IslandConst.defaultLargeSize.height (island.rs:90, asserted in island.rs:1621-1623). MESSAGE_EXPANDED_CAP 650 = fullBodyCap, parity-tested by tests/message-height-parity.ts.
 - From the header path, the island holds itself open while a page is up (setPinned → fsm.pinned + heldOpen), close to viewHoldsIslandOpen → isHeldOpen.
