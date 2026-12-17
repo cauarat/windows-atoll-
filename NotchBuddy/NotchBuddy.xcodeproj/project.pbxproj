@@ -57,6 +57,7 @@
 		3F19756A396F125EC711247F /* IslandTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D3CE3617E9D336DDBA10F7A /* IslandTypes.swift */; };
 		41021B48AAB2E9F43C4729BD /* IslandDisplays.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C2552A13BD4C57BCBE414A5 /* IslandDisplays.swift */; };
 		42525CA8B1C87BA0C65A756B /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 3F78104894FE71FBE4725FE0 /* Localizable.strings */; };
+		43DDDE914C2F2975C52FFA10 /* InboxFileRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59CF42AD06BBA711AAA6F37F /* InboxFileRow.swift */; };
 		4976F8BF814D6F817370F1D8 /* ChatMarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE88A53AEAA637F866D479D /* ChatMarkdownView.swift */; };
 		49CB136729DE03C1F4D9F7A9 /* SettingsDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6728E54F0884F06C4B4E433 /* SettingsDefaults.swift */; };
 		4B6AC00F22EC75E90E0157D5 /* AppLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F6D7015D6A77AA59323C0E7 /* AppLog.swift */; };
@@ -267,6 +268,7 @@
 		543F23970C680DF03D24BC81 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
 		56101C9BE1AA93A08637911A /* NowPlayingController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingController.swift; sourceTree = "<group>"; };
 		5675B8EC97971005F3C6CAF6 /* MochiFestive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MochiFestive.swift; sourceTree = "<group>"; };
+		59CF42AD06BBA711AAA6F37F /* InboxFileRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxFileRow.swift; sourceTree = "<group>"; };
 		5AF1E417AE8B9335B7A0A1DF /* PillOpen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillOpen.swift; sourceTree = "<group>"; };
 		607FE3375B829B78AF33FD86 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		60D5CB03C349E66A0E8AEEA3 /* AppRingMascots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingMascots.swift; sourceTree = "<group>"; };
@@ -499,6 +501,7 @@
 				25F6F7B4E68876B5D588E956 /* HydrationView.swift */,
 				05E9C3B041BB96385FFB1C0C /* InboxAudio.swift */,
 				C4461A5698E32CC9AE6E7F83 /* InboxFile.swift */,
+				59CF42AD06BBA711AAA6F37F /* InboxFileRow.swift */,
 				C774C00C92D049302661DD05 /* InboxPhoto.swift */,
 				EF3B7799ACA6BD43DB577881 /* InboxPhotoView.swift */,
 				2C2D7CDC64E31EC76CF423F4 /* IslandAnchor.swift */,
@@ -886,6 +889,7 @@
 				0FC926A4C3683C24F6A9A58E /* HydrationView.swift in Sources */,
 				E54B8B67637DE17FB58C8186 /* InboxAudio.swift in Sources */,
 				98BC73BB9A1251EDE06EA9A2 /* InboxFile.swift in Sources */,
+				43DDDE914C2F2975C52FFA10 /* InboxFileRow.swift in Sources */,
 				78464BB78B18A334D8A0CD52 /* InboxPhoto.swift in Sources */,
 				91E2D43E6A9258850C7450DD /* InboxPhotoView.swift in Sources */,
 				682BE08F814384D679519EF7 /* IslandAnchor.swift in Sources */,

@@ -1026,6 +1026,13 @@ async fn ato_voice_note(storage_file_id: String) -> Result<tauri::ipc::Response,
     ato::voice_note_bytes(storage_file_id).await.map(tauri::ipc::Response::new)
 }
 
+/// A received Mattermost voice message's audio, as raw bytes the card makes a
+/// blob of and plays — the twin of `ato_voice_note`.
+#[tauri::command]
+async fn mattermost_voice_note(file_id: String) -> Result<tauri::ipc::Response, String> {
+    mattermost::voice_note_bytes(file_id).await.map(tauri::ipc::Response::new)
+}
+
 /// When you last read each of these Ato conversations in the console, for the
 /// island to clear what has since been read there.
 #[tauri::command]
@@ -1063,10 +1070,12 @@ async fn copy_message_photo(file_id: String, name: String, mime_type: String, re
     message_copy::copy_photo(file_id, name, mime_type, remote_url).await
 }
 
-/// Copy on a message card, for an Ato voice message: the audio, as a file.
+/// Copy on a message card, for a voice message: the audio, as a file.
+/// `source` is "ato" or "mattermost"; absent means Ato, as it always did.
 #[tauri::command]
-async fn copy_message_voice(storage_file_id: String, file_name: String) -> Result<(), String> {
-    message_copy::copy_voice(storage_file_id, file_name).await
+async fn copy_message_voice(storage_file_id: String, file_name: String, source: Option<String>)
+    -> Result<(), String> {
+    message_copy::copy_voice(source.unwrap_or_else(|| "ato".to_string()), storage_file_id, file_name).await
 }
 
 /// Copy on a message card, for files the card does not draw — or a post's
@@ -1724,6 +1733,7 @@ pub fn run() {
             compose_send,
             compose_avatar,
             ato_voice_note,
+            mattermost_voice_note,
             ato_read_states,
             mattermost_photo,
             mattermost_open_photo,

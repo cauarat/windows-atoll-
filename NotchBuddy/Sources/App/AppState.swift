@@ -276,12 +276,16 @@ final class AppState: ObservableObject {
         // The body is in the key because a voice message keeps its id while
         // its transcript arrives and grows it.
         // And the photo, because one can be put on a message after it arrived.
+        // And the files, which a server that left them out of the post adds later.
+        let media = message.map { MessageMedia.of(audio: $0.audio, photo: $0.photo, files: $0.files) }
         let key = "\(message?.id ?? "-")|\(message?.body.hashValue ?? 0)|\(message?.audio != nil)"
-            + "|\(message?.photo?.fileID ?? "")|\(messageFullBody)|\(hideCharacters)"
+            + "|\(message?.photo?.fileID ?? "")|\(media?.rawValue ?? "")|\(messageFullBody)|\(hideCharacters)"
         if let memo = bodyOverflowMemo, memo.key == key { return memo.value }
         let value = MessageBodyMetrics.overflow(message?.body,
                                                 voiceNote: message?.audio != nil,
                                                 photo: message?.photo,
+                                                files: media == .files,
+                                                caption: message?.text,
                                                 expanded: messageFullBody,
                                                 hideCharacters: hideCharacters)
         bodyOverflowMemo = (key, value)

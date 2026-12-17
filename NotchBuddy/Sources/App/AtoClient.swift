@@ -500,12 +500,14 @@ final class AtoClient: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             let sender = await self.contactName(update.contactId) ?? "Ato"
-            // `[anexo]` says a file came and nothing about which. Asking costs
-            // one request and is the difference between a card that reads
-            // "[anexo]" and one you can listen to — or copy the PDF from.
-            let row = AtoRules.isAttachmentPreview(update.lastMessagePreview)
-                ? await self.latestCustomerMessage(in: update.conversationId)
-                : nil
+            // The preview says too little to go on: `[anexo]` names no file,
+            // and when Ato started writing the file's name after it every
+            // voice message went back to being words, with no player. So the
+            // message is always asked about — one request per message
+            // announced — and what it carries decides, not how Ato happens
+            // to preview it this month.
+            let row = AtoRules.announcedRow(
+                await self.latestCustomerMessage(in: update.conversationId), for: update)
             let audio = row.flatMap(AtoRules.voiceNote(in:))
             self.ingest(update, sender: sender, audio: audio, files: row.map(AtoRules.files(in:)) ?? [])
             if audio?.transcript.isPending == true {

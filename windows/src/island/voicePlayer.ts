@@ -10,7 +10,7 @@
 // Pause keeps the position, and the end of a clip leaves it loaded at its
 // start, so play hears it again — the Now Playing card's behaviour.
 
-import { Bridge } from "../core/bridge";
+import { Bridge, type MessageSource } from "../core/bridge";
 import { State } from "../core/state";
 
 let audio: HTMLAudioElement | null = null;
@@ -47,8 +47,17 @@ export function length(): number {
   return Number.isFinite(d) ? d : NaN;
 }
 
-/** Play, pause, or carry on — the one button. */
-export function toggle(id: string): void {
+/**
+ * The clip's bytes, from the service it came from: Ato's storage, or the file
+ * on a Mattermost post — `VoiceNoteRow.data(for:)` on the Mac.
+ */
+function fetchClip(id: string, source: MessageSource): Promise<ArrayBuffer> {
+  if (source === "mattermost") return Bridge.mattermostVoiceNote(id);
+  return Bridge.atoVoiceNote(id);
+}
+
+/** Play, pause, or carry on — the one button. `source` is where the clip comes from. */
+export function toggle(id: string, source: MessageSource = "ato"): void {
   if (loadingId === id) {
     stop();
     return;
@@ -59,7 +68,7 @@ export function toggle(id: string): void {
     State.notify();
     return;
   }
-  void start(id, () => 0);
+  void start(id, source, () => 0);
 }
 
 /**
@@ -67,7 +76,7 @@ export function toggle(id: string): void {
  * On one not loaded yet it loads and starts from there, since a click on the
  * bar is asking to hear that part.
  */
-export function seek(id: string, fraction: number): void {
+export function seek(id: string, fraction: number, source: MessageSource = "ato"): void {
   const f = Math.min(Math.max(fraction, 0), 1);
   if (loaded(id)) {
     const total = length();
@@ -75,11 +84,11 @@ export function seek(id: string, fraction: number): void {
     State.notify();
     return;
   }
-  void start(id, (total) => f * total);
+  void start(id, source, (total) => f * total);
 }
 
 /** Back or forward by a few seconds, within the clip. */
-export function skip(id: string, seconds: number): void {
+export function skip(id: string, seconds: number, source: MessageSource = "ato"): void {
   if (loaded(id)) {
     const total = length();
     const next = audio!.currentTime + seconds;
@@ -87,7 +96,7 @@ export function skip(id: string, seconds: number): void {
     State.notify();
     return;
   }
-  void start(id, (total) => Math.min(Math.max(seconds, 0), total));
+  void start(id, source, (total) => Math.min(Math.max(seconds, 0), total));
 }
 
 export function stop(): void {
@@ -105,7 +114,7 @@ export function stop(): void {
   State.notify();
 }
 
-async function start(id: string, at: (total: number) => number): Promise<void> {
+async function start(id: string, source: MessageSource, at: (total: number) => number): Promise<void> {
   stop();
   const mine = generation;
   failedId = null;
@@ -114,7 +123,7 @@ async function start(id: string, at: (total: number) => number): Promise<void> {
 
   let bytes: ArrayBuffer;
   try {
-    bytes = await Bridge.atoVoiceNote(id);
+    bytes = await fetchClip(id, source);
   } catch {
     if (mine === generation) fail(id);
     return;

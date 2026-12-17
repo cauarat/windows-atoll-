@@ -858,16 +858,44 @@ impl AtoAudio {
 }
 
 /// Whether a preview stands in for a file rather than saying anything: none
-/// at all, or one short bracketed word such as `[anexo]`.
+/// at all, one short bracketed word such as `[anexo]`, or — since the end of
+/// November 2026 — that word with the file's name after it
+/// (`[anexo] 5511… - 2026-11-30 16-14.mp3`). A preview with words in it is
+/// the words, even one that opens on a tag like `[urgente]`.
 pub fn ato_is_attachment_preview(preview: Option<&str>) -> bool {
     let text = preview.unwrap_or("").trim();
     if text.is_empty() {
         return true;
     }
-    if !(text.starts_with('[') && text.ends_with(']')) || text.chars().count() > 32 {
+    let Some(inner) = text.strip_prefix('[') else {
+        return false;
+    };
+    let Some(close) = inner.find(']') else {
+        return false;
+    };
+    let tag = &inner[..close];
+    if tag.is_empty() || tag.chars().count() > 30 || tag.contains('[') || tag.contains('\n') {
         return false;
     }
-    !text[1..text.len() - 1].contains('[')
+    let rest = inner[close + 1..].trim();
+    // `[anexo]` is Ato's own word for a file, whatever follows it — a name
+    // with no extension included. Another tag needs a file's name after it.
+    rest.is_empty() || tag.to_lowercase() == "anexo" || ato_looks_like_file_name(rest)
+}
+
+/// One line ending in a short extension with a letter in it: `.mp3`,
+/// `.jpeg`, `.m4a` — not the full stop ending a sentence, nor `2.0`.
+fn ato_looks_like_file_name(text: &str) -> bool {
+    if text.contains('\n') {
+        return false;
+    }
+    let Some((stem, ext)) = text.rsplit_once('.') else {
+        return false;
+    };
+    !stem.is_empty()
+        && (1..=5).contains(&ext.chars().count())
+        && ext.chars().all(|c| c.is_ascii_alphanumeric())
+        && ext.chars().any(|c| c.is_ascii_alphabetic())
 }
 
 /// The newest thing the customer said in a conversation, with its files —
@@ -882,12 +910,15 @@ pub fn ato_latest_customer_message_url(conversation_id: &str) -> String {
     )
 }
 
-/// Extensions WhatsApp and browsers record voice in, for a file whose
-/// content type did not come through.
-const ATO_AUDIO_EXTENSIONS: [&str; 11] =
+/// Extensions WhatsApp, phones and browsers record voice in, for a file whose
+/// content type did not come through. `InboxAudio.audioExtensions`.
+const AUDIO_EXTENSIONS: [&str; 11] =
     ["ogg", "oga", "opus", "mp3", "m4a", "aac", "wav", "amr", "weba", "caf", "flac"];
 
-pub fn ato_is_audio(content_type: Option<&str>, file_name: Option<&str>) -> bool {
+/// Whether a file is a voice message or other audio — the one rule every
+/// source uses, so a file that plays on an Ato card plays on a Mattermost one
+/// too. `InboxAudio.isAudio` on the Mac.
+pub fn is_audio(content_type: Option<&str>, file_name: Option<&str>) -> bool {
     let kind = content_type.unwrap_or("").to_lowercase();
     if kind.starts_with("audio/") {
         return true;
@@ -900,7 +931,12 @@ pub fn ato_is_audio(content_type: Option<&str>, file_name: Option<&str>) -> bool
     let ext = file_name
         .and_then(|name| name.rsplit_once('.').map(|(_, ext)| ext.to_lowercase()))
         .unwrap_or_default();
-    ATO_AUDIO_EXTENSIONS.contains(&ext.as_str())
+    AUDIO_EXTENSIONS.contains(&ext.as_str())
+}
+
+/// `is_audio`, the rule every source shares — `AtoRules.isAudio`.
+pub fn ato_is_audio(content_type: Option<&str>, file_name: Option<&str>) -> bool {
+    is_audio(content_type, file_name)
 }
 
 /// `TranscriptionStatusType`: OData spells it out, the hub sends the number.
@@ -1141,6 +1177,43 @@ pub fn is_photo(name: &str, extension: Option<&str>, mime_type: Option<&str>) ->
 /// URL path.
 pub fn is_mattermost_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// The first audio file on a post — a voice message recorded in the
+/// Mattermost app, an .mp3 someone forwarded — or None when none is one.
+///
+/// Mattermost does not transcribe, so there is no transcript to wait for: the
+/// card shows the player and the file's name under it. A photo is never taken
+/// for audio, whatever its type says. `InboxAudio.mattermost(files:)`.
+pub fn mattermost_audio(files: &[Value]) -> Option<AtoAudio> {
+    files.iter().find_map(|file| {
+        let text = |key: &str| file.get(key).and_then(Value::as_str);
+        let id = text("id").filter(|id| is_mattermost_id(id))?;
+        let name = text("name").unwrap_or("");
+        let extension = text("extension").filter(|ext| !ext.is_empty());
+        let ext = extension.map(str::to_string).unwrap_or_else(|| {
+            std::path::Path::new(name)
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .unwrap_or("")
+                .to_string()
+        });
+        let named = if name.is_empty() { format!("audio.{ext}") } else { name.to_string() };
+        if is_photo(name, text("extension"), text("mime_type"))
+            || !is_audio(text("mime_type"), Some(&named))
+        {
+            return None;
+        }
+        Some(AtoAudio {
+            attachment_id: id.to_string(),
+            storage_file_id: id.to_string(),
+            file_name: name.to_string(),
+            content_type: text("mime_type").unwrap_or("").to_string(),
+            duration_seconds: None,
+            transcript_status: "none",
+            transcript: None,
+        })
+    })
 }
 
 /// The first photo among a post's files (`metadata.files`, or what
@@ -1929,6 +2002,15 @@ mod tests {
         assert!(ato_is_attachment_preview(Some("  ")));
         assert!(!ato_is_attachment_preview(Some("Oi, tudo bem?")));
         assert!(!ato_is_attachment_preview(Some("[urgente] o sistema caiu e ninguém consegue entrar")));
+        // Since the end of November 2026 the file's name follows the word.
+        assert!(ato_is_attachment_preview(Some(
+            "[anexo] 5511999990000 - Cliente Exemplo - BV0000 - 2026-11-30 16-14.mp3"
+        )));
+        assert!(ato_is_attachment_preview(Some("[anexo] comprovante")));
+        assert!(ato_is_attachment_preview(Some("[imagem] IMG_2026.jpeg")));
+        assert!(!ato_is_attachment_preview(Some("[urgente] o sistema caiu de novo.")));
+        assert!(!ato_is_attachment_preview(Some("[dúvida] isso mudou na 2.0")));
+        assert!(!ato_is_attachment_preview(Some("[sem fechar o colchete")));
     }
 
     #[test]
@@ -1946,6 +2028,66 @@ mod tests {
         assert!(ato_is_audio(Some("application/octet-stream"), Some("PTT-2026.opus")));
         assert!(ato_is_audio(None, Some("voz.mp3")));
         assert!(!ato_is_audio(None, Some("nota.pdf")));
+    }
+
+    #[test]
+    fn ato_and_mattermost_share_one_rule_for_audio() {
+        for name in ["nota.mp3", "x.ogg", "a.pdf"] {
+            assert_eq!(ato_is_audio(None, Some(name)), is_audio(None, Some(name)), "{name}");
+        }
+    }
+
+    /// `InboxPhotoTests.swift`'s "A Mattermost voice message gets the player".
+    #[test]
+    fn mattermost_voice_message_gets_the_player() {
+        let id = "abcdefghijklmnopqrstuvwxyz";
+        let audio_of = |files: Value| -> String {
+            mattermost_audio(files.as_array().unwrap())
+                .map(|a| format!("{} {}", a.storage_file_id, a.file_name))
+                .unwrap_or_else(|| "none".to_string())
+        };
+        assert_eq!(
+            audio_of(serde_json::json!([{"id": id, "name": "Voice Message.mp3", "extension": "mp3",
+                                         "mime_type": "audio/mpeg", "size": 40000}])),
+            format!("{id} Voice Message.mp3"),
+            "an .mp3 recorded in the app is audio"
+        );
+        assert_eq!(
+            audio_of(serde_json::json!([{"id": id, "name": "nota.m4a",
+                                         "mime_type": "application/octet-stream"}])),
+            format!("{id} nota.m4a"),
+            "an .m4a sent as octet-stream is audio by its name"
+        );
+        assert_eq!(
+            audio_of(serde_json::json!([{"id": id, "name": "contrato.pdf", "extension": "pdf",
+                                         "mime_type": "application/pdf"}])),
+            "none",
+            "a PDF is not audio"
+        );
+        assert_eq!(
+            audio_of(serde_json::json!([{"id": id, "name": "foto.jpg", "extension": "jpg",
+                                         "mime_type": "image/jpeg"}])),
+            "none",
+            "a photo is never audio"
+        );
+        assert_eq!(
+            audio_of(serde_json::json!([
+                {"id": "aaaaaaaaaaaaaaaaaaaaaaaaaa", "name": "a.pdf", "mime_type": "application/pdf"},
+                {"id": id, "name": "b.ogg", "mime_type": "audio/ogg"}
+            ])),
+            format!("{id} b.ogg"),
+            "the audio after a PDF is found"
+        );
+        assert_eq!(
+            audio_of(serde_json::json!([{"id": "../etc", "name": "x.mp3", "mime_type": "audio/mpeg"}])),
+            "none",
+            "an id that cannot go in a path is not fetched"
+        );
+        let audio = mattermost_audio(
+            serde_json::json!([{"id": id, "name": "v.mp3", "mime_type": "audio/mpeg"}]).as_array().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(audio.transcript_status, "none", "Mattermost does not transcribe");
     }
 
     #[test]

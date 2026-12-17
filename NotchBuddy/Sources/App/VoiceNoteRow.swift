@@ -173,8 +173,10 @@ struct VoiceNoteRow: View {
         switch source {
         case .ato:
             return try await AtoClient.shared.voiceNoteData(audio)
-        case .mattermost, .whatsapp:
-            // Nothing else hands the card a voice note yet.
+        case .mattermost:
+            return try await MattermostClient.shared.voiceNoteData(audio)
+        case .whatsapp:
+            // WhatsApp hands the card no voice note yet.
             throw CocoaError(.fileReadUnsupportedScheme)
         }
     }

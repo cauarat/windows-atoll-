@@ -464,6 +464,12 @@ export const Bridge = {
   atoVoiceNote: (storageFileId: string) =>
     callOrThrow<ArrayBuffer>("ato_voice_note", { storageFileId }),
   /**
+   * A received Mattermost voice message's audio, as raw bytes — the file
+   * itself, which Rust fetches with the session. `MattermostClient.voiceNoteData`.
+   */
+  mattermostVoiceNote: (fileId: string) =>
+    callOrThrow<ArrayBuffer>("mattermost_voice_note", { fileId }),
+  /**
    * When you last read each of these conversations in the console — asked
    * every so often while something from Ato is waiting, because nothing on
    * the hub says. Empty when Ato is not signed in or did not answer.
@@ -485,9 +491,9 @@ export const Bridge = {
   /** Copy on a message card: a Mattermost photo's original, as the image. */
   copyMessagePhoto: (fileId: string, name: string, mimeType: string, remoteUrl: string | null = null) =>
     callOrThrow<void>("copy_message_photo", { fileId, name, mimeType, remoteUrl }),
-  /** Copy on a message card: an Ato voice message, as the audio file. */
-  copyMessageVoice: (storageFileId: string, fileName: string) =>
-    callOrThrow<void>("copy_message_voice", { storageFileId, fileName }),
+  /** Copy on a message card: a voice message, as the audio file, fetched from `source`. */
+  copyMessageVoice: (source: MessageSource, storageFileId: string, fileName: string) =>
+    callOrThrow<void>("copy_message_voice", { source, storageFileId, fileName }),
   /**
    * Copy on a message card: files the card does not draw — or a post's several
    * photos — each as a file under its own name, fetched from `source`.

@@ -85,7 +85,13 @@ enum MessageBodyMetrics {
     /// the message — so the card always grows to hold it. What was written
     /// with it goes under it, at most two lines at rest and all of it when
     /// the preference allows.
+    ///
+    /// Files are the last: their row replaces the two lines, and what was
+    /// written with them goes under it — two lines at rest, all of it when
+    /// the preference allows. `files` is false whenever a voice message or a
+    /// photo is drawn instead, which `MessageMedia` decides.
     static func overflow(_ body: String?, voiceNote: Bool = false, photo: InboxPhoto? = nil,
+                         files: Bool = false, caption: String? = nil,
                          expanded: Bool, hideCharacters: Bool) -> CGFloat {
         if let photo, !voiceNote {
             let width = photoWidth(hideCharacters: hideCharacters)
@@ -104,6 +110,14 @@ enum MessageBodyMetrics {
             }
             return voicePlayerHeight + voiceGap + words - twoLines
         }
+        if files {
+            var words: CGFloat = 0
+            if let caption, !caption.isEmpty {
+                let tall = height(caption, width: photoWidth(hideCharacters: hideCharacters))
+                words = voiceGap + (expanded ? tall : min(tall, twoLines))
+            }
+            return fileRowHeight + words - twoLines
+        }
         guard expanded, let body, !body.isEmpty else { return 0 }
         let tall = height(body, width: contentWidth(hideCharacters: hideCharacters))
         return max(0, tall - twoLines)
@@ -114,4 +128,6 @@ enum MessageBodyMetrics {
     static let voicePlayerHeight: CGFloat = 34
     /// Between the player and the transcript.
     static let voiceGap: CGFloat = 6
+    /// The files row: a 28 pt icon, and the name over the type and size.
+    static let fileRowHeight: CGFloat = 34
 }

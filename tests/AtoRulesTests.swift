@@ -315,6 +315,35 @@ enum AtoRulesTests {
         check("a sentence in brackets is still words",
               AtoRules.isAttachmentPreview("[urgente] o sistema caiu e ninguém consegue entrar") ? "file" : "words",
               "words")
+        check("[anexo] with the file's name after it is a file",
+              AtoRules.isAttachmentPreview("[anexo] 5511999990000 - Cliente Exemplo - BV0000 - 2026-11-30 16-14.mp3")
+                  ? "file" : "words", "file")
+        check("[anexo] with a name that has no extension is a file",
+              AtoRules.isAttachmentPreview("[anexo] comprovante") ? "file" : "words", "file")
+        check("another tag before a file's name is a file",
+              AtoRules.isAttachmentPreview("[imagem] IMG_2026.jpeg") ? "file" : "words", "file")
+        check("a tag before a sentence with a full stop is words",
+              AtoRules.isAttachmentPreview("[urgente] o sistema caiu de novo.") ? "file" : "words", "words")
+        check("a tag before a version number is words",
+              AtoRules.isAttachmentPreview("[dúvida] isso mudou na 2.0") ? "file" : "words", "words")
+        check("a line that only opens a bracket is words",
+              AtoRules.isAttachmentPreview("[sem fechar o colchete") ? "file" : "words", "words")
+        let fileRow = AtoMessageRow(MessageId: "m", Body: nil, AddedOnUtc: "2026-11-15T19:33:52.8123456Z",
+                                    Attachments: [])
+        let oldRow = AtoMessageRow(MessageId: "m0", Body: nil, AddedOnUtc: "2026-11-15T18:10:00Z",
+                                   Attachments: [])
+        func taken(_ row: AtoMessageRow?, _ preview: String?) -> String {
+            AtoRules.announcedRow(row, for: frame(preview: preview))?.MessageId ?? "none"
+        }
+        check("a file's preview takes the newest message, as before", taken(oldRow, "[anexo]"), "m0")
+        check("any preview takes the message added when it was announced", taken(fileRow, "🎤 Áudio"), "m")
+        check("a preview in a format nobody has seen yet still finds the file",
+              taken(fileRow, "Arquivo: nota.mp3"), "m")
+        check("words never take an older message's file", taken(oldRow, "Oi, tudo bem?"), "none")
+        check("no row is no row", taken(nil, "[anexo]"), "none")
+        check("Ato and Mattermost share one rule for audio",
+              ["nota.mp3", "x.ogg", "a.pdf"].map { "\(AtoRules.isAudio(contentType: nil, fileName: $0) == InboxAudio.isAudio(contentType: nil, fileName: $0))" }
+                  .joined(separator: ","), "true,true,true")
         check("the lookup is the newest customer message, with its files",
               AtoRules.latestCustomerMessageQuery(conversationID: "052278c9")
                   .map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&"),
