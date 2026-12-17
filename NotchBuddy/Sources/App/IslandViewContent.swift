@@ -2608,16 +2608,18 @@ struct MessageView: View {
 
     // MARK: Behaviour
 
+    // Both are drawn from a `String`, which SwiftUI shows verbatim: without
+    // `L` they stayed in English on a card that is otherwise translated.
     private func origin(_ message: InboxMessage) -> String {
-        if let channel = message.channel, !channel.isEmpty { return "in \(channel)" }
-        return "\(message.source.displayName) · direct"
+        if let channel = message.channel, !channel.isEmpty { return L("in \(channel)") }
+        return L("\(message.source.displayName) · direct")
     }
 
     private func placeholder(_ message: InboxMessage) -> String {
-        if message.conversationID == nil { return "No reply channel" }
-        if sending { return "Sending…" }
+        if message.conversationID == nil { return L("No reply channel") }
+        if sending { return L("Sending…") }
         let who = message.sender.isEmpty ? message.source.displayName : message.sender
-        return "Reply to \(who)…"
+        return L("Reply to \(who)…")
     }
 
     /// Whether this message's source can carry files at all.
