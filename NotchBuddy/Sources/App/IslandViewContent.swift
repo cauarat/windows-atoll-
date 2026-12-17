@@ -2269,6 +2269,11 @@ struct MessageBody: View {
     /// A photo: drawn above what was written with it, at the size the card
     /// was grown for. Nil for everything else.
     var photo: InboxPhoto? = nil
+    /// Every file on the message. Drawn as a row of its own — a PDF's name,
+    /// its size — when there is no voice message or photo to draw instead.
+    var files: [InboxFile] = []
+    /// What the sender wrote beside the files, if anything — under the row.
+    var caption: String? = nil
     /// Only what the photo's width depends on — the Mochi gutter.
     var hideCharacters: Bool = false
     /// Copies the message — what a click on its words, its photo or its
@@ -2281,6 +2286,10 @@ struct MessageBody: View {
     /// Whether a GIF on it plays: only while this card is what the island is
     /// showing.
     var animates: Bool = false
+
+    private var media: MessageMedia {
+        MessageMedia.of(audio: audio, photo: photo, files: files)
+    }
 
     private var line: some View {
         Text(text)
@@ -2301,8 +2310,38 @@ struct MessageBody: View {
             // card is as tall as the photo, so the photo stays and the
             // failure is said over its foot.
             photoNote(photo)
+        } else if media == .files, !isFailure {
+            filesNote
         } else {
             plain.copyStatus(copyStatus, beside: isFailure ? nil : text, lift: 2)
+        }
+    }
+
+    /// The files, as a row you can see and click — what used to be the one
+    /// line "📎 Sent a file" — and what was written with them under it, two
+    /// lines at rest. Exactly the heights `MessageBodyMetrics.overflow` grew
+    /// the card by.
+    @ViewBuilder
+    private var filesNote: some View {
+        VStack(alignment: .leading, spacing: MessageBodyMetrics.voiceGap) {
+            InboxFileRow(files: files, onCopy: onCopy)
+                .copyStatus(copyStatus, inset: 4)
+            if let caption, !caption.isEmpty {
+                let words = Text(caption)
+                    .font(.system(size: 12))
+                    .foregroundColor(Color(hex: "#9398A1"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .copiesOnClick(onCopy)
+                if full {
+                    ScrollView(.vertical, showsIndicators: true) { words.selectableUnless(onCopy != nil) }
+                        .frame(minHeight: MessageBodyMetrics.lineHeight,
+                               maxHeight: .infinity,
+                               alignment: .topLeading)
+                } else {
+                    words.lineLimit(2)
+                }
+            }
         }
     }
 
@@ -2390,6 +2429,14 @@ struct MessageBody: View {
                 .font(.system(size: 12).italic())
                 .foregroundColor(Color(hex: "#6B7079"))
                 .lineLimit(1)
+        case .none where source != .ato:
+            // A service that does not transcribe: say which file it is, so
+            // the space under the player is not a blank that looks broken.
+            Text(audio.fileName.isEmpty ? L("Voice message") : audio.fileName)
+                .font(.system(size: 12))
+                .foregroundColor(Color(hex: "#6B7079"))
+                .lineLimit(1)
+                .truncationMode(.middle)
         case .none, .skipped:
             EmptyView()
         }
@@ -2521,6 +2568,8 @@ struct MessageView: View {
                            audio: message.audio,
                            source: message.source,
                            photo: message.photo,
+                           files: message.files,
+                           caption: message.text,
                            hideCharacters: state.hideCharacters,
                            onCopy: copier.clickToCopy(message, unless: problem),
                            copyStatus: problem == nil ? copier.status(for: message.id) : nil,

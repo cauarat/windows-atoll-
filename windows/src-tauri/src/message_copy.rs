@@ -42,13 +42,16 @@ pub async fn copy_photo(file_id: String, name: String, mime_type: String, remote
         .map_err(|_| failed())
 }
 
-/// An Ato voice message, as the audio file — named the way it was sent, with
-/// the extension its bytes say it really has.
-pub async fn copy_voice(storage_file_id: String, file_name: String) -> Result<(), String> {
+/// A voice message, as the audio file — named the way it was sent, with the
+/// extension its bytes say it really has. `source` is the service it came
+/// from: "ato", or "mattermost", whose voice messages are plain files.
+pub async fn copy_voice(source: String, storage_file_id: String, file_name: String) -> Result<(), String> {
     let failed = || say("Couldn't copy the audio");
-    let bytes = crate::ato::voice_note_bytes(storage_file_id.clone())
-        .await
-        .map_err(|_| failed())?;
+    let bytes = match source.as_str() {
+        "mattermost" => crate::mattermost::voice_note_bytes(storage_file_id.clone()).await,
+        _ => crate::ato::voice_note_bytes(storage_file_id.clone()).await,
+    }
+    .map_err(|_| failed())?;
     let file = local_file(
         &storage_file_id,
         &audio_file_name(&file_name, &bytes),

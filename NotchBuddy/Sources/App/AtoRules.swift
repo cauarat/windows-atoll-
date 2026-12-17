@@ -764,22 +764,25 @@ enum AtoRules {
         ]
     }
 
-    /// Extensions WhatsApp and browsers record voice in, for a file whose
-    /// content type did not come through.
-    private static let audioExtensions: Set<String> = [
-        "ogg", "oga", "opus", "mp3", "m4a", "aac", "wav", "amr", "weba", "caf", "flac",
-    ]
+    /// The fetched message, when it is the one the update announced — or nil.
+    ///
+    /// Every announced message is looked up, whatever its preview says (see
+    /// `AtoClient.handleConversationUpdate`). A preview that stands in for a
+    /// file trusts the newest customer message, as it always has. One with
+    /// words in it only takes the row when the row was added at the moment
+    /// the update says the message was — within five seconds — so a text
+    /// message never wears the PDF the customer sent an hour before.
+    static func announcedRow(_ row: AtoMessageRow?, for update: AtoConversationUpdate) -> AtoMessageRow? {
+        guard let row else { return nil }
+        if isAttachmentPreview(update.lastMessagePreview) { return row }
+        guard let added = date(row.AddedOnUtc), let announced = date(update.lastMessageOnUtc)
+        else { return nil }
+        return abs(added.timeIntervalSince(announced)) <= 5 ? row : nil
+    }
 
+    /// `InboxAudio`'s rule, the one every source shares.
     static func isAudio(contentType: String?, fileName: String?) -> Bool {
-        let type = (contentType ?? "").lowercased()
-        if type.hasPrefix("audio/") { return true }
-        // A WhatsApp voice note has been seen as `video/ogg`, and some
-        // gateways send everything as octet-stream: the name decides then.
-        if !type.isEmpty, !type.hasSuffix("/ogg"), type != "application/octet-stream" {
-            return false
-        }
-        let ext = (fileName ?? "").split(separator: ".").last.map { $0.lowercased() } ?? ""
-        return audioExtensions.contains(ext)
+        InboxAudio.isAudio(contentType: contentType, fileName: fileName)
     }
 
     /// The console's rule for what a transcript shows: the text only once it

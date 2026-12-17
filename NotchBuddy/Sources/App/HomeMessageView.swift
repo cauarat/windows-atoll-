@@ -40,6 +40,8 @@ struct HomeMessageView: View {
                                 audio: message.audio,
                                 source: message.source,
                                 photo: message.photo,
+                                files: message.files,
+                                caption: message.text,
                                 hideCharacters: state.hideCharacters,
                                 onCopy: copier.clickToCopy(message, unless: problem),
                                 copyStatus: problem == nil ? copier.status(for: message.id) : nil,

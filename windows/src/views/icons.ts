@@ -135,6 +135,13 @@ export const ICONS = {
   expand: "M14 3h7v7h-2V6.41l-5.29 5.3-1.42-1.42L17.59 5H14V3zM3 14h2v3.59l5.29-5.3 1.42 1.42L6.41 19H10v2H3v-7z",
   // photo: a frame, a hill and a sun — a photo that could not be drawn.
   photo: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v9.6l3.6-3.6a1 1 0 0 1 1.4 0l3 3 2-2a1 1 0 0 1 1.4 0L19 15.6V6H5zm10.5 1.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3z",
+  // The files row on a message card (`InboxFileRow.symbol` on the Mac):
+  // tablecells, doc.zipper, film and waveform. Drawn as strokes — pass
+  // `{ stroke: 1.6 }` to `svg()`.
+  tableCells: "M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14",
+  docZipper: "M6.5 2.8h7l4 4v14.4h-11zM11 3.5v1.6M11 6.6v1.6M11 9.7v1.6M10 13h2v2.6h-2z",
+  film: "M4 5h16v14H4zM8 5v14M16 5v14M4 9.7h4M4 14.3h4M16 9.7h4M16 14.3h4",
+  waveform: "M3.5 12h1M7 9v6M10.5 5v14M14 8v8M17.5 10v4M20.5 12h.5",
   paperclip: "M16.4 6.6v8.9a4.4 4.4 0 0 1-8.8 0V6.1a2.8 2.8 0 0 1 5.6 0v9a1.2 1.2 0 0 1-2.4 0V7h-1.6v8.1a2.8 2.8 0 0 0 5.6 0v-9a4.4 4.4 0 0 0-8.8 0v9.4a6 6 0 0 0 12 0V6.6h-1.6z",
 } as const;
 

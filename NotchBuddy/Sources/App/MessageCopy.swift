@@ -12,6 +12,25 @@
 
 import Foundation
 
+/// What the message card draws in its body: the voice message's player, the
+/// photo, the files, or the words alone.
+///
+/// The same order as `MessageCopy.content`, on purpose: what a click copies is
+/// what the card shows. A message that carries a file must never fall back
+/// to "📎 Sent a file" alone — that is what the card did for every document
+/// and every Mattermost voice message, and `tests/MessageCopyTests.swift`
+/// holds it to this.
+enum MessageMedia: String, Equatable, Sendable {
+    case voice, photo, files, text
+
+    static func of(audio: InboxAudio?, photo: InboxPhoto?, files: [InboxFile]) -> MessageMedia {
+        if audio != nil { return .voice }
+        if photo != nil { return .photo }
+        if !files.isEmpty { return .files }
+        return .text
+    }
+}
+
 enum MessageCopy: Equatable, Sendable {
     /// Words, and nothing else came with them.
     case text(String)

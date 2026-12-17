@@ -786,14 +786,16 @@ fn handle_update(app: &AppHandle, session: &Session, token: &str, argument: &Val
         let sender = contact_name(&token, update.contact_id.as_deref())
             .await
             .unwrap_or_else(|| "Ato".to_string());
-        // `[anexo]` says a file came and nothing about which. Asking costs one
-        // request and is the difference between a card that reads "[anexo]"
-        // and one you can listen to — or copy the PDF from.
-        let page = if ato_is_attachment_preview(update.last_message_preview.as_deref()) {
-            latest_customer_message(&token, &update.conversation_id).await
-        } else {
-            None
-        };
+        // The preview says too little to go on: `[anexo]` names no file, and
+        // when Ato started writing the file's name after it every voice
+        // message went back to being words, with no player. So the message is
+        // always asked about — one request per message announced — and what
+        // it carries decides, not how Ato happens to preview it this month.
+        let page = ato_announced_row(
+            latest_customer_message(&token, &update.conversation_id).await,
+            update.last_message_preview.as_deref(),
+            update.last_message_on_utc.as_deref(),
+        );
         let audio = page.as_ref().and_then(ato_voice_note);
         let files = page.as_ref().map(ato_files).unwrap_or_default();
         // `[anexo]` is Ato saying a file came, not the customer saying it.
@@ -1061,6 +1063,25 @@ fn remember_voice_note(id: &str, conversation_id: &str, audio: &AtoAudio) {
         notes.insert(0, (id.to_string(), conversation_id.to_string(), audio.clone()));
         notes.truncate(50);
     }
+}
+
+/// The fetched page, when its message is the one the update announced — or
+/// None. `AtoRules.announcedRow` on the Mac.
+///
+/// Every announced message is looked up, whatever its preview says. A preview
+/// that stands in for a file trusts the newest customer message, as it always
+/// has. One with words in it only takes the row when the row was added at the
+/// moment the update says the message was — within five seconds — so a text
+/// message never wears the PDF the customer sent an hour before.
+fn ato_announced_row(page: Option<Value>, preview: Option<&str>, announced: Option<&str>) -> Option<Value> {
+    let page = page?;
+    let row = page.pointer("/value/0")?;
+    if ato_is_attachment_preview(preview) {
+        return Some(page);
+    }
+    let added = row.get("AddedOnUtc").and_then(Value::as_str).and_then(iso8601_millis)?;
+    let announced = announced.and_then(iso8601_millis)?;
+    ((added - announced).abs() <= 5_000).then_some(page)
 }
 
 /// The customer's newest message with its files, as the OData page it comes
@@ -1606,6 +1627,32 @@ fn iso8601_millis(text: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `AtoRulesTests.swift`'s `announcedRow` checks.
+    #[test]
+    fn ato_takes_only_the_announced_message() {
+        let page = |id: &str, added: &str| {
+            serde_json::json!({"value": [{"MessageId": id, "AddedOnUtc": added, "Attachments": []}]})
+        };
+        let file_row = || Some(page("m", "2026-11-15T19:33:52.8123456Z"));
+        let old_row = || Some(page("m0", "2026-11-15T18:10:00Z"));
+        let announced = Some("2026-11-15T19:33:53Z");
+        let taken = |row: Option<Value>, preview: &str| {
+            ato_announced_row(row, Some(preview), announced)
+                .and_then(|p| p.pointer("/value/0/MessageId").and_then(Value::as_str).map(str::to_string))
+                .unwrap_or_else(|| "none".to_string())
+        };
+        assert_eq!(taken(old_row(), "[anexo]"), "m0", "a file's preview takes the newest message, as before");
+        assert_eq!(taken(file_row(), "🎤 Áudio"), "m", "any preview takes the message added when it was announced");
+        assert_eq!(taken(file_row(), "Arquivo: nota.mp3"), "m", "a preview in a new format still finds the file");
+        assert_eq!(taken(old_row(), "Oi, tudo bem?"), "none", "words never take an older message's file");
+        assert_eq!(taken(None, "[anexo]"), "none", "no row is no row");
+        assert_eq!(
+            taken(Some(serde_json::json!({"value": []})), "[anexo]"),
+            "none",
+            "an empty page is no row"
+        );
+    }
 
     #[test]
     fn reads_dotnet_timestamps() {

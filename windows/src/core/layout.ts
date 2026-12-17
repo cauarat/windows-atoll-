@@ -296,6 +296,11 @@ export const VOICE_PLAYER_HEIGHT = 34;
 export const VOICE_GAP = 6;
 /** The room the transcript keeps clear of its scrollbar. */
 export const VOICE_SCROLLER_ROOM = 12;
+/**
+ * The files row on the message card: a 28 px icon, and the name over the type
+ * and size. The Mac's `MessageBodyMetrics.fileRowHeight`.
+ */
+export const FILE_ROW_HEIGHT = 34;
 
 /**
  * A received photo on the message card — the twin of `InboxPhoto`'s layout
