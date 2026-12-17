@@ -32,8 +32,8 @@ import { t } from "../core/i18n";
 function whoRow(message: InboxMessage, others: number): Node[] {
   const accent = SOURCE_COLOR[message.source];
   const where = message.channel
-    ? `in ${message.channel}`
-    : `${SOURCE_LABEL[message.source]} · direct`;
+    ? t("in %@", message.channel)
+    : t("%@ · direct", SOURCE_LABEL[message.source]);
   const age = timeAgo(message.timestampMs);
   return [
     dot(accent, 8),
@@ -439,7 +439,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     const message = current();
     if (message) MessageCopy.copy(message);
   });
-  const open = btn("Open", "secondary", () => openCurrent());
+  const open = btn(t("Open"), "secondary", () => openCurrent());
   const row = h("div", { class: "actions", style: "flex:0 0 auto;align-items:center" }, bar, copy, open);
 
   // Only shown once something is staged, so a text-only reply is the
@@ -736,7 +736,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
         ? t("No reply channel")
         : sending
           ? t("Sending…")
-          : `Reply to ${message.sender || SOURCE_LABEL[message.source]}…`;
+          : t("Reply to %@…", message.sender || SOURCE_LABEL[message.source]);
       send.style.opacity = sending ? "0.4" : "1";
       open.style.display = message.link ? "" : "none";
 

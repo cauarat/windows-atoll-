@@ -57,7 +57,7 @@ export function buildDirect(actions: ViewActions): ViewHost {
   }, svg(ICONS.arrowUp, 11));
   const bar = h("div", { class: "chat-bar", style: "flex:1 1 auto;min-width:0" },
                 clip, mic, hint, micRow, send);
-  const openButton = btn("Open", "secondary", () => openConversation());
+  const openButton = btn(t("Open"), "secondary", () => openConversation());
   const row = h("div", { class: "actions", style: "flex:0 0 auto;align-items:center" }, bar, openButton);
 
   // Only shown once something is staged, as on the card a reply is written on.
@@ -273,7 +273,7 @@ export function buildDirect(actions: ViewActions): ViewHost {
       who.append(
         dot(accent, 8),
         h("span", { class: "n", text: p.name }),
-        h("span", { text: `${SOURCE_LABEL[p.source]} · direct` }),
+        h("span", { text: t("%@ · direct", SOURCE_LABEL[p.source]) }),
         aside,
       );
 

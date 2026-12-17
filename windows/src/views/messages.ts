@@ -33,8 +33,8 @@ import { t } from "../core/i18n";
 function row(message: InboxMessage, onOpen: () => void, onClear: () => void): HTMLElement {
   const accent = SOURCE_COLOR[message.source];
   const where = message.channel
-    ? `in ${message.channel}`
-    : `${SOURCE_LABEL[message.source]} · direct`;
+    ? t("in %@", message.channel)
+    : t("%@ · direct", SOURCE_LABEL[message.source]);
 
   const head = h(
     "div",
