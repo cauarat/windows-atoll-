@@ -237,7 +237,7 @@ final class MusicController: ObservableObject {
     // MARK: - Playback controls
 
     func playPause() { showingChristmas ? christmas.toggle() : nowPlaying.togglePlay() }
-    /// The Christmas music is one long compilation: there is no next, and
+    /// The Christmas music is one song on a loop: there is no next, and
     /// previous goes back to its start.
     func nextTrack() { if !showingChristmas { nowPlaying.nextTrack() } }
     func previousTrack() { showingChristmas ? christmas.seek(to: 0) : nowPlaying.previousTrack() }
