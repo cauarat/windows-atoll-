@@ -1,6 +1,6 @@
 // Notchy's own Christmas music — the twin of `ChristmasMusicPlayer.swift`.
 //
-// One long YouTube compilation, played by the island itself in a hidden
+// One YouTube song on a loop, played by the island itself in a hidden
 // iframe. It starts with the greeting at launch in season, and the Christmas
 // folder on the player starts it again after anything else has played. While
 // it is the source the card shows it like any other track: `island/media.ts`
@@ -25,11 +25,16 @@ import { isFestiveSeason } from "../mochi/character";
 import NOTCHY_ICON from "../../src-tauri/icons/32x32.png";
 
 /**
- * "Vintage Christmas Songs 50s 60s 70s" from Silent Christmas — the link the
- * Christmas music was asked to be. Its `list=RD…` radio mix is generated per
- * viewer and cannot be embedded, so the one video loops.
+ * Frank Sinatra's "Silent Night", from his own channel: two and a half
+ * minutes, looped. The Mac's `ChristmasMusicPlayer.videoID`.
+ *
+ * It was "Vintage Christmas Songs 50s 60s 70s" from Silent Christmas
+ * (`asv5QPt2UQM`) until YouTube closed that channel in December 2026. A video
+ * that is gone fails without a word on screen: the embed only posts an
+ * `onError` 150, which nothing here listens to, and the island stays silent.
+ * An official artist channel is the safer home for it.
  */
-export const CHRISTMAS_VIDEO_ID = "asv5QPt2UQM";
+export const CHRISTMAS_VIDEO_ID = "iUnWS9R2RUo";
 
 const EMBED_ORIGIN = "https://www.youtube-nocookie.com";
 
@@ -396,7 +401,7 @@ export const ChristmasMusic = {
       case "play": this.play(); break;
       case "pause": this.pause(); break;
       case "playpause": this.toggle(); break;
-      // One long compilation: there is no next, and previous is its start.
+      // One song on a loop: there is no next, and previous is its start.
       case "next": break;
       case "previous": this.seek(0); break;
       case "seek": this.seek(value ?? 0); break;
