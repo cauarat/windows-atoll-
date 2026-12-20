@@ -3730,15 +3730,15 @@ img.np-img {
   opacity: 1;
 }
 
-/* Click to copy: the message's words, its photo's caption, its voice
-   message's transcript and labels. Under the pointer they brighten by what
-   SwiftUI's .brightness(0.22) adds to each channel on the Mac. */
-.copyable:hover { color: #cbd0d9; }
-.vn-transcript.quiet.copyable:hover,
+/* A message's words — the body, a photo's caption, a voice message's
+   transcript — are text like any other: select part of them and copy it.
+   The Mac's .textSelection(.enabled). */
+.msg-words { user-select: text; cursor: text; }
+
+/* Click to copy: the voice message's labels. Under the pointer they brighten
+   by what SwiftUI's .brightness(0.22) adds to each channel on the Mac. */
 .vn-times.copyable:hover { color: #a3a8b1; }
 .vn-times.copyable:hover .vn-label:not(.bad) { color: #c6cbd4; }
-/* A click copies the whole message, so it cannot also start a selection. */
-.vn-transcript.copyable { user-select: none; }
 
 /* "✓ Copied" beside what was clicked — CopyStatusBadge on the Mac. */
 .copy-status {

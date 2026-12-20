@@ -2271,12 +2271,13 @@ struct MessageBody: View {
     var photo: InboxPhoto? = nil
     /// Only what the photo's width depends on — the Mochi gutter.
     var hideCharacters: Bool = false
-    /// Copies the message — what a click on its words, its photo or its
-    /// voice message does, the same as Copy beside Open. Nil when there is
-    /// nothing to copy, or while the body is saying what went wrong.
+    /// Copies the message — what a click on its photo or its voice message
+    /// does, the same as Copy beside Open. Nil when there is nothing to copy,
+    /// or while the body is saying what went wrong. Not the words: those are
+    /// selected like text anywhere, so any part of them can be copied.
     var onCopy: (() -> Void)? = nil
-    /// Where copying this message stands — drawn at the right of what was
-    /// clicked: the words, the photo, or the voice message's transcript.
+    /// Where copying this message stands — drawn at the right of the words,
+    /// the photo, or the voice message's transcript.
     var copyStatus: CopyStatus? = nil
     /// Whether a GIF on it plays: only while this card is what the island is
     /// showing.
@@ -2288,7 +2289,7 @@ struct MessageBody: View {
             .foregroundColor(Color(hex: isFailure ? "#FF8D97" : "#9398A1"))
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .copiesOnClick(onCopy)
+            .textSelection(.enabled)
     }
 
     var body: some View {
@@ -2324,14 +2325,14 @@ struct MessageBody: View {
                     .foregroundColor(Color(hex: "#9398A1"))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .copiesOnClick(onCopy)
+                    .textSelection(.enabled)
                 if full {
                     // No taller than the caption itself: stretching to fill
                     // the card would push the rows above it up against the
                     // header. It only scrolls when the card has hit its cap.
                     let tall = MessageBodyMetrics.height(
                         caption, width: MessageBodyMetrics.photoWidth(hideCharacters: hideCharacters))
-                    ScrollView(.vertical, showsIndicators: true) { words.selectableUnless(onCopy != nil) }
+                    ScrollView(.vertical, showsIndicators: true) { words }
                         .frame(minHeight: MessageBodyMetrics.lineHeight,
                                maxHeight: tall,
                                alignment: .topLeading)
@@ -2355,7 +2356,6 @@ struct MessageBody: View {
                     // Clear of the scroller, which draws over the right edge.
                     .padding(.trailing, 12)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .copiesOnClick(onCopy)
             }
             .scrollIndicators(.visible)
             if full {
@@ -2379,7 +2379,7 @@ struct MessageBody: View {
                 .foregroundColor(Color(hex: "#9398A1"))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .selectableUnless(onCopy != nil)
+                .textSelection(.enabled)
         case .pending:
             Text("Transcribing…")
                 .font(.system(size: 12).italic())
