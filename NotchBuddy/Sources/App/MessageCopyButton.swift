@@ -89,8 +89,8 @@ final class MessageCopier: ObservableObject {
         return nil
     }
 
-    /// What a click on the message itself does — its words, its photo, its
-    /// voice message: copy it, the same as Copy. Nil when there is nothing to
+    /// What a click on the message's photo or voice message does: copy it,
+    /// the same as Copy. Its words are not in it — they are selectable. Nil when there is nothing to
     /// copy, and while the body is saying what went wrong (`problem`), which
     /// is not the message.
     func clickToCopy(_ message: InboxMessage, unless problem: String?) -> (() -> Void)? {
@@ -342,9 +342,10 @@ extension CopyStatusBadge {
 }
 
 extension View {
-    /// Clicking this copies the message — "clicou, copiou". The words
-    /// brighten under the pointer so the click has somewhere to land; Copy
-    /// beside Open turns to "Copied" to say it did.
+    /// Clicking this copies the message — "clicou, copiou". Used by the voice
+    /// message's labels; the words themselves are selectable text instead.
+    /// It brightens under the pointer so the click has somewhere to land;
+    /// Copy beside Open turns to "Copied" to say it did.
     ///
     /// Does nothing when `action` is nil, so the same body draws the same
     /// for a message with nothing to copy.
@@ -354,17 +355,6 @@ extension View {
             modifier(CopiesOnClick(action: action))
         } else {
             self
-        }
-    }
-
-    /// Selectable text, unless a click on it copies the whole message
-    /// instead — a click cannot both start a selection and copy.
-    @ViewBuilder
-    func selectableUnless(_ copies: Bool) -> some View {
-        if copies {
-            self
-        } else {
-            textSelection(.enabled)
         }
     }
 }

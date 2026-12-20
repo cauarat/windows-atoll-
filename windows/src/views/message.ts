@@ -74,7 +74,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     `flex:0 1 auto;min-height:${MESSAGE_BODY_TWO_LINES}px;overflow-y:auto;line-height:1.35;`
     + "white-space:pre-wrap;word-break:break-word;"
     + "scrollbar-width:thin;scrollbar-color:rgba(255,255,255,0.18) transparent";
-  const body = h("div", { class: "sub", style: CLAMPED });
+  const body = h("div", { class: "sub msg-words", style: CLAMPED });
   // A photo's caption at rest: up to two lines, and only as tall as it is —
   // the card was grown by its measured height, not by a fixed two lines.
   const CLAMPED_CAPTION =
@@ -102,7 +102,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
   const voicePlayer = h("div", {
     class: "vn-player", style: `height:${VOICE_PLAYER_HEIGHT}px`,
   }, voiceBack, voicePlay, voiceFwd, voiceTrack);
-  const transcript = h("div", { class: "sub vn-transcript" });
+  const transcript = h("div", { class: "sub vn-transcript msg-words" });
   const voice = h("div", {
     class: "vn", style: `display:none;gap:${VOICE_GAP}px`,
   }, voicePlayer, transcript);
@@ -223,7 +223,6 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     voiceLabel.textContent = broken ? t("Couldn't load the audio") : t("Voice message");
 
     transcript.classList.toggle("quiet", audio.transcriptStatus !== "ready");
-    copyable(transcript);
     copyable(voiceTimes);
     transcript.textContent =
       audio.transcriptStatus === "ready" ? audio.transcript ?? ""
@@ -252,7 +251,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
   const photoFoot = h("div", { class: "ph-foot" });
   const photoFrame = h("button", { class: "ph-frame", title: t("Click to see it full size") },
                        photoBack, photoImg, photoNote, photoSpin, photoZoom, photoMore, photoFoot);
-  const photoCaption = h("div", { class: "sub ph-caption" });
+  const photoCaption = h("div", { class: "sub ph-caption msg-words" });
   const photoBox = h("div", {
     class: "ph", style: `display:none;gap:${PHOTO_CAPTION_GAP}px`,
   }, photoFrame, photoCaption);
@@ -348,16 +347,16 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
         : full ? `${FULL};min-height:0;max-height:${measureBodyHeight(photo.caption, width)}px`
           : CLAMPED_CAPTION,
     );
-    copyable(photoCaption);
     return true;
   }
 
   // ── Click to copy ─────────────────────────────────────────────────────────
   //
-  // A click on the message itself — its words, its photo, its voice message —
-  // copies it, the same as Copy beside Open: "clicou, copiou". Not while the
-  // body is saying what went wrong, which is not the message. The Mac's
-  // `copiesOnClick`.
+  // A click on the message's photo or its voice message's labels copies it,
+  // the same as Copy beside Open: "clicou, copiou". Not while the body is
+  // saying what went wrong, which is not the message. The Mac's
+  // `copiesOnClick`. The words are not in it: they are selected like text
+  // anywhere (`.msg-words`), so any part of them can be copied.
 
   /** Whether a click on the message copies it, as of the last sync. */
   let copyOnClick = false;
@@ -374,10 +373,14 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     else el.removeAttribute("title");
   }
 
-  body.addEventListener("click", copyCurrent);
-  photoCaption.addEventListener("click", copyCurrent);
-  transcript.addEventListener("click", copyCurrent);
   voiceTimes.addEventListener("click", copyCurrent);
+  // The island only takes the keyboard when something in it asks, so a press
+  // on the words asks — otherwise Ctrl+C would go to the app behind and the
+  // selection could not be copied. It is given back when the island folds,
+  // as the Mac's panel stays key until then.
+  for (const words of [body, photoCaption, transcript]) {
+    words.addEventListener("mousedown", () => void actions.focusField(true));
+  }
 
   const input = h("input", {
     type: "text",
@@ -670,7 +673,6 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
       const message = current();
       if (!message) {
         copyOnClick = false;
-        copyable(body);
         copyStatus.classList.remove("on");
         who.replaceChildren(h("span", { text: emptyLine() }));
         body.textContent = "";
@@ -705,7 +707,6 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
       body.setAttribute("style", State.settings.messageFullBody ? FULL : CLAMPED);
       body.textContent = problem ?? message.body;
       body.style.color = problem ? "var(--red-text)" : "";
-      copyable(body);
       // A failed reply still takes the whole body, voice message or not: what
       // went wrong matters more than the message being answered. A photo is
       // the exception — the card is as tall as it is, so it stays and the
