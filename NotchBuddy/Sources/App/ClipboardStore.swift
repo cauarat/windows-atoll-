@@ -229,19 +229,26 @@ final class ClipboardStore: ObservableObject {
 
     /// Keeps a phrase. False when there was nothing to keep.
     @discardableResult
-    func addPhrase(_ text: String) -> Bool {
-        guard let list = ClipboardMemory.adding(text, to: memory) else { return false }
+    func addPhrase(_ text: String, nickname: String = "") -> Bool {
+        guard let list = ClipboardMemory.adding(text, nickname: nickname, to: memory) else { return false }
         memory = list
         saveMemory()
         return true
     }
 
     @discardableResult
-    func editPhrase(_ id: UUID, to text: String) -> Bool {
-        guard let list = ClipboardMemory.editing(id, to: text, in: memory) else { return false }
+    func editPhrase(_ id: UUID, to text: String, nickname: String = "") -> Bool {
+        guard let list = ClipboardMemory.editing(id, to: text, nickname: nickname, in: memory) else { return false }
         memory = list
         saveMemory()
         return true
+    }
+
+    /// Puts a phrase where it was dragged; the ring's fan follows this order.
+    func movePhrase(_ id: UUID, to index: Int) {
+        guard let list = ClipboardMemory.moving(id, to: index, in: memory) else { return }
+        memory = list
+        saveMemory()
     }
 
     func removePhrase(_ id: UUID) {

@@ -226,10 +226,69 @@ impl Geometry {
         if best_gap <= pitch * 0.75 { best } else { None }
     }
 
-    /// Half the side of the square the ring draws in: the ring, a fan, the
-    /// magnified icons and a margin for their shadows.
+    /// Centres for a fan whose items are not all the same size — the
+    /// Clipboard's phrase pills. They stand on one circle, so the row reads as
+    /// one curve, and neighbours keep the same gap: side by side where the arc
+    /// runs across, stacked where it runs down.
+    pub fn fan_spots(&self, anchor: f64, sizes: &[Size]) -> Vec<Vector> {
+        let (angles, radius) = self.fan_layout(anchor, sizes);
+        angles.iter().map(|&a| offset(a, radius)).collect()
+    }
+
+    /// Which of those items a pointer means, by angle, once it is past the ring.
+    pub fn fan_spot_hover(&self, from_center: Vector, anchor: f64, sizes: &[Size]) -> Option<usize> {
+        if sizes.is_empty() || length(from_center) <= self.outer() {
+            return None;
+        }
+        let (angles, radius) = self.fan_layout(anchor, sizes);
+        let a = angle_of(from_center);
+        let mut best = None;
+        let mut best_gap = f64::INFINITY;
+        for (k, &ak) in angles.iter().enumerate() {
+            let gap = angular_gap(a, ak);
+            if gap < best_gap - 1e-9 {
+                best = Some(k);
+                best_gap = gap;
+            }
+        }
+        let k = best?;
+        // Half way to the farther neighbour, and a little past the ends.
+        let left = if k > 0 { angular_gap(angles[k], angles[k - 1]) } else { 0.0 };
+        let right = if k + 1 < angles.len() { angular_gap(angles[k], angles[k + 1]) } else { 0.0 };
+        let own = sizes[k].width.max(sizes[k].height) / radius;
+        if best_gap <= left.max(right).max(own) * 0.75 { Some(k) } else { None }
+    }
+
+    /// The items' angles, and the one radius they all stand on: far enough
+    /// out that the item reaching furthest in still clears the ring by
+    /// `FAN_GAP`. Spacing depends on where along the ring the run lies, so a
+    /// few passes let it settle.
+    pub fn fan_layout(&self, anchor: f64, sizes: &[Size]) -> (Vec<f64>, f64) {
+        if sizes.is_empty() {
+            return (Vec::new(), self.outer() + c::FAN_GAP);
+        }
+        let mut angles = vec![anchor; sizes.len()];
+        let mut radius = self.outer() + c::FAN_GAP;
+        for _ in 0..6 {
+            radius = self.outer()
+                + c::FAN_GAP
+                + sizes.iter().zip(&angles).map(|(&s, &a)| inward(s, a)).fold(f64::MIN, f64::max);
+            let mut rel = vec![0.0];
+            for k in 1..sizes.len() {
+                let chord = spacing(sizes[k - 1], sizes[k], (angles[k - 1] + angles[k]) / 2.0);
+                rel.push(rel[k - 1] + 2.0 * (chord / (2.0 * radius)).min(1.0).asin());
+            }
+            let mid = (rel[0] + rel[rel.len() - 1]) / 2.0;
+            angles = rel.iter().map(|r| anchor + r - mid).collect();
+        }
+        (angles, radius)
+    }
+
+    /// Half the side of the square the ring draws in: the ring, a fan of
+    /// window tiles or of phrase pills, the magnified icons and a margin for
+    /// their shadows.
     pub fn reach(&self) -> f64 {
-        self.outer() + c::FAN_GAP + 52.0 + 34.0
+        self.outer() + c::FAN_GAP + (52.0_f64 + 34.0).max(c::PHRASE_PILL_MAX_WIDTH * c::FAN_ANCHOR_SCALE + 14.0)
     }
 
     /// How far from its centre the ring needs the screen to go on: the band,
@@ -237,8 +296,25 @@ impl Geometry {
     /// placed by this rather than by `outer`, or one opened against an edge
     /// fans out off the screen.
     pub fn placement_radius(&self) -> f64 {
-        self.outer() + c::FAN_GAP + c::FAN_ITEM_SIZE * c::FAN_ANCHOR_SCALE
+        self.outer() + c::FAN_GAP + c::FAN_ITEM_SIZE.max(c::PHRASE_PILL_MAX_WIDTH) * c::FAN_ANCHOR_SCALE
     }
+}
+
+/// How far an upright box reaches back toward the centre from its own.
+fn inward(size: Size, angle: f64) -> f64 {
+    size.width / 2.0 * angle.sin().abs() + size.height / 2.0 * angle.cos().abs()
+}
+
+/// How far apart two neighbours' centres go along the arc at `angle` for
+/// `FAN_ITEM_GAP` to stand between them across or down, whichever parts them
+/// first.
+fn spacing(a: Size, b: Size, angle: f64) -> f64 {
+    let across = (a.width + b.width) / 2.0 + c::FAN_ITEM_GAP;
+    let down = (a.height + b.height) / 2.0 + c::FAN_ITEM_GAP;
+    let (cs, sn) = (angle.cos().abs(), angle.sin().abs());
+    let x = if cs > 1e-6 { across / cs } else { f64::INFINITY };
+    let y = if sn > 1e-6 { down / sn } else { f64::INFINITY };
+    x.min(y)
 }
 
 #[cfg(test)]
@@ -281,6 +357,28 @@ mod tests {
         let item = Size { width: c::FAN_ITEM_SIZE, height: c::FAN_ITEM_SIZE };
         for (k, v) in g.fan_arc(g.angle_of_slot(14), 7, item).iter().enumerate() {
             out.push(format!("fan.16.14.{k}\tx={} y={}", n(v.dx), n(v.dy)));
+        }
+        // The Clipboard's fan: the manager's disc, then phrase pills.
+        let mut pills = vec![item];
+        pills.extend(std::iter::repeat(Size { width: 84.0, height: c::PHRASE_PILL_HEIGHT }).take(7));
+        for anchor_slot in [2usize, 13] {
+            let anchor = g.angle_of_slot(anchor_slot);
+            let (angles, radius) = g.fan_layout(anchor, &pills);
+            for (k, &a) in angles.iter().enumerate() {
+                let v = offset(a, radius);
+                out.push(format!("pills.16.{anchor_slot}.{k}\tangle={} x={} y={}", deg(a), n(v.dx), n(v.dy)));
+            }
+            for (label, p) in [
+                ("out", Vector { dx: -300.0, dy: -40.0 }),
+                ("in", Vector { dx: -60.0, dy: 10.0 }),
+                ("up", Vector { dx: -120.0, dy: -260.0 }),
+            ] {
+                let k = g.fan_spot_hover(p, anchor, &pills);
+                out.push(format!(
+                    "pillhover.16.{anchor_slot}.{label}\t{}",
+                    k.map(|k| k.to_string()).unwrap_or_else(|| "none".into())
+                ));
+            }
         }
         let frame = Rect { x: 0.0, y: 0.0, width: 1440.0, height: 900.0 };
         for p in [Point { x: 10.0, y: 10.0 }, Point { x: 720.0, y: 450.0 }, Point { x: 1430.0, y: 890.0 }] {

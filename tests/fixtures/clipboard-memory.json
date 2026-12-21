@@ -1,25 +1,239 @@
 {
-  "about": "The Clipboard Manager's Memory: what is kept of a typed phrase, where a new or edited one goes, and what its row says. Read by tests/ClipboardMemoryTests.swift and by windows/src-tauri/src/clipboard.rs. Lists are phrase texts, newest first; null means nothing is kept and the list stays as it was.",
+  "about": "The Clipboard Manager's Memory: what is kept of a typed phrase, where a new or edited one goes, what its row says, its nickname or initials, and where a dragged one goes. Read by tests/ClipboardMemoryTests.swift and by windows/src-tauri/src/clipboard.rs. Lists are phrase texts, newest first; null means nothing is kept and the list stays as it was.",
   "cleaned": [
-    { "typed": "Bom dia! Em que posso ajudar?", "expect": "Bom dia! Em que posso ajudar?" },
-    { "typed": "\n  Olá!\n\nAté logo.  \n\n", "expect": "Olá!\n\nAté logo." },
-    { "typed": "   \n\t ", "expect": null },
-    { "typed": "", "expect": null }
+    {
+      "typed": "Bom dia! Em que posso ajudar?",
+      "expect": "Bom dia! Em que posso ajudar?"
+    },
+    {
+      "typed": "\n  Olá!\n\nAté logo.  \n\n",
+      "expect": "Olá!\n\nAté logo."
+    },
+    {
+      "typed": "   \n\t ",
+      "expect": null
+    },
+    {
+      "typed": "",
+      "expect": null
+    }
   ],
   "adding": [
-    { "list": [], "typed": "a", "expect": ["a"] },
-    { "list": ["a", "b"], "typed": "c", "expect": ["c", "a", "b"] },
-    { "list": ["a", "b", "c"], "typed": " b \n", "expect": ["b", "a", "c"] },
-    { "list": ["a"], "typed": "  ", "expect": null }
+    {
+      "list": [],
+      "typed": "a",
+      "expect": [
+        "a"
+      ]
+    },
+    {
+      "list": [
+        "a",
+        "b"
+      ],
+      "typed": "c",
+      "expect": [
+        "c",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "list": [
+        "a",
+        "b",
+        "c"
+      ],
+      "typed": " b \n",
+      "expect": [
+        "b",
+        "a",
+        "c"
+      ]
+    },
+    {
+      "list": [
+        "a"
+      ],
+      "typed": "  ",
+      "expect": null
+    }
   ],
   "editing": [
-    { "list": ["a", "b", "c"], "at": 1, "typed": "z", "expect": ["a", "z", "c"] },
-    { "list": ["a", "b", "c"], "at": 1, "typed": "c", "expect": ["a", "c"] },
-    { "list": ["a", "b"], "at": 0, "typed": "\n", "expect": null }
+    {
+      "list": [
+        "a",
+        "b",
+        "c"
+      ],
+      "at": 1,
+      "typed": "z",
+      "expect": [
+        "a",
+        "z",
+        "c"
+      ]
+    },
+    {
+      "list": [
+        "a",
+        "b",
+        "c"
+      ],
+      "at": 1,
+      "typed": "c",
+      "expect": [
+        "a",
+        "c"
+      ]
+    },
+    {
+      "list": [
+        "a",
+        "b"
+      ],
+      "at": 0,
+      "typed": "\n",
+      "expect": null
+    }
   ],
   "rows": [
-    { "text": "Obrigado pelo contato!", "title": "Obrigado pelo contato!", "lines": 1 },
-    { "text": "Olá!\nSeu acesso está liberado.", "title": "Olá!", "lines": 2 },
-    { "text": "   \n  Primeira linha  \n\nfim", "title": "Primeira linha", "lines": 4 }
+    {
+      "text": "Obrigado pelo contato!",
+      "title": "Obrigado pelo contato!",
+      "lines": 1
+    },
+    {
+      "text": "Olá!\nSeu acesso está liberado.",
+      "title": "Olá!",
+      "lines": 2
+    },
+    {
+      "text": "   \n  Primeira linha  \n\nfim",
+      "title": "Primeira linha",
+      "lines": 4
+    }
+  ],
+  "nicknames": [
+    {
+      "typed": "Liberação",
+      "expect": "Liberação"
+    },
+    {
+      "typed": "  Boa   tarde  ",
+      "expect": "Boa tarde"
+    },
+    {
+      "typed": "Link da reunião",
+      "expect": "Link da"
+    },
+    {
+      "typed": "Supercalifragilisticexpialidocious",
+      "expect": "Supercalifragilistic"
+    },
+    {
+      "typed": " \n ",
+      "expect": null
+    },
+    {
+      "typed": "",
+      "expect": null
+    },
+    {
+      "typed": "Boa tarde,",
+      "expect": "Boa tarde"
+    },
+    {
+      "typed": "Aqui, vamos",
+      "expect": "Aqui, vamos"
+    }
+  ],
+  "initials": [
+    {
+      "text": "Aqui, vamos dar andamento na liberação",
+      "expect": "AV"
+    },
+    {
+      "text": "Boa tarde, saúde e paz! 🙏🏼",
+      "expect": "BT"
+    },
+    {
+      "text": "Segue o link da reunião",
+      "expect": "SL"
+    },
+    {
+      "text": "Ás 16hrs ( horário de Brasília )",
+      "expect": "ÁH"
+    },
+    {
+      "text": "Cauã, do time de Backoffice",
+      "expect": "CT"
+    },
+    {
+      "text": "Valeu",
+      "expect": "Va"
+    },
+    {
+      "text": "🙏🏼 42",
+      "expect": "“"
+    }
+  ],
+  "moving": [
+    {
+      "list": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "at": 0,
+      "to": 2,
+      "expect": [
+        "b",
+        "c",
+        "a",
+        "d"
+      ]
+    },
+    {
+      "list": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "at": 3,
+      "to": 0,
+      "expect": [
+        "d",
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "list": [
+        "a",
+        "b",
+        "c"
+      ],
+      "at": 1,
+      "to": 9,
+      "expect": [
+        "a",
+        "c",
+        "b"
+      ]
+    },
+    {
+      "list": [
+        "a",
+        "b",
+        "c"
+      ],
+      "at": 1,
+      "to": 1,
+      "expect": null
+    }
   ]
 }

@@ -429,6 +429,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AgendaClient.shared.start()
         }
         #endif
+        // `NOTCHY_OPEN_CLIPBOARD=1` opens the Clipboard Manager on its Memory at
+        // launch, for looking at it without reaching for the island.
+        if ProcessInfo.processInfo.environment["NOTCHY_OPEN_CLIPBOARD"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                MainActor.assumeIsolated { ClipboardPanelController.shared.open(on: .memory) }
+            }
+        }
         // Who is asleep: Now Playing with nothing playing, a message service
         // that cannot be reached. After the player and the clients exist, so
         // it starts from what they already say.

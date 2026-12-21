@@ -347,6 +347,9 @@
 "History" = "Histórico";
 "Favorites" = "Favoritos";
 "Memory" = "Memória";
+"Nickname (optional)" = "Apelido (opcional)";
+"How it shows on the ring" = "Assim aparece no anel";
+"Up to two words, shown on the ring. Empty, the ring shows the initials." = "Até duas palavras, aparece no anel. Vazio, o anel mostra as iniciais.";
 "New phrase" = "Nova frase";
 "Write the phrase you want to keep" = "Escreva a frase que quer guardar";
 "Search memory…" = "Buscar na memória…";
@@ -355,6 +358,7 @@
 "Edit" = "Editar";
 "Delete" = "Apagar";
 "Write down a phrase to keep it here, then copy it whenever you need it." = "Escreva uma frase para guardá-la aqui e copie quando precisar.";
+"Click a phrase to copy it and paste it wherever you want. Drag it to change the order: the ring shows the first eight. Phrases are kept on this computer." = "Clique numa frase para copiar e cole onde quiser. Arraste para mudar a ordem: o anel mostra as oito primeiras. As frases ficam guardadas neste computador.";
 "Click a phrase to copy it and paste it wherever you want. Phrases are kept on this computer." = "Clique numa frase para copiar e cole onde quiser. As frases ficam guardadas neste computador.";
 "Keep" = "Guardar";
 "Copy" = "Copiar";

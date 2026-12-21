@@ -79,6 +79,12 @@ enum AppRingCatalog {
     /// The newest phrases of the Clipboard Manager's Memory on its fan, after
     /// the button that opens the manager: nine in all, one arc.
     static let clipboardFanPhrases = 8
+    /// A phrase on that fan is a pill with its nickname or initials, as wide
+    /// as the longest one needs within these bounds.
+    static let phrasePillHeight: CGFloat = 30
+    static let phrasePillMinWidth: CGFloat = 52
+    static let phrasePillMaxWidth: CGFloat = 104
+    static let phrasePillPadding: CGFloat = 26
 
     // MARK: Mascots
 
@@ -251,6 +257,10 @@ extension AppRingCatalog {
             "fanItemSize\t\(n(fanItemSize))",
             "fanItemGap\t\(n(fanItemGap))",
             "fanArcMax\t\(fanArcMax)",
+            "phrasePillHeight\t\(n(phrasePillHeight))",
+            "phrasePillMinWidth\t\(n(phrasePillMinWidth))",
+            "phrasePillMaxWidth\t\(n(phrasePillMaxWidth))",
+            "phrasePillPadding\t\(n(phrasePillPadding))",
             "quickPress\t\(d(quickPress))",
             "doublePress\t\(d(doublePress))",
             "fanDwell\t\(d(fanDwell))",
