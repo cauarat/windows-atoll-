@@ -71,6 +71,12 @@ enum AppRingPreview {
         if fields["island"] == "close" {
             NotificationCenter.default.post(name: .islandDismiss, object: nil)
         }
+        // `island=music` opens the Now Playing card, as its pill on the ring
+        // does: the transport row can then be looked at, and clicked, without
+        // a hover on the notch first.
+        if fields["island"] == "music" {
+            AppRingMascotFans.openCard("integration_music")
+        }
         // `compose=mattermost` opens the new-message card on that service's
         // people; `compose=mattermost:demo` on a made-up person, to look at
         // the writing half without picking anybody real — the direct card,

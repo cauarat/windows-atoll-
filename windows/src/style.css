@@ -2847,14 +2847,31 @@ img.np-img {
   color: var(--dim-3);
 }
 
-/* HStack(spacing 18) between two spacers: centred, each glyph in its own
-   frame. Plain glyphs in #F1F2F4, with nothing behind them and no press
-   effect — the Mac's buttons are `.plain`. */
+/* HStack(spacing 0) between two spacers, as on the Mac: each button owns a
+   36×22 slot, its glyph and half the gap either side, so a click between two
+   glyphs still lands on one. The hit area reaches 6 px into the spacers above
+   and below without moving anything, and the glyph dips while pressed
+   (`TransportButtonStyle`). Plain glyphs in #F1F2F4, nothing behind them. */
 .np-transport {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 0;
+}
+
+.np-transport > .np-btn {
+  width: 36px;
+  height: 34px;
+  margin: -6px 0;
+}
+
+.np-transport > .np-btn > svg {
+  transition: transform 80ms ease-out, opacity 80ms ease-out;
+}
+
+.np-transport > .np-btn:active > svg {
+  transform: scale(0.86);
+  opacity: 0.6;
 }
 
 .np-btn {

@@ -35,8 +35,10 @@ import Foundation
 /// Two halves with different rules. *Reading* has been gated to entitled
 /// processes since macOS 15.4, so it happens in Apple-signed `/usr/bin/perl`,
 /// which loads the vendored adapter framework and streams newline-delimited
-/// JSON back here. *Writing* — play, pause, seek — needs none of that and
-/// calls the private framework directly.
+/// JSON back here. *Writing* needs no entitlement, but the card's buttons go
+/// through the same adapter anyway (see `adapterWrite`): from inside Notchy,
+/// once the Christmas music has used `MPRemoteCommandCenter`, the commands
+/// stop reaching the app that is playing.
 @MainActor
 final class NowPlayingController: ObservableObject {
     static let shared = NowPlayingController()
@@ -243,22 +245,73 @@ final class NowPlayingController: ObservableObject {
 
     // MARK: - Transport
 
+    // `play` and `pause` stay in-process: the Christmas music sends `pause` to
+    // whatever was playing a moment before it claims Now Playing itself, and
+    // an adapter round trip could land after the claim and pause the music
+    // that asked.
     func play() { sendCommand?(0, nil) }
     func pause() { sendCommand?(1, nil) }
-    func togglePlay() { sendCommand?(2, nil) }
-    func nextTrack() { sendCommand?(4, nil) }
-    func previousTrack() { sendCommand?(5, nil) }
-    func seek(to time: Double) { setElapsedTime?(time) }
+
+    // The card's buttons go through the adapter, in its own process.
+    //
+    // From inside Notchy they stopped reaching the player once the Christmas
+    // music had held Now Playing: with `MPRemoteCommandCenter` used in this
+    // process, MediaRemote sends this process's commands to its own (now
+    // empty) player, and play, next, previous and the skips did nothing until
+    // a relaunch. The same call from another process reaches Spotify.
+    func togglePlay() { adapterWrite("send", "2") { sendCommand?(2, nil) } }
+    func nextTrack() { adapterWrite("send", "4") { sendCommand?(4, nil) } }
+    func previousTrack() { adapterWrite("send", "5") { sendCommand?(5, nil) } }
+    func seek(to time: Double) {
+        let micros = Int64((max(time, 0) * 1_000_000).rounded())
+        adapterWrite("seek", String(micros)) { setElapsedTime?(time) }
+    }
 
     func toggleShuffle() {
-        setShuffleMode?(playbackState.isShuffled ? 1 : 3)
+        let mode = playbackState.isShuffled ? 1 : 3
+        adapterWrite("shuffle", String(mode)) { setShuffleMode?(mode) }
         playbackState.isShuffled.toggle()
     }
 
     func toggleRepeat() {
         let next = (playbackState.repeatMode == .off) ? 3 : (playbackState.repeatMode.rawValue - 1)
         playbackState.repeatMode = RepeatMode(rawValue: next) ?? .off
-        setRepeatMode?(next)
+        adapterWrite("repeat", String(next)) { setRepeatMode?(next) }
+    }
+
+    /// Runs one adapter write (`send 2`, `seek <µs>`, …). About 70 ms, none of
+    /// it on the main thread: launching returns at once and the exit is taken
+    /// in a termination handler. `fallback` is the in-process call, for a
+    /// bundle that has lost the adapter.
+    private func adapterWrite(_ function: String, _ value: String, fallback: () -> Void) {
+        guard let script = Bundle.main.url(forResource: "mediaremote-adapter", withExtension: "pl")?.path,
+              let frameworks = Bundle.main.privateFrameworksPath
+        else { return fallback() }
+        let framework = (frameworks as NSString).appendingPathComponent("MediaRemoteAdapter.framework")
+        guard FileManager.default.fileExists(atPath: framework) else { return fallback() }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        process.arguments = [script, framework, function, value]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        process.terminationHandler = Self.reportFailure(of: "\(function) \(value)")
+        do {
+            try process.run()
+        } catch {
+            appendAppLog("media.log", "adapter \(function) failed to start: \(error.localizedDescription)")
+            fallback()
+        }
+    }
+
+    /// Built outside the class's isolation on purpose: `Process` calls its
+    /// termination handler on a thread of its own, and a closure written in
+    /// this @MainActor type would trap there.
+    nonisolated private static func reportFailure(of write: String) -> @Sendable (Process) -> Void {
+        { process in
+            guard process.terminationStatus != 0 else { return }
+            appendAppLog("media.log", "adapter \(write) exited \(process.terminationStatus)")
+        }
     }
 
     // MARK: - Stream handling
