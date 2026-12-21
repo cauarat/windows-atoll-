@@ -10,7 +10,7 @@ import type { BotEmoteName, BotStateName } from "../layout";
 import type { EyeShape } from "../../mochi/engine";
 import type { PillPresence } from "../pillPresence";
 
-export type RingKind = "app" | "folder" | "trash" | "notchy" | "mascot" | "more";
+export type RingKind = "app" | "folder" | "trash" | "notchy" | "clipboard" | "mascot" | "more";
 
 /** One slot of the ring. */
 export interface RingSlot {

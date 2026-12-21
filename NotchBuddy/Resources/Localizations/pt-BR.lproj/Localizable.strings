@@ -346,6 +346,16 @@
 "Search clipboard…" = "Buscar na área de transferência…";
 "History" = "Histórico";
 "Favorites" = "Favoritos";
+"Memory" = "Memória";
+"New phrase" = "Nova frase";
+"Write the phrase you want to keep" = "Escreva a frase que quer guardar";
+"Search memory…" = "Buscar na memória…";
+"Phrase" = "Frase";
+"Phrase · %lld lines" = "Frase · %lld linhas";
+"Edit" = "Editar";
+"Delete" = "Apagar";
+"Write down a phrase to keep it here, then copy it whenever you need it." = "Escreva uma frase para guardá-la aqui e copie quando precisar.";
+"Click a phrase to copy it and paste it wherever you want. Phrases are kept on this computer." = "Clique numa frase para copiar e cole onde quiser. As frases ficam guardadas neste computador.";
 "Keep" = "Guardar";
 "Copy" = "Copiar";
 "Forget" = "Esquecer";

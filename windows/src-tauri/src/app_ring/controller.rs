@@ -456,6 +456,7 @@ impl Machine {
             Kind::Folder => vec![entry("open", "Open"), entry("remove", "Remove from Ring")],
             Kind::Trash => vec![entry("open", "Open")],
             Kind::Notchy => vec![entry("settings", "Radial menu settings…")],
+            Kind::Clipboard => vec![entry("open", "Open"), entry("settings", "Radial menu settings…")],
             Kind::Mascot => vec![entry("open", "Open"), entry("remove", "Remove from Ring")],
             Kind::More => Vec::new(),
         }
@@ -706,7 +707,11 @@ impl Host for Machine {
         self.read_prefs();
         let lang = self.language();
         let home = apps::home(&lang);
-        let titles = Titles { trash: i18n::t(&lang, "Trash"), notchy: "Notchy".to_string() };
+        let titles = Titles {
+            trash: i18n::t(&lang, "Trash"),
+            notchy: "Notchy".to_string(),
+            clipboard: i18n::t(&lang, "Clipboard"),
+        };
         // The pills that are switched on, in the order the island lists them.
         let mascots: Vec<Mascot> = self
             .pills
@@ -743,7 +748,8 @@ impl Host for Machine {
             }
             Kind::Trash => apps::bin_icon(),
             Kind::Notchy => apps::own_icon(),
-            Kind::Mascot | Kind::More => None,
+            // Drawn by the page on a tile of its own, as the mascots are.
+            Kind::Clipboard | Kind::Mascot | Kind::More => None,
         }
     }
 
@@ -898,6 +904,11 @@ impl Host for Machine {
         match choice {
             Choice::Open(item) => match item.kind {
                 Kind::Trash => apps::open_bin(),
+                // The island owns the Clipboard Manager's window, as it owns
+                // the Notchy slot's actions.
+                Kind::Clipboard => {
+                    let _ = self.app.emit_to(crate::island::WINDOW_LABEL, "ring-do", serde_json::json!({ "action": "clipboard" }));
+                }
                 _ => apps::activate(item.app_id.as_deref().unwrap_or(&item.id), item.path.as_deref()),
             },
             Choice::Window { window, .. } => apps::raise_window(window.handle),

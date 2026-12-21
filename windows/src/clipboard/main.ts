@@ -5,7 +5,7 @@
 // refuses by design so it never steals focus from what you are typing in.
 
 import "./clipboard.css";
-import { Bridge, onEvent, type ClipEntry } from "../core/bridge";
+import { Bridge, onEvent, type ClipEntry, type MemoryPhrase } from "../core/bridge";
 import { h, clear, svg } from "../views/dom";
 import { ICONS } from "../views/icons";
 import { t } from "../core/i18n";
@@ -13,18 +13,29 @@ import { t } from "../core/i18n";
 const root = document.getElementById("clip-root")!;
 
 let entries: ClipEntry[] = [];
-let showingFavourites = false;
+let phrases: MemoryPhrase[] = [];
+/** Memory first: what you chose to keep comes before what merely passed through. */
+type Tab = "memory" | "history" | "favourites";
+let tab: Tab = "memory";
 let query = "";
+/** The Memory's composer: open, and which phrase it edits (null: a new one). */
+let composing = false;
+let editing: string | null = null;
+
+/** SF Symbols the shared icon set has no twin for: quote.opening, pencil. */
+const QUOTE = "M4 11c0-3.6 2-6 5.5-7l.8 1.8C8 6.7 7.1 8 7 10h3.5v8H4zm9.5 0c0-3.6 2-6 5.5-7l.8 1.8c-2.3.9-3.2 2.2-3.3 4.2H20v8h-6.5z";
+const PENCIL = "M16.5 3.5l4 4L8 20H4v-4z";
 /** The row that was just put back on the clipboard, so it can say so. */
 let justCopied: string | null = null;
 let justCopiedTimer: number | null = null;
 
 function ago(ms: number): string {
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  if (s < 60) return t("Just now");
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86_400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86_400)}d ago`;
+  // The Mac's keys (ClipEntry.ago), so the time reads in the user's language.
+  if (s < 60) return t("just now");
+  if (s < 3600) return t("%lldm ago", Math.floor(s / 60));
+  if (s < 86_400) return t("%lldh ago", Math.floor(s / 3600));
+  return t("%lldd ago", Math.floor(s / 86_400));
 }
 
 function sizeLabel(bytes: number): string {
@@ -74,10 +85,12 @@ const trashBtn = h("button", { class: "chrome-trash", title: t("Forget everythin
                                onclick: () => void Bridge.clipboardClear().then(refresh) },
                    svg(ICONS.trash, 14));
 
-const historyTab = h("button", { class: "tab on", onclick: () => { showingFavourites = false; render(); } });
-const favTab = h("button", { class: "tab", onclick: () => { showingFavourites = true; render(); } });
+const pick = (to: Tab) => () => { tab = to; render(); };
+const memoryTab = h("button", { class: "tab on", onclick: pick("memory") });
+const historyTab = h("button", { class: "tab", onclick: pick("history") });
+const favTab = h("button", { class: "tab", onclick: pick("favourites") });
 
-const search = h("input", { class: "search", type: "text", placeholder: t("Search clipboard…") }) as HTMLInputElement;
+const search = h("input", { class: "search", type: "text", placeholder: t("Search memory…") }) as HTMLInputElement;
 search.addEventListener("input", () => { query = search.value; renderList(); });
 
 const list = h("div", { class: "list" });
@@ -89,7 +102,7 @@ root.append(
     h("span", { class: "chrome-title", text: t("Clipboard Manager") }),
     h("span", { class: "spacer" }),
     trashBtn),
-  h("div", { class: "tabs" }, historyTab, favTab),
+  h("div", { class: "tabs" }, memoryTab, historyTab, favTab),
   h("div", { class: "search-wrap" }, h("span", { class: "search-icon" }, svg(ICONS.search, 12)), search),
   h("div", { class: "divider" }),
   list,
@@ -98,6 +111,10 @@ root.append(
 // ── Rendering ────────────────────────────────────────────────────────────────
 
 function render() {
+  clear(memoryTab);
+  memoryTab.append(svg(QUOTE, 12), h("span", { text: t("Memory") }));
+  if (phrases.length > 0) memoryTab.append(h("span", { class: "count", text: String(phrases.length) }));
+
   clear(historyTab);
   historyTab.append(svg(ICONS.timer, 12), h("span", { text: t("History") }));
   const n = entries.length;
@@ -106,12 +123,21 @@ function render() {
   clear(favTab);
   favTab.append(svg(ICONS.heart, 12), h("span", { text: t("Favorites") }));
 
-  historyTab.classList.toggle("on", !showingFavourites);
-  favTab.classList.toggle("on", showingFavourites);
+  memoryTab.classList.toggle("on", tab === "memory");
+  historyTab.classList.toggle("on", tab === "history");
+  favTab.classList.toggle("on", tab === "favourites");
+  // Forgets what was copied; the Memory is emptied phrase by phrase.
+  trashBtn.style.display = tab === "memory" ? "none" : "";
+  search.placeholder = tab === "memory" ? t("Search memory…") : t("Search clipboard…");
   renderList();
 }
 
 function renderList() {
+  if (tab === "memory") {
+    renderMemory();
+    return;
+  }
+  const showingFavourites = tab === "favourites";
   const shown = entries.filter((e) => (showingFavourites ? e.favourite : true) && matches(e, query));
   clear(list);
   if (shown.length === 0) {
@@ -171,15 +197,121 @@ function copy(e: ClipEntry) {
   });
 }
 
+// ── The Memory ───────────────────────────────────────────────────────────────
+
+const draft = h("textarea", { class: "composer-field", rows: "4", id: "memory-draft" }) as HTMLTextAreaElement;
+const saveBtn = h("button", { class: "composer-save", text: t("Save"), onclick: () => void saveDraft() }) as HTMLButtonElement;
+const composer = h("div", { class: "composer" },
+  h("label", { class: "composer-label", for: "memory-draft", text: t("Write the phrase you want to keep") }),
+  draft,
+  h("div", { class: "composer-buttons" },
+    h("button", { class: "composer-cancel", text: t("Cancel"), onclick: () => closeComposer() }),
+    saveBtn));
+draft.addEventListener("input", () => { saveBtn.disabled = draft.value.trim() === ""; });
+draft.addEventListener("keydown", (e) => {
+  // Ctrl+Enter saves, Escape puts the composer away rather than the window.
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void saveDraft(); }
+  if (e.key === "Escape") { e.stopPropagation(); closeComposer(); }
+});
+
+const newPhrase = h("button", { class: "new-phrase", onclick: () => openComposer(null, "") },
+  h("span", { class: "new-phrase-icon" }, svg(ICONS.plus, 12)),
+  h("span", { text: t("New phrase") }));
+
+function openComposer(id: string | null, text: string) {
+  composing = true;
+  editing = id;
+  draft.value = text;
+  saveBtn.disabled = text.trim() === "";
+  renderList();
+  draft.focus();
+}
+
+function closeComposer() {
+  composing = false;
+  editing = null;
+  draft.value = "";
+  renderList();
+}
+
+async function saveDraft() {
+  const saved = editing
+    ? await Bridge.clipboardEditPhrase(editing, draft.value)
+    : await Bridge.clipboardAddPhrase(draft.value);
+  if (!saved) return;
+  composing = false;
+  editing = null;
+  draft.value = "";
+  await refresh();
+}
+
+function phraseTitle(text: string): string {
+  return text.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "";
+}
+
+function renderMemory() {
+  clear(list);
+  list.append(composing ? composer : newPhrase);
+  const q = query.toLowerCase();
+  const shown = phrases.filter((p) => q === "" || p.text.toLowerCase().includes(q));
+  for (const p of shown) list.append(phraseRow(p));
+  const note = query !== "" && shown.length === 0 ? t("Nothing matches.")
+    : phrases.length === 0 ? (composing ? "" : t("Write down a phrase to keep it here, then copy it whenever you need it."))
+    : t("Click a phrase to copy it and paste it wherever you want. Phrases are kept on this computer.");
+  if (note) list.append(h("div", { class: "memory-note", text: note }));
+}
+
+function phraseRow(p: MemoryPhrase): HTMLElement {
+  const copied = justCopied === p.id;
+  const lines = p.text.split("\n").length;
+  const sub = copied ? t("Copied") : lines > 1 ? t("Phrase · %lld lines", lines) : t("Phrase");
+  const acts = h("div", { class: "acts" },
+    h("button", { class: "act", title: t("Edit"), "aria-label": t("Edit"),
+      onclick: (ev: Event) => { ev.stopPropagation(); openComposer(p.id, p.text); } },
+      svg(PENCIL, 13)),
+    h("button", { class: "act copy", title: t("Copy"), "aria-label": t("Copy"),
+      onclick: (ev: Event) => { ev.stopPropagation(); copyPhrase(p); } },
+      svg(ICONS.clipboard, 13)),
+    h("button", { class: "act del", title: t("Delete"), "aria-label": t("Delete"),
+      onclick: (ev: Event) => { ev.stopPropagation(); void Bridge.clipboardRemovePhrase(p.id).then(refresh); } },
+      svg(ICONS.trash, 13)),
+  );
+  const r = h("div", { class: `row${copied ? " copied" : ""}` },
+    h("span", { class: "row-icon phrase" }, svg(QUOTE, 12)),
+    h("div", { class: "row-text" },
+      h("div", { class: "row-title", text: phraseTitle(p.text) }),
+      h("div", { class: "row-sub", text: sub })),
+    h("span", { class: "row-when", text: copied ? "" : ago(p.savedAt) }),
+    acts,
+  );
+  r.addEventListener("click", () => copyPhrase(p));
+  return r;
+}
+
+function copyPhrase(p: MemoryPhrase) {
+  void Bridge.clipboardCopyPhrase(p.id).then((ok) => {
+    if (!ok) return;
+    justCopied = p.id;
+    renderList();
+    if (justCopiedTimer != null) window.clearTimeout(justCopiedTimer);
+    justCopiedTimer = window.setTimeout(() => {
+      justCopied = null;
+      justCopiedTimer = null;
+      renderList();
+    }, 1100);
+  });
+}
+
 async function refresh() {
-  const got = await Bridge.clipboardEntries();
+  const [got, memory] = await Promise.all([Bridge.clipboardEntries(), Bridge.clipboardMemory()]);
   [entries] = got ?? [[]];
+  phrases = memory ?? [];
   render();
 }
 
 // Escape closes, the way a popover behaves.
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") void Bridge.closeClipboardWindow();
+  if (e.key === "Escape" && !e.defaultPrevented) void Bridge.closeClipboardWindow();
 });
 
 void onEvent("clipboard-changed", () => void refresh());

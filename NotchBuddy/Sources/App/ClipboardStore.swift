@@ -94,6 +94,9 @@ final class ClipboardStore: ObservableObject {
     private static let maxTextLength = 20_000
 
     @Published private(set) var entries: [ClipEntry] = []
+    /// Phrases written into the Memory tab, newest first. Kept on disk like
+    /// the favourites: writing one down is the act of keeping it.
+    @Published private(set) var memory: [MemoryPhrase] = []
     /// Off by default. Watching what someone copies is not something to start
     /// doing because the app was launched.
     @Published private(set) var watching = false
@@ -103,6 +106,7 @@ final class ClipboardStore: ObservableObject {
 
     private init() {
         entries = Self.loadFavourites()
+        memory = Self.loadMemory()
     }
 
     var favourites: [ClipEntry] { entries.filter(\.favourite) }
@@ -221,6 +225,40 @@ final class ClipboardStore: ObservableObject {
         if entry.favourite { saveFavourites() }
     }
 
+    // MARK: – Memory
+
+    /// Keeps a phrase. False when there was nothing to keep.
+    @discardableResult
+    func addPhrase(_ text: String) -> Bool {
+        guard let list = ClipboardMemory.adding(text, to: memory) else { return false }
+        memory = list
+        saveMemory()
+        return true
+    }
+
+    @discardableResult
+    func editPhrase(_ id: UUID, to text: String) -> Bool {
+        guard let list = ClipboardMemory.editing(id, to: text, in: memory) else { return false }
+        memory = list
+        saveMemory()
+        return true
+    }
+
+    func removePhrase(_ id: UUID) {
+        memory.removeAll { $0.id == id }
+        saveMemory()
+    }
+
+    /// On the pasteboard, ready to paste. Not added to the history: it is
+    /// already kept, and the history is for what passed through.
+    func copyPhrase(_ phrase: MemoryPhrase) {
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(phrase.text, forType: .string)
+        lastChangeCount = board.changeCount
+        SoundEngine.shared.play("blip")
+    }
+
     /// Clears the history. Favourites go too — this is the button that means
     /// "forget what I copied", and leaving some of it behind would be a lie. It
     /// takes what was written to disk with it.
@@ -237,6 +275,26 @@ final class ClipboardStore: ObservableObject {
             .appendingPathComponent("Notchy/clipboard")
     }
     private static var indexFile: URL { dir.appendingPathComponent("favourites.json") }
+    private static var memoryFile: URL { dir.appendingPathComponent("memory.json") }
+
+    /// Same discipline as the favourites: the folder 0700, the file 0600.
+    private func saveMemory() {
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: Self.dir, withIntermediateDirectories: true)
+            try fm.setAttributes([.posixPermissions: 0o700 as NSNumber], ofItemAtPath: Self.dir.path)
+            let data = try JSONEncoder().encode(memory)
+            try data.write(to: Self.memoryFile, options: [.atomic, .completeFileProtection])
+            try? fm.setAttributes([.posixPermissions: 0o600 as NSNumber], ofItemAtPath: Self.memoryFile.path)
+        } catch {
+            appendAppLog("island.log", "clipboard: could not save the memory — \(error)")
+        }
+    }
+
+    private static func loadMemory() -> [MemoryPhrase] {
+        guard let data = try? Data(contentsOf: memoryFile) else { return [] }
+        return (try? JSONDecoder().decode([MemoryPhrase].self, from: data)) ?? []
+    }
 
     /// What a favourite looks like on disk. Images are kept beside this file as
     /// PNGs named by id, rather than inlined — a base64 blob in a JSON index

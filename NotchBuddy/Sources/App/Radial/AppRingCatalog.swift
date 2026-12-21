@@ -106,6 +106,7 @@ enum AppRingCatalog {
         static let showDockFolders = true
         static let showTrash = true
         static let showNotchy = true
+        static let showClipboard = true
         static let showMascots = true
         static let showWindows = true
         static let browserTabs = true

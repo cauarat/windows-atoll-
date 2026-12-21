@@ -33,6 +33,7 @@
 		20F144445BF18CAAF04FDF29 /* MessageNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40EB1EF4CE4754103BB5CECB /* MessageNotifier.swift */; };
 		218DCB8C519606374933222A /* AgendaTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D9E433CE0751A3A552FF7B3 /* AgendaTokenStore.swift */; };
 		259F80E0A51C1A0023B65772 /* RadialAction+Perform.swift in Sources */ = {isa = PBXBuildFile; fileRef = F62291B9F34B92752AA33DA9 /* RadialAction+Perform.swift */; };
+		25B3821D6B8910E91ED7A752 /* ClipboardMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 630CFDD467970D1289191049 /* ClipboardMemory.swift */; };
 		25EA5A1AAF522733EAF1D31B /* MessagePasteboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1213214E06A5E1FE59737924 /* MessagePasteboard.swift */; };
 		27FDD408140C8A0E46BC7A25 /* PillPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = C77AD91EA1602B196F0BE648 /* PillPresence.swift */; };
 		2875610F701376BD65573386 /* WindowContextCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = E91B733ADC638E14E9BB6EFA /* WindowContextCapture.swift */; };
@@ -271,6 +272,7 @@
 		607FE3375B829B78AF33FD86 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		60D5CB03C349E66A0E8AEEA3 /* AppRingMascots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingMascots.swift; sourceTree = "<group>"; };
 		61DD73B6AE3C62D09F2E0BC2 /* MessageComposeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageComposeView.swift; sourceTree = "<group>"; };
+		630CFDD467970D1289191049 /* ClipboardMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardMemory.swift; sourceTree = "<group>"; };
 		6427935493EBB6B6D3AA9723 /* MattermostTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MattermostTokenStore.swift; sourceTree = "<group>"; };
 		6459B03ADEE263C103127B8D /* ChatSparkleIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSparkleIcon.swift; sourceTree = "<group>"; };
 		68784EB429BFA2E74455D929 /* SettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSection.swift; sourceTree = "<group>"; };
@@ -481,6 +483,7 @@
 				F74447A29BD9F9CDE8550FAC /* ChristmasMusicPlayer.swift */,
 				7FB70DEAEFC5F33A90FB2A4E /* ClaudeAccount.swift */,
 				A83D5410BD030B243ADDCFF4 /* ClaudeService.swift */,
+				630CFDD467970D1289191049 /* ClipboardMemory.swift */,
 				2049E59872316C315B4AE59D /* ClipboardPanel.swift */,
 				FCAB9BE683B98FB225E2EB78 /* ClipboardStore.swift */,
 				190FB08BF11828E37AA2668D /* CloseHotKey.swift */,
@@ -868,6 +871,7 @@
 				398B71CBDE52F86A28C85F08 /* ChristmasMusicPlayer.swift in Sources */,
 				965347E098077F708E1261B6 /* ClaudeAccount.swift in Sources */,
 				2DEB459FBD0BA3CEAAA5FDE9 /* ClaudeService.swift in Sources */,
+				25B3821D6B8910E91ED7A752 /* ClipboardMemory.swift in Sources */,
 				8B80D5EC2563DB2D98ABE731 /* ClipboardPanel.swift in Sources */,
 				654D94AAB167A8BB471D94EC /* ClipboardStore.swift in Sources */,
 				8AF63FEF2065CA4F4C360B64 /* CloseHotKey.swift in Sources */,

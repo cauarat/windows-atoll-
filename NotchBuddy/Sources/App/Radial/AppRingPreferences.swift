@@ -56,6 +56,11 @@ final class AppRingPreferences: ObservableObject {
     @Published var showNotchy = AppRingCatalog.Defaults.showNotchy {
         didSet { store(showNotchy, "appRingShowNotchy") }
     }
+    /// The Clipboard Manager as a slot of its own, beside Notchy: one flick
+    /// instead of Notchy's fan and then its button.
+    @Published var showClipboard = AppRingCatalog.Defaults.showClipboard {
+        didSet { store(showClipboard, "appRingShowClipboard") }
+    }
     @Published var showMascots = AppRingCatalog.Defaults.showMascots {
         didSet { store(showMascots, "appRingShowMascots") }
     }
@@ -101,7 +106,8 @@ final class AppRingPreferences: ObservableObject {
     var options: AppRingItems.Options {
         AppRingItems.Options(showDock: showDock, showOtherApps: showOtherApps,
                              showDockFolders: showDockFolders, showTrash: showTrash,
-                             showNotchy: showNotchy, showMascots: showMascots)
+                             showNotchy: showNotchy, showClipboard: showClipboard,
+                             showMascots: showMascots)
     }
 
     private init() { load() }
@@ -140,6 +146,7 @@ final class AppRingPreferences: ObservableObject {
         showDockFolders = bool("appRingShowDockFolders", AppRingCatalog.Defaults.showDockFolders)
         showTrash = bool("appRingShowTrash", AppRingCatalog.Defaults.showTrash)
         showNotchy = bool("appRingShowNotchy", AppRingCatalog.Defaults.showNotchy)
+        showClipboard = bool("appRingShowClipboard", AppRingCatalog.Defaults.showClipboard)
         showMascots = bool("appRingShowMascots", AppRingCatalog.Defaults.showMascots)
         showWindows = bool("appRingShowWindows", AppRingCatalog.Defaults.showWindows)
         browserTabs = bool("appRingBrowserTabs", AppRingCatalog.Defaults.browserTabs)

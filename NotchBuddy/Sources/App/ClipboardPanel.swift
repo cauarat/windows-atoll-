@@ -108,14 +108,26 @@ final class ClipboardPanelController {
 struct ClipboardPanelView: View {
     @ObservedObject private var store = ClipboardStore.shared
 
+    /// Memory first: what you chose to keep comes before what merely passed
+    /// through.
+    enum Tab { case memory, history, favourites }
+
     @State private var query = ""
-    @State private var showingFavourites = false
+    @State private var tab = Tab.memory
     /// The row that was just put back on the clipboard, so it can say so.
     @State private var justCopied: UUID?
+    /// The Memory tab's composer: open, and which phrase it edits (nil: a new one).
+    @State private var composing = false
+    @State private var editing: UUID?
+    @State private var draft = ""
+
+    private var showingFavourites: Bool { tab == .favourites }
 
     private var shown: [ClipEntry] {
         (showingFavourites ? store.favourites : store.entries).filter { $0.matches(query) }
     }
+
+    private var phrases: [MemoryPhrase] { store.memory.filter { $0.matches(query) } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -157,6 +169,8 @@ struct ClipboardPanelView: View {
 
             Spacer(minLength: 0)
 
+            // Forgets what was copied; the Memory is emptied phrase by phrase.
+            if tab != .memory {
             Button(action: { store.clear() }) {
                 Image(systemName: "trash.fill")
                     .font(.system(size: 13))
@@ -164,6 +178,7 @@ struct ClipboardPanelView: View {
             }
             .buttonStyle(.plain)
             .help("Forget everything")
+            }
         }
         .padding(.horizontal, 14)
         .padding(.top, 14)
@@ -172,11 +187,14 @@ struct ClipboardPanelView: View {
 
     private var tabs: some View {
         HStack(spacing: 10) {
-            tab("History", system: "clock", count: store.entries.count, on: !showingFavourites) {
-                showingFavourites = false
+            tab("Memory", system: "text.quote", count: store.memory.count, on: tab == .memory) {
+                tab = .memory
             }
-            tab("Favorites", system: "heart.fill", count: nil, on: showingFavourites) {
-                showingFavourites = true
+            tab("History", system: "clock", count: store.entries.count, on: tab == .history) {
+                tab = .history
+            }
+            tab("Favorites", system: "heart.fill", count: nil, on: tab == .favourites) {
+                tab = .favourites
             }
             Spacer(minLength: 0)
         }
@@ -184,7 +202,7 @@ struct ClipboardPanelView: View {
         .padding(.bottom, 10)
     }
 
-    private func tab(_ title: String, system: String, count: Int?,
+    private func tab(_ title: LocalizedStringKey, system: String, count: Int?,
                      on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
@@ -213,7 +231,7 @@ struct ClipboardPanelView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12))
                 .foregroundColor(Color(hex: "#8E939C"))
-            TextField("Search clipboard…", text: $query)
+            TextField(tab == .memory ? "Search memory…" : "Search clipboard…", text: $query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .foregroundColor(Color(hex: "#F5F6F8"))
@@ -229,7 +247,9 @@ struct ClipboardPanelView: View {
     // MARK: – List
 
     @ViewBuilder private var list: some View {
-        if !store.watching {
+        if tab == .memory {
+            memoryList
+        } else if !store.watching {
             message("Notchy is not watching the clipboard yet.")
         } else if shown.isEmpty {
             message(query.isEmpty
@@ -244,6 +264,126 @@ struct ClipboardPanelView: View {
                 }
             }
         }
+    }
+
+    // MARK: – Memory
+
+    private var memoryList: some View {
+        ScrollView(.vertical, showsIndicators: true) {
+            VStack(spacing: 0) {
+                if composing {
+                    composer
+                } else {
+                    newPhraseButton
+                }
+                LazyVStack(spacing: 0) {
+                    ForEach(phrases) { phrase in
+                        MemoryPhraseRow(phrase: phrase, justCopied: $justCopied) {
+                            editing = phrase.id
+                            draft = phrase.text
+                            composing = true
+                        }
+                    }
+                }
+                if !query.isEmpty && phrases.isEmpty {
+                    note("Nothing matches.")
+                } else if store.memory.isEmpty && !composing {
+                    note("Write down a phrase to keep it here, then copy it whenever you need it.")
+                } else if !store.memory.isEmpty {
+                    note("Click a phrase to copy it and paste it wherever you want. Phrases are kept on this computer.")
+                }
+            }
+        }
+    }
+
+    private var newPhraseButton: some View {
+        Button(action: {
+            editing = nil
+            draft = ""
+            composing = true
+        }) {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6)
+                        .strokeBorder(Color(hex: "#0A84FF").opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(Color(hex: "#4DA3FF"))
+                }
+                .frame(width: 26, height: 26)
+                Text("New phrase")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Color(hex: "#4DA3FF"))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 46)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Write the phrase you want to keep")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Color(hex: "#A4A9B2"))
+            TextEditor(text: $draft)
+                .font(.system(size: 13))
+                .foregroundColor(Color(hex: "#F5F6F8"))
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 84, maxHeight: 160)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Button(action: closeComposer) {
+                    Text("Cancel")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Color(hex: "#C9CDD4"))
+                        .padding(.horizontal, 12).frame(height: 28)
+                        .background(Color.white.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                Button(action: saveDraft) {
+                    Text("Save")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12).frame(height: 28)
+                        .background(Color(hex: "#0A84FF").opacity(ClipboardMemory.cleaned(draft) == nil ? 0.45 : 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .disabled(ClipboardMemory.cleaned(draft) == nil)
+                .keyboardShortcut(.return, modifiers: .command)
+            }
+        }
+        .padding(10)
+        .background(Color.white.opacity(0.06))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(hex: "#0A84FF").opacity(0.55), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private func saveDraft() {
+        let saved = editing.map { store.editPhrase($0, to: draft) } ?? store.addPhrase(draft)
+        if saved { closeComposer() }
+    }
+
+    private func closeComposer() {
+        composing = false
+        editing = nil
+        draft = ""
+    }
+
+    private func note(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundColor(Color(hex: "#8E939C"))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
     }
 
     private func message(_ text: String) -> some View {
@@ -342,6 +482,103 @@ private struct ClipPanelRow: View {
         ClipboardStore.shared.copy(entry)
         justCopied = entry.id
         let id = entry.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+            if justCopied == id { justCopied = nil }
+        }
+    }
+}
+
+/// One kept phrase. Clicking it puts it on the clipboard and says so, like a
+/// history row; on hover it can be edited, copied or let go.
+private struct MemoryPhraseRow: View {
+    let phrase: MemoryPhrase
+    @Binding var justCopied: UUID?
+    let edit: () -> Void
+    @State private var isHovered = false
+
+    private var copied: Bool { justCopied == phrase.id }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 6).fill(Color(hex: "#5E5CE6"))
+                Image(systemName: "quote.opening")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white)
+            }
+            .frame(width: 26, height: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: phrase.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Color(hex: copied ? "#34D399" : "#F5F6F8"))
+                    .lineLimit(1).truncationMode(.tail)
+                subtitle
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(hex: copied ? "#34D399" : "#8E939C"))
+            }
+            Spacer(minLength: 6)
+            if isHovered && !copied {
+                actions
+            } else {
+                Text(copied ? "" : ClipEntry.ago(phrase.savedAt))
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(hex: "#8E939C"))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 46)
+        .background(
+            copied ? Color(hex: "#34D399").opacity(0.14)
+                   : (isHovered ? Color.white.opacity(0.06) : Color.clear)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { copy() }
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.18), value: copied)
+    }
+
+    @ViewBuilder private var subtitle: some View {
+        if copied {
+            Text("Copied")
+        } else if phrase.lineCount > 1 {
+            Text("Phrase · \(phrase.lineCount) lines")
+        } else {
+            Text("Phrase")
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 12) {
+            Button(action: edit) {
+                Image(systemName: "pencil")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Color(hex: "#9398A1"))
+            }
+            .buttonStyle(.plain)
+            .help("Edit")
+            Button(action: { copy() }) {
+                Image(systemName: "doc.on.doc.fill")
+                    .font(.system(size: 12))
+                    .foregroundColor(Color(hex: "#30D158"))
+            }
+            .buttonStyle(.plain)
+            .help("Copy")
+            Button(action: { ClipboardStore.shared.removePhrase(phrase.id) }) {
+                Image(systemName: "trash.fill")
+                    .font(.system(size: 12))
+                    .foregroundColor(Color(hex: "#FF453A"))
+            }
+            .buttonStyle(.plain)
+            .help("Delete")
+        }
+    }
+
+    private func copy() {
+        ClipboardStore.shared.copyPhrase(phrase)
+        justCopied = phrase.id
+        let id = phrase.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
             if justCopied == id { justCopied = nil }
         }

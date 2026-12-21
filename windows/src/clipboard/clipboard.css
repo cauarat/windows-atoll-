@@ -223,3 +223,91 @@ html, body {
   color: var(--dim-3);
   text-align: center;
 }
+
+/* ── Memory ───────────────────────────────────────────────────────────────── */
+/* Phrases written down to be copied again (ClipboardPanel.swift's memoryList). */
+
+.row-icon.phrase {
+  background: #5e5ce6;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.row-when { white-space: nowrap; }
+
+.new-phrase {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4da3ff;
+  cursor: default;
+}
+.new-phrase:hover { background: rgba(255, 255, 255, 0.06); }
+.new-phrase:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+
+.new-phrase-icon {
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border: 1.5px dashed rgba(10, 132, 255, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.composer {
+  margin: 10px 14px;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(10, 132, 255, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.composer-label { font-size: 11px; font-weight: 600; color: #a4a9b2; }
+
+.composer-field {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 84px;
+  max-height: 160px;
+  overflow-y: auto;
+  font: 13px/18px var(--font);
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+
+.composer-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+
+.composer-cancel,
+.composer-save {
+  border: none;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font: 600 12px var(--font);
+  cursor: default;
+}
+.composer-cancel { color: #c9cdd4; background: rgba(255, 255, 255, 0.08); }
+.composer-save { color: #fff; background: var(--blue); }
+.composer-save:disabled { opacity: 0.45; }
+
+.memory-note {
+  padding: 14px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dim-2);
+}

@@ -99,6 +99,7 @@ final class AppRingData {
         }
         var titles = AppRingItems.Titles()
         titles.trash = FileManager.default.displayName(atPath: NSHomeDirectory() + "/.Trash")
+        titles.clipboard = L("Clipboard")
         return AppRingItems.compose(dock: dock.apps, folders: dock.folders, running: running,
                                     pins: prefs.pins, hidden: Set(prefs.hidden),
                                     options: prefs.options, titles: titles,
@@ -166,8 +167,9 @@ final class AppRingData {
             return NSImage(named: full ? "NSTrashFull" : "NSTrashEmpty")
         case .notchy:
             return NSApp.applicationIconImage
-        case .mascot, .more:
-            // A mascot is drawn live, on its tile (`AppRingMascotTile`).
+        case .clipboard, .mascot, .more:
+            // Drawn on a tile of their own (`AppRingSymbolTile`,
+            // `AppRingMascotTile`): neither has an icon to read.
             return nil
         }
     }

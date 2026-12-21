@@ -221,10 +221,11 @@ enum AppRingTests {
         check(Array(ids[1...3]) == ["com.apple.Safari", "com.apple.mail", "com.example.Sheets"],
               "then the Dock's apps in Dock order, then the pins, nothing twice")
         check(Array(ids[4...5]) == ["com.example.Design", "com.example.Video"], "then the open apps the Dock does not keep")
-        check(Array(ids[9...11]) == ["folder:/Users/someone/Downloads", "notchy", "trash"],
-              "folders, Notchy and Trash anchored at the end, Trash last")
-        check(ids[6...8].allSatisfy { $0 == "-" }, "the free slots sit between the two")
-        check(c.endCount == 3, "the end group is counted for the separator")
+        check(Array(ids[8...11]) == ["folder:/Users/someone/Downloads", "clipboard", "notchy", "trash"],
+              "folders, the Clipboard, Notchy and Trash anchored at the end, Trash last")
+        check(c.slots[9]?.kind == .clipboard && c.slots[9]?.group == .end, "the Clipboard is a slot of its own kind")
+        check(ids[6...7].allSatisfy { $0 == "-" }, "the free slots sit between the two")
+        check(c.endCount == 4, "the end group is counted for the separator")
         let mail = c.slots[2]
         check(mail?.isRunning == true && mail?.isFrontmost == true, "a Dock app knows it is running and in front")
         check(c.slots[1]?.isRunning == false, "a Dock app that is not running says so")
@@ -245,7 +246,7 @@ enum AppRingTests {
 
         var off = AppRingItems.Options()
         off.showDock = false; off.showOtherApps = false; off.showDockFolders = false
-        off.showTrash = false; off.showNotchy = false
+        off.showTrash = false; off.showNotchy = false; off.showClipboard = false
         let bare = AppRingItems.compose(dock: dock, folders: folders, running: running, pins: pins, hidden: [], options: off)
         check(bare.items.map(\.id) == ["com.apple.finder", "com.example.Sheets", "com.apple.Safari"],
               "every group can be switched off; Finder and the user's pins stay")
@@ -253,8 +254,8 @@ enum AppRingTests {
         let many = (0..<40).map { RunningAppInfo(bundleID: "com.example.app\($0)", path: nil, title: "App \($0)") }
         let full = AppRingItems.compose(dock: dock, folders: folders, running: many, pins: [], hidden: [], options: .init())
         check(full.tier == 24 && full.items.count == 24, "too many fill all 24 slots")
-        check(full.slots[20]?.kind == .more && full.slots[20]?.count == full.overflow.count, "the last free slot is \"+n\"")
-        check(full.items.count - 1 + full.overflow.count == 1 + 2 + 40 + 3, "nothing is lost: on the ring or behind \"+n\"")
+        check(full.slots[19]?.kind == .more && full.slots[19]?.count == full.overflow.count, "the last free slot is \"+n\"")
+        check(full.items.count - 1 + full.overflow.count == 1 + 2 + 40 + 4, "nothing is lost: on the ring or behind \"+n\"")
         check(full.slots[23]?.id == "trash", "Trash keeps its place")
     }
 
@@ -295,6 +296,7 @@ enum AppRingTests {
             options.showDockFolders = flag("showDockFolders", true)
             options.showTrash = flag("showTrash", true)
             options.showNotchy = flag("showNotchy", true)
+            options.showClipboard = flag("showClipboard", true)
             options.showMascots = flag("showMascots", true)
         }
         return AppRingItems.compose(dock: dock, folders: folders, running: running, pins: pins,
@@ -604,10 +606,11 @@ enum AppRingTests {
         let ids = c.slots.map { $0?.id ?? "-" }
         let n = c.tier
         check(ids[n - 1] == "trash" && ids[n - 2] == "notchy", "Trash and Notchy keep their slots")
-        check(Array(ids[(n - 5)...(n - 3)]) == ["mascot:" + ato, "mascot:" + mattermost, "mascot:" + music],
-              "the first mascot stands next to Notchy, the rest walk away from it")
-        check(ids[n - 6] == "folder:/Users/someone/Downloads", "the Dock's folders come after the mascots")
-        check(c.slots[n - 3]?.kind == .mascot && c.slots[n - 3]?.title == "Now Playing" && c.slots[n - 3]?.group == .end,
+        check(ids[n - 3] == "clipboard", "the Clipboard stands next to Notchy")
+        check(Array(ids[(n - 6)...(n - 4)]) == ["mascot:" + ato, "mascot:" + mattermost, "mascot:" + music],
+              "the first mascot stands next to the Clipboard, the rest walk away from it")
+        check(ids[n - 7] == "folder:/Users/someone/Downloads", "the Dock's folders come after the mascots")
+        check(c.slots[n - 4]?.kind == .mascot && c.slots[n - 4]?.title == "Now Playing" && c.slots[n - 4]?.group == .end,
               "a mascot is its own kind, named for its pill, in the end group")
         check(c.endCount == plain.endCount + 3, "the separator counts them")
         check(Array(c.slots[0...1]) == Array(plain.slots[0...1]), "nothing clockwise of 12 o'clock moves")

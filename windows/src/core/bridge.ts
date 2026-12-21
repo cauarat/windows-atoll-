@@ -157,6 +157,14 @@ export interface BootInfo {
   welcome: string | null;
 }
 
+/** A phrase kept in the Memory tab. Mirrors `clipboard::MemoryPhrase`. */
+export interface MemoryPhrase {
+  id: string;
+  text: string;
+  /** Unix milliseconds. */
+  savedAt: number;
+}
+
 /** One thing that was copied. Mirrors `clipboard::ClipEntry`. */
 export interface ClipEntry {
   id: string;
@@ -228,6 +236,11 @@ export const Bridge = {
   clipboardToggleFavourite: (id: string) => call<void>("clipboard_toggle_favourite", { id }),
   clipboardRemove: (id: string) => call<void>("clipboard_remove", { id }),
   clipboardClear: () => call<void>("clipboard_clear"),
+  clipboardMemory: () => call<MemoryPhrase[]>("clipboard_memory"),
+  clipboardAddPhrase: (text: string) => call<boolean>("clipboard_add_phrase", { text }),
+  clipboardEditPhrase: (id: string, text: string) => call<boolean>("clipboard_edit_phrase", { id, text }),
+  clipboardRemovePhrase: (id: string) => call<void>("clipboard_remove_phrase", { id }),
+  clipboardCopyPhrase: (id: string) => call<boolean>("clipboard_copy_phrase", { id }),
 
   /** Play, pause, skip or seek whatever the system is playing. */
   mediaCommand: (action: MediaAction, position?: number) =>

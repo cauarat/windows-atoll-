@@ -245,6 +245,9 @@ struct AppRingSlotView: View {
         ZStack {
             if item.kind == .mascot, let pill = AppRingMascots.pillID(ofItem: item.id) {
                 AppRingMascotTile(pillID: pill, presence: presence, live: live)
+            } else if item.kind == .clipboard {
+                AppRingSymbolTile(symbol: RadialAction.clipboard.icon,
+                                  tintHex: IslandEdgeAction.clipboard.colorHex)
             } else if item.kind == .more {
                 Circle()
                     .fill(dark ? Color.white.opacity(0.16) : Color.black.opacity(0.08))
@@ -345,6 +348,35 @@ struct AppRingMascotTile: View {
                 .frame(width: AppRingCatalog.mascotBadge, height: AppRingCatalog.mascotBadge)
                 .offset(x: side / 2 - 5, y: side / 2 - 5)
             }
+        }
+        .frame(width: side, height: side)
+    }
+}
+
+/// One of Notchy's own tools on the ring, the Clipboard: its symbol on the
+/// mascots' dark tile, so it stands with them as one of Notchy's, and in the
+/// colour the island's edge button gives it.
+struct AppRingSymbolTile: View {
+    let symbol: String
+    let tintHex: String
+
+    var body: some View {
+        let side = AppRingCatalog.mascotTile
+        let corner = AppRingCatalog.mascotCorner
+        let tint = Color(hex: tintHex)
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(Color(hex: "#101114"))
+                .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .strokeBorder(tint.opacity(0.30), lineWidth: 1))
+                .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
+            Circle()
+                .fill(RadialGradient(colors: [tint.opacity(0.32), tint.opacity(0)],
+                                     center: .center, startRadius: 0, endRadius: side * 0.46))
+                .frame(width: side - 4, height: side - 4)
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(tint)
         }
         .frame(width: side, height: side)
     }
