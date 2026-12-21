@@ -231,6 +231,8 @@ export const Bridge = {
   toggleClipboardWindow: () => call<void>("toggle_clipboard_window"),
   /** From the radial menu: the manager, up on its Memory. */
   openClipboardMemory: () => call<void>("open_clipboard_memory"),
+  /** The manager's header, pressed: the window follows the pointer. */
+  dragClipboardWindow: () => call<void>("drag_clipboard_window"),
   closeClipboardWindow: () => call<void>("close_clipboard_window"),
   clipboardEntries: () => call<[ClipEntry[], boolean]>("clipboard_entries"),
   clipboardSetWatching: (on: boolean) => call<void>("clipboard_set_watching", { on }),
