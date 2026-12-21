@@ -19,6 +19,11 @@ import { State, type AgentTask } from "../core/state";
 import { createMiniBot, pruneMiniBots, syncMiniBotStates, tickMiniBots } from "../mochi/minibots";
 import { h } from "../views/dom";
 import { ringGlyph } from "./glyphs";
+import { RADIAL_ACTION_ICON } from "../core/appRing/actions";
+import { EDGE_ACTIONS } from "../core/edgeRing";
+
+/** The Clipboard's own colour, as the island's edge button wears it. */
+const CLIPBOARD_TINT = EDGE_ACTIONS.find((a) => a.id === "clipboard")?.color ?? "#8AB4F8";
 
 /** The part of what the island publishes that is drawn; the rest is the controller's. */
 type DrawnPills = Pick<RingPills, "pills" | "atoConnection">;
@@ -298,6 +303,8 @@ export class AppRingView {
         slot.el.dataset.pill = item.pill;
         slot.el.append(this.buildTile(item.pill));
         this.paintTile(slot.el, item.pill);
+      } else if (item.kind === "clipboard") {
+        slot.el.append(this.buildSymbolTile(RADIAL_ACTION_ICON.clipboard, CLIPBOARD_TINT));
       } else if (item.kind === "more") {
         slot.el.append(h("div", { class: "ring-more", text: item.title }));
       } else if (item.icon) {
@@ -333,6 +340,17 @@ export class AppRingView {
     const shaded = h("div", { class: "ring-mascot-shade" }, scaled);
     const badge = h("div", { class: "ring-badge" }, ringGlyph("wifi.slash", 9));
     return h("div", { class: "ring-tile" }, h("div", { class: "ring-tile-glow" }), shaded, badge);
+  }
+
+  /**
+   * One of Notchy's own tools, the Clipboard: its symbol on the mascots' dark
+   * tile, in the colour the island's edge button gives it (AppRingSymbolTile).
+   */
+  private buildSymbolTile(symbol: string, tint: string): HTMLElement {
+    const tile = h("div", { class: "ring-tile ring-symbol-tile" }, h("div", { class: "ring-tile-glow" }), ringGlyph(symbol, 18));
+    tile.style.setProperty("--pill", tint);
+    tile.dataset.presence = "awake";
+    return tile;
   }
 
   /** The tile's colour and its "disconnected" mark, from what the pill is now. */

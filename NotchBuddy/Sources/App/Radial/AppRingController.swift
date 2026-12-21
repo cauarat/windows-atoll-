@@ -942,6 +942,11 @@ final class AppRingController: NSObject {
             }
         case .trash:
             add(L("Open")) { [weak self] in self?.finish { AppRingActivation.open(item) } }
+        case .clipboard:
+            add(L("Open")) { [weak self] in self?.finish { AppRingActivation.open(item) } }
+            add(L("Radial menu settings…")) { [weak self] in
+                self?.finish { NotificationCenter.default.post(name: .openFullSettings, object: "radial") }
+            }
         case .notchy:
             add(L("Radial menu settings…")) { [weak self] in
                 self?.finish { NotificationCenter.default.post(name: .openFullSettings, object: "radial") }

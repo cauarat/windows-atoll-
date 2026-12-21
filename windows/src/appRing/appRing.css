@@ -182,6 +182,9 @@
 }
 .ring-tile:not([data-presence="awake"]) .ring-tile-glow { --pool: 14%; }
 
+/* The Clipboard on that tile: its symbol in its own colour (AppRingSymbolTile). */
+.ring-symbol-tile { color: var(--pill); }
+
 /* His shadow, cast after he is shrunk to the tile. */
 .ring-mascot-shade {
   display: grid;

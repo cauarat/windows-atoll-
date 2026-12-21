@@ -153,6 +153,8 @@ export interface AppRingSettings {
   showOtherApps: boolean;
   showTrash: boolean;
   showNotchy: boolean;
+  /** The Clipboard Manager as a slot of its own, beside Notchy. */
+  showClipboard: boolean;
   showMascots: boolean;
   /** Each open app's window count on its icon, and its windows fanned out when the pointer rests on it. */
   showWindows: boolean;
@@ -181,6 +183,7 @@ export const APP_RING_DEFAULTS = {
   showDockFolders: true,
   showTrash: true,
   showNotchy: true,
+  showClipboard: true,
   showMascots: true,
   showWindows: true,
   look: "auto" as AppRingLook,
@@ -200,6 +203,7 @@ export const APP_RING_SETTINGS: AppRingSettings = {
   showOtherApps: APP_RING_DEFAULTS.showOtherApps,
   showTrash: APP_RING_DEFAULTS.showTrash,
   showNotchy: APP_RING_DEFAULTS.showNotchy,
+  showClipboard: APP_RING_DEFAULTS.showClipboard,
   showMascots: APP_RING_DEFAULTS.showMascots,
   showWindows: APP_RING_DEFAULTS.showWindows,
   pinned: [],

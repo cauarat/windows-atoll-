@@ -42,6 +42,8 @@ pub struct RingSettings {
     pub show_other_apps: bool,
     pub show_trash: bool,
     pub show_notchy: bool,
+    /// The Clipboard Manager as a slot of its own, beside Notchy.
+    pub show_clipboard: bool,
     pub show_mascots: bool,
     /// Each open app's window count on its icon, and its windows fanned out
     /// when the pointer rests on it.
@@ -74,6 +76,7 @@ impl Default for RingSettings {
             show_other_apps: true,
             show_trash: true,
             show_notchy: true,
+            show_clipboard: true,
             show_mascots: true,
             show_windows: true,
             pinned: Vec::new(),
@@ -104,6 +107,7 @@ impl RingSettings {
             show_dock_folders: false,
             show_trash: self.show_trash,
             show_notchy: self.show_notchy,
+            show_clipboard: self.show_clipboard,
             show_mascots: self.show_mascots,
         }
     }

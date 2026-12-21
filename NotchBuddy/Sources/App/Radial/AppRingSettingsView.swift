@@ -86,6 +86,7 @@ struct AppRingSettingsView: View {
                         Toggle("Dock folders", isOn: $prefs.showDockFolders)
                         Toggle("Trash", isOn: $prefs.showTrash)
                         Toggle(isOn: $prefs.showNotchy) { Text(verbatim: "Notchy") }
+                        Toggle("Clipboard", isOn: $prefs.showClipboard)
                         #if !APPSTORE
                         Toggle("Mascots", isOn: $prefs.showMascots)
                         #endif

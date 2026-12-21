@@ -16,6 +16,7 @@ pub enum Kind {
     Folder,
     Trash,
     Notchy,
+    Clipboard,
     Mascot,
     More,
 }
@@ -110,6 +111,7 @@ pub struct Options {
     pub show_dock_folders: bool,
     pub show_trash: bool,
     pub show_notchy: bool,
+    pub show_clipboard: bool,
     pub show_mascots: bool,
 }
 
@@ -121,6 +123,7 @@ impl Default for Options {
             show_dock_folders: true,
             show_trash: true,
             show_notchy: true,
+            show_clipboard: true,
             show_mascots: true,
         }
     }
@@ -128,6 +131,7 @@ impl Default for Options {
 
 pub const TRASH_ID: &str = "trash";
 pub const NOTCHY_ID: &str = "notchy";
+pub const CLIPBOARD_ID: &str = "clipboard";
 pub const MORE_ID: &str = "more";
 
 pub fn folder_id(path: &str) -> String {
@@ -169,11 +173,12 @@ impl Composition {
 pub struct Titles {
     pub trash: String,
     pub notchy: String,
+    pub clipboard: String,
 }
 
 /// Clockwise from 12 o'clock: the home app, the pinned apps in their own
 /// order (running or not), then the user's pins. Counter-clockwise from 12
-/// o'clock: Trash, Notchy, the pills' mascots in the tab's order, then the
+/// o'clock: Trash, Notchy, the Clipboard, the pills' mascots in the tab's order, then the
 /// pinned folders. Running apps that are not pinned fill the slots in
 /// between, in the order they were launched. Past `MAX_SLOTS`, the last free
 /// slot becomes "+n".
@@ -258,6 +263,11 @@ pub fn compose(
             end.push(Item::plain(mascot_id(&m.pill_id), Kind::Mascot, m.title.clone(), None, Group::End));
         }
     }
+    // Next to Notchy, on the mascots' side: one of Notchy's own, and Trash
+    // and Notchy keep the slots a flick has learned.
+    if options.show_clipboard && !hidden.contains(CLIPBOARD_ID) {
+        end.push(Item::plain(CLIPBOARD_ID.to_string(), Kind::Clipboard, titles.clipboard.clone(), None, Group::End));
+    }
     if options.show_notchy {
         end.push(Item::plain(NOTCHY_ID.to_string(), Kind::Notchy, titles.notchy.clone(), None, Group::End));
     }
@@ -338,7 +348,7 @@ mod tests {
             path: "/System/Library/CoreServices/Finder.app".into(),
             title: "Finder".into(),
         };
-        let titles = Titles { trash: "Trash".into(), notchy: "Notchy".into() };
+        let titles = Titles { trash: "Trash".into(), notchy: "Notchy".into(), clipboard: "Clipboard".into() };
         let scenarios = file["scenarios"].as_array().expect("scenarios");
         assert!(scenarios.len() >= 8, "every composition the Mac checks");
         for s in scenarios {
@@ -385,6 +395,7 @@ mod tests {
                     show_dock_folders: flag("showDockFolders", true),
                     show_trash: flag("showTrash", true),
                     show_notchy: flag("showNotchy", true),
+                    show_clipboard: flag("showClipboard", true),
                     show_mascots: flag("showMascots", true),
                 };
             }

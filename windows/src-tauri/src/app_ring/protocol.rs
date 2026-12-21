@@ -16,6 +16,7 @@ pub enum RingKind {
     Folder,
     Trash,
     Notchy,
+    Clipboard,
     Mascot,
     More,
 }
@@ -27,6 +28,7 @@ impl From<Kind> for RingKind {
             Kind::Folder => RingKind::Folder,
             Kind::Trash => RingKind::Trash,
             Kind::Notchy => RingKind::Notchy,
+            Kind::Clipboard => RingKind::Clipboard,
             Kind::Mascot => RingKind::Mascot,
             Kind::More => RingKind::More,
         }
