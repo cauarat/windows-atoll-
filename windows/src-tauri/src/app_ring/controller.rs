@@ -797,6 +797,37 @@ impl Host for Machine {
             .collect()
     }
 
+    fn clipboard_fan(&mut self) -> Vec<FanButton> {
+        let Some(shared) = self.app.try_state::<crate::Shared>() else { return Vec::new() };
+        let memory = shared.clipboard.memory();
+        if memory.is_empty() {
+            return Vec::new();
+        }
+        let face = |id: String, title: String, translatable: bool, symbol: &str| RingFanItem {
+            id,
+            title,
+            translatable,
+            symbol: Some(symbol.to_string()),
+            icon: None,
+            available: true,
+            initials: None,
+            accent: None,
+            window: None,
+        };
+        // The manager first, always in the same place; then the newest phrases.
+        let mut fan = vec![FanButton {
+            face: face("clipboard".into(), "Clipboard Manager".into(), true, "doc.on.clipboard"),
+            keeps_open: false,
+            run: FanRun::Action("clipboard".into()),
+        }];
+        fan.extend(memory.iter().take(super::catalog::CLIPBOARD_FAN_PHRASES).map(|p| FanButton {
+            face: face(format!("phrase:{}", p.id), crate::clipboard::memory::title(&p.text).to_string(), false, "quote.opening"),
+            keeps_open: false,
+            run: FanRun::Phrase(p.id.clone()),
+        }));
+        fan
+    }
+
     fn mascot_fan_count(&mut self, pill: &str) -> usize {
         fans::fan(pill, &self.context(pill, None)).len()
     }
@@ -922,6 +953,11 @@ impl Host for Machine {
                     "ring-do",
                     serde_json::json!({ "pill": pill, "mascot": action, "person": person }),
                 );
+            }
+            Choice::Phrase(id) => {
+                if let Some(shared) = self.app.try_state::<crate::Shared>() {
+                    shared.clipboard.copy_phrase(&id);
+                }
             }
             Choice::Hide(item) => apps::minimize(item.app_id.as_deref().unwrap_or(&item.id)),
             Choice::Quit(item) => apps::quit(item.app_id.as_deref().unwrap_or(&item.id)),

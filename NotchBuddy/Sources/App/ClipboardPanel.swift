@@ -24,6 +24,12 @@ final class ClipboardPanelController {
 
     func toggle() { isOpen ? close() : open() }
 
+    /// Opens it on `tab`, or brings it forward there when it is open.
+    func open(on tab: ClipboardPanelView.Tab) {
+        ClipboardPanelPlace.shared.tab = tab
+        open()
+    }
+
     func open() {
         // Watching starts when the manager is first opened: having asked to see
         // the clipboard is the clearest statement that you want it kept.
@@ -105,15 +111,27 @@ final class ClipboardPanelController {
 
 // MARK: - The view
 
+/// Which tab the manager shows: kept outside the view so the ring can open it
+/// on the Memory.
+@MainActor
+final class ClipboardPanelPlace: ObservableObject {
+    static let shared = ClipboardPanelPlace()
+    @Published var tab = ClipboardPanelView.Tab.memory
+}
+
 struct ClipboardPanelView: View {
     @ObservedObject private var store = ClipboardStore.shared
+    @ObservedObject private var place = ClipboardPanelPlace.shared
 
     /// Memory first: what you chose to keep comes before what merely passed
     /// through.
     enum Tab { case memory, history, favourites }
 
     @State private var query = ""
-    @State private var tab = Tab.memory
+    private var tab: Tab {
+        get { place.tab }
+        nonmutating set { place.tab = newValue }
+    }
     /// The row that was just put back on the clipboard, so it can say so.
     @State private var justCopied: UUID?
     /// The Memory tab's composer: open, and which phrase it edits (nil: a new one).

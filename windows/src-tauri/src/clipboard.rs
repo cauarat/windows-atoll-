@@ -262,10 +262,8 @@ pub mod memory {
         )
     }
 
-    /// What the row says: the first line that has something on it. The page
-    /// works it out itself (clipboard/main.ts); kept here so the fixture holds
-    /// the rule on this side too.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// What the row says, and the ring's fan: the first line that has
+    /// something on it.
     pub fn title(text: &str) -> &str {
         text.split('\n').map(str::trim).find(|l| !l.is_empty()).unwrap_or("")
     }

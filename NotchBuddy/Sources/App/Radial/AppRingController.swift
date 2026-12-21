@@ -317,6 +317,10 @@ final class AppRingController: NSObject {
         guard slot < model.composition.slots.count, let item = model.composition.slots[slot] else { return nil }
         switch item.kind {
         case .notchy: return AppRingPreferences.shared.notchyActions.count
+        case .clipboard:
+            // No phrase kept, no fan: the slot opens the manager at once.
+            let items = clipboardFan()
+            return items.isEmpty ? nil : items.count
         case .more: return model.composition.overflow.count
         case .app:
             if model.fanSlot == slot { return model.fanItems.isEmpty ? nil : model.fanItems.count }
@@ -329,6 +333,21 @@ final class AppRingController: NSObject {
             let count = AppRingMascots.fan(pill, AppRingMascotFans.context(for: pill)).count
             return count > 0 ? count : nil
         default: return nil
+        }
+    }
+
+    /// The Clipboard's fan: the manager first, always in the same place, then
+    /// the Memory's newest phrases. Empty when nothing is kept.
+    private func clipboardFan() -> [AppRingFanItem] {
+        let phrases = ClipboardStore.shared.memory.prefix(AppRingCatalog.clipboardFanPhrases)
+        guard !phrases.isEmpty else { return [] }
+        let manager = AppRingFanItem(id: "clipboard", title: "Clipboard Manager", translatable: true,
+                                     symbol: RadialAction.clipboard.icon, icon: nil, available: true,
+                                     action: .clipboard, item: nil)
+        return [manager] + phrases.map { p in
+            AppRingFanItem(id: "phrase:" + p.id.uuidString, title: p.title, translatable: false,
+                           symbol: "quote.opening", icon: nil, available: true, action: nil, item: nil,
+                           phrase: p)
         }
     }
 
@@ -403,6 +422,10 @@ final class AppRingController: NSObject {
                 AppRingFanItem(id: a.rawValue, title: a.title, translatable: true, symbol: a.icon,
                                icon: nil, available: a.isAvailable, action: a, item: nil)
             }
+        case .clipboard:
+            let items = clipboardFan()
+            guard !items.isEmpty else { return }
+            model.fanItems = items
         case .more:
             model.fanItems = model.composition.overflow.map { o in
                 AppRingFanItem(id: o.id, title: o.title, translatable: false, symbol: nil,
@@ -516,6 +539,8 @@ final class AppRingController: NSObject {
                 let person = fan.person
                 finish { AppRingMascotFans.perform(button, pillID: pill, person: person) }
             }
+        } else if let phrase = fan.phrase {
+            finish { ClipboardStore.shared.copyPhrase(phrase, sound: false) }
         } else if let window = fan.window, let app = model.composition.slots[slot] {
             finish { AppRingActivation.openWindow(window, of: app) }
         } else if let action = fan.action {

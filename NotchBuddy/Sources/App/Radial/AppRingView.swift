@@ -23,6 +23,8 @@ struct AppRingFanItem: Identifiable, Equatable {
     var avatar: NSImage? = nil
     /// One of an app's windows, or a browser's tabs.
     var window: AppRingWindow? = nil
+    /// A phrase from the Clipboard Manager's Memory: chosen, it is copied.
+    var phrase: MemoryPhrase? = nil
 }
 
 /// What the ring panel draws. Changed only while the ring is open.

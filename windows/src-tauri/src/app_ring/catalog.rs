@@ -49,6 +49,10 @@ pub const CLOSE_DURATION: f64 = 0.12;
 pub const NOTCHY_ACTIONS_MIN: usize = 1;
 pub const NOTCHY_ACTIONS_MAX: usize = 9;
 
+/// The newest phrases of the Clipboard Manager's Memory on the Clipboard
+/// slot's fan, after the button that opens the manager (AppRingCatalog).
+pub const CLIPBOARD_FAN_PHRASES: usize = 8;
+
 pub const MASCOT_TILE: f64 = 40.0;
 pub const MASCOT_CORNER: f64 = 9.0;
 pub const MASCOT_BODY: f64 = 26.0;
