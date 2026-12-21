@@ -6,6 +6,7 @@
 //   /dev/app-ring-preview.html?case=people     Mattermost's fan: "New message…" and faces
 //   /dev/app-ring-preview.html?case=asleep     every service disconnected
 //   /dev/app-ring-preview.html?case=notchy     the Notchy slot's fan
+//   /dev/app-ring-preview.html?case=clipboard  the Clipboard slot's fan: the manager, then the Memory's phrases
 //   /dev/app-ring-preview.html?case=filter     "ca" typed
 //   /dev/app-ring-preview.html?case=windows    an app's windows as cards with no picture, the numbers on the icons
 //   /dev/app-ring-preview.html?case=thumbnails the same windows as pictures
@@ -88,6 +89,7 @@ const END: RingSlot[] = [
   mascot("integration_ato", "Ato"),
   mascot("integration_mattermost", "Mattermost"),
   mascot("integration_music", "Tocando agora"),
+  { id: "clipboard", kind: "clipboard", title: "Área de transferência", icon: null, running: false, frontmost: false, count: 0, pill: null, dimmed: false, badge: null, notification: null },
   { id: "notchy", kind: "notchy", title: "Notchy", icon: tile("N", "#F0A070"), running: false, frontmost: false, count: 0, pill: null, dimmed: false, badge: null, notification: null },
   { id: "trash", kind: "trash", title: "Lixo", icon: tile("T", "#4A4B50"), running: false, frontmost: false, count: 0, pill: null, dimmed: false, badge: null, notification: null },
 ];
@@ -199,6 +201,20 @@ switch (which) {
       slot: snapshot.target,
       items: RADIAL_ACTION_DEFAULTS.map((a) => button(a, RADIAL_ACTION_TITLE[a], RADIAL_ACTION_ICON[a], a !== "nextTrack")),
       target: 1,
+      layout: null,
+    };
+    snapshot.detail = null;
+    break;
+  case "clipboard":
+    snapshot.target = slotOf("clipboard");
+    snapshot.fan = {
+      slot: snapshot.target,
+      items: [
+        button("clipboard", "Clipboard Manager", "doc.on.clipboard", true),
+        ...["Bom dia! Tudo bem? Em que posso ajudar?", "Olá! Seu acesso à Catraca & Sistema está disponível.", "Obrigado pelo contato, tenha um ótimo dia!"]
+          .map((text, k) => ({ ...button(`phrase:${k}`, text, "quote.opening", true), translatable: false })),
+      ],
+      target: Number(query.get("target") ?? 1),
       layout: null,
     };
     snapshot.detail = null;

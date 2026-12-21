@@ -3982,7 +3982,7 @@ export class Island {
     if ("action" in what) {
       switch (what.action) {
         case "openIsland": this.openFromTab("overview"); return;
-        case "clipboard": void Bridge.toggleClipboardWindow(); return;
+        case "clipboard": void Bridge.openClipboardMemory(); return;
         case "timer":
           if (FocusTimer.isActive) FocusTimer.stop();
           else {

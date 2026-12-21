@@ -315,6 +315,11 @@ window.addEventListener("keydown", (e) => {
 });
 
 void onEvent("clipboard-changed", () => void refresh());
+// The radial menu opens the manager on its Memory, whatever tab it was left on.
+void onEvent<string>("clipboard-tab", (to) => {
+  if (to === "memory" || to === "history" || to === "favourites") tab = to;
+  void refresh();
+});
 void refresh();
 // Opening the manager is the clearest statement that you want the clipboard
 // kept, so watching starts here rather than needing a second decision.

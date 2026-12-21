@@ -74,6 +74,12 @@ enum AppRingCatalog {
     static let notchyActionsMin = 1
     static let notchyActionsMax = 9
 
+    // MARK: The Clipboard slot
+
+    /// The newest phrases of the Clipboard Manager's Memory on its fan, after
+    /// the button that opens the manager: nine in all, one arc.
+    static let clipboardFanPhrases = 8
+
     // MARK: Mascots
 
     /// A mascot stands on a dark tile the size and shape of a Dock icon, so

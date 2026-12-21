@@ -49,6 +49,8 @@ pub enum FanRun {
     Item(Item),
     /// One of an app's windows.
     Window(Window),
+    /// A phrase of the Clipboard Manager's Memory, by its id: copied.
+    Phrase(String),
 }
 
 /// One button of a fan: its face for the page, and what it does.
@@ -80,6 +82,8 @@ pub enum Choice {
     Reveal(Item),
     /// The radial menu's pane in Settings.
     Settings,
+    /// A phrase of the Clipboard Manager's Memory, by its id: on the clipboard.
+    Phrase(String),
 }
 
 /// The machine around the ring.
@@ -98,6 +102,9 @@ pub trait Host {
 
     fn notchy_fan_count(&mut self) -> usize;
     fn notchy_fan(&mut self) -> Vec<FanButton>;
+    /// The Clipboard slot's fan: the manager, then the Memory's newest
+    /// phrases. Empty when nothing is kept, and the slot opens the manager.
+    fn clipboard_fan(&mut self) -> Vec<FanButton>;
     /// How long a mascot's fan would be, opened now.
     fn mascot_fan_count(&mut self, pill: &str) -> usize;
     /// A mascot's fan as it opens. The people on it are read now and kept
@@ -564,6 +571,7 @@ impl RingCore {
             // A fan with nothing in it is no fan: the slot is then chosen
             // like any other, rather than opening on an empty arc.
             Kind::Notchy => Some(host.notchy_fan_count()).filter(|n| *n > 0),
+            Kind::Clipboard => Some(host.clipboard_fan().len()).filter(|n| *n > 0),
             Kind::More => Some(self.composition.overflow.len()).filter(|n| *n > 0),
             Kind::Mascot => {
                 let pill = items::pill_of_mascot(&item.id)?;
@@ -660,6 +668,7 @@ impl RingCore {
         let Some(item) = self.item(slot).cloned() else { return };
         let fan = match item.kind {
             Kind::Notchy => host.notchy_fan(),
+            Kind::Clipboard => host.clipboard_fan(),
             Kind::More => {
                 let overflow = self.composition.overflow.clone();
                 overflow
@@ -817,6 +826,7 @@ impl RingCore {
                 }
             }
             FanRun::Item(item) => self.finish(host, Choice::Open(item)),
+            FanRun::Phrase(id) => self.finish(host, Choice::Phrase(id)),
             FanRun::Window(window) => match self.item(slot).cloned() {
                 Some(item) => self.finish(host, Choice::Window { item, window }),
                 None => self.stay_open(host),
@@ -1314,6 +1324,7 @@ mod tests {
         }
         fn is_down(&mut self, _source: Source) -> bool { self.down }
         fn notchy_fan_count(&mut self) -> usize { 2 }
+        fn clipboard_fan(&mut self) -> Vec<FanButton> { Vec::new() }
         fn notchy_fan(&mut self) -> Vec<FanButton> {
             vec![
                 Fake::button("settings", true, false, FanRun::Action("settings".into())),

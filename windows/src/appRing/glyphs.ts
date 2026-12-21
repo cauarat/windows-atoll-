@@ -34,6 +34,8 @@ const PATHS: Record<string, string> = {
   "person.fill": "M12 3.2a4.3 4.3 0 1 1 0 8.6 4.3 4.3 0 0 1 0-8.6zM4 20.4c0-3.6 3.6-6.2 8-6.2s8 2.6 8 6.2v.4H4v-.4z",
   // wifi.slash: the mark on a disconnected mascot's tile — three arcs, a
   // dot and the stroke through them. Stroked, not filled.
+  // The Clipboard Manager's Memory: a phrase on the Clipboard slot's fan.
+  "quote.opening": "M4 11c0-3.6 2-6 5.5-7l.8 1.8C8 6.7 7.1 8 7 10h3.5v8H4zm9.5 0c0-3.6 2-6 5.5-7l.8 1.8c-2.3.9-3.2 2.2-3.3 4.2H20v8h-6.5z",
   "wifi.slash": "M2.5 9a14.2 14.2 0 0 1 19 0M5.7 12.5a9.4 9.4 0 0 1 12.6 0M8.9 16a4.7 4.7 0 0 1 6.2 0M12 19.5h.01M4.2 3.2l15.6 17.6",
 };
 

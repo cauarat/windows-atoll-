@@ -1399,6 +1399,19 @@ fn toggle_clipboard_window(app: AppHandle) {
     web::bring_up(&win);
 }
 
+/// From the radial menu: the manager comes up on its Memory, whatever tab it
+/// was left on, and stays up if it already was.
+#[tauri::command]
+fn open_clipboard_memory(app: AppHandle) {
+    let Some(win) = app.get_webview_window("clipboard") else {
+        log::line("clipboard window missing".to_string());
+        return;
+    };
+    let _ = app.emit_to("clipboard", "clipboard-tab", "memory");
+    let _ = win.show();
+    web::bring_up(&win);
+}
+
 #[tauri::command]
 fn close_clipboard_window(app: AppHandle) {
     if let Some(win) = app.get_webview_window("clipboard") {
@@ -1687,6 +1700,7 @@ pub fn run() {
             set_island_rect,
             clipboard_entries,
             toggle_clipboard_window,
+            open_clipboard_memory,
             close_clipboard_window,
             clipboard_set_watching,
             clipboard_copy,

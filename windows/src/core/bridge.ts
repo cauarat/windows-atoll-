@@ -229,6 +229,8 @@ export const Bridge = {
   focusWindow: (focused: boolean) => call<void>("focus_window", { focused }),
 
   toggleClipboardWindow: () => call<void>("toggle_clipboard_window"),
+  /** From the radial menu: the manager, up on its Memory. */
+  openClipboardMemory: () => call<void>("open_clipboard_memory"),
   closeClipboardWindow: () => call<void>("close_clipboard_window"),
   clipboardEntries: () => call<[ClipEntry[], boolean]>("clipboard_entries"),
   clipboardSetWatching: (on: boolean) => call<void>("clipboard_set_watching", { on }),

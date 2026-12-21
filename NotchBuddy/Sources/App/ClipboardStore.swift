@@ -251,12 +251,12 @@ final class ClipboardStore: ObservableObject {
 
     /// On the pasteboard, ready to paste. Not added to the history: it is
     /// already kept, and the history is for what passed through.
-    func copyPhrase(_ phrase: MemoryPhrase) {
+    func copyPhrase(_ phrase: MemoryPhrase, sound: Bool = true) {
         let board = NSPasteboard.general
         board.clearContents()
         board.setString(phrase.text, forType: .string)
         lastChangeCount = board.changeCount
-        SoundEngine.shared.play("blip")
+        if sound { SoundEngine.shared.play("blip") }
     }
 
     /// Clears the history. Favourites go too — this is the button that means
