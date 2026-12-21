@@ -1412,6 +1412,16 @@ fn open_clipboard_memory(app: AppHandle) {
     web::bring_up(&win);
 }
 
+/// The manager's header, pressed: it moves the window, onto another display
+/// too, as a title bar would (the welcome's drag_onboarding_window). It stays
+/// where it was left: hiding and showing it again keeps its place.
+#[tauri::command]
+fn drag_clipboard_window(app: AppHandle) {
+    if let Some(win) = app.get_webview_window("clipboard") {
+        let _ = win.start_dragging();
+    }
+}
+
 #[tauri::command]
 fn close_clipboard_window(app: AppHandle) {
     if let Some(win) = app.get_webview_window("clipboard") {
@@ -1701,6 +1711,7 @@ pub fn run() {
             clipboard_entries,
             toggle_clipboard_window,
             open_clipboard_memory,
+            drag_clipboard_window,
             close_clipboard_window,
             clipboard_set_watching,
             clipboard_copy,

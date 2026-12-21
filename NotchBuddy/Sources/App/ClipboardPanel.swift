@@ -15,6 +15,9 @@ final class ClipboardPanelController {
     static let shared = ClipboardPanelController()
 
     private var panel: NSPanel?
+    /// Dragged by its header somewhere of the owner's choosing: it opens
+    /// there again, on whichever display that is, rather than under the island.
+    private var keepsItsPlace = false
     private var escapeMonitor: Any?
     private var outsideMonitor: Any?
 
@@ -42,7 +45,7 @@ final class ClipboardPanelController {
             return
         }
 
-        let panel = NSPanel(
+        let panel = ClipboardKeyPanel(
             contentRect: NSRect(x: 0, y: 0, width: 380, height: 460),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false
@@ -72,9 +75,17 @@ final class ClipboardPanelController {
         stopWatching()
     }
 
+    /// The header was dragged: from now on it opens where it was left.
+    func wasMoved() { keepsItsPlace = true }
+
     /// Under the island, on the display it is on, so it opens where you were
-    /// already looking.
+    /// already looking — until it is dragged somewhere else, where it stays
+    /// while that place is still on a display.
     private func place(_ panel: NSPanel) {
+        if keepsItsPlace, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(panel.frame) }) {
+            return
+        }
+        keepsItsPlace = false
         guard let screen = IslandDisplays.activeScreen() ?? NSScreen.main else { return }
         let f = screen.frame
         let size = panel.frame.size
@@ -107,6 +118,51 @@ final class ClipboardPanelController {
         escapeMonitor = nil
         outsideMonitor = nil
     }
+}
+
+// MARK: - Typing into it
+
+/// A borderless panel never takes the keyboard unless it says it can, so the
+/// Memory's composer and the search field took no typing and no ⌘V. And
+/// Notchy has no menu bar of its own to carry ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z to a
+/// text field, so the panel hands them to the field itself.
+private final class ClipboardKeyPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if mods == .command || mods == [.command, .shift] {
+            let action: Selector? = switch event.charactersIgnoringModifiers?.lowercased() {
+            case "v": #selector(NSText.paste(_:))
+            case "c": #selector(NSText.copy(_:))
+            case "x": #selector(NSText.cut(_:))
+            case "a": #selector(NSText.selectAll(_:))
+            case "z": mods.contains(.shift) ? Selector(("redo:")) : Selector(("undo:"))
+            default: nil
+            }
+            if let action, NSApp.sendAction(action, to: nil, from: self) { return true }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+// MARK: - Moving it
+
+/// Behind the header: a press there drags the panel. A borderless panel has
+/// no title bar, and `isMovableByWindowBackground` does nothing here — the
+/// SwiftUI view on top takes every press for itself.
+private struct ClipboardPanelDragArea: NSViewRepresentable {
+    final class Handle: NSView {
+        override func mouseDown(with event: NSEvent) {
+            guard let window else { return }
+            let before = window.frame.origin
+            window.performDrag(with: event)
+            if window.frame.origin != before { ClipboardPanelController.shared.wasMoved() }
+        }
+    }
+
+    func makeNSView(context: Context) -> Handle { Handle() }
+    func updateNSView(_ nsView: Handle, context: Context) {}
 }
 
 // MARK: - The view
@@ -201,11 +257,14 @@ struct ClipboardPanelView: View {
         .padding(.horizontal, 14)
         .padding(.top, 14)
         .padding(.bottom, 10)
+        // The header is the panel's title bar: pressed anywhere but its
+        // buttons, it moves the panel, onto another display too.
+        .background(ClipboardPanelDragArea())
     }
 
     private var tabs: some View {
         HStack(spacing: 10) {
-            tab("Memory", system: "text.quote", count: store.memory.count, on: tab == .memory) {
+            tab("Memory", system: "text.quote", count: nil, on: tab == .memory) {
                 tab = .memory
             }
             tab("History", system: "clock", count: store.entries.count, on: tab == .history) {
@@ -226,6 +285,7 @@ struct ClipboardPanelView: View {
             HStack(spacing: 6) {
                 Image(systemName: system).font(.system(size: 11))
                 Text(title).font(.system(size: 13, weight: .medium))
+                    .lineLimit(1).fixedSize()
                 if let count, count > 0 {
                     Text("\(count)")
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())

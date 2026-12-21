@@ -95,13 +95,23 @@ search.addEventListener("input", () => { query = search.value; renderList(); });
 
 const list = h("div", { class: "list" });
 
-root.append(
-  h("div", { class: "chrome" },
+// The header is the window's title bar: pressed anywhere but its buttons, it
+// moves the window, onto another display too.
+const chrome = h("div", { class: "chrome" },
     closeBtn,
     h("span", { class: "chrome-icon" }, svg(ICONS.clipboard, 15)),
     h("span", { class: "chrome-title", text: t("Clipboard Manager") }),
     h("span", { class: "spacer" }),
-    trashBtn),
+    trashBtn);
+chrome.addEventListener("mousedown", (e) => {
+  if (e.button === 0 && !(e.target as Element).closest("button")) {
+    e.preventDefault();
+    void Bridge.dragClipboardWindow();
+  }
+});
+
+root.append(
+  chrome,
   h("div", { class: "tabs" }, memoryTab, historyTab, favTab),
   h("div", { class: "search-wrap" }, h("span", { class: "search-icon" }, svg(ICONS.search, 12)), search),
   h("div", { class: "divider" }),
@@ -113,7 +123,6 @@ root.append(
 function render() {
   clear(memoryTab);
   memoryTab.append(svg(QUOTE, 12), h("span", { text: t("Memory") }));
-  if (phrases.length > 0) memoryTab.append(h("span", { class: "count", text: String(phrases.length) }));
 
   clear(historyTab);
   historyTab.append(svg(ICONS.timer, 12), h("span", { text: t("History") }));
