@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.1.40 — December 21, 2026
+
+The Clipboard Manager gets a Memory: write the phrases you send again and again, then copy one with a click and paste it anywhere. And the Clipboard has its own place on the radial menu.
+
+- **Memory, the manager's first tab.** New phrase, type it, Save. Click a phrase to copy it, then paste it wherever you want; hover one to edit, copy or delete it. Phrases are kept on this computer and stay after Notchy quits.
+- **The Clipboard on the radial menu**, beside Notchy: one move opens the manager. Settings → Radial menu → On the ring switches it off.
+- **Select part of a message.** Drag over the words you want and copy just those; Copy still copies it all.
+- **ChatGPT behind the chat icon** on a new install.
+- **Christmas music plays again**: Frank Sinatra's "Silent Night".
+
+**In more detail**
+
+- **What Memory keeps.** Your phrases only: copying one does not add it to the history, and Forget everything leaves them alone. Saving a phrase that is already there moves it to the top.
+- **Message cards in Portuguese and Spanish**: the reply field and the line saying where a message came from were still in English.
+- **The manager's tabs and times** now read in your language.
 
 Picking somebody on the radial menu opens their card and leaves it open for you to write.
 
