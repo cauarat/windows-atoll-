@@ -49,10 +49,25 @@ pub struct ClipEntry {
     pub favourite: bool,
 }
 
+/// A phrase kept in the Memory tab: written on purpose, to be copied again.
+/// Mirrors `MemoryPhrase` in ClipboardMemory.swift.
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryPhrase {
+    pub id: String,
+    pub text: String,
+    /// Unix milliseconds.
+    pub saved_at: i64,
+}
+
 #[derive(Default)]
 pub struct Clipboard {
     entries: Mutex<Vec<ClipEntry>>,
     watching: Mutex<bool>,
+    memory: Mutex<Vec<MemoryPhrase>>,
+    /// What a phrase from the Memory just put on the clipboard: the poller
+    /// lets it pass instead of adding it to the history, as on the Mac.
+    written: Mutex<Option<String>>,
 }
 
 impl Clipboard {
@@ -60,6 +75,8 @@ impl Clipboard {
         Self {
             entries: Mutex::new(load_favourites()),
             watching: Mutex::new(false),
+            memory: Mutex::new(load_memory()),
+            written: Mutex::new(None),
         }
     }
 
@@ -151,6 +168,144 @@ impl Clipboard {
         entries.clear();
         save_favourites(&entries);
     }
+}
+
+// ── The Memory ────────────────────────────────────────────────────────────────
+
+impl Clipboard {
+    pub fn memory(&self) -> Vec<MemoryPhrase> {
+        self.memory.lock().unwrap().clone()
+    }
+
+    /// Keeps a phrase. False when there was nothing to keep.
+    pub fn add_phrase(&self, typed: &str) -> bool {
+        let mut memory = self.memory.lock().unwrap();
+        let Some(list) = memory::adding(typed, &memory, next_phrase_id(), now_ms()) else { return false };
+        *memory = list;
+        save_memory(&memory);
+        true
+    }
+
+    pub fn edit_phrase(&self, id: &str, typed: &str) -> bool {
+        let mut memory = self.memory.lock().unwrap();
+        let Some(list) = memory::editing(id, typed, &memory, now_ms()) else { return false };
+        *memory = list;
+        save_memory(&memory);
+        true
+    }
+
+    pub fn remove_phrase(&self, id: &str) {
+        let mut memory = self.memory.lock().unwrap();
+        memory.retain(|p| p.id != id);
+        save_memory(&memory);
+    }
+
+    /// On the clipboard, ready to paste; not added to the history, which is
+    /// for what passed through.
+    pub fn copy_phrase(&self, id: &str) -> bool {
+        let Some(text) = self.memory.lock().unwrap().iter().find(|p| p.id == id).map(|p| p.text.clone()) else {
+            return false;
+        };
+        let Ok(mut board) = arboard::Clipboard::new() else { return false };
+        *self.written.lock().unwrap() = Some(text.clone());
+        board.set_text(text).is_ok()
+    }
+
+    /// Whether `text` is what a phrase just put there, forgetting it once seen.
+    fn was_written(&self, text: &str) -> bool {
+        let mut written = self.written.lock().unwrap();
+        if written.as_deref() == Some(text) {
+            *written = None;
+            return true;
+        }
+        false
+    }
+}
+
+/// The Memory's rules, the Mac's `ClipboardMemory` (tests/fixtures/clipboard-memory.json).
+pub mod memory {
+    use super::MemoryPhrase;
+
+    /// Enough for a phrasebook; a longer text is a document, not a phrase.
+    pub const MAX_LENGTH: usize = 20_000;
+    /// So the list stays a list.
+    pub const MAX_PHRASES: usize = 200;
+
+    /// What is kept of what was typed: blank lines around it go, the lines
+    /// inside stay as written. None when nothing is left, or too much.
+    pub fn cleaned(typed: &str) -> Option<String> {
+        let text = typed.trim();
+        (!text.is_empty() && text.chars().count() <= MAX_LENGTH).then(|| text.to_string())
+    }
+
+    /// A new phrase goes on top; one already kept moves up instead.
+    pub fn adding(typed: &str, list: &[MemoryPhrase], id: String, now: i64) -> Option<Vec<MemoryPhrase>> {
+        let text = cleaned(typed)?;
+        let id = list.iter().find(|p| p.text == text).map_or(id, |p| p.id.clone());
+        let mut out = vec![MemoryPhrase { id, text: text.clone(), saved_at: now }];
+        out.extend(list.iter().filter(|p| p.text != text).cloned());
+        out.truncate(MAX_PHRASES);
+        Some(out)
+    }
+
+    /// An edit keeps the phrase's place; emptied, the phrase is left as it was.
+    pub fn editing(id: &str, typed: &str, list: &[MemoryPhrase], now: i64) -> Option<Vec<MemoryPhrase>> {
+        let text = cleaned(typed)?;
+        if !list.iter().any(|p| p.id == id) {
+            return None;
+        }
+        Some(
+            list.iter()
+                .filter(|p| p.id == id || p.text != text)
+                .map(|p| if p.id == id { MemoryPhrase { text: text.clone(), saved_at: now, ..p.clone() } } else { p.clone() })
+                .collect(),
+        )
+    }
+
+    /// What the row says: the first line that has something on it. The page
+    /// works it out itself (clipboard/main.ts); kept here so the fixture holds
+    /// the rule on this side too.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn title(text: &str) -> &str {
+        text.split('\n').map(str::trim).find(|l| !l.is_empty()).unwrap_or("")
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn line_count(text: &str) -> usize {
+        text.split('\n').count()
+    }
+}
+
+fn next_phrase_id() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    format!("phrase-{}-{}", now_ms(), NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+fn memory_path() -> std::path::PathBuf {
+    crate::platform::config_dir().join("clipboard-memory.json")
+}
+
+/// Kept like the favourites: writing a phrase down is the act of keeping it.
+fn save_memory(memory: &[MemoryPhrase]) {
+    let dir = crate::platform::config_dir();
+    if crate::platform::ensure_private_dir(&dir).is_err() {
+        return;
+    }
+    match serde_json::to_vec(memory) {
+        Ok(json) => {
+            if let Err(err) = std::fs::write(memory_path(), json) {
+                crate::log::line(format!("clipboard: could not save the memory — {err}"));
+            }
+        }
+        Err(err) => crate::log::line(format!("clipboard: could not encode the memory — {err}")),
+    }
+}
+
+fn load_memory() -> Vec<MemoryPhrase> {
+    std::fs::read(memory_path())
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Vec<MemoryPhrase>>(&bytes).ok())
+        .unwrap_or_default()
 }
 
 /// Drops the oldest, and the oldest images sooner. Favourites are kept.
@@ -269,6 +424,12 @@ pub fn spawn(app: AppHandle) {
 
             match board.get_text() {
                 Ok(text) => {
+                    // A phrase from the Memory, put there from the manager.
+                    if shared.clipboard.was_written(&text) {
+                        last_text = Some(text);
+                        last_image = None;
+                        continue;
+                    }
                     if !text.trim().is_empty()
                         && text.len() <= MAX_TEXT
                         && Some(&text) != last_text.as_ref()
@@ -368,4 +529,65 @@ pub fn write_back(entry: &ClipEntry) -> bool {
     }
     let Ok(mut board) = arboard::Clipboard::new() else { return false };
     board.set_text(entry.body.clone()).is_ok()
+}
+
+#[cfg(test)]
+mod memory_tests {
+    use super::memory::*;
+    use super::MemoryPhrase;
+    use serde_json::Value;
+
+    const FIXTURE: &str = include_str!("../../../tests/fixtures/clipboard-memory.json");
+
+    fn phrases(v: &Value) -> Vec<MemoryPhrase> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(i, t)| MemoryPhrase { id: format!("p{i}"), text: t.as_str().unwrap().to_string(), saved_at: 0 })
+            .collect()
+    }
+
+    fn texts(list: Option<Vec<MemoryPhrase>>) -> Value {
+        list.map_or(Value::Null, |l| Value::from(l.into_iter().map(|p| p.text).collect::<Vec<_>>()))
+    }
+
+    #[test]
+    fn answers_as_the_mac_does() {
+        let file: Value = serde_json::from_str(FIXTURE).unwrap();
+        for c in file["cleaned"].as_array().unwrap() {
+            let got = cleaned(c["typed"].as_str().unwrap());
+            assert_eq!(got.map(Value::from).unwrap_or(Value::Null), c["expect"], "cleaned {:?}", c["typed"]);
+        }
+        for c in file["adding"].as_array().unwrap() {
+            let got = adding(c["typed"].as_str().unwrap(), &phrases(&c["list"]), "new".into(), 1);
+            assert_eq!(texts(got), c["expect"], "adding {:?}", c["typed"]);
+        }
+        for c in file["editing"].as_array().unwrap() {
+            let list = phrases(&c["list"]);
+            let at = c["at"].as_u64().unwrap() as usize;
+            let got = editing(&list[at].id, c["typed"].as_str().unwrap(), &list, 1);
+            assert_eq!(texts(got), c["expect"], "editing {:?}", c["typed"]);
+        }
+        for c in file["rows"].as_array().unwrap() {
+            let text = c["text"].as_str().unwrap();
+            assert_eq!(title(text), c["title"].as_str().unwrap());
+            assert_eq!(line_count(text) as u64, c["lines"].as_u64().unwrap());
+        }
+    }
+
+    #[test]
+    fn keeps_the_limits() {
+        let long = "a".repeat(MAX_LENGTH);
+        assert_eq!(cleaned(&long).as_deref(), Some(long.as_str()));
+        assert_eq!(cleaned(&(long + "a")), None);
+        let many: Vec<MemoryPhrase> =
+            (0..MAX_PHRASES).map(|i| MemoryPhrase { id: format!("p{i}"), text: format!("p{i}"), saved_at: 0 }).collect();
+        let full = adding("new", &many, "n".into(), 1).unwrap();
+        assert_eq!(full.len(), MAX_PHRASES);
+        assert_eq!(full[0].text, "new");
+        let again = adding("p3", &many, "n".into(), 1).unwrap();
+        assert_eq!(again[0].id, "p3", "a kept phrase written again is that same phrase, moved up");
+        assert!(editing("gone", "x", &many, 1).is_none());
+    }
 }

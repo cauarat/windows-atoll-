@@ -655,6 +655,32 @@ fn clipboard_clear(shared: State<Shared>) {
     shared.clipboard.clear();
 }
 
+/// The Memory tab: phrases written down to be copied again.
+#[tauri::command]
+fn clipboard_memory(shared: State<Shared>) -> Vec<clipboard::MemoryPhrase> {
+    shared.clipboard.memory()
+}
+
+#[tauri::command]
+fn clipboard_add_phrase(shared: State<Shared>, text: String) -> bool {
+    shared.clipboard.add_phrase(&text)
+}
+
+#[tauri::command]
+fn clipboard_edit_phrase(shared: State<Shared>, id: String, text: String) -> bool {
+    shared.clipboard.edit_phrase(&id, &text)
+}
+
+#[tauri::command]
+fn clipboard_remove_phrase(shared: State<Shared>, id: String) {
+    shared.clipboard.remove_phrase(&id);
+}
+
+#[tauri::command]
+fn clipboard_copy_phrase(shared: State<Shared>, id: String) -> bool {
+    shared.clipboard.copy_phrase(&id)
+}
+
 /// The front end pushes the island shape; Rust decides click-through from it.
 #[tauri::command]
 fn set_island_rect(app: AppHandle, shared: State<Shared>, x: f64, y: f64, width: f64, height: f64) {
@@ -1667,6 +1693,11 @@ pub fn run() {
             clipboard_toggle_favourite,
             clipboard_remove,
             clipboard_clear,
+            clipboard_memory,
+            clipboard_add_phrase,
+            clipboard_edit_phrase,
+            clipboard_remove_phrase,
+            clipboard_copy_phrase,
             media::media_command,
             media::media_open_source,
             volume::volume_get,
