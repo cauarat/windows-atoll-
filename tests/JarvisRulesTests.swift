@@ -157,6 +157,23 @@ struct JarvisRulesTests {
         check("no list is no answer, an empty one is", JarvisParse.masks(json([:]), calendar: cal) == nil && JarvisParse.masks(json(["mascaras": []]), calendar: cal) == [])
         check("followed up today or through a later day", JarvisParse.contacted(json(["hoje": "2026-12-22", "casos": ["a": ["hoje": "x"], "b": ["ate": "2026-12-23"], "c": ["ate": "2026-12-21"]]])) == ["a", "b"])
 
+        print("Jarvis rules — the Standby band's copy")
+        let there: [String: Any] = ["id": "n1", "painel_id": "p1", "title": "Academia Exemplo", "type": "Aguardando contato", "color": "#5ACBE2",
+                                    "standby": ["retorno_previsto": "2026-12-20"], "ids": [["id": "AB1234", "sistema": "Facil Fit"]],
+                                    "registros": [["id": "AB1234", "sistema": "Facil Fit", "primario": true, "perfil": "https://exemplo.test/1"]]]
+        let copy: [String: Any] = ["id": "n2", "painel_id": "p1", "title": "Academia Exemplo", "type": "Standby", "color": "#C4705F",
+                                   "standby_faixa": true, "etapa_real": "Aguardando contato", "standby": ["retorno_previsto": "2026-12-20"]]
+        for (what, nodes) in [("copy last", [there, copy]), ("copy first", [copy, there])] {
+            let c = JarvisParse.graph(json(["nodes": nodes]), calendar: cal)?.cases ?? []
+            check("\(what): one client, on Standby, with the real one's profile", c.count == 1 && c[0].stage == "Standby"
+                  && c[0].hex == "#C4705F" && c[0].profile == "https://exemplo.test/1")
+            var seen = JarvisSeen(); seen.standbyDay = "2026-12-22"
+            let r = JarvisReading(cases: c)
+            _ = news(r, &seen)
+            check("\(what): the same map twice says nothing", news(r, &seen).isEmpty && news(r, &seen).isEmpty && seen.held.isEmpty)
+        }
+        check("a copy on its own still counts", JarvisParse.graph(json(["nodes": [copy]]), calendar: cal)?.cases.map(\.stage) == ["Standby"])
+
         print("Jarvis rules — times")
         check("14h and 16h30", JarvisTime.short("14:00") == "14h" && JarvisTime.short("16:30") == "16h30")
         check("a typed time, or nothing", JarvisTime.minutes("08:30") == 510 && JarvisTime.minutes("24:00") == nil && JarvisTime.minutes("8") == nil)

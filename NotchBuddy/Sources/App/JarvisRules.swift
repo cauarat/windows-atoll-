@@ -265,9 +265,18 @@ enum JarvisParse {
     static func graph(_ data: Data, calendar: Calendar) -> (cases: [JarvisCase], meetings: [JarvisMeeting])? {
         let root = object(data)
         guard root["nodes"] is [Any] else { return nil }
-        let cases = list(root["nodes"]).compactMap { n -> JarvisCase? in
+        // A client on Standby is on the map twice under one `painel_id`: where
+        // they really are, and a copy in the Standby band. Read as two, they
+        // leave and enter Standby at every poll. They are one, and on Standby.
+        let nodes = list(root["nodes"])
+        func isCopy(_ n: Obj) -> Bool { n["standby_faixa"] as? Bool ?? false }
+        let real = Set(nodes.filter { !isCopy($0) }.map { text($0["painel_id"]) })
+        let copies = Dictionary(nodes.filter(isCopy).map { (text($0["painel_id"]), $0) }, uniquingKeysWith: { a, _ in a })
+        var listed: Set<String> = []
+        let cases = nodes.compactMap { n -> JarvisCase? in
             let id = text(n["painel_id"])
-            guard !id.isEmpty else { return nil }
+            guard !id.isEmpty, !isCopy(n) || !real.contains(id), listed.insert(id).inserted else { return nil }
+            let place = copies[id] ?? n
             let ids = list(n["ids"]), records = list(n["registros"])
             let main = records.first { $0["primario"] as? Bool == true } ?? records.first ?? ids.first ?? [:]
             var profile = text(main["perfil"])
@@ -287,8 +296,8 @@ enum JarvisParse {
             }
             let name = text(n["titulo"]).isEmpty ? text(n["title"]) : text(n["titulo"])
             let tracking = n["rastreio"] as? Obj
-            return JarvisCase(id: id, name: name, stage: text(n["type"]),
-                              hex: text(n["color"]).isEmpty ? JarvisStage.gray : text(n["color"]),
+            return JarvisCase(id: id, name: name, stage: text(place["type"]),
+                              hex: text(place["color"]).isEmpty ? JarvisStage.gray : text(place["color"]),
                               codes: ids.map { text($0["id"]) }.filter { !$0.isEmpty },
                               system: text(main["sistema"]), code: text(main["id"]),
                               profile: profile.isEmpty ? nil : profile, toletus: toletus.isEmpty ? nil : toletus,
@@ -298,7 +307,7 @@ enum JarvisParse {
                               tracking: tracking.map { text($0["estado"]) },
                               trackingStuck: tracking?["travado"] as? Bool ?? false)
         }
-        let byNode = Dictionary(list(root["nodes"]).map { (text($0["id"]), text($0["painel_id"])) }, uniquingKeysWith: { a, _ in a })
+        let byNode = Dictionary(nodes.map { (text($0["id"]), text($0["painel_id"])) }, uniquingKeysWith: { a, _ in a })
         let meetings = list(root["agenda"]).map { a in
             JarvisMeeting(code: text(a["id"]), caseID: byNode[text(a["node"])] ?? "",
                           name: text(a["nome"]).isEmpty ? text(a["titulo"]) : text(a["nome"]),
