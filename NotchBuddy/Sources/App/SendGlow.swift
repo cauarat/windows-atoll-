@@ -216,9 +216,12 @@ struct SendGlowWash: View {
 
     var body: some View {
         if let notice = glow.notice {
-            TimelineView(.animation) { _ in
+            TimelineView(.animation) { timeline in
+                // Handed to the canvas, not read inside it: a canvas that
+                // captures nothing new is not drawn again.
+                let now: Double = timeline.date.timeIntervalSinceReferenceDate
                 Canvas { context, size in
-                    paint(&context, size, notice)
+                    paint(&context, size, notice, now)
                 }
             }
             .frame(width: width, height: height)
@@ -227,8 +230,8 @@ struct SendGlowWash: View {
         }
     }
 
-    private func paint(_ context: inout GraphicsContext, _ size: CGSize, _ notice: SendGlow.Notice) {
-        let now: Double = SendGlow.now
+    private func paint(_ context: inout GraphicsContext, _ size: CGSize, _ notice: SendGlow.Notice,
+                       _ now: Double) {
         let t: Double = now - notice.times.at
         var alpha: Double = SendGlowMotion.light(now, notice.times) * SendGlowMotion.strength
         guard alpha > 0.001, size.width > 0, size.height > 0 else { return }
