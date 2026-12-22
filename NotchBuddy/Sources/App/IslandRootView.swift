@@ -159,14 +159,16 @@ struct IslandContainer: View {
     }
 
     /// Springs the card to whatever its contents now need — files staged on
-    /// the reply, or a message that was let past its two lines.
+    /// the reply, a message that was let past its two lines, or a Jarvis card
+    /// that opened its text.
     ///
     /// Goes through `islandSize` rather than computing a height here, so the
     /// window frame and Mochi's placement cannot disagree with the card — the
     /// drift `.prompt` has four copies of.
     private func resizeForAttachments() {
         guard state.mode == .expanded,
-              state.view == .message || state.view == .overview || state.view == .direct else { return }
+              state.view == .message || state.view == .overview || state.view == .direct
+                || state.view.isJarvis else { return }
         let (_, h) = islandSize(mode: .expanded, view: state.view,
                                 progress: state.uploadProgress,
                                 nw: state.notchWidth, nh: state.notchHeight,
