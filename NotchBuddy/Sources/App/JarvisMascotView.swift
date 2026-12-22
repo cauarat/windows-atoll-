@@ -12,6 +12,8 @@ struct JarvisMascotView: View {
     let size: CGFloat
     /// Extra room above, for what floats off him (the z's of a sleeping one).
     let overhang: CGFloat
+    /// Standing still: his card is built, and another one is over it.
+    var paused = false
 
     @ObservedObject private var state = AppState.shared
     @ObservedObject private var looks = JarvisLookStore.shared
@@ -19,14 +21,11 @@ struct JarvisMascotView: View {
     @State private var place = ScreenPlace()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(mood: BotState, size: CGFloat) {
-        self.init(mood: mood, size: size, overhang: 0)
-    }
-
-    init(mood: BotState, size: CGFloat, overhang: CGFloat) {
+    init(mood: BotState, size: CGFloat, overhang: CGFloat = 0, paused: Bool = false) {
         self.mood = mood
         self.size = size
         self.overhang = overhang
+        self.paused = paused
         _engine = StateObject(wrappedValue: {
             let e = BotEngine()
             // The size of a pill or of the resting bar: bigger eyes, and a look
@@ -38,7 +37,8 @@ struct JarvisMascotView: View {
     }
 
     var body: some View {
-        TimelineView(.animation(paused: state.mode == .hidden)) { timeline in
+        // Not faster than 60: a card he pinned can stay up all afternoon.
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused || state.mode == .hidden)) { timeline in
             Canvas { context, canvas in
                 let now = timeline.date.timeIntervalSinceReferenceDate
                 let dt = max(0, min(0.05, now - place.lastFrame))

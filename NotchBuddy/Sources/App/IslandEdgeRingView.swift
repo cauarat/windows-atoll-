@@ -10,6 +10,10 @@ import SwiftUI
 struct IslandEdgeRingView: View {
     @ObservedObject var state: AppState
     let islandSize: CGSize
+    #if !APPSTORE
+    /// Read only to redraw: Jarvis's disc comes and goes with his switch.
+    @ObservedObject private var jarvis = JarvisStore.shared
+    #endif
     /// Read only to redraw: the Agenda's disc comes and goes with this switch,
     /// and `drawnEdgeButtons` reads it from Defaults, which publishes nothing.
     @AppStorage(AgendaSettings.enabledKey) private var agendaEnabled = false
@@ -200,6 +204,11 @@ struct IslandEdgeDisc: View {
             ChatSparkleIcon(width: Self.logoSide)
                 .foregroundColor(tint)
                 .background(Circle().fill(Color(hex: "#0E0F11")).frame(width: 22, height: 22))
+        } else if builtIn == .jarvis {
+            #if !APPSTORE
+            // Wider than a logo: the radar is a ring, and reads as one.
+            JarvisMark(side: 20, turns: true)
+            #endif
         } else if builtIn == .site {
             // The site has a mark of its own, so it draws that instead of a
             // symbol. No initial underneath, for the same reason the pill

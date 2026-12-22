@@ -205,10 +205,14 @@ struct JarvisNoticeView: View {
         } else if let n = store.current {
             card(JarvisCard(n, store))
         } else {
+            // His button, with nothing to show: he is closed, or not read yet.
             CardBackground(wash: nil) {
-                Text("No Jarvis notice right now.")
-                    .font(.system(size: 13)).foregroundColor(Self.dim)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 10) {
+                    Text(verbatim: store.link == .down ? L("Jarvis did not answer. Is it open?") : L("No Jarvis notice right now."))
+                        .font(.system(size: 13)).foregroundColor(Self.dim)
+                    SecondaryButton(L("Open Jarvis")) { store.openJarvis() }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
@@ -258,7 +262,7 @@ struct JarvisNoticeView: View {
             .overlay(alignment: .leading) {
                 if !state.hideCharacters {
                     // Mochi's own seat: 62 across the island, 10 of it the inset.
-                    JarvisMascotView(mood: c.mood, size: Self.mascot)
+                    JarvisMascotView(mood: c.mood, size: Self.mascot, paused: state.view != .jarvis)
                         .padding(.leading, 52 - Self.mascot / 2)
                         .allowsHitTesting(false)
                 }
@@ -303,6 +307,7 @@ private struct JarvisActionButton: View {
 private struct JarvisDayView: View {
     let day: JarvisDay
     @ObservedObject var state: AppState
+    @ObservedObject private var store = JarvisStore.shared
 
     private let ink = Color(hex: "#F5F6F8"), dim = Color(hex: "#8E939C")
 
@@ -310,13 +315,13 @@ private struct JarvisDayView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 if !state.hideCharacters {
-                    JarvisMascotView(mood: .idle, size: 50).frame(width: 42, height: 40).allowsHitTesting(false)
+                    JarvisMascotView(mood: .idle, size: 50, paused: state.view != .jarvis).frame(width: 42, height: 40).allowsHitTesting(false)
                 }
-                Text(day.evening ? "End of day summary" : "Morning summary")
+                Text(day.asked ? "Today so far" : day.evening ? "End of day summary" : "Morning summary")
                     .font(.system(size: 13, weight: .semibold)).foregroundColor(ink)
                 Text("Today, \(day.clock)").font(.system(size: 12)).foregroundColor(dim)
                 Spacer()
-                Text("Stays until you close it").font(.system(size: 12)).foregroundColor(dim)
+                if store.pinned { Text("Stays until you close it").font(.system(size: 12)).foregroundColor(dim) }
             }
             .frame(height: 40)
 

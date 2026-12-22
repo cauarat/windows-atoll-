@@ -393,9 +393,9 @@ final class IslandWindowController: NSWindowController {
             openPill(id)
         case .pinned(let action):
             if let builtIn = IslandEdgeAction(rawValue: action) {
-                // Hydration and the Agenda only set the view, so the island
-                // has to be up first; the rest open panels of their own.
-                if builtIn == .hydration || builtIn == .agenda { openByRequest(nil) }
+                // Hydration, the Agenda and Jarvis only set the view, so the
+                // island has to be up first; the rest open panels of their own.
+                if builtIn == .hydration || builtIn == .agenda || builtIn == .jarvis { openByRequest(nil) }
                 builtIn.perform()
             } else {
                 // `openPill` sets the view and assumes an open island: the

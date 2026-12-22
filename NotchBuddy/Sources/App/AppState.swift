@@ -986,12 +986,12 @@ final class AppState: ObservableObject {
     }
 
     /// The ring the island draws, and therefore the one the pointer can hit:
-    /// `edgeButtons` without the Agenda while the Agenda is off. Filtered here
-    /// rather than out of the stored list, so switching the Agenda off and on
+    /// `edgeButtons` without the Agenda or Jarvis while they are off. Filtered
+    /// here rather than out of the stored list, so switching one off and on
     /// again gives the disc back where the user had put it.
     var drawnEdgeButtons: [IslandEdgeButton] {
-        let hideAgenda = !IslandEdgeAction.agenda.isAvailable
-        return edgeButtons.filter { !(hideAgenda && $0.action == IslandEdgeAction.agenda.rawValue) }
+        let off = [IslandEdgeAction.agenda, .jarvis].filter { !$0.isAvailable }.map(\.rawValue)
+        return edgeButtons.filter { !off.contains($0.action) }
     }
 
     // Pending API result

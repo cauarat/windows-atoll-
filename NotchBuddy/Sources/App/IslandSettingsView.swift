@@ -333,7 +333,7 @@ struct IslandRingEditor: View {
 
     private var unusedActions: [IslandEdgeAction] {
         let taken = Set(buttons.map(\.action))
-        return IslandEdgeAction.allCases.filter { !taken.contains($0.rawValue) }
+        return IslandEdgeAction.allCases.filter { $0.isOffered && !taken.contains($0.rawValue) }
     }
 
     private var unused: [PillDefinition] {
@@ -387,10 +387,7 @@ struct IslandRingEditor: View {
                 logo.view(side: 13, detail: .simplified)
                     .frame(width: 16)
             } else {
-                Image(systemName: def?.icon ?? act?.icon ?? "circle.fill")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                    .frame(width: 16)
+                IslandButtonRowIcon(symbol: def?.icon ?? act?.icon ?? "circle.fill", action: act)
             }
             Text(loc: def?.name ?? act?.title ?? button.action)
                 .font(.system(size: 12))
@@ -451,6 +448,31 @@ struct IslandRingEditor: View {
     }
 }
 
+/// The grey glyph of a row, or Jarvis's radar: like the logos, it keeps its colours.
+private struct IslandButtonRowIcon: View {
+    let symbol: String
+    let action: IslandEdgeAction?
+
+    var body: some View {
+        #if !APPSTORE
+        if action == .jarvis {
+            JarvisMark(side: 14).frame(width: 16)
+        } else {
+            glyph
+        }
+        #else
+        glyph
+        #endif
+    }
+
+    private var glyph: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 11))
+            .foregroundColor(.secondary)
+            .frame(width: 16)
+    }
+}
+
 /// Arranging what is pinned to the docked tab: the ring editor's list, without
 /// a side to choose — a tab has one column. The "+" on the tab pins the same
 /// things; this is where they are put in order, or taken off from a distance.
@@ -461,7 +483,7 @@ struct IslandTabPinnedEditor: View {
 
     private var unusedActions: [IslandEdgeAction] {
         let taken = Set(pinned)
-        return IslandEdgeAction.allCases.filter { $0.pinsToTab && !taken.contains($0.rawValue) }
+        return IslandEdgeAction.allCases.filter { $0.isOffered && $0.pinsToTab && !taken.contains($0.rawValue) }
     }
 
     private var unused: [PillDefinition] {
@@ -523,10 +545,7 @@ struct IslandTabPinnedEditor: View {
                 logo.view(side: 13, detail: .simplified)
                     .frame(width: 16)
             } else {
-                Image(systemName: def?.icon ?? act?.icon ?? "circle.fill")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                    .frame(width: 16)
+                IslandButtonRowIcon(symbol: def?.icon ?? act?.icon ?? "circle.fill", action: act)
             }
             Text(loc: def?.name ?? act?.title ?? action)
                 .font(.system(size: 12))

@@ -9,6 +9,8 @@ struct JarvisDay: Equatable {
     struct Row: Equatable { var text: String; var side = ""; var caseID = "" }
     struct Column: Equatable { var title: String; var rows: [Row] }
     var evening: Bool
+    /// Opened from his button, at whatever time it is, and not at 8:30 or 17:30.
+    var asked = false
     var clock: String
     var numbers: [(value: Int, label: String)]
     var columns: [Column]
@@ -79,6 +81,8 @@ final class JarvisStore: ObservableObject {
     static let settingsKey = "jarvisSettings"
     static let seenKey = "jarvisSeen"
     static let addressKey = "jarvisAddress"
+    /// His button was put on the island's border once. Taken off, it stays off.
+    static let buttonKey = "jarvisButtonPlaced"
     /// How often the map is read. Jarvis's own page asks every 90 seconds.
     private static let pollEvery: TimeInterval = 90
     private static let meetingsEvery: TimeInterval = 15 * 60
@@ -146,7 +150,28 @@ final class JarvisStore: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.arm(after: 5) }
             .store(in: &cancellables)
+        if enabled { placeButton() }
         arm(after: 3)
+    }
+
+    /// Switched on, he gets a button round the island, on the side with fewer.
+    private func placeButton() {
+        guard !previewing, !defaults.bool(forKey: Self.buttonKey) else { return }
+        defaults.set(true, forKey: Self.buttonKey)
+        let state = AppState.shared, ring = state.edgeButtons, id = IslandEdgeAction.jarvis.rawValue
+        guard !ring.contains(where: { $0.action == id }) else { return }
+        let left = IslandEdgeLayout.buttons(ring, on: .left).count, right = IslandEdgeLayout.buttons(ring, on: .right).count
+        state.islandEdgeButtons = ring + [IslandEdgeButton(id, left <= right ? .left : .right)]
+    }
+
+    /// His button: the card waiting for an answer, or else the day as it is now.
+    /// Nothing is asked of him for it beyond what was already read.
+    func openByHand() {
+        if awaits || isBusy { return }
+        clear()
+        guard link == .up else { return }
+        let now = Date()
+        day = summary(evening: JarvisTime.minute(now, calendar) >= settings.eveningAt, now: now, asked: true)
     }
 
     /// The island measures itself from `AppState`, and a card that changed its
@@ -165,6 +190,7 @@ final class JarvisStore: ObservableObject {
             // What happened while it was off is not news.
             seen = JarvisSeen()
             save(seen, Self.seenKey)
+            placeButton()
             arm(after: 0.1)
         } else {
             poll?.cancel(); poll = nil
@@ -379,6 +405,8 @@ final class JarvisStore: ObservableObject {
                 }
             }
         }
+        // A day he opened himself is put away with the island.
+        if day?.asked == true, !pinned { clear() }
         if pinned || !queue.isEmpty { later(1.5) }
     }
 
@@ -680,7 +708,7 @@ final class JarvisStore: ObservableObject {
 
     // MARK: - The day
 
-    private func summary(evening: Bool, now: Date) -> JarvisDay {
+    private func summary(evening: Bool, now: Date, asked: Bool = false) -> JarvisDay {
         let r = reading, today = JarvisTime.day(now, calendar), start = calendar.startOfDay(for: now)
         let from = evening ? start : calendar.date(byAdding: .day, value: -1, to: start) ?? start
         func first(_ s: String) -> String { s.split(separator: " ").first.map(String.init) ?? "" }
@@ -728,7 +756,8 @@ final class JarvisStore: ObservableObject {
         for kind in [JarvisKind.session, .task] {
             if let n = seen.held[kind.rawValue], n > 0 { needs.append(.init(text: L(key: kind.title), side: "\(n)")) }
         }
-        seen.held = [:]
+        // Looking is not being told: the next summary still counts them.
+        if !asked { seen.held = [:] }
         if evening {
             let next = r.meetings.filter { $0.day > today }.min { ($0.day, $0.time) < ($1.day, $1.time) }
             if let next, let tomorrow = calendar.date(byAdding: .day, value: 1, to: start), next.day == JarvisTime.day(tomorrow, calendar) {
@@ -736,7 +765,7 @@ final class JarvisStore: ObservableObject {
             }
         }
         let needsCount = late + failed + waiting
-        return JarvisDay(evening: evening, clock: JarvisTime.short(JarvisTime.clock(JarvisTime.minute(now, calendar))),
+        return JarvisDay(evening: evening, asked: asked, clock: JarvisTime.short(JarvisTime.clock(JarvisTime.minute(now, calendar))),
                          numbers: [
                             (new.count, new.count == 1 ? L("new client") : L("new clients")),
                             evening ? (held.count, held.count == 1 ? L("meeting held") : L("meetings held"))

@@ -1306,6 +1306,7 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Mine and unassigned": { "es": "Míos y sin responsable", "pt-BR": "Meus e sem responsável" },
   "Minutes available": { "es": "Acta disponible", "pt-BR": "Ata disponível" },
   "Morning": { "es": "Mañana", "pt-BR": "Manhã" },
+  "Today so far": { "es": "Hoy hasta ahora", "pt-BR": "Hoje até agora" },
   "Morning summary": { "es": "Resumen de la mañana", "pt-BR": "Resumo da manhã" },
   "Needs you": { "es": "Te necesita", "pt-BR": "Precisa de você" },
   "New client arrived": { "es": "Llegó un cliente nuevo", "pt-BR": "Chegou cliente novo" },
