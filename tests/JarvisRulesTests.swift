@@ -157,6 +157,10 @@ struct JarvisRulesTests {
         check("no list is no answer, an empty one is", JarvisParse.masks(json([:]), calendar: cal) == nil && JarvisParse.masks(json(["mascaras": []]), calendar: cal) == [])
         check("followed up today or through a later day", JarvisParse.contacted(json(["hoje": "2026-12-22", "casos": ["a": ["hoje": "x"], "b": ["ate": "2026-12-23"], "c": ["ate": "2026-12-21"]]])) == ["a", "b"])
 
+        let blocked = JarvisParse.graph(json(["nodes": [node], "agenda": [["titulo": "⚠️ INDISPONÍVEL ", "nome": "INDISPONÍVEL", "dia": "2026-12-22", "hora": "14:00"],
+                                                                          ["titulo": "Academia Exemplo", "dia": "2026-12-22", "hora": "15:00"]]]), calendar: cal)
+        check("a blocked hour is not a meeting", blocked?.meetings.map(\.time) == ["15:00"])
+
         print("Jarvis rules — the Standby band's copy")
         let there: [String: Any] = ["id": "n1", "painel_id": "p1", "title": "Academia Exemplo", "type": "Aguardando contato", "color": "#5ACBE2",
                                     "standby": ["retorno_previsto": "2026-12-20"], "ids": [["id": "AB1234", "sistema": "Facil Fit"]],

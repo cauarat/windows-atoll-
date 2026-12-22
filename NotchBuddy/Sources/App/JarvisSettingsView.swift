@@ -181,7 +181,7 @@ struct JarvisSettingsView: View {
             }
         })) {
             if running, let until = store.settings.pausedUntil {
-                Text("Paused until \(until.formatted(.dateTime.day(.twoDigits).month(.twoDigits).hour().minute()))").tag(Pause.running)
+                Text("Paused until \(until.formatted(.dateTime.day(.twoDigits).month(.twoDigits).hour().minute().locale(AppLanguage.current.locale)))").tag(Pause.running)
             }
             Text("Do not pause").tag(Pause.none)
             Text("For 1 hour").tag(Pause.hour)

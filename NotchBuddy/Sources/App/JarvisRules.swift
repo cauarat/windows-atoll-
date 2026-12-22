@@ -308,8 +308,10 @@ enum JarvisParse {
                               trackingStuck: tracking?["travado"] as? Bool ?? false)
         }
         let byNode = Dictionary(nodes.map { (text($0["id"]), text($0["painel_id"])) }, uniquingKeysWith: { a, _ in a })
-        let meetings = list(root["agenda"]).map { a in
-            JarvisMeeting(code: text(a["id"]), caseID: byNode[text(a["node"])] ?? "",
+        let meetings = list(root["agenda"]).compactMap { a -> JarvisMeeting? in
+            // An hour somebody blocked is on the agenda too, and nobody is met in it.
+            guard JarvisRules.normal(text(a["titulo"])) != "indisponivel" else { return nil }
+            return JarvisMeeting(code: text(a["id"]), caseID: byNode[text(a["node"])] ?? "",
                           name: text(a["nome"]).isEmpty ? text(a["titulo"]) : text(a["nome"]),
                           title: text(a["titulo"]), day: text(a["dia"]), time: text(a["hora"]),
                           starts: JarvisTime.date(text(a["inicio"]), calendar)

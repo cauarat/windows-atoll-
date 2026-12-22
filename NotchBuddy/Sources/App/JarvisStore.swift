@@ -740,7 +740,9 @@ final class JarvisStore: ObservableObject {
             let day = calendar.startOfDay(for: at)
             if day == start { return L("since \(JarvisTime.short(JarvisTime.clock(JarvisTime.minute(at, calendar))))") }
             if calendar.dateComponents([.day], from: day, to: start).day == 1 { return L("since yesterday") }
-            return L("since \(at.formatted(.dateTime.day(.twoDigits).month(.twoDigits)))")
+            // In the island's language: a Mac in English would write 11/24 in Portuguese.
+            let written = at.formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(AppLanguage.current.locale))
+            return L("since \(written)")
         }
         let maskRows = masks.map { m in
             JarvisDay.Row(text: r.named(m.client)?.name ?? m.client, side: m.at.map(since) ?? "",
