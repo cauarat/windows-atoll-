@@ -1142,6 +1142,10 @@ final class IslandWindowController: NSWindowController {
             // Recording belongs in this list for the picker's reason exactly:
             // the mic is a click, not a focus, so nothing else is holding the
             // card while someone talks into it.
+            #if !APPSTORE
+            // A Jarvis card he pinned, or one still waiting for its answer.
+            if state.view == .jarvis, JarvisStore.shared.holdsIsland { return true }
+            #endif
             return writing || state.viewHoldsIslandOpen
                 || state.isPickingFile || !state.replyAttachments.isEmpty
                 || VoiceRecorder.shared.isRecording
@@ -1699,6 +1703,10 @@ final class IslandWindowController: NSWindowController {
         // The user's setting, read fresh: a card is held for as long as the
         // field in Settings says, not for the machine's own default.
         fsm.notificationHoldDelay = state.autoCloseInterval
+        #if !APPSTORE
+        // Jarvis's notices have a hold of their own, in their own tab.
+        if view == .jarvis { fsm.notificationHoldDelay = JarvisStore.shared.holdSeconds }
+        #endif
         fsm.openedExternally()
         expand(to: view)
         // The FSM skips the hold when the pointer is already on the island or a
@@ -1763,6 +1771,10 @@ final class IslandWindowController: NSWindowController {
         state.composeHasDraft = false
         state.isPinned = false
         islandPanel.makeFirstResponder(nil)
+        #if !APPSTORE
+        // The X is the one way out of a pinned Jarvis card.
+        if state.view == .jarvis { JarvisStore.shared.close() }
+        #endif
         collapse()
     }
 
@@ -1909,6 +1921,14 @@ final class IslandWindowController: NSWindowController {
                 SoundEngine.shared.play("proud")
                 self?.notify(.update)
             }
+        }
+
+        // Something in Jarvis asks for attention. The sound is the store's: it
+        // is off unless he turns it on.
+        NotificationCenter.default.addObserver(
+            forName: .jarvisNoticeDue, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.notify(.jarvis) }
         }
         #endif
 
@@ -2402,6 +2422,7 @@ final class IslandWindowController: NSWindowController {
         #if !APPSTORE
         // So is a new version nobody has said Later to.
         if Updater.shared.awaitsAnswer { return .update }
+        if JarvisStore.shared.awaits { return .jarvis }
         #endif
         return state.tasks.isEmpty ? .empty : .overview
     }
@@ -2686,6 +2707,7 @@ func islandSize(mode: IslandMode, view: IslandView,
         // is already zero unless it is actually showing a message.
         // Writing to one person is the same card going the other way, grown
         // by what is typed rather than by what arrived.
+        if twin.isJarvis { return (layout.width, layout.height + bodyOverflow) }
         if twin == .message || twin == .direct
             || (twin == .overview && (attachments > 0 || bodyOverflow > 0)) {
             return (layout.width,

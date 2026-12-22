@@ -38,6 +38,7 @@ struct IslandViewContent: View {
         case .webchat:   WebChatIslandView(state: state)
         case .agenda:    AgendaView(state: state)
         case .update:    UpdateCardView(state: state)
+        case .jarvis:    JarvisNoticeView(state: state)
         #endif
 
         }
@@ -2437,6 +2438,9 @@ struct MessageView: View {
     @ObservedObject private var inbox = MessageInbox.shared
     @ObservedObject private var recorder = VoiceRecorder.shared
     @ObservedObject private var copier = MessageCopier.shared
+    #if !APPSTORE
+    @ObservedObject private var jarvis = JarvisStore.shared
+    #endif
 
     @State private var text: String = ""
     @State private var sending = false
@@ -2486,6 +2490,13 @@ struct MessageView: View {
 
     // MARK: Rows
 
+    private func whoOrigin(_ message: InboxMessage) -> some View {
+        Text(origin(message))
+            .font(.system(size: 12))
+            .foregroundColor(Color(hex: "#8E939C"))
+            .lineLimit(1)
+    }
+
     private func whoRow(_ message: InboxMessage) -> some View {
         HStack(spacing: 7) {
             Circle()
@@ -2495,10 +2506,17 @@ struct MessageView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Color(hex: "#F5F6F8"))
                 .lineLimit(1)
-            Text(origin(message))
-                .font(.system(size: 12))
-                .foregroundColor(Color(hex: "#8E939C"))
-                .lineLimit(1)
+            #if !APPSTORE
+            // Somebody Jarvis knows: the stage of their contract, in place of
+            // where the message came from.
+            if let stage = jarvis.stage(for: message) {
+                JarvisStageChip(name: stage.name, hex: stage.hex)
+            } else {
+                whoOrigin(message)
+            }
+            #else
+            whoOrigin(message)
+            #endif
             Spacer(minLength: 6)
             Text(others > 0
                  ? "\(others) more waiting · \(message.timeAgo())"

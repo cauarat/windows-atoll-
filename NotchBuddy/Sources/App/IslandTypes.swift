@@ -56,6 +56,8 @@ enum IslandView: String, CaseIterable {
     /// Today's meetings from Actuar's commercial panel. An Actuar tool, so out
     /// of the App Store build with the other Actuar integrations.
     case agenda
+    /// A notice from Jarvis, or its summary of the day (`JarvisStore`).
+    case jarvis
     /// "A new version is here": the updater's notification card. Sparkle is
     /// GitHub-build only, so the card is too.
     case update
@@ -341,6 +343,9 @@ enum IslandConst {
         m[.agenda] = ViewLayout(height: 240, botX: 35, botY: 62, botDiameter: 24, agentMode: .column)
         // The update card is a notification like the reminder, at their 160.
         m[.update] = ViewLayout(height: 160, botX: 62, botY: nil, botDiameter: 56, agentMode: .none)
+        // Jarvis's notices. No Mochi seat: the card draws Jarvis's own mascot.
+        // Taller cards grow by `AppState.messageBodyOverflow`.
+        m[.jarvis] = ViewLayout(height: 160, botX: 62, botY: nil, botDiameter: 0, agentMode: .none)
         #endif
         return m
     }()
@@ -400,6 +405,15 @@ extension IslandView {
     var isAgenda: Bool {
         #if !APPSTORE
         return self == .agenda
+        #else
+        return false
+        #endif
+    }
+
+    /// `self == .jarvis`, askable where the case is compiled out.
+    var isJarvis: Bool {
+        #if !APPSTORE
+        return self == .jarvis
         #else
         return false
         #endif

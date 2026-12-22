@@ -283,6 +283,9 @@ final class AppState: ObservableObject {
         // The direct card's body is what is being typed, measured as it is
         // typed rather than from a message that arrived.
         if view == .direct { return draftOverflow }
+        #if !APPSTORE
+        if view == .jarvis { return JarvisStore.shared.extraHeight }
+        #endif
         let message = MessageInbox.shared.replyTarget(for: view)
         // The body is in the key because a voice message keeps its id while
         // its transcript arrives and grows it.
@@ -788,8 +791,11 @@ final class AppState: ObservableObject {
         let known = tabPinned.filter {
             Self.tabCanPin($0) && (IslandEdgeAction(rawValue: $0)?.isAvailable ?? true)
         }
-        let cue = FocusTimer.shared.isActive
+        var cue = FocusTimer.shared.isActive
             || (HydrationStore.shared.enabled && HydrationStore.shared.awaiting)
+        #if !APPSTORE
+        cue = cue || JarvisStore.shared.awaits
+        #endif
         return IslandTabLayout.slots(pinned: known, characters: tabCharacterIDs, cue: cue,
                                      hidden: tabHidden, order: tabOrder)
     }

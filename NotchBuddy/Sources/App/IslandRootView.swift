@@ -1025,7 +1025,11 @@ struct CountdownBar: View {
               let until = state.holdingUntil else {
             return 0
         }
-        let total = state.autoCloseInterval + IslandMotion.openResponse
+        var hold = state.autoCloseInterval
+        #if !APPSTORE
+        if state.view == .jarvis { hold = JarvisStore.shared.holdSeconds }
+        #endif
+        let total = hold + IslandMotion.openResponse
         let window = min(10.0, total * 0.6)
         let remaining = until.timeIntervalSince(.now)
         if remaining <= 0 {
@@ -1111,6 +1115,7 @@ struct IslandContentView: View {
                         || v == .prompt || v == .timer
                         || ((v == .mail || v == .messages || v == .compose || v == .hydration) && active)
                         || (v.isAgenda && active)
+                        || (v.isJarvis && active && state.messageBodyOverflow > 0)
                         || (v == .overview && state.homeContent == .timer)
                         || (v == .overview && state.homeShowsPlayer)
                         || replyHasFiles

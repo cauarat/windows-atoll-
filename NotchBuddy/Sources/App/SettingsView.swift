@@ -252,6 +252,7 @@ struct SettingsView: View {
         case "radial":       AppRingSettingsView(state: state)
         #if !APPSTORE
         case "aiagents":     AgentsSettingsView(state: state)
+        case "jarvis":       JarvisSettingsView(state: state)
         #endif
         case "chat":         chatSection
         case "integrations": integrationsSection
