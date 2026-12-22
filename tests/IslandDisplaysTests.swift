@@ -148,6 +148,57 @@ enum IslandDisplaysTests {
               drop(.custom, ["builtin#1", "gone#1"], from: "builtin#1", to: "samsung#1"),
               "custom gone#1,samsung#1")
 
+        print("\nIslandDisplays — ticked and unticked on the island itself")
+
+        func tick(_ key: String, _ mode: D.Mode, _ selection: Set<String>, on attached: [String]? = nil) -> String {
+            let r = D.toggling(key, mode: mode, selection: selection, keys: attached ?? keys)
+            return "\(r.mode.rawValue) \(sorted(r.selection))"
+        }
+        check("one display out of every display leaves the others",
+              tick("samsung#1", .all, []), "custom builtin#1,samsung#2")
+        check("…and out of following the pointer, which could be on any of them",
+              tick("samsung#1", .cursor, []), "custom builtin#1,samsung#2")
+        check("one more", tick("samsung#1", .main, []), "custom builtin#1,samsung#1")
+        check("the last one missing is every display",
+              tick("samsung#1", .custom, ["builtin#1", "samsung#2"]), "all builtin#1,samsung#1,samsung#2")
+        check("the last one there cannot go", tick("samsung#1", .custom, ["samsung#1"]), "custom samsung#1")
+        check("…even beside a chosen display that is not attached",
+              tick("samsung#1", .custom, ["samsung#1", "gone#1"]), "custom gone#1,samsung#1")
+        check("a chosen display that is not attached is remembered",
+              tick("samsung#1", .custom, ["builtin#1", "gone#1"]), "custom builtin#1,gone#1,samsung#1")
+        check("one display alone is always on it", tick("builtin#1", .cursor, [], on: ["builtin#1"]), "cursor ")
+
+        print("\nIslandDisplays — duplicated onto another display")
+
+        func occupied(_ mode: D.Mode, _ selection: Set<String>, from: String?) -> String {
+            sorted(D.occupied(keys: keys, mode: mode, selection: selection, origin: from))
+        }
+        check("following the pointer, only the one it was picked up on has one",
+              occupied(.cursor, [], from: "samsung#1"), "samsung#1")
+        check("on every display, there is nowhere to put another",
+              occupied(.all, [], from: "builtin#1"), "builtin#1,samsung#1,samsung#2")
+        check("among chosen ones, those", occupied(.custom, ["builtin#1", "samsung#2"], from: "samsung#2"),
+              "builtin#1,samsung#2")
+
+        func duplicate(_ mode: D.Mode, _ selection: Set<String>, from: String?, to: String) -> String {
+            let r = D.duplicating(onto: to, origin: from, mode: mode, selection: selection, keys: keys)
+            return "\(r.mode.rawValue) \(sorted(r.selection))"
+        }
+        check("following the pointer: the one it left and the one it went to",
+              duplicate(.cursor, [], from: "builtin#1", to: "samsung#1"), "custom builtin#1,samsung#1")
+        check("the main display: it and the other",
+              duplicate(.main, [], from: "builtin#1", to: "samsung#2"), "custom builtin#1,samsung#2")
+        check("onto the last display without one: every display",
+              duplicate(.custom, ["builtin#1", "samsung#2"], from: "builtin#1", to: "samsung#1"),
+              "all builtin#1,samsung#1,samsung#2")
+        check("never two on one display",
+              duplicate(.custom, ["builtin#1", "samsung#2"], from: "builtin#1", to: "samsung#2"),
+              "custom builtin#1,samsung#2")
+        check("…nor on the one it left", duplicate(.cursor, [], from: "builtin#1", to: "builtin#1"), "cursor ")
+        check("a chosen display that is not attached is remembered",
+              duplicate(.custom, ["builtin#1", "gone#1"], from: "builtin#1", to: "samsung#1"),
+              "custom builtin#1,gone#1,samsung#1")
+
         print("")
         if failures == 0 {
             print("All island display tests passed.")
@@ -159,7 +210,7 @@ enum IslandDisplaysTests {
 
     // MARK: – The table the other two ports read
 
-    /// `display` rows give the frames and keys; `plan` and `drop` rows give the
+    /// `display` rows give the frames and keys; the other rows give the
     /// question and Swift's answer. Lists are comma-separated, "-" is none.
     static func dump() {
         for (i, d) in all.enumerated() {
@@ -199,6 +250,26 @@ enum IslandDisplaysTests {
                 for (from, to) in moves {
                     let r = D.afterDrop(mode: mode, selection: sel, keys: keys, origin: from, target: to)
                     print(["drop", mode.rawValue, sel.isEmpty ? "-" : sorted(sel), from ?? "-", to,
+                           r.mode.rawValue, r.selection.isEmpty ? "-" : sorted(r.selection)]
+                        .joined(separator: "\t"))
+                }
+            }
+        }
+        // What the island itself changes: a tick on its menu or its mini-map,
+        // and a duplicate put down.
+        for mode in D.Mode.allCases {
+            for sel in selections {
+                for key in keys {
+                    let r = D.toggling(key, mode: mode, selection: sel, keys: keys)
+                    print(["toggle", mode.rawValue, sel.isEmpty ? "-" : sorted(sel), key,
+                           r.mode.rawValue, r.selection.isEmpty ? "-" : sorted(r.selection)]
+                        .joined(separator: "\t"))
+                }
+                for (from, to) in moves {
+                    let r = D.duplicating(onto: to, origin: from, mode: mode, selection: sel, keys: keys)
+                    let had = D.occupied(keys: keys, mode: mode, selection: sel, origin: from)
+                    print(["duplicate", mode.rawValue, sel.isEmpty ? "-" : sorted(sel), from ?? "-", to,
+                           had.isEmpty ? "-" : sorted(had),
                            r.mode.rawValue, r.selection.isEmpty ? "-" : sorted(r.selection)]
                         .joined(separator: "\t"))
                 }

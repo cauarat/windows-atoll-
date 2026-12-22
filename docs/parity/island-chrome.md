@@ -426,6 +426,13 @@ Found with IC-G39.
 - **Fix:** Have toggle_clipboard_window return whether the window is now open and emit an event when it closes (Escape, a click outside), and toggle 'on' on tabClip from it.
 - **Phase:** Phase 4
 
+### IC-G41 — ⌥ while carrying the island does not make a second one, and there is no map of the displays
+
+- **Mac:** `NotchBuddy/Sources/App/IslandMitosis.swift, IslandMitosisMotion.swift, IslandCarryOverlay.swift, IslandDisplayChip.swift, IslandDisplayMenu.swift; IslandWindowController.swift (aim, drop, goHome)` — Holding ⌥ mid-carry splits the island: one half springs back to where it was picked up, the copy is put down on a display that has none, and goes home from any other. After a drop a small map shows where Notchy sits on each display and switches them on and off; a right click on the island offers the same.
+- **Windows:** `windows/src/island/island.ts (carryTo, release, land); windows/src-tauri/src/island.rs (begin_carry … settle_carry); windows/src-tauri/src/replicas.rs` — A carry only moves the island. Which displays have one is chosen in Settings. The rules and the motion are ported and checked already: `core/displays.ts` and `displays.rs` (occupied, duplicating, toggling), `core/mitosis.ts`.
+- **Fix:** Report Alt from the poll with the pointer, draw the halves on the carry's surface from `core/mitosis.ts`, keep a resting copy on the display the carry began on while it is split, and let `end_carry` store `duplicating`. Linux carries stay on one output, so there only the map and the right click apply.
+- **Phase:** Found on 2026-12-22, with the Mac's change
+
 ## Already matches
 
 - FSM states and timings match: hidden/petit/home/coucou; leave grace 0.12 s; greeting folds 0.6 s after it ends and is never cut short by the pointer; notification hold = 0.34 + autoCloseInterval (default 5 s), re-armed per card and left running on re-enter, as a floor rather than a ceiling; petit→hidden = absenceInterval (180 s); the alwaysVisible setter settles the island on screen; a card arriving during the greeting is delivered 0.34 s after the fold.

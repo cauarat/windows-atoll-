@@ -266,6 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// another allowed display.
     func refreshIslands(rebuild: Bool = false) {
         guard let controller = islandController else { return }
+        guard !refreshIsHeld else { return }
         let attached = IslandDisplays.attached()
         let state = AppState.shared
         let liveOn = attached.firstIndex { controller.isOn($0.screen) }
@@ -280,8 +281,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if rebuild || !controller.isOn(attached[live].screen) {
             controller.move(to: attached[live].screen)
         }
-        replicas.sync(resting: plan.resting.map { attached[$0].screen },
-                      running: state.isEnabled && islandIsRunning)
+        var resting = plan.resting.map { attached[$0].screen }
+        // The half that went home while the other is in the hand.
+        if let half = controller.splitHome, !resting.contains(half) { resting.append(half) }
+        replicas.sync(resting: resting, running: state.isEnabled && islandIsRunning)
+        controller.displayChip.validate()
+    }
+
+    private var refreshIsHeld = false
+
+    /// Runs `changes` — several settings that only mean something together —
+    /// and places the islands once, for all of them.
+    func asOneRefresh(_ changes: () -> Void) {
+        refreshIsHeld = true
+        changes()
+        refreshIsHeld = false
+        refreshIslands()
     }
 
     /// Mochi at rest on the displays the live island is not on, in the modes
@@ -322,7 +337,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshIslands(rebuild: true) }
+            MainActor.assumeIsolated {
+                self?.islandController?.displaysChanged()
+                self?.refreshIslands(rebuild: true)
+            }
         }
         // The mode, or the displays ticked for it.
         NotificationCenter.default.addObserver(
