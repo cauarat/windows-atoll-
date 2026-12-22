@@ -94,6 +94,12 @@ body {
   width: 14px;
   height: 14px;
   pointer-events: none;
+  /* They come in as the shape settles against its bezel. */
+  animation: ears-in 0.16s ease-out;
+}
+
+@keyframes ears-in {
+  from { opacity: 0; }
 }
 
 #island[data-ears="top"]::before {
@@ -211,12 +217,14 @@ body {
   position: absolute;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.2s ease-in-out;
+  transition: opacity 0.12s ease-out;
 }
 
+/* In with the tab's column, once a closing card has nearly folded. */
 #dock-handle.on {
   pointer-events: auto;
   opacity: 1;
+  transition: opacity 0.22s ease-out 0.22s;
 }
 
 #dock-handle svg {
@@ -286,8 +294,37 @@ body {
   opacity: 0;
 }
 
-[data-edge="bottom"] #island-snow.aside {
+[data-edge="bottom"] #island-snow.aside:not(.foot) {
   opacity: 1;
+}
+
+/* A resting docked tab's snow is at its foot, and one snow is enough: the
+   island's own steps aside until it opens. */
+#island-snowfall {
+  transition: opacity 0.3s ease;
+}
+
+#island-snow.foot,
+#island-snowfall.foot {
+  opacity: 0;
+}
+
+/* That foot: on the island's bottom corner against the bezel, drawn as though
+   it hung on the left one and mirrored on the right (setFoot). Folding, a card
+   is still far wider than the foot when the mode changes, so the foot waits
+   for the outline to reach it. */
+#island-snowfoot {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease-out;
+}
+
+#island-snowfoot.on {
+  opacity: 1;
+  transition: opacity 0.28s ease-out 0.2s;
 }
 
 #bot-canvas,
@@ -911,6 +948,13 @@ body {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+}
+
+/* Back from a card, a tab's cue comes in with its column, once the card has
+   nearly folded (`fadeInTabSlots`). */
+#island.into-tab #compact-timer,
+#island.into-tab #compact-sip {
+  transition: opacity 0.22s ease-out 0.22s;
 }
 
 /* ── Recovered notice ─────────────────────────────────────────────────────── */
@@ -3235,23 +3279,20 @@ img.np-img {
   color: var(--tint);
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
   cursor: default;
+  /* Where it is, how much of it shows and its own scale are the island's to
+     write, on every frame of its spring (`placeRing`): a disc rides the edge
+     it hangs from. Only the hover is left here, on a scale of its own. */
+  pointer-events: none;
+  transition: scale 0.18s ease-out, border-color 0.18s ease-out;
+}
+
+#edge-ring.on .ring-btn {
   pointer-events: auto;
-  /* Just behind the shape, so the ring unfurls from the island rather than
-     arriving with it. */
-  opacity: 0;
-  transform: scale(0.3);
-  transition: opacity 0.18s ease-out 0.06s, transform 0.26s cubic-bezier(0.3, 1.2, 0.4, 1) 0.06s,
-    border-color 0.18s ease-out;
 }
 
-.ring-btn.on {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.ring-btn.on:hover {
+#edge-ring.on .ring-btn:hover {
   border-color: color-mix(in srgb, var(--tint) 75%, transparent);
-  transform: scale(1.08);
+  scale: 1.08;
 }
 
 .ring-btn svg {

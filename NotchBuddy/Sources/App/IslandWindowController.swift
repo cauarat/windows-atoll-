@@ -55,6 +55,9 @@ final class IslandWindowController: NSWindowController {
 
     /// Slack around the island that still counts as reaching it.
     private static let enterMargin: CGFloat = 6
+    /// How long a bar put down out in the open waits under the pointer before
+    /// it opens: long enough for a press to pick it up first.
+    private static let freeHoverDelay: TimeInterval = 0.18
 
     /// How many slots the docked tab was last drawn with, so a tab that grows
     /// or shrinks moves the panel and the resting copies once.
@@ -183,14 +186,42 @@ final class IslandWindowController: NSWindowController {
         guard !grab.isCarrying else { return }
         let id = IslandDisplays.runtimeID(for: screen)
         let key = IslandDisplays.key(for: screen)
+        // Arriving on another display, the island takes the place of the
+        // resting copy that stood there, which is the resting island drawn
+        // still: it goes straight to that, size, shape and Mochi, rather than
+        // springing out of the bar or tab it was on the last display. A fold
+        // still running from a card closed over there is over too.
+        let hop = currentScreenID != nil && id != currentScreenID && state.mode != .expanded
+        if hop {
+            state.placementSnap = true
+            state.foldingCard = false
+        }
         let geometry = measure(screen)
 
         let position = state.position(for: key)
         let frame = Self.panelFrame(on: screen, position: position, geometry: geometry)
-        publish(Self.placement(on: screen, position: position, geometry: geometry, panelFrame: frame))
+        if hop {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) {
+                publish(Self.placement(on: screen, position: position, geometry: geometry, panelFrame: frame))
+            }
+        } else {
+            publish(Self.placement(on: screen, position: position, geometry: geometry, panelFrame: frame))
+        }
         // Drawn in the new place before the window gets there, so the two
         // arrive in the same frame rather than one after the other.
         panel.contentView?.layoutSubtreeIfNeeded()
+        if hop {
+            snapGeneration += 1
+            let generation = snapGeneration
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, generation == self.snapGeneration else { return }
+                    self.state.placementSnap = false
+                }
+            }
+        }
         panel.setFrame(frame, display: true)
         currentScreenID = id
         currentScreenKey = key
@@ -219,6 +250,9 @@ final class IslandWindowController: NSWindowController {
 
     /// The last placement written to the log.
     private var lastPlaced = ""
+    /// Which hop `placementSnap` belongs to, so an older one's reset cannot
+    /// end a newer one's early.
+    private var snapGeneration = 0
 
     /// Measures `screen`'s notch and publishes it: the views redraw at the new size.
     private func measure(_ screen: NSScreen) -> IslandScreenGeometry {
@@ -568,9 +602,29 @@ final class IslandWindowController: NSWindowController {
             : CGPoint(x: resting.midX, y: panel.frame.height - resting.midY)
         let wasHidden = state.mode == .hidden
 
+        // The panel is moved so the island sits in the middle of it, looking
+        // exactly where it was. Held where the resting spot put it, a tab
+        // docked on the left had the panel's own left edge 20 pt from the
+        // hand, and the bar it turned into hung half outside the window for
+        // the whole carry: cut off down one side. The top and bottom spots cut
+        // the tab it stands up as over a side strip the same way.
+        let mid = CGPoint(x: panel.frame.width / 2, y: panel.frame.height / 2)
+        let shift = CGPoint(x: mid.x - centre.x, y: mid.y - centre.y)
+        if abs(shift.x) > 0.5 || abs(shift.y) > 0.5 {
+            var still = state.islandPlacement
+            still.carriedCentre = CGPoint(x: resting.midX + shift.x,
+                                          y: panel.frame.height - resting.midY + shift.y)
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { state.islandPlacement = still }
+            panel.contentView?.layoutSubtreeIfNeeded()
+            panel.setFrameOrigin(NSPoint(x: panel.frame.minX - shift.x, y: panel.frame.minY + shift.y))
+            carryPoint = CGPoint(x: mouse.x - panel.frame.minX, y: mouse.y - panel.frame.minY)
+        }
+
         withAnimation(IslandMotion.open) {
             var p = state.islandPlacement
-            p.carriedCentre = centre
+            p.carriedCentre = mid
             p.carriedForm = nil
             state.islandPlacement = p
             if state.mode == .expanded {
@@ -601,10 +655,13 @@ final class IslandWindowController: NSWindowController {
         panel.setFrameOrigin(NSPoint(x: mouse.x - carryPoint.x, y: mouse.y - carryPoint.y))
         if let screen = screenUnder(mouse) { showZones(on: screen, mouse: mouse) }
 
-        // Mochi's eyes, which pollFrame would have kept current.
+        // Mochi's eyes, which pollFrame would have kept current. Only on a
+        // real change: each write redraws the island.
         if let c = state.islandPlacement.carriedCentre, let screen = panel.screen {
-            state.islandScreenMinX = panel.frame.minX + c.x - screen.frame.minX
-            state.islandScreenMinY = screen.frame.maxY - (panel.frame.maxY - c.y)
+            let x = panel.frame.minX + c.x - screen.frame.minX
+            let y = screen.frame.maxY - (panel.frame.maxY - c.y)
+            if abs(x - state.islandScreenMinX) > 1 { state.islandScreenMinX = x }
+            if abs(y - state.islandScreenMinY) > 1 { state.islandScreenMinY = y }
         }
     }
 
@@ -625,6 +682,16 @@ final class IslandWindowController: NSWindowController {
 
         var form: IslandAnchor.Form? = nil
         if case .dock? = hot?.kind { form = .tab }
+        // Already a tab, it stays one until the pointer is clearly off the
+        // strip: on its very edge a hand that shook a point either way set
+        // the bar and the tab morphing into each other over and over.
+        if form == nil, state.islandPlacement.carriedForm == .tab,
+           zones.contains(where: { zone in
+               if case .dock = zone.kind { return zone.rect.insetBy(dx: -24, dy: -24).contains(pointer) }
+               return false
+           }) {
+            form = .tab
+        }
         if state.islandPlacement.carriedForm != form {
             withAnimation(IslandMotion.open) {
                 var p = state.islandPlacement
@@ -1144,7 +1211,8 @@ final class IslandWindowController: NSWindowController {
         // position from here rather than reading the mouse a second time.
         IslandSnowInput.shared.track(x: local.x - islandRect.minX,
                                      above: local.y - islandRect.minY,
-                                     width: islandRect.width)
+                                     width: islandRect.width,
+                                     height: islandRect.height)
 
         // Two rects, because hovering and clicking want opposite things.
         //
@@ -1292,7 +1360,25 @@ final class IslandWindowController: NSWindowController {
         // would teleport it out from under the pointer — but the compact bar
         // follows too, or a single work event left the island stuck on whatever
         // display it happened to be on.
-        if state.mode != .expanded { followCursorAcrossDisplays(mouse) }
+        //
+        // Everything above was measured against where the island was when this
+        // frame began. A hop moves it in the middle of the frame, so the hover
+        // just worked out belongs to the old spot and the shape test below to
+        // the new one: a tab docked on the border between two displays reached
+        // across it, the hop turned it into the other display's bar, and that
+        // bar opened and folded again a frame later. A hop ends the frame, and
+        // the island only answers a pointer that has been off it once.
+        if state.mode != .expanded {
+            let before = currentScreenID
+            followCursorAcrossDisplays(mouse)
+            if currentScreenID != before {
+                wasHovering = false
+                wasInIsland = false
+                hoverTimer?.cancel()
+                hoverGate.afterDrop()
+                return
+            }
+        }
 
         // Feed FSM hover enter/leave
         if hovering && !wasHovering {
@@ -1307,11 +1393,23 @@ final class IslandWindowController: NSWindowController {
                 // then stays up under the pointer; leaving re-arms the fold.
                 if state.mode == .hidden { fsm.reveal() }
                 fsm.cancelTimers()
+            } else if state.islandPlacement.anchor.free != nil && state.mode != .expanded {
+                // A bar put down out in the open is something the hand reaches
+                // for to carry it again. Opening the instant the pointer
+                // arrived meant the press that picked it up landed on a card
+                // still growing, which the lift then folded: a flash of the card
+                // at the start of every carry. A short wait lets the press come
+                // first; resting on it still opens it.
+                scheduleHover(after: Self.freeHoverDelay) { [weak self] in
+                    guard let self, self.wasHovering, !self.grab.isActive else { return }
+                    self.fsm.mouseEntered()
+                }
             } else {
                 fsm.mouseEntered()
             }
         }
         if !hovering && wasHovering {
+            hoverTimer?.cancel()
             // Leaving no longer starts a countdown worth drawing — the island is
             // on its way out within the grace period. The chrome is inside the
             // stay rect once open, so a pointer on its way to a button does not
@@ -1430,11 +1528,22 @@ final class IslandWindowController: NSWindowController {
             cancelTabDrag()
         }
         let shrinking = modeLevel(mode) < modeLevel(prev)
+        // A closing card keeps its contents a moment longer, to fade them
+        // rather than drop them (`IslandContainer`). Not a screen: the site
+        // and the ChatGPT page are folded away on their own just below.
+        state.foldingCard = prev == .expanded && shrinking && !state.view.isScreen
         // Committed on the spot: callers go on changing `AppState` in the same
         // turn — `openByRequest` sets the view it was asked for — and a plain
         // `withAnimation` left the cards this opening inserts built from the
         // values before that change (`IslandMotion.animate`).
-        IslandMotion.animate(IslandMotion.forGrowing(!shrinking), committing: state) { state.mode = mode }
+        // In the hand the card shrinks on the carry's own spring: on the fold's
+        // the island's size and its centre under the pointer moved on two
+        // curves at once, and it drifted off the hand and caught up again.
+        let motion = state.islandPlacement.isCarried
+            ? IslandMotion.open
+            : IslandMotion.modeChange(shrinking: shrinking, travel: 0,
+                                      onTab: state.islandPlacement.form == .tab)
+        IslandMotion.animate(motion, committing: state) { state.mode = mode }
         // Nothing keeps a web view alive behind a folded island. After the
         // mode change, not before: `onChange(of: state.view)` guards on
         // `.expanded`, so this way the island shrinks once instead of twice.
@@ -1455,6 +1564,12 @@ final class IslandWindowController: NSWindowController {
         // Agenda is opened by hand it leads with whatever is next.
         if shrinking { state.agendaHighlight = nil }
         if mode == .expanded { SoundEngine.shared.play("open") }
+        #if DEBUG
+        if mode == .expanded {
+            IslandFrameProbe.shared.begin("open from \(prev) view=\(state.view)",
+                                          on: window?.contentView)
+        }
+        #endif
         if prev == .expanded {
             SoundEngine.shared.play("close")
             // The words go with the card they were on, and so does its cursor.
@@ -1966,6 +2081,13 @@ final class IslandWindowController: NSWindowController {
                 }
                 if self.grab.move(to: NSEvent.mouseLocation) == .lift {
                     self.lift()
+                    return
+                }
+                // In the hand the island follows every drag event the pointer
+                // sends, not only the frame timer: at 60 Hz, a hop behind,
+                // against 75 and 120 Hz displays, it lagged and stuttered.
+                if self.grab.isCarrying {
+                    self.carry(self.simulatedMouse ?? NSEvent.mouseLocation)
                     return
                 }
                 guard let start = self.attachDragStart, !self.inAttachDrag else { return }
@@ -2577,3 +2699,50 @@ func islandSize(mode: IslandMode, view: IslandView,
         }
     }
 }
+
+#if DEBUG
+/// How smooth an opening is, measured: every frame of the first 0.7 s after
+/// the island starts to grow, from the panel's own display link, into
+/// `island-frames.log`. A frame that took more than one and a half refresh
+/// intervals is a stutter the eye sees.
+@MainActor
+final class IslandFrameProbe: NSObject {
+    static let shared = IslandFrameProbe()
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0
+    private var started: CFTimeInterval = 0
+    private var gaps: [Double] = []
+    private var label = ""
+
+    func begin(_ label: String, on view: NSView?) {
+        guard let view else { return }
+        link?.invalidate()
+        self.label = label
+        gaps = []; last = 0; started = CACurrentMediaTime()
+        let l = view.displayLink(target: self, selector: #selector(tick(_:)))
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+
+    @objc private func tick(_ l: CADisplayLink) {
+        let now = l.timestamp
+        if last > 0 { gaps.append((now - last) * 1000) }
+        last = now
+        guard CACurrentMediaTime() - started > 0.7 else { return }
+        l.invalidate(); link = nil
+        let refresh = (l.targetTimestamp - l.timestamp) * 1000
+        let slow = gaps.filter { $0 > refresh * 1.5 }
+        let worst = gaps.max() ?? 0
+        appendAppLog("island-frames.log", String(format: "%@ frames=%d refresh=%.1fms dropped=%d worst=%.1fms gaps=%@",
+            label, gaps.count, refresh, slow.count, worst,
+            gaps.map { String(format: "%.0f", $0) }.joined(separator: ",")))
+    }
+}
+
+extension IslandWindowController {
+    /// `island=open` in the ring preview: what a click on the closed island does.
+    func debugClickOpen() {
+        if fsm.state == .home { expand(to: defaultView()) } else { fsm.click() }
+    }
+}
+#endif

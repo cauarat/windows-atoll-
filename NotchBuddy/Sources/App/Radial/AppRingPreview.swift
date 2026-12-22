@@ -74,6 +74,11 @@ enum AppRingPreview {
         // `island=music` opens the Now Playing card, as its pill on the ring
         // does: the transport row can then be looked at, and clicked, without
         // a hover on the notch first.
+        // `island=open` opens it as a click on the closed island does, with
+        // the pointer wherever it is: the opening to set beside a hover's.
+        if fields["island"] == "open" {
+            AppDelegate.shared?.islandController?.debugClickOpen()
+        }
         if fields["island"] == "music" {
             AppRingMascotFans.openCard("integration_music")
         }

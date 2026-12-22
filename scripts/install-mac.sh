@@ -45,6 +45,7 @@ BRANCH=$(git -C "$PROJECT_DIR/.." rev-parse --abbrev-ref HEAD 2>/dev/null || ech
 COMMIT=$(git -C "$PROJECT_DIR/.." rev-parse --short HEAD 2>/dev/null || echo "?")
 DIRTY=$(git -C "$PROJECT_DIR/.." status --porcelain 2>/dev/null | head -1 || true)
 [ -n "$DIRTY" ] && COMMIT="$COMMIT+"
+BUILT_AT=$(date +"%d/%m %H:%M")
 
 # Built beside the target and swapped in, rather than copied over the top: a
 # half-written bundle is an app that launches to nothing, and the one being
@@ -82,6 +83,26 @@ stage() {
     || /usr/libexec/PlistBuddy -c "Set :NotchyBuildBranch $BRANCH" "$plist" 2>/dev/null || true
   /usr/libexec/PlistBuddy -c "Add :NotchyBuildCommit string $COMMIT" "$plist" 2>/dev/null \
     || /usr/libexec/PlistBuddy -c "Set :NotchyBuildCommit $COMMIT" "$plist" 2>/dev/null || true
+
+  # A test build wears it on its icon too: a "TESTE" band with when it was
+  # built, in a colour that changes from one build to the next, so the Notchy
+  # in the Dock, Launchpad or Spotlight says which build it is without opening
+  # Settings. Before signing, like the stamp. The asset catalog's icon name
+  # wins over the .icns, so it goes, and macOS draws the badged file instead.
+  # Best-effort: a badge that cannot be drawn leaves the plain icon.
+  local icns="$DEST.new/Contents/Resources/AppIcon.icns" badged
+  if [ -f "$icns" ]; then
+    badged=$(mktemp -d "${TMPDIR:-/tmp}/notchy-icon.XXXXXX")
+    if xcrun swift "$(dirname "${BASH_SOURCE[0]}")/badge-test-icon.swift" \
+         "$icns" "$badged/AppIcon.icns" "$BUILT_AT" "$COMMIT $BUILT_AT" >/dev/null 2>&1 \
+       && [ -s "$badged/AppIcon.icns" ]; then
+      cp "$badged/AppIcon.icns" "$icns"
+      /usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$plist" 2>/dev/null || true
+    else
+      echo "note: could not draw the test badge, so this build has the plain icon"
+    fi
+    rm -rf "$badged"
+  fi
 }
 
 # Signed before the swap, so that the permissions Notchy was given still apply
@@ -134,5 +155,15 @@ rm -rf "$DEST.old"
 # never heard of, which is the whole problem this script exists to solve.
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 [ -x "$LSREGISTER" ] && "$LSREGISTER" -f "$DEST" 2>/dev/null || true
+# …and Xcode's own copy, left in DerivedData, is forgotten: registered, it was
+# one more Notchy in Launchpad and Spotlight beside the installed one, and with
+# a few worktrees nobody could tell which icon opened the build under test.
+# By its real path as well: DerivedData can be a link, and LaunchServices keeps
+# the resolved one.
+if [ -x "$LSREGISTER" ]; then
+  "$LSREGISTER" -u "$SRC" 2>/dev/null || true
+  REAL_SRC=$(cd "$SRC" 2>/dev/null && pwd -P) || REAL_SRC=""
+  [ -n "$REAL_SRC" ] && [ "$REAL_SRC" != "$SRC" ] && { "$LSREGISTER" -u "$REAL_SRC" 2>/dev/null || true; }
+fi
 
 echo "installed $DEST ($BRANCH $COMMIT, signed $(notchy_signature_of "$DEST"))"

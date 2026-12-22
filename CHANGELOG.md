@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.42 — December 22, 2026
+
+The side tab opens and closes as one piece. Whatever the card shows grows out of the tab with it and shrinks back into it, at the same pace both ways. And in season, snow gathers at the tab's foot.
+
+- **A smoother side tab.** Opening and closing take the same time, and nothing is left hanging outside the card on the way. The buttons around the island ride its edge both ways instead of appearing on their own.
+- **Closing looks like closing.** The card's contents stay with it as it folds, rather than leaving an empty black shape to shrink.
+- **Moving between displays no longer opens it by accident.** A pointer crossing from one screen to the other used to make an island on the border open and fold again.
+- **Carrying the island keeps its shape.** Its corners round and square again smoothly, nothing is cut off at the side, and it stays under the pointer.
+- **Snow at the foot of the side tab.** It blows in at a slant, meets the edge, falls and settles where it really would. Pass the pointer through it and it parts. It comes with the snow on the island, in Settings → Dynamic Island.
+
+**In more detail**
+
+- **An island left out in the open** waits a moment under the pointer before it opens, so you can pick it up first.
+- **Opening is lighter on the Mac.** Reading the volume, finding the music app's name and starting the opening sound no longer hold up the first frames, and the player's volume slider now follows the keyboard's volume keys.
+- **On Windows and Linux** the tab, the fold, the carry and the snow are the Mac's. Nicknames and reordering for saved phrases, and the Clipboard icon's click, are still to come there.
+
 ## 0.1.41 — December 21, 2026
 
 Your saved phrases come out of the Clipboard on the radial menu, each with a name you can read at a glance. And the Now Playing buttons answer every press again.

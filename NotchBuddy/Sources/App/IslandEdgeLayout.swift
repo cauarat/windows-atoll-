@@ -213,6 +213,34 @@ enum IslandEdgeLayout {
         }
     }
 
+    /// How much of a button shows, 0…1, with the island `progress` of the way
+    /// open and `w` by `h` at this instant of its spring.
+    ///
+    /// A button comes in as the edge it hangs off reaches it, not when the
+    /// island is asked to open: a row under a card growing out of a tab is
+    /// shown from its middle outward as the card's width passes each button,
+    /// and a column beside it as its height does. Nothing is ever ahead of the
+    /// edge. Played backwards on the close, the outer ones go first and the
+    /// rest ride the edge in while they do. Whole once the island is, however
+    /// far a long row overhangs it.
+    static func reveal(placement: IslandEdgePlacement, center c: CGPoint,
+                       islandWidth w: CGFloat, islandHeight h: CGFloat,
+                       progress p: CGFloat) -> CGFloat {
+        func smooth(_ a: CGFloat, _ b: CGFloat, _ x: CGFloat) -> CGFloat {
+            let t = min(1, max(0, (x - a) / (b - a)))
+            return t * t * (3 - 2 * t)
+        }
+        // How far inside the edge's run the button's centre is: a whole
+        // button in, and it is all there.
+        let along: CGFloat
+        switch placement {
+        case .bottom, .top: along = min(c.x, w - c.x)
+        case .left, .right: along = min(c.y, h - c.y)
+        }
+        let covered = max(min(1, max(0, along / diameter)), smooth(0.9, 1, p))
+        return covered * smooth(0.08, 0.55, p)
+    }
+
     /// Every placed button's centre, island-local, in list order.
     static func centers(_ placed: [PlacedEdgeButton],
                         islandWidth w: CGFloat, islandHeight h: CGFloat) -> [CGPoint] {

@@ -495,20 +495,21 @@ export function islandY(a: IslandAnchor, h: number, m: Metrics = METRICS): numbe
  * Square against the edge it retracts into, rounded on the other side — and
  * rounded the whole way round once it is out in the open, where there is no
  * bezel for a square corner to disappear into. The twin of
- * `IslandAnchor.squareEdge`; corners in CSS order, top-left first.
+ * `IslandAnchor.squareEdge`; corners in CSS order, top-left first. `b` is the
+ * two on the bezel, which round as the island is lifted off it.
  */
-export function radiusCss(a: IslandAnchor, r: number): string {
+export function radiusCss(a: IslandAnchor, r: number, b = 0): string {
   switch (squareEdge(a)) {
     case null:
       return `${r}px`;
     case "top":
-      return `0 0 ${r}px ${r}px`;
+      return `${b}px ${b}px ${r}px ${r}px`;
     case "bottom":
-      return `${r}px ${r}px 0 0`;
+      return `${r}px ${r}px ${b}px ${b}px`;
     case "left":
-      return `0 ${r}px ${r}px 0`;
+      return `${b}px ${r}px ${r}px ${b}px`;
     case "right":
-      return `${r}px 0 0 ${r}px`;
+      return `${r}px ${b}px ${b}px ${r}px`;
   }
 }
 

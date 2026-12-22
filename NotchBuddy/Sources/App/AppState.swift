@@ -33,6 +33,17 @@ final class AppState: ObservableObject {
     // Island state
     @Published var mode: IslandMode = .hidden
     @Published var view: IslandView = .overview
+    /// A card that has just been closed, whose contents are still fading out
+    /// while the island folds. Set by `setMode` in the same turn as the mode,
+    /// so the card is never taken out of the tree for a frame and put back;
+    /// the container clears it once the fade is over. See `IslandContainer`.
+    @Published var foldingCard = false
+    /// The island is being put down on another display. What is drawn there
+    /// is the resting island exactly as the copy that stood in for it, so the
+    /// size, shape and Mochi go straight to it: on their springs the tab grew
+    /// out of the other display's bar. Not published, read by whatever
+    /// animates a placement change. Set and cleared by `move(to:)`.
+    var placementSnap = false
 
     /// The meeting a heads-up opened the Agenda for, by attempt id: the row
     /// the tab marks and scrolls to. Cleared when the island closes.
