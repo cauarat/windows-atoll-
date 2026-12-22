@@ -1029,7 +1029,7 @@ struct PromptView: View {
                         .onSubmit { sendMessage() }
 
                     Button(action: sendMessage) {
-                        Image(systemName: "arrow.up")
+                        Image(systemName: "arrow.right")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(Color(hex: "#0B0C0E"))
                     }

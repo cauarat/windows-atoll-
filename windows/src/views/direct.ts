@@ -58,7 +58,7 @@ export function buildDirect(actions: ViewActions): ViewHost {
   const micRow = h("div", { class: "mic-row" }, h("i", { class: "mic-level" }), micTime, scrap);
   const send = h("button", {
     class: "send-btn", title: t("Send"), style: "width:24px;height:24px;flex:0 0 24px",
-  }, svg(ICONS.arrowUp, 11));
+  }, svg(ICONS.arrowRight, 11));
   // What both say once it went, or did not.
   const field = new SendField(hint);
   const arrow = new SendArrow(send);

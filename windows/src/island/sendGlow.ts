@@ -375,7 +375,7 @@ export class SendArrow {
     fill: "none", stroke: "#fff", "stroke-width": 2.4, "stroke-linecap": "round", "stroke-linejoin": "round",
     pathLength: 1,
   }));
-  private readonly arrow = svg(ICONS.arrowUp, 11);
+  private readonly arrow = svg(ICONS.arrowRight, 11);
   private readonly el: HTMLElement;
   private key: string | null = null;
   private readonly loop = new Loop(() => this.paint());
@@ -410,7 +410,7 @@ export class SendArrow {
     this.el.style.transform = `scale(${swell(since)})`;
     this.dot.setAttribute("fill", rgba(mix(WHITE, palette(n.sent).disc, ok), 1));
     this.ring.setAttribute("stroke-width", String(1.5 * ok));
-    this.arrow.style.transform = `translateY(${-FLIGHT * ok}px)`;
+    this.arrow.style.transform = `translateX(${FLIGHT * ok}px)`;
     this.arrow.style.opacity = String(1 - ok);
     // One line drawn for the tick; for the cross, one after the other.
     const paths = n.sent ? [TICK] : CROSS;

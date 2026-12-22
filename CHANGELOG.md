@@ -4,12 +4,13 @@
 
 Send a message from Notchy and it tells you at a glance whether it went. Green for sent, red for not sent.
 
-- **Green when it goes.** The colour spreads from the arrow you pressed over the whole island, the arrow becomes a tick, "Sent to Ana" takes the place of your words, and Mochi hops. A card that closes after sending closes while still green, so you see it even as it folds away.
+- **Green when it goes.** The colour sweeps across the island from the arrow you pressed, at one steady pace; the arrow becomes a tick, "Sent to Ana" takes the place of your words, and Mochi hops. A card that closes after sending closes while still green, so you see it even as it folds away.
 - **Red when it does not.** The same, with a cross and "Not sent to Ana". The card stays open, your message comes back in the field ready to send again, and the reason is written under it.
 - **Everywhere you write**: the message card, Home, a direct message and a new message, on every display that has a Notchy. On the Mac, Windows and Linux.
 
 **In more detail**
 
+- **The send arrow now points right**, the way your message goes. On the Mac, Windows and Linux.
 - **It never gets in the way.** Start typing and the colour goes out at once; if another message is waiting, it takes the card as the green fades.
 - **With Reduce Motion on**, the colour appears in place instead of spreading.
 - **On Windows and Linux**, opening a card with its field ready no longer pushes the card's contents a little too high.

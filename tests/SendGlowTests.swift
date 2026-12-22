@@ -42,6 +42,9 @@ enum SendGlowTests {
 
         // The wave.
         check(M.grow(0) == 0 && M.grow(M.wave) == 1, "the wave runs from nothing to everywhere")
+        let edges = (0...60).map { M.reach(M.wave * Double($0) / 60, width: 640, height: 160) }
+        let moves = zip(edges, edges.dropFirst()).map { $1 - $0 }
+        check(moves.max()! - moves.min()! < 1e-9, "at one speed all the way across")
         for (w, h) in [(640.0, 150.0), (640, 420), (380, 34), (30, 200)] {
             check(M.reach(M.wave, width: w, height: h) - M.feather >= hypot(w, h) - 1e-9,
                   "no dark corner left on \(Int(w))×\(Int(h))")

@@ -437,7 +437,7 @@ The owner approved it from a side-by-side preview on 2026-12-22, and both sides 
 
 - **Mac:** `NotchBuddy/Sources/App/SendGlowMotion.swift` (times, colours, the hop), `SendGlow.swift` (what the cards say and what the island asks; the wash, the halo, the arrow's tick and cross, the field's words), `BotEngine.swift` (the hop and his face), `IslandReplica.swift` (the resting copies light too).
 - **Windows:** `windows/src/core/sendGlow.ts` (the same arithmetic, checked row by row against `tests/fixtures/send-glow.tsv`), `windows/src/island/sendGlow.ts`, `windows/src/mochi/engine.ts`, `windows/src/replica/replica.ts`.
-- **What it does:** The colour leaves the arrow that was pressed and floods the black. Sent: a tick, "Sent to Ana", Mochi hops, and a card that closes after sending waits 0.9 s, closes still green and goes dark at rest. Not sent: a cross, "Not sent to Ana", in red; the card stays, and what was typed comes back with the reason under it. Typing puts the light out at once. With reduced motion nothing travels.
+- **What it does:** The send arrow points right (it was up until 0.1.43), and flies that way as it turns into the mark. The colour leaves the arrow that was pressed and crosses the black at one speed, 0.4 s from the arrow to the far corner. Sent: a tick, "Sent to Ana", Mochi hops, and a card that closes after sending waits 0.9 s, closes still green and goes dark at rest. Not sent: a cross, "Not sent to Ana", in red; the card stays, and what was typed comes back with the reason under it. Typing puts the light out at once. With reduced motion nothing travels.
 - **Looking at it:** `windows/dev/send-preview.html` (`scene=message|home|direct|compose`, `fail=1`), and on the Mac a debug build started with `NOTCHY_SEED_SEND=<scene>` or `<scene>-fail`, which sends to nobody.
 
 ## Already matches
@@ -445,7 +445,7 @@ The owner approved it from a side-by-side preview on 2026-12-22, and both sides 
 - Chat user bubble: right-aligned, 32px min left gap, white .13, radius 12, padding 6/10, 12.5px #F1F2F4, selectable
 - Assistant plain-paragraph colour/size (12.5 #B0B5BE) and 8px right gap
 - Typing dots: 3 × 5px #6B7079, scale 0.6↔1.2, 0.45 s each way, 0.14 s stagger
-- Chat input bar: H10 V6, white .07, radius 12, 13px field, 28px white send circle with arrow-up, placeholders 'Ask me anything…' / 'Continue…'
+- Chat input bar: H10 V6, white .07, radius 12, 13px field, 28px white send circle with an arrow pointing right, placeholders 'Ask me anything…' / 'Continue…'
 - Chat card paddings L84 T12 R16 B14, row gap 6, indigo wash rgba(99,102,241,0.5)
 - Chat height 240 + 40·n capped at 300 (layout.ts:157 = IslandRootView.swift:60-64)
 - First-turn context blocks: PDF document, jpg/png/gif/webp image, text ≤200 KB inline as 'File contents:'; 'File: <name>' text; window context sentence format

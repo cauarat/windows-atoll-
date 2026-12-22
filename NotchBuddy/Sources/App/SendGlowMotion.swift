@@ -24,7 +24,7 @@ enum SendGlowMotion {
     /// Going out at once: somebody started typing again, or sent again.
     static let cut: Double = 0.15
     /// The wave, from the arrow to the far corner.
-    static let wave: Double = 0.55
+    static let wave: Double = 0.4
 
     // MARK: Colours
 
@@ -75,15 +75,17 @@ enum SendGlowMotion {
         return lit
     }
 
-    /// How far the wave has gone, 0…1, `t` seconds after the answer.
-    static func grow(_ t: Double) -> Double { out(t / wave) }
+    /// How far the wave has gone, 0…1, `t` seconds after the answer. The same
+    /// speed all the way: a wave that eases out looks as if it had stopped
+    /// half way across the card.
+    static func grow(_ t: Double) -> Double { clamp(t / wave) }
 
     /// The wave's edge, in points, on a card this big: past the far corner at
     /// the end, with `feather` of soft edge inside it.
     static func reach(_ t: Double, width: Double, height: Double) -> Double {
         grow(t) * (hypot(width, height) + feather)
     }
-    static let feather: Double = 60
+    static let feather: Double = 120
 
     /// How far from the arrow the near colour has turned into the far one.
     static func span(width: Double) -> Double { max(60, width * 0.75) }
@@ -96,7 +98,7 @@ enum SendGlowMotion {
     static func swell(_ t: Double) -> Double { 1 + 0.22 * sin(.pi * clamp(t / 0.32)) }
     /// How much of the tick, or of the cross, is drawn.
     static func stroke(_ t: Double) -> Double { out((t - 0.08) / 0.25) }
-    /// How far the arrow flies up out of the disc, in points.
+    /// How far the arrow flies on, the way it points, out of the disc, in points.
     static let flight: Double = 9
 
     // MARK: Mochi

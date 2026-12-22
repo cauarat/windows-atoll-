@@ -18,15 +18,15 @@ export const AFTER_CLOSING_S = 0.8;
 /** Going out at once: somebody started typing again, or sent again. */
 export const CUT_S = 0.15;
 /** The wave, from the arrow to the far corner. */
-export const WAVE_S = 0.55;
+export const WAVE_S = 0.4;
 
 /** How much of the black the light covers. */
 export const STRENGTH = 0.9;
 /** The outer glow, as a share of the light. */
 export const HALO = 0.6;
 /** The soft edge of the wave, in points. */
-export const FEATHER = 60;
-/** How far the arrow flies up out of its disc, in points. */
+export const FEATHER = 120;
+/** How far the arrow flies on, the way it points, out of its disc, in points. */
 export const FLIGHT = 9;
 
 export type RGB = readonly [number, number, number];
@@ -77,8 +77,10 @@ export function light(now: number, times: Times): number {
   return lit;
 }
 
-/** How far the wave has gone, 0…1, `t` seconds after the answer. */
-export const grow = (t: number): number => out(t / WAVE_S);
+/** How far the wave has gone, 0…1, `t` seconds after the answer. The same speed
+ *  all the way: a wave that eases out looks as if it had stopped half way
+ *  across the card. */
+export const grow = (t: number): number => clamp(t / WAVE_S);
 /** The wave's edge on a card this big: past the far corner at the end, with
  *  FEATHER of soft edge inside it. */
 export const reach = (t: number, width: number, height: number): number =>

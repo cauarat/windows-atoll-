@@ -94,7 +94,7 @@ export function buildCompose(actions: ViewActions): ViewHost {
                  svg(ICONS.paperclip, 12));
   const send = h("button", {
     class: "send-btn", title: t("Send"), style: "width:24px;height:24px;flex:0 0 24px",
-  }, svg(ICONS.arrowUp, 11));
+  }, svg(ICONS.arrowRight, 11));
   // What both say once it went, or did not.
   const field = new SendField(input);
   const arrow = new SendArrow(send);

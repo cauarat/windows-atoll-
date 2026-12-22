@@ -311,11 +311,12 @@ struct SendArrowButton: View {
     var body: some View {
         let closing: Bool = glow.isClosing(key)
         Button(action: action) {
-            Image(systemName: "arrow.up")
+            Image(systemName: "arrow.right")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(Color(hex: "#0B0C0E"))
         }
         .buttonStyle(SendButtonStyle())
+        .accessibilityLabel(Text(verbatim: L("Send")))
         .disabled(!canSend || sending || closing)
         .opacity(sending && !closing ? 0.4 : 1)
         .overlay {
@@ -332,8 +333,11 @@ struct SendArrowButton: View {
     /// How far this is from the island's bottom right corner.
     nonisolated private static func corner(_ proxy: GeometryProxy) -> CGSize {
         let space: NamedCoordinateSpace = .named(SendGlowSpace.island)
+        // `bounds(of:)` answers in this view's own space, so that is where the
+        // arrow is measured too. Measured on the island instead, the light
+        // started a whole card's width outside it.
         guard let island = proxy.bounds(of: space) else { return CGSize(width: 40, height: 40) }
-        let mine: CGRect = proxy.frame(in: space)
+        let mine: CGRect = proxy.frame(in: .local)
         return CGSize(width: island.maxX - mine.midX, height: island.maxY - mine.midY)
     }
 }
@@ -355,10 +359,10 @@ private struct SendArrowMark: View {
         let disc = mix(.init(r: 245, g: 246, b: 248), SendGlowMotion.palette(sent: notice.sent).disc, ok)
         ZStack {
             Circle().fill(Color(disc))
-            Image(systemName: "arrow.up")
+            Image(systemName: "arrow.right")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(Color(hex: "#0B0C0E"))
-                .offset(y: -CGFloat(SendGlowMotion.flight * ok))
+                .offset(x: CGFloat(SendGlowMotion.flight * ok))
                 .opacity(1 - ok)
             SendMarkShape(sent: notice.sent)
                 .trim(from: 0, to: CGFloat(SendGlowMotion.stroke(t)))
