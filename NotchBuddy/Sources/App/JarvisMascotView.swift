@@ -21,16 +21,17 @@ struct JarvisMascotView: View {
     @State private var place = ScreenPlace()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(mood: BotState, size: CGFloat, overhang: CGFloat = 0, paused: Bool = false) {
+    init(mood: BotState, size: CGFloat, overhang: CGFloat = 0, paused: Bool = false, mini: Bool = false) {
         self.mood = mood
         self.size = size
         self.overhang = overhang
         self.paused = paused
         _engine = StateObject(wrappedValue: {
             let e = BotEngine()
-            // The size of a pill or of the resting bar: bigger eyes, and a look
-            // that wanders instead of following the pointer.
-            e.isMini = size <= 40
+            // The size of a pill or of the resting bar, or a slot on the tab:
+            // bigger eyes, and a look that wanders instead of following the
+            // pointer.
+            e.isMini = mini || size <= 40
             e.particleOverhang = overhang
             return e
         }())
@@ -67,6 +68,27 @@ struct JarvisMascotView: View {
         .accessibilityHidden(true)
     }
 }
+
+#if !APPSTORE
+/// Jarvis on the docked tab: himself, drawn as large as the characters he
+/// stands in line with, rather than his radar on a disc. He works while he is
+/// working, and sleeps when Jarvis cannot be reached.
+struct JarvisTabMascot: View {
+    /// The canvas's side: the slot's own, as the other characters have it.
+    let size: CGFloat
+    @ObservedObject private var store = JarvisStore.shared
+
+    /// A little smaller than the others, so the cups of his headset stay as
+    /// clear of the tab's edges as their bodies do, under the pointer too.
+    private static let headsetRoom: CGFloat = 0.9
+
+    var body: some View {
+        JarvisMascotView(mood: store.isBusy ? .working : store.link == .down ? .sleeping : .idle,
+                         size: size * Self.headsetRoom, mini: true)
+            .frame(width: size, height: size)
+    }
+}
+#endif
 
 /// Where he is on the screen, so he can look at the pointer from wherever he
 /// was put. A class, written and read from inside the canvas without asking
