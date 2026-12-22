@@ -37,6 +37,11 @@ export const APP_RING = {
   fanItemSize: 44,
   fanItemGap: 12,
   fanArcMax: 9,
+  /** A phrase on the Clipboard's fan is a pill with its nickname or initials, as wide as the longest one needs within these bounds. */
+  phrasePillHeight: 30,
+  phrasePillMinWidth: 52,
+  phrasePillMaxWidth: 104,
+  phrasePillPadding: 26,
 
   // Timing (seconds)
   /** A press released this fast without aiming leaves the ring open for a click. */

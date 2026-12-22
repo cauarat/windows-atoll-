@@ -25,6 +25,14 @@ struct AppRingFanItem: Identifiable, Equatable {
     var window: AppRingWindow? = nil
     /// A phrase from the Clipboard Manager's Memory: chosen, it is copied.
     var phrase: MemoryPhrase? = nil
+    /// Drawn as a pill this size with `label` on it, not as a disc.
+    var pill: CGSize? = nil
+    var label: String? = nil
+
+    /// The box it takes on its fan.
+    var fanSize: CGSize {
+        pill ?? CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
+    }
 }
 
 /// What the ring panel draws. Changed only while the ring is open.
@@ -38,6 +46,8 @@ final class AppRingModel {
     var target: Int?
     var fanSlot: Int?
     var fanItems: [AppRingFanItem] = []
+    /// The open fan has phrase pills, so it is laid out by its items' sizes.
+    var fanHasPills: Bool { fanItems.contains { $0.pill != nil } }
     var fanTarget: Int?
     /// An English key, translated where drawn. Empty: no hint.
     var hint = ""
@@ -175,7 +185,9 @@ struct AppRingBody: View {
                 windowFan(layout, slot: f)
             } else if let f = model.fanSlot {
                 let size = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
-                let spots = g.fanArc(anchor: g.angle(ofSlot: f), count: model.fanItems.count, item: size)
+                let spots = model.fanHasPills
+                    ? g.fanSpots(anchor: g.angle(ofSlot: f), sizes: model.fanItems.map(\.fanSize))
+                    : g.fanArc(anchor: g.angle(ofSlot: f), count: model.fanItems.count, item: size)
                 ForEach(Array(model.fanItems.enumerated()), id: \.element.id) { k, fan in
                     AppRingFanView(item: fan, dark: model.dark, accent: model.accent,
                                    focused: model.fanTarget == k)
@@ -401,6 +413,21 @@ struct AppRingFanView: View {
                     .overlay(Circle().strokeBorder(focused ? accent : (dark ? Color.white.opacity(0.28) : Color.black.opacity(0.14)),
                                                    lineWidth: focused ? 2 : 1))
                     .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+            } else if let pill = item.pill {
+                // A phrase: its nickname, or its initials, on a pill.
+                Capsule()
+                    .fill(dark ? Color.white.opacity(0.14) : Color.black.opacity(0.06))
+                    .background(Capsule().fill(.ultraThinMaterial))
+                    .overlay(Capsule().strokeBorder(focused ? accent : (dark ? Color.white.opacity(0.22) : Color.black.opacity(0.12)),
+                                                    lineWidth: focused ? 2 : 1))
+                    .frame(width: pill.width, height: pill.height)
+                    .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+                Text(verbatim: item.label ?? "")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(dark ? .white : Color(hex: "#1D1D1F"))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(width: pill.width - 16)
             } else if let icon = item.icon {
                 Image(nsImage: icon)
                     .resizable()

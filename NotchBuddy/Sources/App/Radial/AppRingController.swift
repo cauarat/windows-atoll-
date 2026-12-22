@@ -344,11 +344,31 @@ final class AppRingController: NSObject {
         let manager = AppRingFanItem(id: "clipboard", title: "Clipboard Manager", translatable: true,
                                      symbol: RadialAction.clipboard.icon, icon: nil, available: true,
                                      action: .clipboard, item: nil)
+        // One width for every pill, the longest label's, so the arc reads
+        // as one row of names rather than a ragged one.
+        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let widest = phrases.map { ($0.badge as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let pill = CGSize(width: min(max(ceil(widest) + AppRingCatalog.phrasePillPadding,
+                                         AppRingCatalog.phrasePillMinWidth),
+                                     AppRingCatalog.phrasePillMaxWidth),
+                          height: AppRingCatalog.phrasePillHeight)
         return [manager] + phrases.map { p in
             AppRingFanItem(id: "phrase:" + p.id.uuidString, title: p.title, translatable: false,
                            symbol: "quote.opening", icon: nil, available: true, action: nil, item: nil,
-                           phrase: p)
+                           phrase: p, pill: pill, label: p.badge)
         }
+    }
+
+    /// The fan item under `p`, laid out as `AppRingView` draws it.
+    private func fanHit(_ p: CGPoint, slot f: Int) -> Int? {
+        let anchor = model.geometry.angle(ofSlot: f)
+        if model.fanHasPills {
+            return model.geometry.fanHover(vector(fromCentreTo: p), anchor: anchor,
+                                           sizes: model.fanItems.map(\.fanSize))
+        }
+        let size = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
+        return model.geometry.fanHover(vector(fromCentreTo: p), anchor: anchor,
+                                       count: model.fanItems.count, item: size)
     }
 
     /// The pill whose mascot stands in `slot`, or nil for anything else.
@@ -468,9 +488,7 @@ final class AppRingController: NSObject {
         if model.windowLayout != nil {
             k = windowHit(p)
         } else {
-            let size = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
-            k = model.geometry.fanHover(vector(fromCentreTo: p), anchor: model.geometry.angle(ofSlot: f),
-                                        count: model.fanItems.count, item: size)
+            k = fanHit(p, slot: f)
         }
         if model.fanTarget != k {
             model.fanTarget = k
@@ -497,6 +515,13 @@ final class AppRingController: NSObject {
             // anything but one of them and it is the ring that is chosen, as
             // if they had never opened.
             guard model.windowLayout != nil else {
+                // Let go on the Clipboard itself, its phrases open: the manager.
+                if let item = model.composition.slots[f], item.kind == .clipboard,
+                   AppRingGeometry.length(v) <= model.geometry.outer,
+                   model.geometry.hover(v, occupied: model.composition.occupied) == f {
+                    finish { AppRingActivation.open(item) }
+                    return
+                }
                 stayOpen()
                 return
             }
@@ -512,7 +537,9 @@ final class AppRingController: NSObject {
 
     private func commitSlot(_ slot: Int) {
         guard let item = model.composition.slots[slot] else { close(animated: true, reason: "empty slot"); return }
-        if item.kind != .app, fanCount(slot) != nil {
+        // The Clipboard's icon, clicked, is the manager itself: its phrases
+        // fan out on hover, and the manager is a click away there too.
+        if item.kind != .app, item.kind != .clipboard, fanCount(slot) != nil {
             // Flicked onto the Notchy slot or "+n": what is inside fans out and
             // the ring stays for the next click.
             setTarget(slot)
@@ -685,19 +712,25 @@ final class AppRingController: NSObject {
                 return
             }
         } else if let f = model.fanSlot {
-            let size = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
-            if let k = model.geometry.fanHover(vector(fromCentreTo: p), anchor: model.geometry.angle(ofSlot: f),
-                                               count: model.fanItems.count, item: size) {
+            if let k = fanHit(p, slot: f) {
                 runFan(slot: f, index: k)
                 return
             }
             // His fan is what he can do from here; a click on the mascot
             // himself is "take me there" — his card, in the island.
             let v = vector(fromCentreTo: p)
-            if let pill = mascotPill(f), AppRingGeometry.length(v) <= model.geometry.outer,
+            if AppRingGeometry.length(v) <= model.geometry.outer,
                model.geometry.hover(v, occupied: model.composition.occupied) == f {
-                finish { AppRingMascotFans.openCard(pill) }
-                return
+                if let pill = mascotPill(f) {
+                    finish { AppRingMascotFans.openCard(pill) }
+                    return
+                }
+                // The Clipboard's phrases are open because the pointer rests
+                // on it: a click on the icon itself is still the manager.
+                if let item = model.composition.slots[f], item.kind == .clipboard {
+                    finish { AppRingActivation.open(item) }
+                    return
+                }
             }
         }
         switch machine.phase {
@@ -1023,6 +1056,13 @@ final class AppRingController: NSObject {
             }
         case "windows", "thumbnails", "tabs", "column":
             seedWindows(seed, target: target)
+        case "clipboard":
+            // The Clipboard's fan open on the Memory's phrases, as kept.
+            if let slot = model.composition.slots.firstIndex(where: { $0?.kind == .clipboard }) {
+                setTarget(slot)
+                openFan(slot)
+                model.fanTarget = target
+            }
         default:
             if let target, target < model.composition.slots.count { setTarget(target) }
         }

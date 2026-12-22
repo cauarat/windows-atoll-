@@ -157,9 +157,81 @@ struct AppRingGeometry: Equatable, Sendable {
         return bestGap <= pitch * 0.75 ? best : nil
     }
 
+    /// Centres for a fan whose items are not all the same size — the
+    /// Clipboard's phrase pills. They stand on one circle, so the row reads as
+    /// one curve, and neighbours keep the same gap: side by side where the arc
+    /// runs across, stacked where it runs down.
+    func fanSpots(anchor: Double, sizes: [CGSize]) -> [CGVector] {
+        let (angles, radius) = fanLayout(anchor: anchor, sizes: sizes)
+        return angles.map { Self.offset(angle: $0, distance: radius) }
+    }
+
+    /// Which of those items a pointer means, by angle, once it is past the ring.
+    func fanHover(_ fromCenter: CGVector, anchor: Double, sizes: [CGSize]) -> Int? {
+        guard !sizes.isEmpty, Self.length(fromCenter) > outer else { return nil }
+        let (angles, radius) = fanLayout(anchor: anchor, sizes: sizes)
+        let a = Self.angle(of: fromCenter)
+        var best: Int?
+        var bestGap = Double.infinity
+        for (k, ak) in angles.enumerated() {
+            let gap = Self.angularGap(a, ak)
+            if gap < bestGap - 1e-9 {
+                best = k
+                bestGap = gap
+            }
+        }
+        guard let k = best else { return nil }
+        // Half way to the farther neighbour, and a little past the ends.
+        let left = k > 0 ? Self.angularGap(angles[k], angles[k - 1]) : 0
+        let right = k + 1 < angles.count ? Self.angularGap(angles[k], angles[k + 1]) : 0
+        let own = Double(max(sizes[k].width, sizes[k].height) / radius)
+        return bestGap <= max(left, right, own) * 0.75 ? k : nil
+    }
+
+    /// The items' angles, and the one radius they all stand on: far enough
+    /// out that the item reaching furthest in still clears the ring by
+    /// `fanGap`. Spacing depends on where along the ring the run lies, so a
+    /// few passes let it settle.
+    func fanLayout(anchor: Double, sizes: [CGSize]) -> (angles: [Double], radius: CGFloat) {
+        guard !sizes.isEmpty else { return ([], outer + AppRingCatalog.fanGap) }
+        var angles = Array(repeating: anchor, count: sizes.count)
+        var radius = outer + AppRingCatalog.fanGap
+        for _ in 0..<6 {
+            radius = outer + AppRingCatalog.fanGap
+                + zip(sizes, angles).map { Self.inward($0, at: $1) }.max()!
+            var rel = [0.0]
+            for k in 1..<sizes.count {
+                let chord = Self.spacing(sizes[k - 1], sizes[k], along: (angles[k - 1] + angles[k]) / 2)
+                rel.append(rel[k - 1] + 2 * asin(min(Double(chord / (2 * radius)), 1)))
+            }
+            let mid = (rel.first! + rel.last!) / 2
+            angles = rel.map { anchor + $0 - mid }
+        }
+        return (angles, radius)
+    }
+
+    /// How far an upright box reaches back toward the centre from its own.
+    private static func inward(_ size: CGSize, at angle: Double) -> CGFloat {
+        size.width / 2 * CGFloat(abs(sin(angle))) + size.height / 2 * CGFloat(abs(cos(angle)))
+    }
+
+    /// How far apart two neighbours' centres go along the arc at `angle` for
+    /// `fanItemGap` to stand between them across or down, whichever parts
+    /// them first.
+    private static func spacing(_ a: CGSize, _ b: CGSize, along angle: Double) -> CGFloat {
+        let across = (a.width + b.width) / 2 + AppRingCatalog.fanItemGap
+        let down = (a.height + b.height) / 2 + AppRingCatalog.fanItemGap
+        let c = CGFloat(abs(cos(angle))), s = CGFloat(abs(sin(angle)))
+        return min(c > 1e-6 ? across / c : .infinity, s > 1e-6 ? down / s : .infinity)
+    }
+
     /// Half the side of the square the panel draws in: the ring, a fan of
-    /// window tiles, the magnified icons and a margin for their shadows.
-    var reach: CGFloat { outer + AppRingCatalog.fanGap + 52 + 34 }
+    /// window tiles or of phrase pills, the magnified icons and a margin for
+    /// their shadows.
+    var reach: CGFloat {
+        outer + AppRingCatalog.fanGap
+            + max(52 + 34, AppRingCatalog.phrasePillMaxWidth * AppRingCatalog.fanAnchorScale + 14)
+    }
 
     /// How far from its centre the ring needs the screen to go on: the band,
     /// and a fan's depth beyond it with its focused item grown. The ring is
@@ -167,7 +239,8 @@ struct AppRingGeometry: Equatable, Sendable {
     /// fans out off the screen — and the Notchy slot and the mascots, the
     /// slots that have fans, stand together on its left.
     var placementRadius: CGFloat {
-        outer + AppRingCatalog.fanGap + AppRingCatalog.fanItemSize * AppRingCatalog.fanAnchorScale
+        outer + AppRingCatalog.fanGap
+            + max(AppRingCatalog.fanItemSize, AppRingCatalog.phrasePillMaxWidth) * AppRingCatalog.fanAnchorScale
     }
 
     // MARK: Placement
@@ -217,6 +290,22 @@ extension AppRingGeometry {
         for (k, v) in g.fanArc(anchor: g.angle(ofSlot: 14), count: 7,
                                item: CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)).enumerated() {
             out.append("fan.16.14.\(k)\tx=\(n(v.dx)) y=\(n(v.dy))")
+        }
+        // The Clipboard's fan: the manager's disc, then phrase pills.
+        let disc = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
+        let pills = [disc] + Array(repeating: CGSize(width: 84, height: AppRingCatalog.phrasePillHeight), count: 7)
+        for anchorSlot in [2, 13] {
+            let anchor = g.angle(ofSlot: anchorSlot)
+            let (angles, radius) = g.fanLayout(anchor: anchor, sizes: pills)
+            for (k, ang) in angles.enumerated() {
+                let v = AppRingGeometry.offset(angle: ang, distance: radius)
+                out.append("pills.16.\(anchorSlot).\(k)\tangle=\(a(ang)) x=\(n(v.dx)) y=\(n(v.dy))")
+            }
+            for (label, p) in [("out", CGVector(dx: -300, dy: -40)), ("in", CGVector(dx: -60, dy: 10)),
+                               ("up", CGVector(dx: -120, dy: -260))] {
+                let k = g.fanHover(p, anchor: anchor, sizes: pills)
+                out.append("pillhover.16.\(anchorSlot).\(label)\t\(k.map(String.init) ?? "none")")
+            }
         }
         let frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
         for p in [CGPoint(x: 10, y: 10), CGPoint(x: 720, y: 450), CGPoint(x: 1430, y: 890)] {

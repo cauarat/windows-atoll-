@@ -18,6 +18,10 @@ fanGap	22.000
 fanItemSize	44.000
 fanItemGap	12.000
 fanArcMax	9
+phrasePillHeight	30.000
+phrasePillMinWidth	52.000
+phrasePillMaxWidth	104.000
+phrasePillPadding	26.000
 quickPress	0.300
 doublePress	0.450
 fanDwell	0.250

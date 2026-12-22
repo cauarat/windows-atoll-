@@ -340,8 +340,17 @@ struct NowPlayingCardView: View {
         }
     }
 
+    /// Each transport button's share of the row: the glyph and half the gap
+    /// either side of it. The row used to be glyphs 18 pt apart, and a click
+    /// in that gap — most of the row — went nowhere. The centres stay where
+    /// they were, about 36 pt apart.
+    static let transportSlot = CGSize(width: 36, height: 22)
+    /// How far the hit area reaches above and below the row without moving
+    /// anything: into the spacers around it, which take no clicks of their own.
+    static let transportReach: CGFloat = 6
+
     private var transport: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 0) {
             Spacer()
             // Outside the track buttons, not between them: back and forward
             // move within one thing, previous and next move between things,
@@ -388,9 +397,8 @@ struct NowPlayingCardView: View {
                 }
             }
             .foregroundColor(Color(hex: "#F1F2F4"))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TransportButtonStyle())
         .help(forward ? "Forward \(seconds)s" : "Back \(seconds)s")
     }
 
@@ -399,9 +407,8 @@ struct NowPlayingCardView: View {
             Image(systemName: symbol)
                 .font(.system(size: size))
                 .foregroundColor(Color(hex: "#F1F2F4"))
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TransportButtonStyle())
     }
 
     /// `m:ss`, or `h:mm:ss` for anything long enough to need it.
@@ -412,6 +419,24 @@ struct NowPlayingCardView: View {
         return h > 0
             ? String(format: "%d:%02d:%02d", h, m, s)
             : String(format: "%d:%02d", m, s)
+    }
+}
+
+/// A transport button: its whole slot takes the click, not just the glyph,
+/// and the glyph dips while pressed, so a press that landed shows it did
+/// before the player answers.
+private struct TransportButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let reach = NowPlayingCardView.transportReach
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.86 : 1)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+            .frame(width: NowPlayingCardView.transportSlot.width,
+                   height: NowPlayingCardView.transportSlot.height)
+            .padding(.vertical, reach)
+            .contentShape(Rectangle())
+            .padding(.vertical, -reach)
     }
 }
 #endif

@@ -216,6 +216,15 @@ const composer = h("div", { class: "composer" },
   h("div", { class: "composer-buttons" },
     h("button", { class: "composer-cancel", text: t("Cancel"), onclick: () => closeComposer() }),
     saveBtn));
+// The whole card is the field, as on the Mac: a press on its label or its
+// margins puts the cursor at the end of the phrase; Cancel and Save keep theirs.
+composer.addEventListener("mousedown", (e) => {
+  const target = e.target as Element;
+  if (e.button !== 0 || target === draft || target.closest("button")) return;
+  e.preventDefault();
+  draft.focus();
+  draft.setSelectionRange(draft.value.length, draft.value.length);
+});
 draft.addEventListener("input", () => { saveBtn.disabled = draft.value.trim() === ""; });
 draft.addEventListener("keydown", (e) => {
   // Ctrl+Enter saves, Escape puts the composer away rather than the window.

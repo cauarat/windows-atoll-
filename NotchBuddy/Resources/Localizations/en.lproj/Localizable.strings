@@ -347,6 +347,9 @@
 "History" = "History";
 "Favorites" = "Favorites";
 "Memory" = "Memory";
+"Nickname (optional)" = "Nickname (optional)";
+"How it shows on the ring" = "How it shows on the ring";
+"Up to two words, shown on the ring. Empty, the ring shows the initials." = "Up to two words, shown on the ring. Empty, the ring shows the initials.";
 "New phrase" = "New phrase";
 "Write the phrase you want to keep" = "Write the phrase you want to keep";
 "Search memory…" = "Search memory…";
@@ -355,6 +358,7 @@
 "Edit" = "Edit";
 "Delete" = "Delete";
 "Write down a phrase to keep it here, then copy it whenever you need it." = "Write down a phrase to keep it here, then copy it whenever you need it.";
+"Click a phrase to copy it and paste it wherever you want. Drag it to change the order: the ring shows the first eight. Phrases are kept on this computer." = "Click a phrase to copy it and paste it wherever you want. Drag it to change the order: the ring shows the first eight. Phrases are kept on this computer.";
 "Click a phrase to copy it and paste it wherever you want. Phrases are kept on this computer." = "Click a phrase to copy it and paste it wherever you want. Phrases are kept on this computer.";
 "Keep" = "Keep";
 "Copy" = "Copy";

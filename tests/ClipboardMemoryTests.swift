@@ -78,10 +78,44 @@ enum ClipboardMemoryTests {
         check(hello.matches("catraca") && hello.matches("") && !hello.matches("boleto"),
               "search reads the whole phrase, whatever the case")
 
+        print("\nA nickname, and the initials without one")
+        for c in cases("nicknames") {
+            let typed = c["typed"] as? String ?? ""
+            let want = c["expect"] as? String
+            check(ClipboardMemory.cleanedNickname(typed) == want, "\(typed.debugDescription) → \(want.debugDescription)")
+        }
+        for c in cases("initials") {
+            let text = c["text"] as? String ?? ""
+            let want = c["expect"] as? String
+            check(ClipboardMemory.initials(of: text) == want, "\(text.debugDescription) → \(want.debugDescription)")
+        }
+        let named = ClipboardMemory.adding("Bom dia, saúde e paz!", nickname: " Bom  dia ", to: [])?.first
+        check(named?.nickname == "Bom dia" && named?.badge == "Bom dia", "a nickname is kept, and is what the fan shows")
+        check(named.map { ClipboardMemory.editing($0.id, to: $0.text, in: [$0])?.first?.nickname } == .some(nil),
+              "an edit with the nickname emptied lets it go")
+        check(phrases(["Segue o link"])[0].badge == "SL", "with no nickname, the fan shows the initials")
+        check(named?.matches("bom dia") == true, "search reads the nickname too")
+
+        print("\nA phrase dragged to another place")
+        for c in cases("moving") {
+            let list = phrases(c["list"] as? [String] ?? [])
+            let at = c["at"] as? Int ?? 0
+            let to = c["to"] as? Int ?? 0
+            let got = ClipboardMemory.moving(list[at].id, to: to, in: list)?.map(\.text)
+            check(got == c["expect"] as? [String], "\(list.map(\.text)), #\(at) → \(to) → \(String(describing: c["expect"]))")
+        }
+        check(ClipboardMemory.moving(UUID(), to: 0, in: ab) == nil, "a phrase that is gone is not moved")
+        let stored = MemoryPhrase(id: UUID(), text: "Boa tarde, saúde", savedAt: Date(), nickname: "Boa tarde,")
+        check(stored.badge == "Boa tarde", "a nickname kept with a comma shows without it")
+
         print("\nOn disk")
         let saved = phrases(["Bom dia!", "Até logo."])
         let decoded = (try? JSONEncoder().encode(saved)).flatMap { try? JSONDecoder().decode([MemoryPhrase].self, from: $0) }
         check(decoded == saved, "the memory reads back as it was written")
+        let old = #"[{"id":"7C9E6679-7425-40DE-944B-E07FC1F90AE7","text":"Oi","savedAt":0}]"#
+        let fromBefore = try? JSONDecoder().decode([MemoryPhrase].self, from: Data(old.utf8))
+        check(fromBefore?.first?.nickname == nil && fromBefore?.first?.text == "Oi",
+              "a memory from before nicknames still reads")
 
         print("")
         if failures == 0 {

@@ -31,6 +31,12 @@ pub const FAN_GAP: f64 = 22.0;
 pub const FAN_ITEM_SIZE: f64 = 44.0;
 pub const FAN_ITEM_GAP: f64 = 12.0;
 pub const FAN_ARC_MAX: usize = 9;
+/// A phrase on the Clipboard's fan is a pill with its nickname or initials,
+/// as wide as the longest one needs within these bounds.
+pub const PHRASE_PILL_HEIGHT: f64 = 30.0;
+pub const PHRASE_PILL_MIN_WIDTH: f64 = 52.0;
+pub const PHRASE_PILL_MAX_WIDTH: f64 = 104.0;
+pub const PHRASE_PILL_PADDING: f64 = 26.0;
 
 /// A press released this fast without aiming leaves the ring open for a click.
 pub const QUICK_PRESS: f64 = 0.30;
@@ -101,6 +107,10 @@ mod tests {
                 "fanItemSize" => number(FAN_ITEM_SIZE),
                 "fanItemGap" => number(FAN_ITEM_GAP),
                 "fanArcMax" => assert_eq!(FAN_ARC_MAX.to_string(), value),
+                "phrasePillHeight" => number(PHRASE_PILL_HEIGHT),
+                "phrasePillMinWidth" => number(PHRASE_PILL_MIN_WIDTH),
+                "phrasePillMaxWidth" => number(PHRASE_PILL_MAX_WIDTH),
+                "phrasePillPadding" => number(PHRASE_PILL_PADDING),
                 "quickPress" => number(QUICK_PRESS),
                 "doublePress" => number(DOUBLE_PRESS),
                 "fanDwell" => number(FAN_DWELL),
@@ -122,6 +132,6 @@ mod tests {
                 _ => seen -= 1,
             }
         }
-        assert_eq!(seen, 34, "every number the Mac lists is a number Rust has");
+        assert_eq!(seen, 38, "every number the Mac lists is a number Rust has");
     }
 }
