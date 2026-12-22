@@ -113,6 +113,14 @@ final class IslandWindowController: NSWindowController {
     /// Where `simulateCarry` says the pointer is. Nil — the real pointer — but
     /// for that.
     private var simulatedMouse: NSPoint?
+    /// Whether it says ⌥ is held.
+    private var simulatedOption = false
+    /// ⌥ during a carry makes a second island. See `IslandMitosis`.
+    private let mitosis = IslandMitosis()
+    /// The map of the displays that comes up beside an island just put down.
+    let displayChip = IslandDisplayChip()
+    /// The display the other half is on, while a carry is split.
+    var splitHome: NSScreen? { mitosis.splitHome }
 
     // Window attach drag (M8)
     private var attachDragStart: NSPoint? = nil
@@ -499,6 +507,18 @@ final class IslandWindowController: NSWindowController {
         return true
     }
 
+    /// A right-click anywhere the island can be picked up by, a tab's own slots
+    /// aside, offers the displays it can be on.
+    private func rightClick(at local: CGPoint) -> Bool {
+        if tabRightClick(at: local) { return true }
+        guard !grab.isActive, canGrab(at: local), let screen = window?.screen else { return false }
+        hoverTimer?.cancel()
+        botHoverTimer?.cancel()
+        displayChip.hide()
+        IslandDisplayMenu.show(for: screen)
+        return true
+    }
+
     /// Every drag event of such a press: past the threshold the button lifts
     /// and follows the pointer along the column, the others stepping aside.
     private func tabDragMoved(_ press: (slot: Int, at: CGPoint)) {
@@ -554,7 +574,7 @@ final class IslandWindowController: NSWindowController {
     /// Whether a press at `local` — panel coordinates, AppKit y-up — can pick
     /// the island up.
     private func canGrab(at local: CGPoint) -> Bool {
-        guard state.isEnabled, fsm.state != .coucou, !inAttachDrag else { return false }
+        guard state.isEnabled, fsm.state != .coucou, !inAttachDrag, !mitosis.isGoingHome else { return false }
         guard let panel = window as? IslandPanel else { return false }
         let island = panel.currentIslandFrame(nw: notchW, nh: notchH)
         // Island-local, y-down, like `IslandGrab`.
@@ -590,6 +610,8 @@ final class IslandWindowController: NSWindowController {
         state.holdingUntil = nil
         carriedFrom = currentScreenKey
         state.islandCarried = true
+        displayChip.hide()
+        mitosis.lifted(from: carriedFrom)
 
         let mouse = simulatedMouse ?? NSEvent.mouseLocation
         carryPoint = CGPoint(x: mouse.x - panel.frame.minX, y: mouse.y - panel.frame.minY)
@@ -641,7 +663,7 @@ final class IslandWindowController: NSWindowController {
         fsm.mouseLeft()
         fsm.cancelTimers()
 
-        if let screen = screenUnder(mouse) { showZones(on: screen, mouse: mouse) }
+        aim(mouse)
         // Out of hiding, the reveal has peeked already — or stayed quiet, as
         // `silentNextReveal` asked, and spent the flag doing it.
         if !wasHidden && !silentNextReveal { SoundEngine.shared.play("peek") }
@@ -652,8 +674,22 @@ final class IslandWindowController: NSWindowController {
     /// under it lights up.
     private func carry(_ mouse: NSPoint) {
         guard let panel = window as? IslandPanel else { return }
+        // Escape gives up on it, as it does on any drag. Asked rather than
+        // listened for: the app being dragged over has the keyboard.
+        if simulatedMouse == nil, CGEventSource.keyState(.combinedSessionState, key: 53) {
+            grab.cancel()
+            appendAppLog("island.log", "carry given up")
+            goHome()
+            return
+        }
         panel.setFrameOrigin(NSPoint(x: mouse.x - carryPoint.x, y: mouse.y - carryPoint.y))
-        if let screen = screenUnder(mouse) { showZones(on: screen, mouse: mouse) }
+        aim(mouse)
+
+        // Over a display that cannot take it, a copy is a little see-through.
+        let alpha: CGFloat = mitosis.isStray ? 0.7 : 1
+        if abs(panel.alphaValue - alpha) > 0.01 {
+            panel.alphaValue += (alpha - panel.alphaValue) * 0.25
+        }
 
         // Mochi's eyes, which pollFrame would have kept current. Only on a
         // real change: each write redraws the island.
@@ -663,6 +699,30 @@ final class IslandWindowController: NSWindowController {
             if abs(x - state.islandScreenMinX) > 1 { state.islandScreenMinX = x }
             if abs(y - state.islandScreenMinY) > 1 { state.islandScreenMinY = y }
         }
+    }
+
+    /// What is under the pointer: the zones of a display the island can be put
+    /// down on, and what ⌥ does there.
+    private func aim(_ mouse: NSPoint) {
+        guard let screen = screenUnder(mouse) else { return }
+        let option = simulatedMouse != nil ? simulatedOption : NSEvent.modifierFlags.contains(.option)
+        if mitosis.carrying(over: screen, option: option) {
+            let wereUp = zonesUp
+            zonesUp = true
+            showZones(on: screen, mouse: mouse)
+            if !wereUp { mitosis.raise() }
+        } else {
+            hideZones()
+            carry(as: nil)
+        }
+    }
+
+    private var zonesUp = false
+
+    private func hideZones() {
+        guard zonesUp else { return }
+        zonesUp = false
+        dropZones.hide()
     }
 
     /// The screen the pointer is on, top row included — where the notch is.
@@ -692,12 +752,15 @@ final class IslandWindowController: NSWindowController {
            }) {
             form = .tab
         }
-        if state.islandPlacement.carriedForm != form {
-            withAnimation(IslandMotion.open) {
-                var p = state.islandPlacement
-                p.carriedForm = form
-                state.islandPlacement = p
-            }
+        carry(as: form)
+    }
+
+    private func carry(as form: IslandAnchor.Form?) {
+        guard state.islandPlacement.carriedForm != form else { return }
+        withAnimation(IslandMotion.open) {
+            var p = state.islandPlacement
+            p.carriedForm = form
+            state.islandPlacement = p
         }
     }
 
@@ -705,14 +768,22 @@ final class IslandWindowController: NSWindowController {
     /// it there.
     private func drop() {
         guard let panel = window as? IslandPanel else { return }
-        dropZones.hide()
+        hideZones()
         let mouse = simulatedMouse ?? NSEvent.mouseLocation
         guard let screen = screenUnder(mouse) ?? panel.screen ?? NSScreen.main,
               let key = IslandDisplays.key(for: screen) else {
+            mitosis.ended()
+            panel.alphaValue = 1
             state.islandCarried = false
             reposition()
             return
         }
+        let release = mitosis.release(over: screen)
+        guard release != .goHome else {
+            goHome()
+            return
+        }
+        panel.alphaValue = 1
         let f = screen.frame
         let geometry = Self.screenGeometry(for: screen)
         let (size, work) = Self.layout(of: screen)
@@ -731,18 +802,110 @@ final class IslandWindowController: NSWindowController {
         state.islandPositions[key] = position
         land(on: screen, position: position, from: now)
 
-        // Dropped on a display outside the choice: the drop wins.
+        // Dropped on a display outside the choice: the drop wins. A copy adds
+        // its display to the ones that had an island already.
         let keys = IslandDisplays.attached().map(\.key)
-        let after = IslandDisplays.afterDrop(
-            mode: state.islandDisplayMode, selection: state.displaySelection,
-            keys: keys, origin: carriedFrom, target: key)
-        if after.selection != state.displaySelection { state.displaySelection = after.selection }
-        if after.mode != state.islandDisplayMode { state.islandDisplayMode = after.mode }
+        state.chooseDisplays(release == .duplicate
+            ? IslandDisplays.duplicating(
+                onto: key, origin: carriedFrom, mode: state.islandDisplayMode,
+                selection: state.displaySelection, keys: keys)
+            : IslandDisplays.afterDrop(
+                mode: state.islandDisplayMode, selection: state.displaySelection,
+                keys: keys, origin: carriedFrom, target: key))
         carriedFrom = nil
+        mitosis.ended()
+        if release == .duplicate {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
+                MainActor.assumeIsolated { self?.kick() }
+            }
+        }
+        // Once it has settled, which displays it is on — one click each.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.grab.isActive, self.state.isEnabled, self.state.mode != .expanded,
+                      let screen = IslandDisplays.attached().first(where: { $0.key == key })?.screen else { return }
+                self.displayChip.show(on: screen)
+            }
+        }
 
         hoverGate.afterDrop()
         SoundEngine.shared.play("approve")
-        appendAppLog("island.log", "dropped on \(key) at \(position)")
+        appendAppLog("island.log", "\(release == .duplicate ? "duplicated" : "dropped") on \(key) at \(position)")
+    }
+
+    /// Let go where a copy cannot land, or given up on: the island flies back
+    /// to where it was picked up. The live one is moved there out of sight and
+    /// takes over from the flight as it arrives.
+    private func goHome() {
+        guard let panel = window as? IslandPanel else { return }
+        hideZones()
+        guard let from = islandScreenFrame(),
+              let home = IslandDisplays.attached().first(where: { $0.key == carriedFrom })?.screen else {
+            putBack()
+            return
+        }
+        carriedFrom = nil
+        panel.ignoresMouseEvents = true
+        let settle: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            var p = self.state.islandPlacement
+            p.carriedCentre = nil
+            p.carriedForm = nil
+            self.publish(p)
+            self.state.islandCarried = false
+            self.move(to: home)
+        }
+        let arrived: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            panel.alphaValue = 1
+            AppDelegate.shared?.refreshIslands()
+            self.hoverGate.afterDrop()
+            if !self.fsm.alwaysVisible { self.fsm.mouseLeft() }
+            self.kick()
+            self.deliverPending()
+        }
+        guard !mitosis.reduceMotion else {
+            settle()
+            mitosis.goHome(from: from, to: home, then: arrived)
+            return
+        }
+        mitosis.goHome(from: from, to: home, then: arrived)
+        // A turn later, so the flight is drawn before what it replaces is gone.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.mitosis.isGoingHome else { return }
+                panel.alphaValue = 0
+                settle()
+            }
+        }
+    }
+
+    /// A card that arrived mid-carry waited for the island to be put down.
+    private func deliverPending() {
+        guard let view = pendingNotifyView else { return }
+        pendingNotifyView = nil
+        notify(view)
+    }
+
+    /// The jolt of the neck snapping, or of the two becoming one: wider, then
+    /// taller, then still.
+    private func kick() {
+        guard !mitosis.reduceMotion, let panel = window as? IslandPanel,
+              let view = panel.contentView, let layer = view.layer else { return }
+        let island = panel.currentIslandFrame(nw: notchW, nh: notchH)
+        // Around the island, which is only ever a corner of the panel.
+        let dx = island.midX - layer.bounds.width * layer.anchorPoint.x
+        let dy = island.midY - layer.bounds.height * layer.anchorPoint.y
+        func about(_ sx: CGFloat, _ sy: CGFloat) -> NSValue {
+            let t = CATransform3DMakeTranslation(dx, dy, 0)
+            return NSValue(caTransform3D: CATransform3DTranslate(CATransform3DScale(t, sx, sy, 1), -dx, -dy, 0))
+        }
+        let a = CAKeyframeAnimation(keyPath: "transform")
+        a.values = [about(1, 1), about(1.07, 0.92), about(0.95, 1.08), about(1.02, 0.98), about(1, 1)]
+        a.keyTimes = [0, 0.3, 0.44, 0.66, 1]
+        a.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 4)
+        a.duration = 0.6
+        layer.add(a, forKey: "kick")
     }
 
     /// Puts a carried island down at `position` on `screen`, gliding it from
@@ -778,37 +941,39 @@ final class IslandWindowController: NSWindowController {
                 self.state.islandCarried = false
                 // Nothing touched the hide countdown while it was carried.
                 if !self.fsm.alwaysVisible { self.fsm.mouseLeft() }
-                // A card that arrived mid-carry waited for it to land.
-                if let view = self.pendingNotifyView {
-                    self.pendingNotifyView = nil
-                    self.notify(view)
-                }
+                self.deliverPending()
             }
         }
     }
 
     /// Carries the island along `spec` — "x,y;x,y;…" in global AppKit points —
-    /// and lets go at the last point, from `NOTCHY_SIMULATE_DRAG`.
+    /// and lets go at the last point, from `NOTCHY_SIMULATE_DRAG`. "x,y,a" has
+    /// ⌥ held at that point.
     ///
     /// Nothing on a build machine can move the mouse, and the zones, the tab a
     /// side turns the island into and the landing are only there mid-carry. Each
     /// point is held 0.8 s, the last 4 s, so a screenshot can catch it.
     func simulateCarry(_ spec: String) {
-        let points: [NSPoint] = spec.split(separator: ";").compactMap { pair in
-            let xy = pair.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-            return xy.count == 2 ? NSPoint(x: xy[0], y: xy[1]) : nil
+        let steps: [(at: NSPoint, option: Bool)] = spec.split(separator: ";").compactMap { step in
+            let parts = step.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let xy = parts.prefix(2).compactMap(Double.init)
+            return xy.count == 2 ? (NSPoint(x: xy[0], y: xy[1]), parts.last == "a") : nil
         }
-        guard let first = points.first else { return }
+        guard let first = steps.first?.at else { return }
         simulatedMouse = first
+        simulatedOption = steps[0].option
         grab.press(at: first)
         guard grab.move(to: NSPoint(x: first.x + IslandGrab.threshold + 1, y: first.y)) == .lift else { return }
         lift()
-        for (i, point) in points.dropFirst().enumerated() {
+        for (i, step) in steps.dropFirst().enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8 * Double(i + 1)) { [weak self] in
-                MainActor.assumeIsolated { self?.simulatedMouse = point }
+                MainActor.assumeIsolated {
+                    self?.simulatedMouse = step.at
+                    self?.simulatedOption = step.option
+                }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8 * Double(points.count - 1) + 4) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8 * Double(steps.count - 1) + 4) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.grab.release() == .drop else { return }
                 self.drop()
@@ -820,9 +985,16 @@ final class IslandWindowController: NSWindowController {
     /// A carry that cannot finish — the island switched off under it: it goes
     /// back where it was. A display change does not end one (`move(to:)`).
     private func abandonCarry() {
-        guard grab.isCarrying else { return }
+        displayChip.hide()
+        guard grab.isCarrying || mitosis.isGoingHome else { return }
         grab.cancel()
-        dropZones.hide()
+        putBack()
+    }
+
+    private func putBack() {
+        mitosis.ended()
+        window?.alphaValue = 1
+        hideZones()
         var p = state.islandPlacement
         p.carriedCentre = nil
         p.carriedForm = nil
@@ -832,8 +1004,13 @@ final class IslandWindowController: NSWindowController {
         reposition()
     }
 
+    /// Displays came, went or moved.
+    func displaysChanged() { mitosis.displaysChanged() }
+
     private func setupPanel(screen: NSScreen) {
         guard let panel = window as? IslandPanel else { return }
+        mitosis.hand = { [weak self] in self?.islandScreenFrame() ?? .zero }
+        mitosis.kick = { [weak self] in self?.kick() }
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
@@ -847,6 +1024,7 @@ final class IslandWindowController: NSWindowController {
         // inside a common superview, rather than embedding one inside the other.
         let container = NSView(frame: NSRect(origin: .zero, size: contentSize))
         container.autoresizingMask = [.width, .height]
+        container.wantsLayer = true
 
         let hosting = NSHostingView(rootView: Localizing { IslandRootView().environmentObject(AppState.shared) })
         hosting.frame = NSRect(origin: .zero, size: contentSize)
@@ -1187,6 +1365,8 @@ final class IslandWindowController: NSWindowController {
             carry(simulatedMouse ?? mouse)
             return
         }
+        // On its way home, or with its menu open, it answers to no pointer.
+        if mitosis.isGoingHome || IslandDisplayMenu.isOpen { return }
 
         // The tab grew or shrank — something pinned, a cue come or gone: the
         // panel is placed again for its new height, and so are the copies on
@@ -1490,8 +1670,8 @@ final class IslandWindowController: NSWindowController {
     }
 
     /// Whether the island may not move between displays right now: a card is
-    /// open, or it is in the hand.
-    var isLocked: Bool { state.mode == .expanded || grab.isActive }
+    /// open, it is in the hand, or there are two of it.
+    var isLocked: Bool { state.mode == .expanded || grab.isActive || mitosis.holdsIsland }
 
     private func scheduleLoveTimer() {
         botHoverTimer?.cancel()
@@ -1688,7 +1868,7 @@ final class IslandWindowController: NSWindowController {
         guard !state.viewHoldsIslandOpen else { return }
         // In the hand, the island waits to be put down; the card is delivered
         // when it lands.
-        if grab.isCarrying {
+        if grab.isCarrying || mitosis.isGoingHome {
             pendingNotifyView = view
             return
         }
@@ -1717,7 +1897,7 @@ final class IslandWindowController: NSWindowController {
     func expand(to view: IslandView) {
         guard state.isEnabled else { return }
         // Nothing opens out of the hand that is carrying it.
-        if grab.isCarrying {
+        if grab.isCarrying || mitosis.isGoingHome {
             pendingNotifyView = view
             return
         }
@@ -2031,7 +2211,7 @@ final class IslandWindowController: NSWindowController {
             // tab's slot it takes the slot off, and the press is spent.
             let spent = MainActor.assumeIsolated { () -> Bool in
                 event.modifierFlags.contains(.control) && event.window === self.window
-                    && self.tabRightClick(at: event.locationInWindow)
+                    && self.rightClick(at: event.locationInWindow)
             }
             if spent { return nil }
             MainActor.assumeIsolated {
@@ -2088,7 +2268,7 @@ final class IslandWindowController: NSWindowController {
             // here: `assumeIsolated` hands back only what is Sendable, and an
             // `NSEvent?` is not.
             let taken = MainActor.assumeIsolated { () -> Bool in
-                event.window === self.window && self.tabRightClick(at: event.locationInWindow)
+                event.window === self.window && self.rightClick(at: event.locationInWindow)
             }
             return taken ? nil : event
         }
@@ -2177,6 +2357,8 @@ final class IslandWindowController: NSWindowController {
             Task { @MainActor in
                 guard let self else { return }
                 if self.finishTabDrag() { return }
+                // A simulated carry is not the real mouse's to let go of.
+                guard self.simulatedMouse == nil else { return }
                 if self.grab.release() == .drop { self.drop() }
             }
             finishDrag()

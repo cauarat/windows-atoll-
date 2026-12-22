@@ -961,3 +961,171 @@ drop	custom	gone#1	builtin#1	samsung#1	custom	gone#1,samsung#1
 drop	custom	gone#1	builtin#1	builtin#1	custom	builtin#1,gone#1
 drop	custom	gone#1	samsung#1	samsung#2	custom	gone#1,samsung#2
 drop	custom	gone#1	-	samsung#2	custom	gone#1,samsung#2
+toggle	cursor	-	builtin#1	custom	samsung#1,samsung#2
+toggle	cursor	-	samsung#1	custom	builtin#1,samsung#2
+toggle	cursor	-	samsung#2	custom	builtin#1,samsung#1
+duplicate	cursor	-	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	cursor	-	builtin#1	builtin#1	builtin#1	cursor	-
+duplicate	cursor	-	samsung#1	samsung#2	samsung#1	custom	samsung#1,samsung#2
+duplicate	cursor	-	-	samsung#2	-	custom	samsung#2
+toggle	cursor	builtin#1	builtin#1	custom	samsung#1,samsung#2
+toggle	cursor	builtin#1	samsung#1	custom	builtin#1,samsung#2
+toggle	cursor	builtin#1	samsung#2	custom	builtin#1,samsung#1
+duplicate	cursor	builtin#1	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	cursor	builtin#1	builtin#1	builtin#1	builtin#1	cursor	builtin#1
+duplicate	cursor	builtin#1	samsung#1	samsung#2	samsung#1	custom	samsung#1,samsung#2
+duplicate	cursor	builtin#1	-	samsung#2	-	custom	samsung#2
+toggle	cursor	samsung#2	builtin#1	custom	samsung#1,samsung#2
+toggle	cursor	samsung#2	samsung#1	custom	builtin#1,samsung#2
+toggle	cursor	samsung#2	samsung#2	custom	builtin#1,samsung#1
+duplicate	cursor	samsung#2	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	cursor	samsung#2	builtin#1	builtin#1	builtin#1	cursor	samsung#2
+duplicate	cursor	samsung#2	samsung#1	samsung#2	samsung#1	custom	samsung#1,samsung#2
+duplicate	cursor	samsung#2	-	samsung#2	-	custom	samsung#2
+toggle	cursor	samsung	builtin#1	custom	samsung#1,samsung#2
+toggle	cursor	samsung	samsung#1	custom	builtin#1,samsung#2
+toggle	cursor	samsung	samsung#2	custom	builtin#1,samsung#1
+duplicate	cursor	samsung	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	cursor	samsung	builtin#1	builtin#1	builtin#1	cursor	samsung
+duplicate	cursor	samsung	samsung#1	samsung#2	samsung#1	custom	samsung#1,samsung#2
+duplicate	cursor	samsung	-	samsung#2	-	custom	samsung#2
+toggle	cursor	builtin#1,samsung#2	builtin#1	custom	samsung#1,samsung#2
+toggle	cursor	builtin#1,samsung#2	samsung#1	custom	builtin#1,samsung#2
+toggle	cursor	builtin#1,samsung#2	samsung#2	custom	builtin#1,samsung#1
+duplicate	cursor	builtin#1,samsung#2	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	cursor	builtin#1,samsung#2	builtin#1	builtin#1	builtin#1	cursor	builtin#1,samsung#2
+duplicate	cursor	builtin#1,samsung#2	samsung#1	samsung#2	samsung#1	custom	samsung#1,samsung#2
+duplicate	cursor	builtin#1,samsung#2	-	samsung#2	-	custom	samsung#2
+toggle	cursor	gone#1	builtin#1	custom	samsung#1,samsung#2
+toggle	cursor	gone#1	samsung#1	custom	builtin#1,samsung#2
+toggle	cursor	gone#1	samsung#2	custom	builtin#1,samsung#1
+duplicate	cursor	gone#1	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	cursor	gone#1	builtin#1	builtin#1	builtin#1	cursor	gone#1
+duplicate	cursor	gone#1	samsung#1	samsung#2	samsung#1	custom	samsung#1,samsung#2
+duplicate	cursor	gone#1	-	samsung#2	-	custom	samsung#2
+toggle	all	-	builtin#1	custom	samsung#1,samsung#2
+toggle	all	-	samsung#1	custom	builtin#1,samsung#2
+toggle	all	-	samsung#2	custom	builtin#1,samsung#1
+duplicate	all	-	builtin#1	samsung#1	builtin#1,samsung#1,samsung#2	all	-
+duplicate	all	-	builtin#1	builtin#1	builtin#1,samsung#1,samsung#2	all	-
+duplicate	all	-	samsung#1	samsung#2	builtin#1,samsung#1,samsung#2	all	-
+duplicate	all	-	-	samsung#2	builtin#1,samsung#1,samsung#2	all	-
+toggle	all	builtin#1	builtin#1	custom	samsung#1,samsung#2
+toggle	all	builtin#1	samsung#1	custom	builtin#1,samsung#2
+toggle	all	builtin#1	samsung#2	custom	builtin#1,samsung#1
+duplicate	all	builtin#1	builtin#1	samsung#1	builtin#1,samsung#1,samsung#2	all	builtin#1
+duplicate	all	builtin#1	builtin#1	builtin#1	builtin#1,samsung#1,samsung#2	all	builtin#1
+duplicate	all	builtin#1	samsung#1	samsung#2	builtin#1,samsung#1,samsung#2	all	builtin#1
+duplicate	all	builtin#1	-	samsung#2	builtin#1,samsung#1,samsung#2	all	builtin#1
+toggle	all	samsung#2	builtin#1	custom	samsung#1,samsung#2
+toggle	all	samsung#2	samsung#1	custom	builtin#1,samsung#2
+toggle	all	samsung#2	samsung#2	custom	builtin#1,samsung#1
+duplicate	all	samsung#2	builtin#1	samsung#1	builtin#1,samsung#1,samsung#2	all	samsung#2
+duplicate	all	samsung#2	builtin#1	builtin#1	builtin#1,samsung#1,samsung#2	all	samsung#2
+duplicate	all	samsung#2	samsung#1	samsung#2	builtin#1,samsung#1,samsung#2	all	samsung#2
+duplicate	all	samsung#2	-	samsung#2	builtin#1,samsung#1,samsung#2	all	samsung#2
+toggle	all	samsung	builtin#1	custom	samsung#1,samsung#2
+toggle	all	samsung	samsung#1	custom	builtin#1,samsung#2
+toggle	all	samsung	samsung#2	custom	builtin#1,samsung#1
+duplicate	all	samsung	builtin#1	samsung#1	builtin#1,samsung#1,samsung#2	all	samsung
+duplicate	all	samsung	builtin#1	builtin#1	builtin#1,samsung#1,samsung#2	all	samsung
+duplicate	all	samsung	samsung#1	samsung#2	builtin#1,samsung#1,samsung#2	all	samsung
+duplicate	all	samsung	-	samsung#2	builtin#1,samsung#1,samsung#2	all	samsung
+toggle	all	builtin#1,samsung#2	builtin#1	custom	samsung#1,samsung#2
+toggle	all	builtin#1,samsung#2	samsung#1	custom	builtin#1,samsung#2
+toggle	all	builtin#1,samsung#2	samsung#2	custom	builtin#1,samsung#1
+duplicate	all	builtin#1,samsung#2	builtin#1	samsung#1	builtin#1,samsung#1,samsung#2	all	builtin#1,samsung#2
+duplicate	all	builtin#1,samsung#2	builtin#1	builtin#1	builtin#1,samsung#1,samsung#2	all	builtin#1,samsung#2
+duplicate	all	builtin#1,samsung#2	samsung#1	samsung#2	builtin#1,samsung#1,samsung#2	all	builtin#1,samsung#2
+duplicate	all	builtin#1,samsung#2	-	samsung#2	builtin#1,samsung#1,samsung#2	all	builtin#1,samsung#2
+toggle	all	gone#1	builtin#1	custom	samsung#1,samsung#2
+toggle	all	gone#1	samsung#1	custom	builtin#1,samsung#2
+toggle	all	gone#1	samsung#2	custom	builtin#1,samsung#1
+duplicate	all	gone#1	builtin#1	samsung#1	builtin#1,samsung#1,samsung#2	all	gone#1
+duplicate	all	gone#1	builtin#1	builtin#1	builtin#1,samsung#1,samsung#2	all	gone#1
+duplicate	all	gone#1	samsung#1	samsung#2	builtin#1,samsung#1,samsung#2	all	gone#1
+duplicate	all	gone#1	-	samsung#2	builtin#1,samsung#1,samsung#2	all	gone#1
+toggle	main	-	builtin#1	main	-
+toggle	main	-	samsung#1	custom	builtin#1,samsung#1
+toggle	main	-	samsung#2	custom	builtin#1,samsung#2
+duplicate	main	-	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	main	-	builtin#1	builtin#1	builtin#1	main	-
+duplicate	main	-	samsung#1	samsung#2	builtin#1,samsung#1	all	builtin#1,samsung#1,samsung#2
+duplicate	main	-	-	samsung#2	builtin#1	custom	builtin#1,samsung#2
+toggle	main	builtin#1	builtin#1	main	builtin#1
+toggle	main	builtin#1	samsung#1	custom	builtin#1,samsung#1
+toggle	main	builtin#1	samsung#2	custom	builtin#1,samsung#2
+duplicate	main	builtin#1	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	main	builtin#1	builtin#1	builtin#1	builtin#1	main	builtin#1
+duplicate	main	builtin#1	samsung#1	samsung#2	builtin#1,samsung#1	all	builtin#1,samsung#1,samsung#2
+duplicate	main	builtin#1	-	samsung#2	builtin#1	custom	builtin#1,samsung#2
+toggle	main	samsung#2	builtin#1	main	samsung#2
+toggle	main	samsung#2	samsung#1	custom	builtin#1,samsung#1
+toggle	main	samsung#2	samsung#2	custom	builtin#1,samsung#2
+duplicate	main	samsung#2	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	main	samsung#2	builtin#1	builtin#1	builtin#1	main	samsung#2
+duplicate	main	samsung#2	samsung#1	samsung#2	builtin#1,samsung#1	all	builtin#1,samsung#1,samsung#2
+duplicate	main	samsung#2	-	samsung#2	builtin#1	custom	builtin#1,samsung#2
+toggle	main	samsung	builtin#1	main	samsung
+toggle	main	samsung	samsung#1	custom	builtin#1,samsung#1
+toggle	main	samsung	samsung#2	custom	builtin#1,samsung#2
+duplicate	main	samsung	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	main	samsung	builtin#1	builtin#1	builtin#1	main	samsung
+duplicate	main	samsung	samsung#1	samsung#2	builtin#1,samsung#1	all	builtin#1,samsung#1,samsung#2
+duplicate	main	samsung	-	samsung#2	builtin#1	custom	builtin#1,samsung#2
+toggle	main	builtin#1,samsung#2	builtin#1	main	builtin#1,samsung#2
+toggle	main	builtin#1,samsung#2	samsung#1	custom	builtin#1,samsung#1
+toggle	main	builtin#1,samsung#2	samsung#2	custom	builtin#1,samsung#2
+duplicate	main	builtin#1,samsung#2	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	main	builtin#1,samsung#2	builtin#1	builtin#1	builtin#1	main	builtin#1,samsung#2
+duplicate	main	builtin#1,samsung#2	samsung#1	samsung#2	builtin#1,samsung#1	all	builtin#1,samsung#1,samsung#2
+duplicate	main	builtin#1,samsung#2	-	samsung#2	builtin#1	custom	builtin#1,samsung#2
+toggle	main	gone#1	builtin#1	main	gone#1
+toggle	main	gone#1	samsung#1	custom	builtin#1,samsung#1
+toggle	main	gone#1	samsung#2	custom	builtin#1,samsung#2
+duplicate	main	gone#1	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	main	gone#1	builtin#1	builtin#1	builtin#1	main	gone#1
+duplicate	main	gone#1	samsung#1	samsung#2	builtin#1,samsung#1	all	builtin#1,samsung#1,samsung#2
+duplicate	main	gone#1	-	samsung#2	builtin#1	custom	builtin#1,samsung#2
+toggle	custom	-	builtin#1	custom	-
+toggle	custom	-	samsung#1	custom	builtin#1,samsung#1
+toggle	custom	-	samsung#2	custom	builtin#1,samsung#2
+duplicate	custom	-	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	custom	-	builtin#1	builtin#1	builtin#1	custom	-
+duplicate	custom	-	samsung#1	samsung#2	builtin#1,samsung#1	all	builtin#1,samsung#1,samsung#2
+duplicate	custom	-	-	samsung#2	builtin#1	custom	builtin#1,samsung#2
+toggle	custom	builtin#1	builtin#1	custom	builtin#1
+toggle	custom	builtin#1	samsung#1	custom	builtin#1,samsung#1
+toggle	custom	builtin#1	samsung#2	custom	builtin#1,samsung#2
+duplicate	custom	builtin#1	builtin#1	samsung#1	builtin#1	custom	builtin#1,samsung#1
+duplicate	custom	builtin#1	builtin#1	builtin#1	builtin#1	custom	builtin#1
+duplicate	custom	builtin#1	samsung#1	samsung#2	builtin#1,samsung#1	all	builtin#1,samsung#1,samsung#2
+duplicate	custom	builtin#1	-	samsung#2	builtin#1	custom	builtin#1,samsung#2
+toggle	custom	samsung#2	builtin#1	custom	builtin#1,samsung#2
+toggle	custom	samsung#2	samsung#1	custom	samsung#1,samsung#2
+toggle	custom	samsung#2	samsung#2	custom	samsung#2
+duplicate	custom	samsung#2	builtin#1	samsung#1	builtin#1,samsung#2	all	builtin#1,samsung#1,samsung#2
+duplicate	custom	samsung#2	builtin#1	builtin#1	builtin#1,samsung#2	custom	samsung#2
+duplicate	custom	samsung#2	samsung#1	samsung#2	samsung#1,samsung#2	custom	samsung#2
+duplicate	custom	samsung#2	-	samsung#2	samsung#2	custom	samsung#2
+toggle	custom	samsung	builtin#1	all	builtin#1,samsung#1,samsung#2
+toggle	custom	samsung	samsung#1	custom	samsung#2
+toggle	custom	samsung	samsung#2	custom	samsung#1
+duplicate	custom	samsung	builtin#1	samsung#1	builtin#1,samsung#1,samsung#2	custom	samsung
+duplicate	custom	samsung	builtin#1	builtin#1	builtin#1,samsung#1,samsung#2	custom	samsung
+duplicate	custom	samsung	samsung#1	samsung#2	samsung#1,samsung#2	custom	samsung
+duplicate	custom	samsung	-	samsung#2	samsung#1,samsung#2	custom	samsung
+toggle	custom	builtin#1,samsung#2	builtin#1	custom	samsung#2
+toggle	custom	builtin#1,samsung#2	samsung#1	all	builtin#1,samsung#1,samsung#2
+toggle	custom	builtin#1,samsung#2	samsung#2	custom	builtin#1
+duplicate	custom	builtin#1,samsung#2	builtin#1	samsung#1	builtin#1,samsung#2	all	builtin#1,samsung#1,samsung#2
+duplicate	custom	builtin#1,samsung#2	builtin#1	builtin#1	builtin#1,samsung#2	custom	builtin#1,samsung#2
+duplicate	custom	builtin#1,samsung#2	samsung#1	samsung#2	builtin#1,samsung#1,samsung#2	custom	builtin#1,samsung#2
+duplicate	custom	builtin#1,samsung#2	-	samsung#2	builtin#1,samsung#2	custom	builtin#1,samsung#2
+toggle	custom	gone#1	builtin#1	custom	gone#1
+toggle	custom	gone#1	samsung#1	custom	builtin#1,gone#1,samsung#1
+toggle	custom	gone#1	samsung#2	custom	builtin#1,gone#1,samsung#2
+duplicate	custom	gone#1	builtin#1	samsung#1	builtin#1	custom	builtin#1,gone#1,samsung#1
+duplicate	custom	gone#1	builtin#1	builtin#1	builtin#1	custom	gone#1
+duplicate	custom	gone#1	samsung#1	samsung#2	builtin#1,samsung#1	all	builtin#1,gone#1,samsung#1,samsung#2
+duplicate	custom	gone#1	-	samsung#2	builtin#1	custom	builtin#1,gone#1,samsung#2

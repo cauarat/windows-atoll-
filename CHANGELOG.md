@@ -2,8 +2,10 @@
 
 ## 0.1.42 — December 22, 2026
 
-The side tab opens and closes as one piece. Whatever the card shows grows out of the tab with it and shrinks back into it, at the same pace both ways. And in season, snow gathers at the tab's foot.
+The side tab opens and closes as one piece. Whatever the card shows grows out of the tab with it and shrinks back into it, at the same pace both ways. And in season, snow gathers at the tab's foot. On the Mac you can now choose which displays have a Notchy without opening Settings: hold ⌥ while you carry it.
 
+- **A Notchy on every display you want, by hand.** Pick the island up and hold ⌥: it splits in two there and then. One half goes back to its place, and the other is yours to put anywhere on a display that has none. Let ⌥ go and the two join again. On the Mac.
+- **A map of your displays**, just after you put the island down. It shows where Notchy sits on each one; click a display to add or remove it, or click All. A right click on the island offers the same choices. On the Mac.
 - **A smoother side tab.** Opening and closing take the same time, and nothing is left hanging outside the card on the way. The buttons around the island ride its edge both ways instead of appearing on their own.
 - **Closing looks like closing.** The card's contents stay with it as it folds, rather than leaving an empty black shape to shrink.
 - **Moving between displays no longer opens it by accident.** A pointer crossing from one screen to the other used to make an island on the border open and fold again.
@@ -14,7 +16,7 @@ The side tab opens and closes as one piece. Whatever the card shows grows out of
 
 - **An island left out in the open** waits a moment under the pointer before it opens, so you can pick it up first.
 - **Opening is lighter on the Mac.** Reading the volume, finding the music app's name and starting the opening sound no longer hold up the first frames, and the player's volume slider now follows the keyboard's volume keys.
-- **On Windows and Linux** the tab, the fold, the carry and the snow are the Mac's. Nicknames and reordering for saved phrases, and the Clipboard icon's click, are still to come there.
+- **On Windows and Linux** the tab, the fold, the carry and the snow are the Mac's. Splitting the island with ⌥ and the map of displays, nicknames and reordering for saved phrases, and the Clipboard icon's click are still to come there; which displays have a Notchy is chosen in Settings.
 
 ## 0.1.41 — December 21, 2026
 
