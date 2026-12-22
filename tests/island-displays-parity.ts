@@ -13,7 +13,8 @@
 
 import { readFileSync } from "node:fs";
 import {
-  MODES, afterDrop, labels, matches, migratedMode, plan, pointerIsOn, position,
+  MODES, afterDrop, duplicating, labels, matches, migratedMode, occupied, plan, pointerIsOn, position,
+  toggling,
   type DisplayInfo, type Mode, type Point,
 } from "../windows/src/core/displays.ts";
 
@@ -130,6 +131,35 @@ for (const [, mode, sel, origin, target, newMode, newSel] of rows.filter((r) => 
   }
 }
 check(dropped > 0 && dropWrong === 0, `${dropped} drops, the same as Swift's`);
+
+console.log("\nWhat the island itself changes: a tick, and a duplicate put down");
+
+let ticks = 0;
+let tickWrong = 0;
+for (const [, mode, sel, key, newMode, newSel] of rows.filter((r) => r[0] === "toggle")) {
+  const r = toggling(key, modeOf(mode), setOf(sel), keys);
+  const got = `${r.mode} ${sorted(r.selection)}`;
+  ticks++;
+  if (got !== `${newMode} ${newSel}`) {
+    tickWrong++;
+    check(false, `${mode}, ${sel}, ${key} — got ${got}, Swift says ${newMode} ${newSel}`);
+  }
+}
+check(ticks > 0 && tickWrong === 0, `${ticks} ticks, the same as Swift's`);
+
+let copies = 0;
+let copyWrong = 0;
+for (const [, mode, sel, origin, target, had, newMode, newSel] of rows.filter((r) => r[0] === "duplicate")) {
+  const from = origin === "-" ? null : origin;
+  const r = duplicating(target, from, modeOf(mode), setOf(sel), keys);
+  const got = `${sorted(occupied(keys, modeOf(mode), setOf(sel), from))} ${r.mode} ${sorted(r.selection)}`;
+  copies++;
+  if (got !== `${had} ${newMode} ${newSel}`) {
+    copyWrong++;
+    check(false, `${mode}, ${sel}, from ${origin} to ${target} — got ${got}, Swift says ${had} ${newMode} ${newSel}`);
+  }
+}
+check(copies > 0 && copyWrong === 0, `${copies} duplicates, the same as Swift's`);
 
 console.log(failures === 0 ? "\nAll good." : `\n${failures} failed.`);
 process.exit(failures === 0 ? 0 : 1);

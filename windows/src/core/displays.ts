@@ -167,6 +167,80 @@ export function plan(
   return { live, resting };
 }
 
+// ── Choosing from the island itself ───────────────────────────────────────────
+
+/**
+ * The attached displays that show a Notchy under the preference, as keys: what
+ * the island's right-click menu ticks. Following the pointer, every display can
+ * have it, so every one is ticked.
+ */
+export function shown(keys: readonly string[], mode: Mode, selection: ReadonlySet<string>): Set<string> {
+  return new Set(allowed(keys, mode, selection).map((i) => keys[i]));
+}
+
+/** Chosen displays that are not attached right now. */
+function away(keys: readonly string[], mode: Mode, selection: ReadonlySet<string>): string[] {
+  if (mode !== "custom") return [];
+  return [...selection].filter((entry) => !keys.some((k) => matches(entry, k)));
+}
+
+/**
+ * The choice after ticking or unticking `key` in that menu.
+ *
+ * It starts from what is ticked now, so unticking one display out of "every
+ * display" leaves the others. The last display cannot be unticked: Mochi always
+ * has somewhere to be. Every attached display ticked is "every display". Chosen
+ * displays that are not attached are kept.
+ */
+export function toggling(
+  key: string, mode: Mode, selection: ReadonlySet<string>, keys: readonly string[],
+): { mode: Mode; selection: Set<string> } {
+  const ticked = shown(keys, mode, selection);
+  if (ticked.has(key)) {
+    if (ticked.size <= 1) return { mode, selection: new Set(selection) };
+    ticked.delete(key);
+  } else {
+    ticked.add(key);
+  }
+  return {
+    mode: keys.every((k) => ticked.has(k)) ? "all" : "custom",
+    selection: new Set([...ticked, ...away(keys, mode, selection)]),
+  };
+}
+
+/**
+ * The displays with a Notchy on them while one is carried off `origin`: where a
+ * duplicate cannot be put down, as there is never more than one on a display.
+ * Following the pointer there is only ever the one in the hand, however many
+ * displays it may go to.
+ */
+export function occupied(
+  keys: readonly string[], mode: Mode, selection: ReadonlySet<string>, origin: string | null,
+): Set<string> {
+  const had = mode === "cursor" ? new Set<string>() : shown(keys, mode, selection);
+  if (origin != null && keys.includes(origin)) had.add(origin);
+  return had;
+}
+
+/**
+ * The choice after a duplicate was put down on `target`: the displays that had
+ * one, and that one. A display that already has one takes no other, so nothing
+ * changes. Every attached display is "every display"; chosen displays that are
+ * not attached are kept.
+ */
+export function duplicating(
+  target: string, origin: string | null, mode: Mode, selection: ReadonlySet<string>,
+  keys: readonly string[],
+): { mode: Mode; selection: Set<string> } {
+  const now = occupied(keys, mode, selection, origin);
+  if (!keys.includes(target) || now.has(target)) return { mode, selection: new Set(selection) };
+  now.add(target);
+  return {
+    mode: keys.every((k) => now.has(k)) ? "all" : "custom",
+    selection: new Set([...now, ...away(keys, mode, selection)]),
+  };
+}
+
 // ── Where on each ─────────────────────────────────────────────────────────────
 
 /** A display's own position, or the default one it has never been given. */
