@@ -48,7 +48,6 @@
 		3362F9CAF29FF096A645784D /* AppRingPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EABA2B0F4CFB6E9CD3AC46C /* AppRingPreview.swift */; };
 		3380998CD9BA3EC82F0A7DE9 /* MochiCharacter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CD852C91456C93B1F260498 /* MochiCharacter.swift */; };
 		34DE7003DBC1B235D4E89622 /* VoiceRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CF07F6BCF57257A35A22224 /* VoiceRecorder.swift */; };
-		359743152CE84B860B79BCA0 /* whatsapp-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = 911E60352EA86466BC7E49F5 /* whatsapp-bridge.js */; };
 		363365BB1662D2394EA52900 /* IslandEdgeRingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5779D2BADA4D39D88879F0A /* IslandEdgeRingView.swift */; };
 		36BCE3050A2AFCB52952982C /* Onboarding.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBBEDEC296AC560C9B657473 /* Onboarding.swift */; };
 		3835005053009F3B66F8FDC7 /* AppRingWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C01EE65D8241F21994A987C /* AppRingWindows.swift */; };
@@ -97,7 +96,6 @@
 		6F90A2678E72E72F5FE6CA95 /* AppRingWindowCensus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C61D4F6A13747086DD5ABF9 /* AppRingWindowCensus.swift */; };
 		6FC65C190ED614C664C9BC17 /* SafeWebURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2FDED98F7F6C755A72C97A3 /* SafeWebURL.swift */; };
 		730B667F6A23EAD38C91B00E /* IslandGrab.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECD81A1CB40E6CEF24DC7787 /* IslandGrab.swift */; };
-		76E9BAA1B0390A3D861948A2 /* mediaremote-adapter.pl in Resources */ = {isa = PBXBuildFile; fileRef = B8A029D72686CA1DA3C9A440 /* mediaremote-adapter.pl */; };
 		78464BB78B18A334D8A0CD52 /* InboxPhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = C774C00C92D049302661DD05 /* InboxPhoto.swift */; };
 		78BFB857689B59CFDFC6382A /* WhatsAppWebController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B08DAA351BEA6A1E92B63883 /* WhatsAppWebController.swift */; };
 		79AB3FCB4F03F45854877A53 /* MessageCopyButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 070FA25FBC0FE167AB782E9C /* MessageCopyButton.swift */; };
@@ -170,6 +168,7 @@
 		E776C7D1DE5C62EA8D4BA3E3 /* FileDropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3232F258523DD8D09B670363 /* FileDropView.swift */; };
 		E86572C2A7550803A3A683A4 /* AtoLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3E59CC3714A96AE950A110E /* AtoLogo.swift */; };
 		E96959DB6365AD6B5E772036 /* IslandSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CC2C5140EA9E37D7D702249 /* IslandSettingsView.swift */; };
+		EB90C7335A271545666C3214 /* whatsapp-bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = B34EAEA7784E01F5507ACEFF /* whatsapp-bridge.js */; };
 		EBC378F515245D4806EF9DEF /* MultipartBody.swift in Sources */ = {isa = PBXBuildFile; fileRef = B492EFC6BC92DB1BF092F7E1 /* MultipartBody.swift */; };
 		EC5D62C202870FE03F82B2EE /* MediaPlaybackState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B230B889E47DF35D5CFC1C1 /* MediaPlaybackState.swift */; };
 		EED70C72FB7FDC66530FAD74 /* EyeShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D5410078325947D5EF991A /* EyeShape.swift */; };
@@ -184,6 +183,7 @@
 		F731B675E57B8BFF7BE7298E /* Hydration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44AA44C00E60F5EA22361511 /* Hydration.swift */; };
 		F75656D6DED865E3EC391017 /* IslandSnow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B45B2BB25C21F81CE24DB22C /* IslandSnow.swift */; };
 		F78D285FBD342E4A05C4C339 /* PhoneLinkSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E4EFEBF1F1DAF690F6DD74 /* PhoneLinkSettings.swift */; };
+		F7A6E3962140D914D990FF0B /* mediaremote-adapter.pl in Resources */ = {isa = PBXBuildFile; fileRef = DBDD6F28A1AEE324E4FBB286 /* mediaremote-adapter.pl */; };
 		F923179C85844BD777AE01CC /* IslandDropZones.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A0A174EC4238B88576FA3F3 /* IslandDropZones.swift */; };
 		F9965A3D9C5340E09A7E2EDF /* MessageComposeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61DD73B6AE3C62D09F2E0BC2 /* MessageComposeView.swift */; };
 		F9A7F77E465FF2F67A116C02 /* FocusTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D95EC90DBC381292B0E98FA3 /* FocusTimer.swift */; };
@@ -311,7 +311,6 @@
 		8D3CE3617E9D336DDBA10F7A /* IslandTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandTypes.swift; sourceTree = "<group>"; };
 		8E8EE6A2734A10A0236E2F7D /* WhatsAppRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsAppRules.swift; sourceTree = "<group>"; };
 		90A055CF287E8B93A8A88EEB /* AppRingCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingCoordinator.swift; sourceTree = "<group>"; };
-		911E60352EA86466BC7E49F5 /* whatsapp-bridge.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "whatsapp-bridge.js"; sourceTree = "<group>"; };
 		92A9892865A6ABC3C6690AAF /* IslandDisplayChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandDisplayChip.swift; sourceTree = "<group>"; };
 		92FEF099C73A4A6A76CDE404 /* PhoneLinkServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLinkServices.swift; sourceTree = "<group>"; };
 		97F17825095F343165FC657D /* PhoneLinkServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLinkServer.swift; sourceTree = "<group>"; };
@@ -335,6 +334,7 @@
 		B08E17042D903B78A6D4273C /* AppRingMascots+Perform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppRingMascots+Perform.swift"; sourceTree = "<group>"; };
 		B241B043223AFBBFB7418A5E /* UploadCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadCanvasView.swift; sourceTree = "<group>"; };
 		B2FDED98F7F6C755A72C97A3 /* SafeWebURL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafeWebURL.swift; sourceTree = "<group>"; };
+		B34EAEA7784E01F5507ACEFF /* whatsapp-bridge.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "whatsapp-bridge.js"; sourceTree = "<group>"; };
 		B42A4FB2417D4D8C78027740 /* IslandSnowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandSnowView.swift; sourceTree = "<group>"; };
 		B45B2BB25C21F81CE24DB22C /* IslandSnow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandSnow.swift; sourceTree = "<group>"; };
 		B492EFC6BC92DB1BF092F7E1 /* MultipartBody.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultipartBody.swift; sourceTree = "<group>"; };
@@ -342,7 +342,6 @@
 		B66715A3FBB34ED4F6DDD491 /* HomeMessageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeMessageView.swift; sourceTree = "<group>"; };
 		B6728E54F0884F06C4B4E433 /* SettingsDefaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsDefaults.swift; sourceTree = "<group>"; };
 		B8044F4309FAD9547E68B8DB /* IslandOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandOwner.swift; sourceTree = "<group>"; };
-		B8A029D72686CA1DA3C9A440 /* mediaremote-adapter.pl */ = {isa = PBXFileReference; lastKnownFileType = text.script.perl; path = "mediaremote-adapter.pl"; sourceTree = "<group>"; };
 		B9015E80A09B25B7EF50EFFB /* IslandEdgeAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandEdgeAction.swift; sourceTree = "<group>"; };
 		BABF4D8119621FAD68DD3CB5 /* NotchSite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchSite.swift; sourceTree = "<group>"; };
 		BCBA6B4F43DF7B9193E7BB72 /* AppRingNavigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingNavigator.swift; sourceTree = "<group>"; };
@@ -371,6 +370,7 @@
 		D797CC384B5BC70D34F121BC /* ChatMarkdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMarkdown.swift; sourceTree = "<group>"; };
 		D8212018F09EA1E96FBD63CD /* IslandStateMachine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandStateMachine.swift; sourceTree = "<group>"; };
 		D95EC90DBC381292B0E98FA3 /* FocusTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusTimer.swift; sourceTree = "<group>"; };
+		DBDD6F28A1AEE324E4FBB286 /* mediaremote-adapter.pl */ = {isa = PBXFileReference; lastKnownFileType = text.script.perl; path = "mediaremote-adapter.pl"; sourceTree = "<group>"; };
 		DC100AF272EFEFC554E2F4C1 /* PhoneLinkKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLinkKeychain.swift; sourceTree = "<group>"; };
 		DDE79958795A36D78091C8B6 /* Updater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updater.swift; sourceTree = "<group>"; };
 		DE183EFC655EC9D0D734BEED /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = "pt-BR.lproj/Localizable.strings"; sourceTree = "<group>"; };
@@ -412,12 +412,12 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		00C4BC073B1E3325F35C5F4C /* mediaremote-adapter */ = {
+		0ED43C39DB5C56889EA9A043 /* third_party */ = {
 			isa = PBXGroup;
 			children = (
-				CADC2278D9CB8017FC6E733B /* bin */,
+				88885EB927B853F3EADAD840 /* mediaremote-adapter */,
 			);
-			path = "mediaremote-adapter";
+			path = third_party;
 			sourceTree = "<group>";
 		};
 		26040C7D30387F73512D09A0 /* Frameworks */ = {
@@ -613,24 +613,6 @@
 			path = App;
 			sourceTree = "<group>";
 		};
-		3C6660FA03840C3054392E83 /* third_party */ = {
-			isa = PBXGroup;
-			children = (
-				00C4BC073B1E3325F35C5F4C /* mediaremote-adapter */,
-			);
-			path = third_party;
-			sourceTree = "<group>";
-		};
-		45C3B3F07004146078BBFCCC /* display-picker-while-dragging */ = {
-			isa = PBXGroup;
-			children = (
-				AE5DBBD78ED75E76C7DC6638 /* shared */,
-				3C6660FA03840C3054392E83 /* third_party */,
-			);
-			name = "display-picker-while-dragging";
-			path = ..;
-			sourceTree = "<group>";
-		};
 		47F1DDAE3EA73AB88DB93283 /* Localizations */ = {
 			isa = PBXGroup;
 			children = (
@@ -639,12 +621,28 @@
 			path = Localizations;
 			sourceTree = "<group>";
 		};
+		5140076715EFDC7DE9D44B0B /* bin */ = {
+			isa = PBXGroup;
+			children = (
+				DBDD6F28A1AEE324E4FBB286 /* mediaremote-adapter.pl */,
+			);
+			path = bin;
+			sourceTree = "<group>";
+		};
 		6CF11AAA7898712CF6DB364A /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				A14A61070D293AB4BBA303F7 /* NotchBuddy.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		88885EB927B853F3EADAD840 /* mediaremote-adapter */ = {
+			isa = PBXGroup;
+			children = (
+				5140076715EFDC7DE9D44B0B /* bin */,
+			);
+			path = "mediaremote-adapter";
 			sourceTree = "<group>";
 		};
 		9207F9B32D9C7844F5332A31 /* PhoneLink */ = {
@@ -664,14 +662,6 @@
 			path = PhoneLink;
 			sourceTree = "<group>";
 		};
-		AE5DBBD78ED75E76C7DC6638 /* shared */ = {
-			isa = PBXGroup;
-			children = (
-				911E60352EA86466BC7E49F5 /* whatsapp-bridge.js */,
-			);
-			path = shared;
-			sourceTree = "<group>";
-		};
 		B382DF6D17081F63DA1CC08B /* Sources */ = {
 			isa = PBXGroup;
 			children = (
@@ -684,20 +674,12 @@
 			isa = PBXGroup;
 			children = (
 				506824380E9C80B9BC6DCE72 /* Assets.xcassets */,
-				45C3B3F07004146078BBFCCC /* display-picker-while-dragging */,
 				D3593DF62D69E62DA5121807 /* Resources */,
 				B382DF6D17081F63DA1CC08B /* Sources */,
+				E8982823259B13DC60C6E05D /* windows-atoll- */,
 				26040C7D30387F73512D09A0 /* Frameworks */,
 				6CF11AAA7898712CF6DB364A /* Products */,
 			);
-			sourceTree = "<group>";
-		};
-		CADC2278D9CB8017FC6E733B /* bin */ = {
-			isa = PBXGroup;
-			children = (
-				B8A029D72686CA1DA3C9A440 /* mediaremote-adapter.pl */,
-			);
-			path = bin;
 			sourceTree = "<group>";
 		};
 		D3593DF62D69E62DA5121807 /* Resources */ = {
@@ -707,6 +689,24 @@
 				47F1DDAE3EA73AB88DB93283 /* Localizations */,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		D6DE75393D9262AD149D19F4 /* shared */ = {
+			isa = PBXGroup;
+			children = (
+				B34EAEA7784E01F5507ACEFF /* whatsapp-bridge.js */,
+			);
+			path = shared;
+			sourceTree = "<group>";
+		};
+		E8982823259B13DC60C6E05D /* windows-atoll- */ = {
+			isa = PBXGroup;
+			children = (
+				D6DE75393D9262AD149D19F4 /* shared */,
+				0ED43C39DB5C56889EA9A043 /* third_party */,
+			);
+			name = "windows-atoll-";
+			path = ..;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -780,9 +780,9 @@
 			files = (
 				DCAC390FF9EC65B945A15B24 /* Assets.xcassets in Resources */,
 				42525CA8B1C87BA0C65A756B /* Localizable.strings in Resources */,
-				76E9BAA1B0390A3D861948A2 /* mediaremote-adapter.pl in Resources */,
+				F7A6E3962140D914D990FF0B /* mediaremote-adapter.pl in Resources */,
 				F06EE0A97CB77096A337AA8B /* sounds in Resources */,
-				359743152CE84B860B79BCA0 /* whatsapp-bridge.js in Resources */,
+				EB90C7335A271545666C3214 /* whatsapp-bridge.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
