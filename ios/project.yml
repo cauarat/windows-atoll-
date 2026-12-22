@@ -63,6 +63,8 @@ targets:
         group: Mochi (from the Mac)
       - path: ../NotchBuddy/Sources/App/MochiShape.swift
         group: Mochi (from the Mac)
+      - path: ../NotchBuddy/Sources/App/SendGlowMotion.swift
+        group: Mochi (from the Mac)
       - path: ../NotchBuddy/Sources/App/IslandTypes.swift
         group: Mochi (from the Mac)
       - path: ../NotchBuddy/Sources/App/IslandScreenGeometry.swift
@@ -154,6 +156,8 @@ targets:
       - path: ../NotchBuddy/Sources/App/MochiFur.swift
         group: Mochi (from the Mac)
       - path: ../NotchBuddy/Sources/App/MochiShape.swift
+        group: Mochi (from the Mac)
+      - path: ../NotchBuddy/Sources/App/SendGlowMotion.swift
         group: Mochi (from the Mac)
       - path: ../NotchBuddy/Sources/App/IslandTypes.swift
         group: Mochi (from the Mac)
