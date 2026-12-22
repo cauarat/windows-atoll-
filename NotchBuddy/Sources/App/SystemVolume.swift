@@ -101,4 +101,87 @@ enum SystemVolume {
 
     /// Out of range is a programming mistake, not a reason to deafen anybody.
     static func clamp(_ v: Float) -> Float { min(max(v, 0), 1) }
+
+    /// The default output device, for the monitor below.
+    static var outputDevice: AudioDeviceID? { defaultOutputDevice }
+}
+
+/// The volume and mute, read once and then told when they change.
+///
+/// The player used to ask `SystemVolume.level` from its body, and the slider
+/// asks again from a `GeometryReader`: every layout pass was a round trip to
+/// `coreaudiod`. The island resizes on every frame of its opening spring, so
+/// that was a few of those per frame — about a fifth of a second of main thread
+/// for each opening onto the player, which is most of its frames. CoreAudio
+/// says when the number moves, the volume keys included, so the slider now
+/// follows them too instead of waiting for the next redraw.
+@MainActor
+final class SystemVolumeMonitor: ObservableObject {
+    static let shared = SystemVolumeMonitor()
+
+    /// 0…1, or nil when the current output has no volume of its own.
+    @Published private(set) var level: Float?
+    @Published private(set) var isMuted = false
+
+    private var device: AudioDeviceID?
+    private var deviceListener: AudioObjectPropertyListenerBlock?
+    private var valueListener: AudioObjectPropertyListenerBlock?
+
+    private static var deviceAddress: AudioObjectPropertyAddress { .init(
+        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain) }
+
+    /// The two properties watched on the device: volume and mute.
+    private static var watched: [AudioObjectPropertyAddress] { [
+        .init(mSelector: 0x766D_7663, // 'vmvc', as in `SystemVolume`
+              mScope: kAudioDevicePropertyScopeOutput,
+              mElement: kAudioObjectPropertyElementMain),
+        .init(mSelector: kAudioDevicePropertyMute,
+              mScope: kAudioDevicePropertyScopeOutput,
+              mElement: kAudioObjectPropertyElementMain),
+    ] }
+
+    private init() {
+        let onDevice: AudioObjectPropertyListenerBlock = { _, _ in
+            MainActor.assumeIsolated { SystemVolumeMonitor.shared.follow() }
+        }
+        deviceListener = onDevice
+        var a = Self.deviceAddress
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject),
+                                            &a, .main, onDevice)
+        follow()
+    }
+
+    /// Asks again now — after this app moved the volume itself, say.
+    func refresh() {
+        let l = SystemVolume.level
+        let m = SystemVolume.isMuted
+        if l != level { level = l }
+        if m != isMuted { isMuted = m }
+    }
+
+    /// Moves the value listener to whichever device is the output now.
+    private func follow() {
+        let now = SystemVolume.outputDevice
+        if now != device {
+            if let old = device, let block = valueListener {
+                for var a in Self.watched {
+                    AudioObjectRemovePropertyListenerBlock(old, &a, .main, block)
+                }
+            }
+            device = now
+            valueListener = nil
+            if let now {
+                let onValue: AudioObjectPropertyListenerBlock = { _, _ in
+                    MainActor.assumeIsolated { SystemVolumeMonitor.shared.refresh() }
+                }
+                valueListener = onValue
+                for var a in Self.watched {
+                    AudioObjectAddPropertyListenerBlock(now, &a, .main, onValue)
+                }
+            }
+        }
+        refresh()
+    }
 }

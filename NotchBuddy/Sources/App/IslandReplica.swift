@@ -195,11 +195,27 @@ struct IslandReplicaView: View {
                 // A resting tab with its shoulders, a bar with its ears, as
                 // the live island rests; the hidden strip has neither.
                 let tab = layout.form == .tab && mode == .compact
-                IslandShape(width: w, height: h, cornerRadius: IslandConst.roundedCorner,
-                            topRadius: 0, square: layout.square,
-                            shoulder: tab ? 1 : 0,
-                            ears: layout.square != nil && !tab && mode != .hidden ? 1 : 0)
-                    .fill(Color.black)
+                let shape = IslandShape(width: w, height: h, cornerRadius: IslandConst.roundedCorner,
+                                        topRadius: 0, square: layout.square,
+                                        shoulder: tab ? 1 : 0,
+                                        ears: layout.square != nil && !tab && mode != .hidden ? 1 : 0)
+                shape.fill(Color.black)
+                // The snow the live island wears. A tab's is the very same
+                // snow, so it carries on as the pointer takes the live island
+                // from one display to another; a bar's is its bank, settled.
+                if state.islandSnow && mode != .hidden && IslandSnowLayer.seasonOpen() {
+                    Group {
+                        if tab {
+                            IslandSnowFootLayer(state: state, mirrored: layout.square == .right)
+                        } else {
+                            IslandSnowCanvas(width: w, snow: IslandSnow())
+                                .frame(width: w, height: h, alignment: .bottomLeading)
+                            IslandSnowfallLayer(state: state, width: w, height: h)
+                        }
+                    }
+                    .clipShape(shape)
+                    .allowsHitTesting(false)
+                }
                 // A tab wearing a chosen character draws that one in Mochi's
                 // slot below, as the live island does.
                 let wearsOther = layout.form == .tab && mode == .compact

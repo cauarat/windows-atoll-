@@ -1060,7 +1060,7 @@ struct PromptView: View {
         // is the one thing 0.12 s of grace must not take away.
         .onChange(of: text) { _, _ in syncHold() }
         .onDisappear { state.chatInProgress = false }
-        .onChange(of: state.view) { _, view in
+        .onChange(of: state.view, initial: true) { _, view in
             if view == .prompt {
                 state.fetchModelsIfNeeded(for: state.chatProvider)
             }

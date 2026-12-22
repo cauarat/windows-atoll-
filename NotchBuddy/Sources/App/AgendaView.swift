@@ -40,8 +40,9 @@ struct AgendaView: View {
         }
         .contentShape(Rectangle())
         // Opening the tab reads the panel again unless the last read is fresh.
-        // Gated on the view, not on appearing: everything appears at once.
-        .onChange(of: state.view) { _, view in
+        // Gated on the view, and initial: the island builds a card when it is
+        // first asked for, so the first time is an appearing, not a change.
+        .onChange(of: state.view, initial: true) { _, view in
             if view == .agenda { client.tabOpened() }
         }
     }

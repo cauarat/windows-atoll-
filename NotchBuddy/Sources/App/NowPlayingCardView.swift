@@ -40,7 +40,8 @@ struct NowPlayingCardView: View {
     /// Held while dragging, so the bar follows the pointer rather than waiting
     /// for CoreAudio to be asked again.
     @State private var draggedVolume: Float?
-    @State private var volumeTick = Date.now
+    /// Volume and mute as CoreAudio last reported them; see `SystemVolumeMonitor`.
+    @ObservedObject private var volumeMonitor = SystemVolumeMonitor.shared
 
     private var elapsed: Double { scrubbing ?? controller.elapsed }
 
@@ -258,15 +259,15 @@ struct NowPlayingCardView: View {
     /// The output volume, or nil when the current output has none of its own —
     /// most HDMI displays and some interfaces. No slider is better than one
     /// that moves and changes nothing.
-    private var volume: Float? { SystemVolume.level }
+    private var volume: Float? { volumeMonitor.level }
 
     private var volumeRow: some View {
         HStack(spacing: 8) {
             Button {
-                SystemVolume.setMuted(!SystemVolume.isMuted)
-                volumeTick = Date()
+                SystemVolume.setMuted(!volumeMonitor.isMuted)
+                volumeMonitor.refresh()
             } label: {
-                Image(systemName: SystemVolume.isMuted ? "speaker.slash.fill" : "speaker.fill")
+                Image(systemName: volumeMonitor.isMuted ? "speaker.slash.fill" : "speaker.fill")
                     .font(.system(size: 10))
                     .foregroundColor(Color(hex: "#8E939C"))
                     .frame(width: 14)
@@ -289,7 +290,7 @@ struct NowPlayingCardView: View {
                         draggedVolume = f
                         SystemVolume.setLevel(f)
                     }
-                    .onEnded { _ in draggedVolume = nil; volumeTick = Date() })
+                    .onEnded { _ in draggedVolume = nil; volumeMonitor.refresh() })
             }
             .frame(height: 14)
         }
