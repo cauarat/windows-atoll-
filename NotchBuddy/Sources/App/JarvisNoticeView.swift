@@ -65,7 +65,7 @@ struct JarvisCard {
                      Action(title: L("See recording")) { store.openRecording() },
                      Action(title: L("Read minutes")) { store.openMinutes() }]]
         case .mask:
-            about = L("Mask waiting for approval"); body = L("The draft is ready."); mood = .approval; height = 198
+            about = L("Mask waiting for approval"); body = L("The draft is ready."); mood = .approval; height = 206
             link = Action(title: L("Read the text")) { store.readMask() }
             rows = Self.mask(store, armed: nil)
         case .standby:
@@ -253,7 +253,7 @@ struct JarvisNoticeView: View {
             }
             .padding(.leading, IslandConst.lead(116, flush: 16, hidden: state.hideCharacters))
             .padding(.trailing, 16)
-            .padding(.vertical, 4)
+            .padding(.vertical, c.text == nil ? 4 : 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .overlay(alignment: .leading) {
                 if !state.hideCharacters {
@@ -310,7 +310,7 @@ private struct JarvisDayView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 if !state.hideCharacters {
-                    JarvisMascotView(mood: .idle, size: 50).frame(width: 34, height: 40).allowsHitTesting(false)
+                    JarvisMascotView(mood: .idle, size: 50).frame(width: 42, height: 40).allowsHitTesting(false)
                 }
                 Text(day.evening ? "End of day summary" : "Morning summary")
                     .font(.system(size: 13, weight: .semibold)).foregroundColor(ink)
