@@ -497,8 +497,12 @@ private enum IslandSnowSprites {
             }
         }
         for p in puffs {
-            let colors = [p.a, p.a * 0.8, 0].map { CGColor(srgbRed: 1, green: 1, blue: 1, alpha: $0) } as CFArray
-            guard let g = CGGradient(colorsSpace: space, colors: colors, locations: [0, 0.45, 1]) else { continue }
+            // Typed step by step: in one expression, Xcode 26.6 refuses it.
+            let alphas: [Double] = [p.a, p.a * 0.8, 0]
+            let colors: [CGColor] = alphas.map { (alpha: Double) -> CGColor in
+                CGColor(srgbRed: 1, green: 1, blue: 1, alpha: CGFloat(alpha))
+            }
+            guard let g = CGGradient(colorsSpace: space, colors: colors as CFArray, locations: [0, 0.45, 1]) else { continue }
             let centre = CGPoint(x: p.x, y: p.y)
             c.drawRadialGradient(g, startCenter: centre, startRadius: 0, endCenter: centre, endRadius: p.r, options: [])
         }
