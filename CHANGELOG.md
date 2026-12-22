@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.41 — December 21, 2026
+
+Your saved phrases come out of the Clipboard on the radial menu, each with a name you can read at a glance. And the Now Playing buttons answer every press again.
+
+- **Phrases on the radial menu.** Rest on the Clipboard and your Memory's phrases fan out beside it; pick one to copy it. On the Mac each shows a nickname of up to two words that you set in the Memory list, or its initials when it has none.
+- **Put your phrases in order** on the Mac: drag a phrase up or down in the Memory list, and the fan on the ring follows the same order.
+- **A click on the Clipboard icon opens the Clipboard Manager** on the Mac.
+- **Now Playing answers again.** On the Mac, play, pause, next, previous and the 10-second jumps sometimes did nothing, mostly after the Christmas music had played. They now reach your music app every time. The buttons are easier to hit on every system.
+- **Paste into the Clipboard Manager** with ⌘V on the Mac, and move it by its header everywhere; it opens where you left it.
+
+**In more detail**
+
+- **A press anywhere on the new-phrase card** puts the cursor in its field, on Windows and Linux as on the Mac.
+- **The Memory tab no longer shows a count**, so "History" beside it is no longer cut short.
+- **On Windows and Linux** the phrases on the ring keep their round icons for now; nicknames, reordering and the Clipboard icon's click come in the next version.
+
 ## 0.1.40 — December 21, 2026
 
 The Clipboard Manager gets a Memory: write the phrases you send again and again, then copy one with a click and paste it anywhere. And the Clipboard has its own place on the radial menu.
