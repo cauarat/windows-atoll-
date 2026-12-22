@@ -497,6 +497,8 @@
 "No messages yet." = "No messages yet.";
 "Nothing from Ato yet." = "Nothing from Ato yet.";
 "Nothing from Mattermost yet." = "Nothing from Mattermost yet.";
+"Sent to %@" = "Sent to %@";
+"Not sent to %@" = "Not sent to %@";
 "Reply to %@…" = "Reply to %@…";
 "Your answer…" = "Your answer…";
 "Use the radial menu" = "Use the radial menu";

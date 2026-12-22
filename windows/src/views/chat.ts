@@ -46,7 +46,7 @@ export function buildPrompt(actions: ViewActions, onHeightChange: () => void): V
     placeholder: "Ask me anything…",
     spellcheck: "false",
   }) as HTMLInputElement;
-  const send = h("button", { class: "send-btn", title: "Send" }, svg(ICONS.arrowUp, 11));
+  const send = h("button", { class: "send-btn", title: "Send" }, svg(ICONS.arrowRight, 11));
   const bar = h("div", { class: "chat-bar" }, input, send);
 
   const el = h(

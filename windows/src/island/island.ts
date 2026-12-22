@@ -58,6 +58,7 @@ import {
   placedCentres, placedChromeBounds, reveal as ringReveal, visible as ringVisible,
   type EdgeButton, type PlacedEdgeButton, EDGE_ACTIONS } from "../core/edgeRing";
 import { IslandStateMachine } from "./fsm";
+import { SendGlow, SendGlowLayer } from "./sendGlow";
 import { BAND as SNOW_BAND, SnowLayer } from "./snowLayer";
 import { ChristmasMusic, mediaCommand } from "./christmasMusic";
 import type { RingDo } from "../core/appRing/protocol";
@@ -277,6 +278,8 @@ export class Island {
   private countdown!: HTMLElement;
   /** Snow on the island's floor, in season. */
   private snow = new SnowLayer();
+  /** What a sent message lights: the black, and around it. */
+  private glow = new SendGlowLayer();
   private wakeStrip!: HTMLElement;
   private ringEl!: HTMLElement;
   /** Where a carried island can be let go of to land somewhere exact: under the island. */
@@ -628,6 +631,8 @@ export class Island {
     this.islandEl = h(
       "div",
       { id: "island" },
+      // The light of a sent message, straight on the black.
+      this.glow.wash,
       // The snow on the floor: first, so everything else draws over it, and
       // outside the clip, with a clip of its own, so it can run out onto the
       // ears a bar grows against the bottom of the screen (`applyGeometry`).
@@ -673,7 +678,12 @@ export class Island {
     this.tabSlotsEl = h("div", { id: "tab-slots" });
     this.pickerEl = h("div", { id: "tab-picker" });
 
-    this.root.append(this.wakeStrip, this.zonesEl, this.ringEl, this.handleEl, this.islandEl,
+    SendGlow.onReact = (sent) => {
+      this.engine.react(sent);
+      this.ensureRunning();
+    };
+
+    this.root.append(this.wakeStrip, this.zonesEl, this.glow.halo, this.ringEl, this.handleEl, this.islandEl,
                      this.tabSlotsEl, this.pickerEl);
     // Before the first paint: boot() has not answered yet, so this is the
     // default until applySettings() says otherwise a moment later.
@@ -832,6 +842,7 @@ export class Island {
     if (mode === "expanded") Sound.play("open");
     if (prev === "expanded") {
       Sound.play("close");
+      SendGlow.cardClosed();
       State.isPinned = false;
       // The words go with the card they were on.
       this.draftHeld = false;
@@ -996,6 +1007,8 @@ export class Island {
       || State.replyAttachments.length > 0
       || State.recordingSince !== null
       || VoicePlayer.busy()
+      // A message on its way, and the moment it is seen to have gone or not.
+      || SendGlow.holdsCard() || SendGlow.holdsHome()
       || this.viewHoldsIslandOpen;
   }
 
@@ -1147,6 +1160,7 @@ export class Island {
     // Whatever list was open is finished with. Without this, the next message
     // to arrive would be answered back into a stale one.
     State.closeMessageList();
+    SendGlow.release();
     State.isPinned = false;
     this.fsm.pinned = false;
     // Drive the state machine rather than the mode: setting the mode behind its
@@ -1634,6 +1648,16 @@ export class Island {
     // Against the bottom bezel the floor runs out onto the ears, so the snow
     // reaches the edge of the screen as the black does: the bank is an ear
     // wider each side, clipped to the island's own outline, ears included.
+    // The light has the island's silhouette, ears and all, and spills out of
+    // it wherever the window has the room: not out of one that is the bar.
+    const pad = shouldered ? 0 : BEZEL_EAR;
+    this.glow.place({
+      w, h: hh, x: rect.x, y: rect.y, pad, clipped: shouldered,
+      outline: shouldered
+        ? outlinePath(w, hh, dock.side === "right", EAR_RADIUS * s, r + (CORNER_RADIUS - r) * s)
+        : islandOutlineD(this.carry ? null : square, w, hh, r, eared, pad, pad),
+      spill: this.collapsed || this.carry ? 0 : State.mode === "expanded" ? 34 : 16,
+    });
     const reach = eared && square === "bottom" ? BEZEL_EAR : 0;
     this.snow.resize(w, hh, reach,
       shouldered ? "" : islandOutlineD(this.carry ? null : square, w, hh, r, eared, reach, SNOW_BAND - hh));
@@ -2261,7 +2285,8 @@ export class Island {
           this.positionWakeStrip();
           this.applyGeometry();
         });
-      }, this.form() === "tab" ? TAB_MORPH_MS + 40 : 420);
+        // A message's light goes out first: around a bar there is no window for it.
+      }, Math.max(this.form() === "tab" ? TAB_MORPH_MS + 40 : 420, SendGlow.left + 40));
       return;
     }
     if (this.collapseTimer != null) {
@@ -4037,6 +4062,23 @@ export class Island {
       ? { slots: this.tabSlotCount(), mirrored: dock.side === "right" } : null);
   }
 
+  /** The light of a sent message, on whatever is showing it. */
+  private syncGlow() {
+    const lit = SendGlow.notice != null;
+    // The cards let it through, and their rows are read on the colour.
+    this.islandEl.classList.toggle("glow-lit", lit);
+    this.islandEl.classList.toggle("glow-covered", lit && !SendGlow.fading);
+    this.glow.show(SendGlow.glow);
+    const holds = SendGlow.holdsCard() || SendGlow.holdsHome();
+    // It was all that held the card, and the pointer is already gone: nothing
+    // else would start the timer that folds it.
+    if (this.glowHeld && !holds && State.mode === "expanded" && !this.wasInIsland) this.fsm.mouseLeft();
+    this.glowHeld = holds;
+  }
+
+  /** Whether a message being sent was holding the island at the last sync. */
+  private glowHeld = false;
+
   // ── DOM sync ────────────────────────────────────────────────────────────────
 
   private syncDom() {
@@ -4046,6 +4088,7 @@ export class Island {
     // A file staged or taken off, a recording started or over: none of them is
     // a field gaining or losing the caret, which was all that used to say so.
     this.fsm.heldOpen = this.holdsOpen();
+    this.syncGlow();
 
     const contentShown = expanded && !greetingActive;
     // On its way open or shut, `placeCard` has the opacity.
@@ -4228,6 +4271,7 @@ export class Island {
       tabWearer: State.settings.tabCharacter === "automatic" ? null : State.settings.tabCharacter,
       tabMascots: State.settings.tabMascots ?? [],
       tabWater: Hydration.level,
+      glow: SendGlow.glow,
     };
     const sent = JSON.stringify(resting);
     if (sent === this.restingSent) return;

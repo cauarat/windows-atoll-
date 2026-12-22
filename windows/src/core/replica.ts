@@ -13,6 +13,7 @@
 import { hasCue, type Slot } from "./tab";
 import { anchorFor, form as formOf, squareEdge, type Bezel, type Edge, type Form, type IslandAnchor } from "./anchor";
 import { drawModeFor } from "./fold";
+import type { Glow } from "./sendGlow";
 import { islandSize, type BotEmoteName, type BotStateName, type IslandMode, DEFAULT_TAB_SLOTS } from "./layout";
 import type { TimerKind } from "./timer";
 import type { ConnectionState } from "./bridge";
@@ -104,6 +105,8 @@ export interface RestingState {
   tabMascots: string[];
   /** Today's hydration level 0…1, which the water button's glass shows. */
   tabWater: number;
+  /** A message just sent, or not sent, from the live island: the copies light up with it. */
+  glow: Glow | null;
 }
 
 /** One slot of the docked tab, as the copies hear of it. */
@@ -121,6 +124,7 @@ export const QUIET: RestingState = {
   tabWearer: null,
   tabMascots: [],
   tabWater: 0,
+  glow: null,
   mode: "compact",
   botState: "idle",
   owner: null,

@@ -1029,7 +1029,7 @@ struct PromptView: View {
                         .onSubmit { sendMessage() }
 
                     Button(action: sendMessage) {
-                        Image(systemName: "arrow.up")
+                        Image(systemName: "arrow.right")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(Color(hex: "#0B0C0E"))
                     }
@@ -2003,24 +2003,7 @@ struct CardBackground<Content: View>: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(hex: IslandConst.cardHex))
-                .overlay(
-                    RadialGradient(
-                        gradient: Gradient(stops: [
-                            .init(color: washColor, location: 0),
-                            .init(color: .clear, location: 0.7)
-                        ]),
-                        center: UnitPoint(x: 0.5, y: 1.3),
-                        startRadius: 0,
-                        endRadius: 280
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 20))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color.white.opacity(0.035), lineWidth: 1)
-                )
+            CardFill(washColor: washColor)
 
             if let content = content {
                 content()
@@ -2037,25 +2020,43 @@ extension CardBackground where Content == EmptyView {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(hex: IslandConst.cardHex))
-                .overlay(
-                    RadialGradient(
-                        gradient: Gradient(stops: [
-                            .init(color: washColor, location: 0),
-                            .init(color: .clear, location: 0.7)
-                        ]),
-                        center: UnitPoint(x: 0.5, y: 1.3),
-                        startRadius: 0,
-                        endRadius: 280
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 20))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color.white.opacity(0.035), lineWidth: 1)
-                )
+            CardFill(washColor: washColor)
         }
+    }
+}
+
+/// The card's black and its colour. While a message lights the island
+/// (`SendGlow`) the black lets it through — it is the island's own black, so
+/// nothing shows but the light — and the card's colour steps aside for it.
+private struct CardFill: View {
+    let washColor: Color
+    @ObservedObject private var glow = SendGlow.shared
+
+    var body: some View {
+        let lit: Bool = glow.notice != nil
+        let covered: Bool = lit && !glow.fading
+        RoundedRectangle(cornerRadius: 20)
+            .fill(Color(hex: IslandConst.cardHex))
+            .opacity(lit ? 0 : 1)
+            .animation(nil, value: lit)
+            .overlay(
+                RadialGradient(
+                    gradient: Gradient(stops: [
+                        .init(color: washColor, location: 0),
+                        .init(color: .clear, location: 0.7)
+                    ]),
+                    center: UnitPoint(x: 0.5, y: 1.3),
+                    startRadius: 0,
+                    endRadius: 280
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 20))
+                .opacity(covered ? 0 : 1)
+                .animation(.easeInOut(duration: covered ? 0.35 : SendGlowMotion.fade), value: covered)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 20)
+                    .stroke(Color.white.opacity(0.035), lineWidth: 1)
+            )
     }
 }
 
@@ -2437,6 +2438,7 @@ struct MessageView: View {
     @ObservedObject private var inbox = MessageInbox.shared
     @ObservedObject private var recorder = VoiceRecorder.shared
     @ObservedObject private var copier = MessageCopier.shared
+    @ObservedObject private var glow = SendGlow.shared
 
     @State private var text: String = ""
     @State private var sending = false
@@ -2461,8 +2463,8 @@ struct MessageView: View {
 
             if let message {
                 VStack(alignment: .leading, spacing: 6) {
-                    whoRow(message)
-                    bodyRow(message)
+                    whoRow(message).modifier(SendGlowInk())
+                    bodyRow(message).modifier(SendGlowInk())
                     // Only present once something is staged, so a text-only
                     // reply is the three-row card it has always been.
                     if !state.replyAttachments.isEmpty {
@@ -2514,7 +2516,9 @@ struct MessageView: View {
         // 160 there is no room for one, and what went wrong matters more than
         // re-reading the message you were answering. A copy that failed says
         // so in the same place, for the same reason.
-        let problem = failure ?? copier.failure(for: message.id)
+        // Not under the red either: it is said as the light goes out.
+        let problem = glow.covering(message.id) == nil
+            ? failure ?? copier.failure(for: message.id) : nil
         return MessageBody(text: problem ?? message.body,
                            isFailure: problem != nil,
                            full: state.messageFullBody,
@@ -2548,6 +2552,8 @@ struct MessageView: View {
                         .focused($focused)
                         .disabled(sending || message.conversationID == nil)
                         .onSubmit { send(message) }
+                        .modifier(SendGlowField(key: message.id))
+                        .onChange(of: text) { _, words in glow.typed(message.id, words) }
                 }
 
                 // Beside the arrow that sends it, and gone for a source that
@@ -2556,14 +2562,7 @@ struct MessageView: View {
                     VoiceRecordButton(state: state)
                 }
 
-                Button { send(message) } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Color(hex: "#0B0C0E"))
-                }
-                .buttonStyle(SendButtonStyle())
-                .disabled(!canSend || sending)
-                .opacity(sending ? 0.4 : 1)
+                SendArrowButton(key: message.id, sending: sending, canSend: canSend) { send(message) }
             }
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Color.white.opacity(focused ? 0.12 : 0.07))
@@ -2638,6 +2637,7 @@ struct MessageView: View {
         shownID = message.id
         text = ""
         failure = nil
+        sending = false
         // Files staged for the last sender must not ride along to the next
         // one, and neither must half a sentence spoken at them.
         VoiceRecorder.shared.cancel()
@@ -2648,15 +2648,23 @@ struct MessageView: View {
         let body = text.trimmed
         let attachments = state.replyAttachments
         guard !body.isEmpty || !attachments.isEmpty, !sending else { return }
+        let who = message.sender.isEmpty ? message.source.displayName : message.sender
+        let wasFocused = focused
         sending = true
         failure = nil
+        glow.begin(message.id, closes: true)
+        // Answering marks it read, which would take it off the card before
+        // anybody had seen that it went.
+        inbox.keepOnCard(message)
 
         Task { @MainActor in
             do {
                 try await inbox.reply(to: message, text: body, attachments: attachments)
+                glow.sent(message.id, to: who, closes: true)
                 text = ""
-                ReplyAttachmentStore.clear(state: state)
+                let ours = await glow.held(message.id)
                 sending = false
+                guard ours, state.view == .message else { return }
                 dismiss()
             } catch {
                 // What was typed stays. Losing someone's sentence because the
@@ -2664,6 +2672,13 @@ struct MessageView: View {
                 // client's error is a LocalizedError, so this is the real reason.
                 sending = false
                 failure = error.localizedDescription
+                inbox.letCardGo()
+                glow.failed(message.id, to: who)
+                // The field gave the cursor up while it was sending. Back in
+                // it, Return tries again.
+                if wasFocused, state.mode == .expanded, state.view == .message {
+                    DispatchQueue.main.async { focused = true }
+                }
             }
         }
     }
@@ -2690,17 +2705,25 @@ struct MessageView: View {
             state.isPinned = false
             if inbox.unread(from: source).isEmpty {
                 inbox.closeList()
+                glow.release()
                 NotificationCenter.default.post(name: .islandCollapse, object: nil)
             } else {
+                glow.handOn()
+                inbox.letCardGo()
                 state.view = .messages
             }
             return
         }
 
-        guard inbox.unread.isEmpty else { return }  // the next card is already on screen
+        guard inbox.unread.isEmpty else {   // the next card comes up in this one's place
+            glow.handOn()
+            inbox.letCardGo()
+            return
+        }
         focused = false
         state.isReplying = false
         state.isPinned = false
+        glow.release()
         NotificationCenter.default.post(name: .islandCollapse, object: nil)
     }
 }

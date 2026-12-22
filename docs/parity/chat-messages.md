@@ -56,6 +56,7 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [ ] **MSG-35** · low · platform forced · M — Voice note file format — _not done — AAC encoding is invisible to users_
 - [ ] **MSG-36** · high · behaviour · S — The "New message" card is ported but has not been seen against a live server — _Phase 7, with the app ring_
 - [x] **MSG-37** · high · visual · M — No direct card: Mattermost and Ato people are written to on the list's "To" row — _done 2026-11-30, with the app ring_
+- [x] **MSG-38** · high · visual · M — The island says whether a message went: green, or red — _done 2026-12-22, on both sides at once_
 
 ## How each side is built
 
@@ -430,12 +431,21 @@ WINDOWS (Tauri, vanilla TS). views/chat.ts buildPrompt: .card.wash.chat-card (--
 - **Windows:** `windows/src/views/direct.ts`; `core/layout.ts` (`direct`, the message card's layout, grown through `messageCardHeight`); `Composer.draftOverflow`, read back by island.ts's `bodyOverflow`; `writesOnCard` (core/compose.ts) routing the ring's people and the list's pick; `external_url` on Mattermost's recipients (`compose::mattermost_direct_url`, with the team the connection loads) and on Ato's own conversations, in Rust — The same card: the who row, a textarea in the body's place measured with the body's own ruler (`measureBodyHeight`), the reply bar with clip, the hint, mic and send, and Open. Return sends, Shift-Return or Alt-Return adds a line, Escape closes. Past the cap the textarea scrolls with a slim `::-webkit-scrollbar` that stays drawn, its room reserved from the start. What keeps the card up is the Mac's rule, since 2026-12-02 on both: opened, it waits for the pointer to come to it and go (`HoverGate.afterClickOpen(untilVisited)`), and with words on it, it stays wherever the pointer is (`holdsCard`, core/compose.ts, beside `ComposeRules.holdsCard`). The caret holds nothing: the card has it from the start. A message arriving does not take the place of one being written (`State.isComposing`). `windows/dev/compose-preview.html` draws every stage: just opened, one line, a paragraph, past the cap, a file staged, a send that failed.
 - **Phase:** done 2026-11-30
 
+### MSG-38 — The island says whether a message went: green, or red
+
+The owner approved it from a side-by-side preview on 2026-12-22, and both sides got it in the same change.
+
+- **Mac:** `NotchBuddy/Sources/App/SendGlowMotion.swift` (times, colours, the hop), `SendGlow.swift` (what the cards say and what the island asks; the wash, the halo, the arrow's tick and cross, the field's words), `BotEngine.swift` (the hop and his face), `IslandReplica.swift` (the resting copies light too).
+- **Windows:** `windows/src/core/sendGlow.ts` (the same arithmetic, checked row by row against `tests/fixtures/send-glow.tsv`), `windows/src/island/sendGlow.ts`, `windows/src/mochi/engine.ts`, `windows/src/replica/replica.ts`.
+- **What it does:** The send arrow points right (it was up until 0.1.43), and flies that way as it turns into the mark. The colour leaves the arrow that was pressed and crosses the black at one speed, 0.4 s from the arrow to the far corner. Sent: a tick, "Sent to Ana", Mochi hops, and a card that closes after sending waits 0.9 s, closes still green and goes dark at rest. Not sent: a cross, "Not sent to Ana", in red; the card stays, and what was typed comes back with the reason under it. Typing puts the light out at once. With reduced motion nothing travels.
+- **Looking at it:** `windows/dev/send-preview.html` (`scene=message|home|direct|compose`, `fail=1`), and on the Mac a debug build started with `NOTCHY_SEED_SEND=<scene>` or `<scene>-fail`, which sends to nobody.
+
 ## Already matches
 
 - Chat user bubble: right-aligned, 32px min left gap, white .13, radius 12, padding 6/10, 12.5px #F1F2F4, selectable
 - Assistant plain-paragraph colour/size (12.5 #B0B5BE) and 8px right gap
 - Typing dots: 3 × 5px #6B7079, scale 0.6↔1.2, 0.45 s each way, 0.14 s stagger
-- Chat input bar: H10 V6, white .07, radius 12, 13px field, 28px white send circle with arrow-up, placeholders 'Ask me anything…' / 'Continue…'
+- Chat input bar: H10 V6, white .07, radius 12, 13px field, 28px white send circle with an arrow pointing right, placeholders 'Ask me anything…' / 'Continue…'
 - Chat card paddings L84 T12 R16 B14, row gap 6, indigo wash rgba(99,102,241,0.5)
 - Chat height 240 + 40·n capped at 300 (layout.ts:157 = IslandRootView.swift:60-64)
 - First-turn context blocks: PDF document, jpg/png/gif/webp image, text ≤200 KB inline as 'File contents:'; 'File: <name>' text; window context sentence format

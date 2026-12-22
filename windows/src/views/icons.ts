@@ -57,7 +57,9 @@ export const ICONS = {
   chevronLeft: "M15 5.5 8.5 12 15 18.5",
   // checkmark
   check: "M5 12.5 9.5 17 19 7.5",
-  // arrow.up (send)
+  // arrow.right (send): arrow.up, a quarter turn round
+  arrowRight: "M19.5 12 13 5.5l-1.5 1.5 4 4H4.5v2h11l-4 4L13 18.5 19.5 12z",
+  // arrow.up (an update)
   arrowUp: "M12 4.5 5.5 11l1.5 1.5 4-4V19.5h2V8.5l4 4L18.5 11 12 4.5z",
   // exclamationmark
   bang: "M11 4h2v10h-2V4zm0 12.2h2v2.2h-2v-2.2z",

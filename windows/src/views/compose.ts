@@ -21,6 +21,7 @@ import { initials, writesOnCard, type ComposeRecipient } from "../core/compose";
 import { t } from "../core/i18n";
 import { Sound } from "../core/sound";
 import { Composer } from "../island/composer";
+import { SendArrow, SendField, SendGlow } from "../island/sendGlow";
 import * as ReplyAttachments from "../island/replyAttachments";
 
 /** A person's picture, or their initials on their service's colour. */
@@ -58,6 +59,9 @@ function personRow(person: ComposeRecipient, onPick: () => void): HTMLElement {
   return el;
 }
 
+/** Until a card that closed is out of sight. */
+const FOLD_MS = 480;
+
 export function buildCompose(actions: ViewActions): ViewHost {
   // ── Header ────────────────────────────────────────────────────────────────
   const back = h("button", { class: "tab compose-back", title: t("Back") }, svg(ICONS.chevronLeft, 10, { stroke: 2.2 }));
@@ -80,7 +84,7 @@ export function buildCompose(actions: ViewActions): ViewHost {
   const picking = h("div", { class: "compose-picking" }, searchBar, empty, list);
 
   // ── What ──────────────────────────────────────────────────────────────────
-  const toRow = h("div", { class: "compose-to" });
+  const toRow = h("div", { class: "compose-to glow-ink" });
   const problem = h("div", { class: "compose-problem" });
   const chips = h("div", { class: "chip-row", style: "flex:0 0 auto;display:none" });
   const input = h("input", {
@@ -90,8 +94,11 @@ export function buildCompose(actions: ViewActions): ViewHost {
                  svg(ICONS.paperclip, 12));
   const send = h("button", {
     class: "send-btn", title: t("Send"), style: "width:24px;height:24px;flex:0 0 24px",
-  }, svg(ICONS.arrowUp, 11));
-  const bar = h("div", { class: "chat-bar" }, clip, input, send);
+  }, svg(ICONS.arrowRight, 11));
+  // What both say once it went, or did not.
+  const field = new SendField(input);
+  const arrow = new SendArrow(send);
+  const bar = h("div", { class: "chat-bar" }, clip, field.el, send);
   const writing = h("div", { class: "compose-writing" },
     toRow, problem, h("div", { style: "flex:1 1 auto" }), chips, bar);
 
@@ -113,6 +120,8 @@ export function buildCompose(actions: ViewActions): ViewHost {
 
   /** Who the field was last cleared for, so what is typed survives a re-sync. */
   let writingTo: string | null = null;
+  /** The card is folding on what was just sent, which goes with it. */
+  let leaving = false;
 
   /**
    * The caret goes where the card is: the search while somebody is being
@@ -144,7 +153,11 @@ export function buildCompose(actions: ViewActions): ViewHost {
   function closed() {
     leave();
     void actions.focusField(false);
-    input.value = "";
+    // The words fold with the card they were sent from; one opened again in
+    // the meantime starts clean by itself.
+    if (leaving) window.setTimeout(() => { if (!isOpen()) input.value = ""; }, FOLD_MS);
+    else input.value = "";
+    leaving = false;
     search.value = "";
     writingTo = null;
     seenOpened = -1;
@@ -169,11 +182,27 @@ export function buildCompose(actions: ViewActions): ViewHost {
     const text = input.value.trim();
     const attachments = State.replyAttachments;
     if ((!text && attachments.length === 0) || Composer.isSending) return;
-    if (!(await Composer.send(text, ReplyAttachments.paths(attachments)))) return;
-    input.value = "";
-    ReplyAttachments.clear();
+    const to = Composer.recipient;
+    if (!to || SendGlow.isClosing(to.id)) return;
+    const typing = document.activeElement === input;
+    SendGlow.begin(to.id, true, send);
+    if (!(await Composer.send(text, ReplyAttachments.paths(attachments)))) {
+      SendGlow.failed(to.id, to.name);
+      // The field gave the cursor up while it sent. It comes back, to try again.
+      if (typing && isOpen() && Composer.recipient?.id === to.id) {
+        input.disabled = false;
+        input.focus();
+      }
+      return;
+    }
+    SendGlow.sent(to.id, to.name, true);
     Sound.play("finish");
+    // Long enough to be read, then the card goes, words and all.
+    if (!(await SendGlow.held(to.id)) || !isOpen() || Composer.recipient?.id !== to.id) return;
+    leaving = true;
+    ReplyAttachments.clear();
     leave();
+    SendGlow.release();
     actions.collapse();
   }
 
@@ -186,6 +215,7 @@ export function buildCompose(actions: ViewActions): ViewHost {
     noteDraft();
   });
   input.addEventListener("input", () => {
+    SendGlow.typed(Composer.recipient?.id, input.value);
     send.disabled = !canSend() || Composer.isSending;
     noteDraft();
   });
@@ -271,6 +301,8 @@ export function buildCompose(actions: ViewActions): ViewHost {
         // another view is the island's to tidy: this is not synced then.
         if (!open) closed();
       }
+      field.sync(Composer.recipient?.id);
+      arrow.sync(Composer.recipient?.id);
       if (!open) return;
       // Opened, addressed to somebody else, or back to the list.
       if (seenOpened !== Composer.opened) {
@@ -326,17 +358,19 @@ export function buildCompose(actions: ViewActions): ViewHost {
       if (person.detail) toRow.append(h("span", { class: "compose-detail", text: person.detail }));
 
       // What went wrong, where the eye already is. The sentence that was
-      // typed stays in the field.
-      problem.textContent = Composer.sendProblem ?? "";
-      problem.style.display = Composer.sendProblem ? "" : "none";
+      // typed stays in the field, which says first that it did not go.
+      const why = SendGlow.covering(person.id) ? null : Composer.sendProblem;
+      problem.textContent = why ?? "";
+      problem.style.display = why ? "" : "none";
 
       const files = SUPPORTS_ATTACHMENTS[Composer.source] === true;
       clip.style.display = files ? "" : "none";
       bar.classList.toggle("drop-target", State.replyDragOver);
       input.placeholder = Composer.isSending ? t("Sending…") : t("Message %@…", person.name);
-      input.disabled = Composer.isSending;
+      const closing = SendGlow.isClosing(person.id);
+      input.disabled = Composer.isSending || closing;
       send.disabled = !canSend() || Composer.isSending;
-      send.style.opacity = Composer.isSending ? "0.4" : "";
+      send.style.opacity = Composer.isSending ? "0.4" : closing ? "1" : "";
 
       const staged = State.replyAttachments;
       chips.style.display = staged.length > 0 ? "" : "none";

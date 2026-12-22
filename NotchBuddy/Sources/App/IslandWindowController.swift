@@ -1326,13 +1326,16 @@ final class IslandWindowController: NSWindowController {
                 // Listening to a voice message, for the same reason: a click,
                 // not a focus, and the card folding would cut it off.
                 || AttachmentPlayer.shared.isPlaying
+                // A message on its way, and the moment it is seen to have gone
+                // or not: the field gives the cursor up while it sends.
+                || SendGlow.shared.holdsCard
         }
 
         // The built-in chat, while something is typed in it or an answer is on
         // its way. Blocks only the pointer-leave timer, never an explicit
         // collapse — which is the whole reason this hook is separate from
         // `isHeldOpen`: Escape and the tabs have to keep working on a card.
-        fsm.holdsHomeOpen = { AppState.shared.chatHoldsIsland }
+        fsm.holdsHomeOpen = { AppState.shared.chatHoldsIsland || SendGlow.shared.holdsHome }
     }
 
     // MARK: - 60 Hz polling loop
@@ -1939,6 +1942,7 @@ final class IslandWindowController: NSWindowController {
         }
         if VoiceRecorder.shared.isRecording { VoiceRecorder.shared.cancel() }
         ReplyAttachmentStore.clear(state: state)
+        SendGlow.shared.release()
         state.isReplying = false
         state.composeHasDraft = false
         state.isPinned = false
@@ -2138,8 +2142,11 @@ final class IslandWindowController: NSWindowController {
         // once the island is free.
         NotificationCenter.default.addObserver(forName: .inboxMessageArrived, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, !self.state.isWriting, !self.state.chatHoldsIsland else { return }
+                guard let self, !self.state.isWriting, !self.state.chatHoldsIsland,
+                      !SendGlow.shared.holdsCard, !SendGlow.shared.holdsHome else { return }
                 SoundEngine.shared.play("question")
+                // A card still folding on the last answer is not this one.
+                MessageInbox.shared.letCardGo()
                 // What just arrived outranks whatever was asked for earlier.
                 self.notify(.message)
             }
@@ -2158,6 +2165,7 @@ final class IslandWindowController: NSWindowController {
                 // walks through every service instead of stopping at the end
                 // of one. Testing the source alone sent the pill that stands
                 // for the whole queue to a single card.
+                if !SendGlow.shared.holdsCard { MessageInbox.shared.letCardGo() }
                 let open = MessageInbox.shared.listSource != nil
                     || MessageInbox.shared.listShowsAll
                 self?.expand(to: open ? .messages : .message)

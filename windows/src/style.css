@@ -77,6 +77,8 @@ body {
   left: 0;
   background: #000;
   overflow: visible;
+  /* So what goes behind its contents stays in front of its black. */
+  isolation: isolate;
   will-change: width, height, left, top;
 }
 
@@ -94,6 +96,8 @@ body {
   width: 14px;
   height: 14px;
   pointer-events: none;
+  /* Under the light of a sent message, which lies on them too. */
+  z-index: -1;
   /* They come in as the shape settles against its bezel. */
   animation: ears-in 0.16s ease-out;
 }
@@ -247,6 +251,9 @@ body {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  /* Never scrolled: a field taking the caret while the card is still opening
+     would push everything but Mochi up the card, for good. */
+  overflow: clip;
   border-radius: inherit;
 }
 
@@ -2049,6 +2056,72 @@ input[type="range"]::-webkit-slider-thumb {
   transform: scale(0.94);
 }
 
+/* ── Whether a message went (island/sendGlow.ts) ────────────────────────────
+   Green when it did and red when it did not: straight on the island's black
+   and spilling out around it, on the arrow, and in the field's place. The
+   clock is drawn from code, frame by frame; only what stands aside for it is
+   timed here, and nothing here moves while there is nothing to say. */
+.send-wash,
+.send-halo {
+  position: absolute;
+  pointer-events: none;
+}
+/* Behind the island and exactly under it: only its shadow is ever seen. */
+.send-halo > div {
+  position: absolute;
+  background: #000;
+}
+
+.send-btn { position: relative; }
+.send-mark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #0b0c0e;
+  pointer-events: none;
+}
+.send-mark > svg:first-child {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.send-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.send-field > :first-child { transition: opacity 0.55s ease-in-out; }
+.send-said {
+  position: absolute;
+  left: 0;
+  right: 0;
+  font: 600 12px var(--font);
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.33s ease-in-out;
+}
+.send-field.covered > :first-child { opacity: 0; transition-duration: 0.2s; }
+.send-field.covered.gone > :first-child { transition: none; }
+.send-field.covered .send-said { opacity: 1; transition: opacity 0.2s ease-in-out 0.06s; }
+
+/* The card lets the colour through, its own tint steps aside, and its dimmer
+   words are read on it. */
+#island.glow-lit .card { background: transparent; }
+.card.wash::after { transition: opacity 0.55s ease-in-out; }
+#island.glow-covered .card.wash::after { opacity: 0; transition-duration: 0.35s; }
+#island.glow-lit .glow-ink { filter: brightness(1); transition: filter 0.55s ease-in-out; }
+#island.glow-covered .glow-ink { filter: brightness(1.65); transition-duration: 0.3s; }
+
 /* ── Drop zone ──────────────────────────────────────────────────────────── */
 
 .drop-card {
@@ -3521,6 +3594,7 @@ img.np-img {
    The bar becomes the recorder. 160 is the law on this card while nothing is
    staged, and there is no row to add, so the field is what steps aside — you
    are not typing while you talk. */
+.chat-bar.recording .send-field,
 .chat-bar.recording .chat-input,
 .chat-bar.recording .clip-btn:not(.mic-btn) { display: none; }
 
