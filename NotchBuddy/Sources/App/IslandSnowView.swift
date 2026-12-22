@@ -477,7 +477,7 @@ private struct IslandSnowFootCanvas: View {
 /// Soft flakes rather than discs: two plain puffs and four little clumps, each
 /// with a feathered edge. Drawn once.
 private enum IslandSnowSprites {
-    static let all: [Image] = (0..<IslandSnowFoot.kinds).compactMap { kind in
+    static let all: [Image] = (0..<IslandSnowFoot.kinds).compactMap { (kind: Int) -> Image? in
         // Small: a flake is ten pixels at the most, and a big picture shrunk
         // to that would shimmer as it turns.
         let side = 24, scale = Double(side) / 64
