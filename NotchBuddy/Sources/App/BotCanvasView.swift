@@ -166,6 +166,10 @@ struct BotCanvasView: View {
                 engine.anim("morph", keys: [TweenKey(target: target, duration: dur, ease: Ease.inOut)])
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .botSent)) { notif in
+            guard !passive, let sent = notif.object as? Bool else { return }
+            engine.react(sent: sent, still: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .botGreet)) { _ in
             guard !passive else { return }
             engine.greet()

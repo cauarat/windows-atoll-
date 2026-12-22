@@ -460,6 +460,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PillPresenceWatcher.shared.start()
         #if DEBUG
         applyReferenceCaptureOverrides(env)
+        // `NOTCHY_SEED_SEND=message|home|direct|compose` puts a card up to answer
+        // that goes nowhere; add `-fail` for one that cannot be sent.
+        if let scene = env["NOTCHY_SEED_SEND"] { SendGlowRehearsal.start(scene, on: islandController) }
         // `NOTCHY_SEED_PHOTO=/path/to/image` (and `NOTCHY_SEED_PHOTO_CAPTION`)
         // lands a Mattermost photo on the card once the greeting has folded —
         // the only way to look at one without a server sending it.

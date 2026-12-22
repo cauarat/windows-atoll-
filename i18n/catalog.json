@@ -1974,6 +1974,14 @@
     "es": "Todavía no hay nada de Mattermost.",
     "pt-BR": "Nada do Mattermost ainda."
   },
+  "Sent to %@": {
+    "es": "Enviado a %@",
+    "pt-BR": "Enviada para %@"
+  },
+  "Not sent to %@": {
+    "es": "No enviado a %@",
+    "pt-BR": "Não enviada para %@"
+  },
   "Reply to %@…": {
     "es": "Responder a %@…",
     "pt-BR": "Responder para %@…"

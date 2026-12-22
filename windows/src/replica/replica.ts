@@ -21,6 +21,7 @@ import { DEFAULT_TAB_SLOTS, ROUNDED_CORNER, botPosition, restingLayout, type Bot
 import { BEZEL_EAR, islandOutlineD, outlinePath, slotCenter, type Slot } from "../core/tab";
 import { BAND as SNOW_BAND, SnowLayer } from "../island/snowLayer";
 import { buildSlots } from "../island/tabSlots";
+import { SendGlowLayer } from "../island/sendGlow";
 import { isFestiveSeason } from "../mochi/character";
 import {
   compactContent, replicaOrigin, replicaTarget, showsMochi,
@@ -57,6 +58,8 @@ export class Replica {
   private readonly cue = buildCompactCue();
   /** The snow the live island wears: a tab's at its foot, a bar's on its floor. */
   private readonly snow = new SnowLayer();
+  /** A message sent from the live island lights this one too. No halo: the window is the footprint. */
+  private readonly glow = new SendGlowLayer();
 
   private layout: ReplicaLayout | null = null;
   private resting: RestingState | null = null;
@@ -91,7 +94,7 @@ export class Replica {
     this.miniGrid = h("div", { id: "mini-grid" });
     this.compactTimer = h("div", { id: "compact-timer" });
     this.islandEl = h("div", { id: "island" },
-      this.snow.el, h("div", { id: "island-clip" }, this.snow.foot, this.snow.fall),
+      this.glow.wash, this.snow.el, h("div", { id: "island-clip" }, this.snow.foot, this.snow.fall),
       this.botCanvas, this.miniGrid, this.compactTimer, this.cue.el);
     this.tabSlotsEl = h("div", { id: "tab-slots" });
     root.append(this.islandEl, this.tabSlotsEl);
@@ -109,6 +112,7 @@ export class Replica {
     this.engine.setState(resting.botState, true);
     this.syncFaces();
     this.retarget(false);
+    this.glow.show(resting.glow ?? null);
     this.paint(0);
     this.wake();
   }
@@ -132,6 +136,7 @@ export class Replica {
     this.engine.setState(resting.botState);
     this.syncFaces();
     this.retarget(true);
+    this.glow.show(resting.glow ?? null);
     this.wake();
   }
 
@@ -262,6 +267,11 @@ export class Replica {
     const eared = t.square != null && !tab && t.mode !== "hidden";
     if (eared) el.dataset.ears = t.square!;
     else delete el.dataset.ears;
+    const pad = tab ? 0 : BEZEL_EAR;
+    this.glow.place({
+      w, h: hh, x, y, pad, clipped: tab, spill: 0,
+      outline: tab ? "" : islandOutlineD(t.square, w, hh, r, eared, pad, pad),
+    });
     // Clipped to the outline it lies in, ears included, as the live island's is.
     const reach = eared && t.square === "bottom" ? BEZEL_EAR : 0;
     this.snow.resize(w, hh, reach,

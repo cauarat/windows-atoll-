@@ -696,6 +696,13 @@ class AppState {
   /** Which message the pop-up is showing; null falls back to the newest. */
   activeMessageId: string | null = null;
   /**
+   * A message being answered, kept on its card until the card has said that it
+   * went (island/sendGlow.ts). Answering marks it read — and the service may
+   * say so before the light is out — and a read message is otherwise off the
+   * card at once. `MessageInbox.answered` on the Mac.
+   */
+  answering: string | null = null;
+  /**
    * The newest from each source, kept whether or not it has been read, and who
    * spoke last. `activeMessage` empties when a message is answered; Home needs
    * the opposite — the last thing each source said, still there after the
@@ -804,8 +811,9 @@ class AppState {
 
   /** What the pop-up draws: the message that arrived, or the newest one left. */
   get activeMessage(): InboxMessage | null {
-    if (this.activeMessageId != null) {
-      const found = this.messages.find((m) => m.id === this.activeMessageId);
+    const id = this.answering ?? this.activeMessageId;
+    if (id != null) {
+      const found = this.messages.find((m) => m.id === id);
       if (found) return found;
     }
     return this.messages[0] ?? null;
@@ -831,6 +839,7 @@ class AppState {
   /** Puts the card on one particular message, chosen from a list. */
   selectMessage(id: string) {
     if (!this.messages.some((m) => m.id === id)) return;
+    this.answering = null;
     this.activeMessageId = id;
     this.notify();
   }
@@ -857,6 +866,7 @@ class AppState {
 
   /** Opens the one queue over both services — the Notifications pill. */
   openAllMessageLists() {
+    this.answering = null;
     this.listSource = "all";
     this.activeMessageId = null;
     this.notify();
@@ -864,6 +874,7 @@ class AppState {
 
   /** Opens a source's list. Nothing is picked out of it yet. */
   openMessageList(source: MessageSource) {
+    this.answering = null;
     this.listSource = source;
     this.activeMessageId = null;
     this.notify();

@@ -220,12 +220,23 @@ struct IslandContainer: View {
             && state.tabMochiSlot == nil
 
         return ZStack(alignment: .topLeading) {
+            // What a sent message lights: around the black, then on it, under
+            // everything else the island draws (`SendGlow`).
+            let outline = IslandShape(width: islandWidth, height: islandHeight,
+                                      cornerRadius: cornerRadius, topRadius: islandTopRadius,
+                                      square: square, shoulder: tabShoulder, ears: islandEars,
+                                      lift: bezelRound)
+            SendGlowHalo(shape: outline, radius: state.mode == .expanded ? 17 : 8)
+
             // Black island shape
             IslandShape(width: islandWidth, height: islandHeight,
                         cornerRadius: cornerRadius, topRadius: islandTopRadius,
                         square: square, shoulder: tabShoulder, ears: islandEars,
                         lift: bezelRound)
                 .fill(Color.black)
+
+            SendGlowWash(width: islandWidth, height: islandHeight)
+                .clipShape(outline)
 
             // Snow on the floor, in season. Straight after the black and
             // before everything else, so every card, Mochi and the site draw
@@ -419,6 +430,7 @@ struct IslandContainer: View {
             .animation(.easeInOut(duration: 0.25), value: state.mode == .compact)
         }
         .frame(width: islandWidth, height: islandHeight, alignment: .topLeading)
+        .coordinateSpace(.named(SendGlowSpace.island))
         .onChange(of: state.mode) { oldMode, newMode in
             let shrinking = modeOrder(newMode) < modeOrder(oldMode)
             let (w, h) = islandSize(mode: newMode, view: state.view,

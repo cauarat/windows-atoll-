@@ -499,6 +499,8 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "No messages yet.": { "es": "Todavía no hay mensajes.", "pt-BR": "Nenhuma mensagem ainda." },
   "Nothing from Ato yet.": { "es": "Todavía no hay nada de Ato.", "pt-BR": "Nada do Ato ainda." },
   "Nothing from Mattermost yet.": { "es": "Todavía no hay nada de Mattermost.", "pt-BR": "Nada do Mattermost ainda." },
+  "Sent to %@": { "es": "Enviado a %@", "pt-BR": "Enviada para %@" },
+  "Not sent to %@": { "es": "No enviado a %@", "pt-BR": "Não enviada para %@" },
   "Reply to %@…": { "es": "Responder a %@…", "pt-BR": "Responder para %@…" },
   "Your answer…": { "es": "Tu respuesta…", "pt-BR": "A sua resposta…" },
   "Use the radial menu": { "es": "Usar el menú radial", "pt-BR": "Usar o menu radial" },

@@ -14,6 +14,7 @@ struct HomeMessageView: View {
     @ObservedObject private var inbox = MessageInbox.shared
     @ObservedObject private var recorder = VoiceRecorder.shared
     @ObservedObject private var copier = MessageCopier.shared
+    @ObservedObject private var glow = SendGlow.shared
 
     @State private var text: String = ""
     @State private var sending = false
@@ -32,8 +33,10 @@ struct HomeMessageView: View {
             CardBackground(wash: nil)
             if let message {
                 VStack(alignment: .leading, spacing: 6) {
-                    whoRow(message)
-                    let problem = failure ?? copier.failure(for: message.id)
+                    whoRow(message).modifier(SendGlowInk())
+                    // What went wrong is said as the red goes out, not under it.
+                    let problem = glow.covering(message.id) == nil
+                        ? failure ?? copier.failure(for: message.id) : nil
                     MessageBody(text: problem ?? message.body,
                                 isFailure: problem != nil,
                                 full: state.messageFullBody,
@@ -44,6 +47,7 @@ struct HomeMessageView: View {
                                 onCopy: copier.clickToCopy(message, unless: problem),
                                 copyStatus: problem == nil ? copier.status(for: message.id) : nil,
                                 animates: state.mode == .expanded && state.view == .overview)
+                        .modifier(SendGlowInk())
                     if !state.replyAttachments.isEmpty {
                         ReplyAttachmentsRow(state: state)
                     }
@@ -121,6 +125,8 @@ struct HomeMessageView: View {
                         .focused($focused)
                         .disabled(sending || message.conversationID == nil)
                         .onSubmit { send(message) }
+                        .modifier(SendGlowField(key: message.id))
+                        .onChange(of: text) { _, words in glow.typed(message.id, words) }
                 }
 
                 // Beside the arrow that sends it, and gone for a source that
@@ -129,14 +135,7 @@ struct HomeMessageView: View {
                     VoiceRecordButton(state: state)
                 }
 
-                Button { send(message) } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Color(hex: "#0B0C0E"))
-                }
-                .buttonStyle(SendButtonStyle())
-                .disabled(!canSend || sending)
-                .opacity(sending ? 0.4 : 1)
+                SendArrowButton(key: message.id, sending: sending, canSend: canSend) { send(message) }
             }
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Color.white.opacity(focused ? 0.12 : 0.07))
@@ -217,8 +216,11 @@ struct HomeMessageView: View {
         let attachments = state.replyAttachments
         guard !body.isEmpty || !attachments.isEmpty,
               !sending, let conversation = message.conversationID else { return }
+        let who = message.sender.isEmpty ? message.source.displayName : message.sender
+        let wasFocused = focused
         sending = true
         failure = nil
+        glow.begin(message.id, closes: false)
         _ = conversation
         Task {
             do {
@@ -226,6 +228,7 @@ struct HomeMessageView: View {
                                                     attachments: attachments)
                 await MainActor.run {
                     sending = false
+                    glow.sent(message.id, to: who, closes: false)
                     text = ""
                     ReplyAttachmentStore.clear(state: state)
                     SoundEngine.shared.play("send")
@@ -234,6 +237,12 @@ struct HomeMessageView: View {
                 await MainActor.run {
                     sending = false
                     failure = error.localizedDescription
+                    glow.failed(message.id, to: who)
+                    // Back in the field it gave up while sending, so Return
+                    // tries again.
+                    if wasFocused, state.mode == .expanded, state.view == .overview {
+                        DispatchQueue.main.async { focused = true }
+                    }
                 }
             }
         }

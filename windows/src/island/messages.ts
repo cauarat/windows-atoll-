@@ -17,6 +17,7 @@ import {
 } from "../core/state";
 import type { Island } from "./island";
 import * as InboxPhoto from "./inboxPhoto";
+import { SendGlow } from "./sendGlow";
 import { t } from "../core/i18n";
 
 /** Same 60 s the pollers use before a pill goes quiet again. */
@@ -115,8 +116,10 @@ function handle(island: Island, event: MessageEvent) {
   // the field taking the cursor and by nothing else on this view, so it is the
   // honest answer to "is anybody typing". The new message is still taken in,
   // badged and counted; it comes up when they are done with the one in front
-  // of them.
-  const typing = State.view === "message" && State.isPinned;
+  // of them. The same while a reply is on its way, and for the moment it is
+  // seen to have gone or not: the field gives the cursor up while it sends.
+  const typing = (State.view === "message" && State.isPinned)
+    || SendGlow.holdsCard() || SendGlow.holdsHome();
   const held = State.activeMessageId;
 
   // A reconnect replays history, so the id decides whether this is news.
@@ -143,6 +146,8 @@ function handle(island: Island, event: MessageEvent) {
   // somebody: the inbox has taken it in and the pill carries it, and it is
   // waiting in the list once that is put away.
   if (!typing && !State.isComposing && !island.viewHoldsIslandOpen) {
+    // A card still folding on the last answer is not this one.
+    State.answering = null;
     island.reveal();
     island.setView("message");
   }

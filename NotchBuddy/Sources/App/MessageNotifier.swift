@@ -207,11 +207,15 @@ extension MessageNotifier: UNUserNotificationCenterDelegate {
                 do {
                     try await MessageInbox.shared.reply(to: message, text: text)
                     SoundEngine.shared.play("send")
+                    // No card to say it on: the resting island does.
+                    SendGlow.shared.sent(message.id, to: message.sender, closes: false)
                 } catch {
                     // Nothing can be typed into a banner twice, so the card is
                     // what gets the second try -- with the message still unread.
                     logMessages("reply from banner failed: \(error.localizedDescription)")
                     self.showCard()
+                    SendGlow.shared.failed(message.id, to: message.sender.isEmpty
+                        ? message.source.displayName : message.sender)
                 }
             }
 

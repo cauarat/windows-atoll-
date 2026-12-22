@@ -263,9 +263,20 @@ final class MessageInbox: ObservableObject {
     /// Everything still waiting, newest first.
     var unread: [InboxMessage] { messages.filter { !$0.isRead } }
 
-    /// The one the card is showing: the message picked out of a list, or the
-    /// newest thing not yet answered.
+    /// A message being answered, kept on its card until the card has said that
+    /// it went (`SendGlow`). Answering marks it read, and a read message is
+    /// otherwise off the card at once.
+    @Published private(set) var answered: InboxMessage?
+
+    func keepOnCard(_ message: InboxMessage) { answered = message }
+    /// The card is free for whatever is next. Called often, so it says nothing
+    /// when there was nothing to let go of.
+    func letCardGo() { if answered != nil { answered = nil } }
+
+    /// The one the card is showing: the message being answered, the one picked
+    /// out of a list, or the newest thing not yet answered.
     var active: InboxMessage? {
+        if let answered { return answered }
         if let activeID, let picked = messages.first(where: { $0.id == activeID }) {
             return picked
         }
@@ -277,11 +288,13 @@ final class MessageInbox: ObservableObject {
     /// Puts the card on one particular message, chosen from a list.
     func select(_ id: String) {
         guard messages.contains(where: { $0.id == id }) else { return }
+        letCardGo()
         activeID = id
     }
 
     /// Opens a source's list. Nothing is picked out of it yet.
     func openList(_ source: MessageSource) {
+        letCardGo()
         listSource = source
         listShowsAll = false
         activeID = nil
@@ -293,6 +306,7 @@ final class MessageInbox: ObservableObject {
     /// "any source", so answering walks on through the whole queue instead of
     /// stopping at the end of whichever service it started in.
     func openAllSources() {
+        letCardGo()
         listSource = nil
         listShowsAll = true
         activeID = nil
@@ -328,6 +342,9 @@ final class MessageInbox: ObservableObject {
         guard let conversationID = message.conversationID, !conversationID.isEmpty else {
             throw ReplyError.noConversation
         }
+        #if DEBUG
+        if try await SendGlowRehearsal.answers(message.id) { markRead(message.id); return }
+        #endif
         guard attachments.isEmpty || message.source.supportsAttachments else {
             throw ReplyError.noAttachments(message.source.displayName)
         }

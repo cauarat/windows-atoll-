@@ -15,8 +15,11 @@ import SwiftUI
 struct MessageComposeView: View {
     @ObservedObject var state: AppState
     @ObservedObject private var composer = MessageComposer.shared
+    @ObservedObject private var glow = SendGlow.shared
 
     @State private var text = ""
+    /// Who a message just went to: the card folds with them still on it.
+    @State private var leaving: ComposeRecipient?
     @FocusState private var focus: Field?
 
     private enum Field { case search, message }
@@ -33,7 +36,7 @@ struct MessageComposeView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 header
-                if let person = composer.recipient {
+                if let person = composer.recipient ?? leaving {
                     writing(to: person)
                 } else {
                     picking
@@ -51,6 +54,7 @@ struct MessageComposeView: View {
         // with this one, and must not let go of a hold that is not its own.
         .onChange(of: isOpen, initial: true) { was, open in
             if open {
+                leaving = nil
                 takeKeyboard()
                 draftChanged()
             } else if was {
@@ -69,7 +73,10 @@ struct MessageComposeView: View {
             guard isOpen else { return }
             state.isReplying = field != nil
         }
-        .onChange(of: text) { _, _ in draftChanged() }
+        .onChange(of: text) { _, words in
+            draftChanged()
+            if let id = composer.recipient?.id { glow.typed(id, words) }
+        }
         .onChange(of: composer.query) { _, _ in draftChanged() }
     }
 
@@ -196,6 +203,7 @@ struct MessageComposeView: View {
                 Spacer(minLength: 0)
             }
             .padding(.top, 2)
+            .modifier(SendGlowInk())
 
             if let problem = composer.sendProblem {
                 // What went wrong, where the eye already is. The sentence
@@ -205,6 +213,7 @@ struct MessageComposeView: View {
                     .foregroundColor(Color(hex: "#FF8D97"))
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
+                    .modifier(SendGlowReason(key: person.id))
             }
 
             Spacer(minLength: 0)
@@ -222,16 +231,10 @@ struct MessageComposeView: View {
                     .font(.system(size: 12))
                     .lineLimit(1...5)
                     .focused($focus, equals: .message)
-                    .disabled(composer.isSending)
+                    .disabled(composer.isSending || glow.isClosing(person.id))
                     .onSubmit(send)
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Color(hex: "#0B0C0E"))
-                }
-                .buttonStyle(SendButtonStyle())
-                .disabled(!canSend || composer.isSending)
-                .opacity(composer.isSending ? 0.4 : 1)
+                    .modifier(SendGlowField(key: person.id))
+                SendArrowButton(key: person.id, sending: composer.isSending, canSend: canSend, action: send)
             }
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Color.white.opacity(focus == .message ? 0.12 : 0.07))
@@ -265,13 +268,24 @@ struct MessageComposeView: View {
     private func send() {
         let body = text.trimmed
         let attachments = state.replyAttachments
-        guard !body.isEmpty || !attachments.isEmpty, !composer.isSending else { return }
+        guard !body.isEmpty || !attachments.isEmpty, !composer.isSending,
+              let person = composer.recipient, !glow.isClosing(person.id) else { return }
+        glow.begin(person.id, closes: true)
         Task { @MainActor in
-            guard await composer.send(text: body, attachments: attachments.map(\.url)) else { return }
-            text = ""
-            ReplyAttachmentStore.clear(state: state)
+            guard await composer.send(text: body, attachments: attachments.map(\.url)) else {
+                glow.failed(person.id, to: person.name)
+                // Back in the field, so Return tries again.
+                if isOpen { DispatchQueue.main.async { focus = .message } }
+                return
+            }
+            glow.sent(person.id, to: person.name, closes: true)
             SoundEngine.shared.play("finish")
+            // The words stay on the card until it has gone, with the card.
+            guard await glow.held(person.id), state.view == .compose else { return }
+            leaving = person
+            ReplyAttachmentStore.clear(state: state)
             leave()
+            glow.release()
             NotificationCenter.default.post(name: .islandCollapse, object: nil)
         }
     }
@@ -302,7 +316,9 @@ struct MessageComposeView: View {
     /// The card went away, by its X, Escape, the timer or another view.
     private func closed() {
         leave()
-        text = ""
+        // Folding on a message that went: its words shrink with the card, and
+        // the card is gone by the time it could be opened on them again.
+        if leaving == nil { text = "" }
         composer.cancel()
         ReplyAttachmentStore.clear(state: state)
     }
@@ -399,6 +415,7 @@ struct ComposeAvatar: View {
 struct DirectMessageView: View {
     @ObservedObject var state: AppState
     @ObservedObject private var composer = MessageComposer.shared
+    @ObservedObject private var glow = SendGlow.shared
     @ObservedObject private var recorder = VoiceRecorder.shared
 
     @State private var text = ""
@@ -408,6 +425,8 @@ struct DirectMessageView: View {
     /// Who the draft was started for, so somebody else picked on the ring
     /// while the card is up gets a clean one.
     @State private var draftFor: String?
+    /// Who a message just went to: the card folds with them still on it.
+    @State private var leaving: ComposeRecipient?
 
     /// The island builds every view at once: this one is only "open" while it
     /// is the view on screen.
@@ -417,7 +436,7 @@ struct DirectMessageView: View {
     /// while it is the view, so a second microphone and a second editor are
     /// not listening behind whatever else is on screen.
     private var person: ComposeRecipient? {
-        guard state.view == .direct, let person = composer.recipient,
+        guard state.view == .direct, let person = composer.recipient ?? leaving,
               ComposeRules.writesOnCard(person.source) else { return nil }
         return person
     }
@@ -428,7 +447,7 @@ struct DirectMessageView: View {
 
             if let person {
                 VStack(alignment: .leading, spacing: 6) {
-                    whoRow(person)
+                    whoRow(person).modifier(SendGlowInk())
                     editor(person)
                     // Only present once something is staged, as on the card a
                     // reply is written on.
@@ -455,6 +474,7 @@ struct DirectMessageView: View {
         }
         .onChange(of: text) { _, words in
             if isOpen { state.noteDraft(words) }
+            if let id = composer.recipient?.id { glow.typed(id, words) }
         }
     }
 
@@ -485,6 +505,7 @@ struct DirectMessageView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(problem)
+                    .modifier(SendGlowReason(key: person.id))
             } else if !person.detail.isEmpty {
                 Text(verbatim: person.detail)
                     .font(.system(size: 11))
@@ -500,7 +521,7 @@ struct DirectMessageView: View {
     /// granted the overflow before its cap — past which the editor scrolls.
     private func editor(_ person: ComposeRecipient) -> some View {
         DraftEditor(text: $text,
-                    isEditable: !composer.isSending,
+                    isEditable: !composer.isSending && !glow.isClosing(person.id),
                     isActive: isOpen,
                     focusToken: focusToken,
                     onSubmit: send,
@@ -545,20 +566,14 @@ struct DirectMessageView: View {
                     .foregroundColor(Color(hex: "#6B7079"))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .modifier(SendGlowField(key: person.id))
                 }
 
                 if person.source.supportsAttachments {
                     VoiceRecordButton(state: state)
                 }
 
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Color(hex: "#0B0C0E"))
-                }
-                .buttonStyle(SendButtonStyle())
-                .disabled(!canSend || composer.isSending)
-                .opacity(composer.isSending ? 0.4 : 1)
+                SendArrowButton(key: person.id, sending: composer.isSending, canSend: canSend, action: send)
             }
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Color.white.opacity(focused ? 0.12 : 0.07))
@@ -602,6 +617,7 @@ struct DirectMessageView: View {
     /// held by its words (`AppState.noteDraft`). The cursor used to do both, and
     /// the card folded whenever another field took it, and never otherwise.
     private func opened() {
+        leaving = nil
         let id = composer.recipient?.id
         var words = text
         if draftFor != id {
@@ -646,13 +662,24 @@ struct DirectMessageView: View {
     private func send() {
         let body = text.trimmed
         let attachments = state.replyAttachments
-        guard !body.isEmpty || !attachments.isEmpty, !composer.isSending else { return }
+        guard !body.isEmpty || !attachments.isEmpty, !composer.isSending,
+              let person = composer.recipient, !glow.isClosing(person.id) else { return }
+        glow.begin(person.id, closes: true)
         Task { @MainActor in
-            guard await composer.send(text: body, attachments: attachments.map(\.url)) else { return }
-            text = ""
-            ReplyAttachmentStore.clear(state: state)
+            guard await composer.send(text: body, attachments: attachments.map(\.url)) else {
+                glow.failed(person.id, to: person.name)
+                // Back in the field, so Return tries again.
+                if isOpen { takeKeyboard() }
+                return
+            }
+            glow.sent(person.id, to: person.name, closes: true)
             SoundEngine.shared.play("finish")
+            // The words stay on the card until it has gone, with the card.
+            guard await glow.held(person.id), state.view == .direct else { return }
+            leaving = person
+            ReplyAttachmentStore.clear(state: state)
             leave()
+            glow.release()
             NotificationCenter.default.post(name: .islandCollapse, object: nil)
         }
     }
@@ -680,9 +707,18 @@ struct DirectMessageView: View {
     /// Nothing keeps recording, playing or growing for a card nobody sees.
     private func closed() {
         leave()
-        text = ""
         draftFor = nil
-        state.draftOverflow = 0
+        if leaving == nil {
+            text = ""
+            state.draftOverflow = 0
+        } else {
+            // Folding on a message that went: its words shrink with the card,
+            // at the height they had, and are let go of once it has folded.
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(IslandMotion.tabMorphDuration))
+                if !state.isComposing { state.draftOverflow = 0 }
+            }
+        }
         composer.cancel()
         VoiceRecorder.shared.cancel()
         AttachmentPlayer.shared.stop()

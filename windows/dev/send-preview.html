@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Notchy — whether a message went</title>
+    <style>
+      html.gallery, html.gallery body {
+        overflow: auto !important; height: auto !important;
+        width: auto !important; position: static !important;
+      }
+      html.gallery body { margin: 0; background: #d9dde3; font: 12px system-ui; color: #333; }
+      .cases { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; align-items: flex-start; }
+      .case .holder { position: relative; overflow: hidden; outline: 1px dashed #aaa; }
+      .case iframe { border: 0; display: block; transform-origin: 0 0; background: transparent; }
+      html:not(.gallery) body { background: transparent; }
+      #measure { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <pre id="measure"></pre>
+    <script type="module" src="./send-preview.ts"></script>
+  </body>
+</html>

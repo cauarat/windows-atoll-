@@ -5,6 +5,7 @@
 // arc angles produce a different shape.
 
 import { Ease, lerp, type EaseFn } from "../core/anim";
+import { FADE_S, HOLD_S, HOP_DELAY_S, HOP_S, hop, type Hop } from "../core/sendGlow";
 import { Sound } from "../core/sound";
 import type { BotEmoteName, BotStateName } from "../core/layout";
 
@@ -579,6 +580,63 @@ export class BotEngine {
         setTimeout(() => Sound.play("annoyed"), 60);
         break;
     }
+  }
+
+  /**
+   * A message went, or did not: one hop either way, glad or sorry
+   * (core/sendGlow.ts), and the face lasts as long as the light.
+   */
+  react(sent: boolean) {
+    this.interruptGreet();
+    const t = now();
+    const face = sent ? 1.9 : HOLD_S + FADE_S * 0.6;
+    this.eyeOverride = sent ? "happy" : "line";
+    this.eyeOverrideUntil = t + face;
+    // A blink would open his eyes half way through.
+    this.nextBlink = Math.max(this.nextBlink, t + face + 0.4);
+    if (sent) {
+      this.anim("blush", [
+        [0.75, 120, Ease.out], [0.75, (face - 0.42) * 1000, Ease.lin], [0, 300, Ease.inOut],
+      ]);
+    }
+    // Less motion asked for: the face alone says it.
+    if (prefersStill()) return;
+    // The curve is an offset, so the key it runs on is exactly 1 long.
+    const along = (prop: PropKey, rest: number, offset: (at: Hop) => number) => this.anim(prop, [
+      [rest, HOP_DELAY_S * 1000, Ease.inOut],
+      [rest + 1, HOP_S * 1000, (p) => offset(hop(p * HOP_S))],
+    ]);
+    along("oy", 0, (at) => at.y);
+    along("sx", 1, (at) => at.sx - 1);
+    along("sy", 1, (at) => at.sy - 1);
+    along("tilt", this.tgTilt, (at) => at.tilt);
+    setTimeout(() => (sent ? this.burst() : this.drip()), sent ? 300 : 420);
+  }
+
+  /** Seven sparks, fanned over his head from the top of the hop. */
+  private burst() {
+    for (let i = 0; i < 7; i++) {
+      const angle = -Math.PI * (0.06 + (0.88 * i) / 6);
+      const far = i % 2 === 0 ? 1.5 : 1.9;
+      this.particles.push({
+        type: "spark",
+        x: Math.cos(angle) * 0.5,
+        y: -0.25 + Math.sin(angle) * 0.4,
+        vx: Math.cos(angle) * far,
+        vy: Math.sin(angle) * far * 0.85,
+        age: -(i % 3) * 0.03,
+        life: 0.6,
+        rot: i,
+        size: i % 2 === 0 ? 0.2 : 0.3,
+      });
+    }
+  }
+
+  /** One drop, down the side of his face. */
+  private drip() {
+    this.particles.push({
+      type: "sweat", x: 0.66, y: -0.5, vx: 0.06, vy: 0.55, age: 0, life: 0.75, rot: 0, size: 0.2,
+    });
   }
 
   emit(type: Particle["type"], count: number) {

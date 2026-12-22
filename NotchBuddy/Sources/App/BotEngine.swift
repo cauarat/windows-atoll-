@@ -678,6 +678,68 @@ final class BotEngine: ObservableObject {
         }
     }
 
+    /// A message went, or did not: one hop either way, glad or sorry
+    /// (`SendGlowMotion.hop`), and the face lasts as long as the light.
+    func react(sent: Bool, still: Bool) {
+        interruptGreet()
+        let now = CACurrentMediaTime()
+        let face: Double = sent ? 1.9 : SendGlowMotion.hold + SendGlowMotion.fade * 0.6
+        eyeOverride = sent ? .happy : .line
+        eyeOverrideUntil = now + face
+        // A blink would open his eyes half way through.
+        nextBlink = max(nextBlink, now + face + 0.4)
+        if sent {
+            anim("blush", keys: [
+                TweenKey(target: 0.75, duration: 120, ease: Ease.out),
+                TweenKey(target: 0.75, duration: CGFloat((face - 0.42) * 1000), ease: Ease.lin),
+                TweenKey(target: 0, duration: 300, ease: Ease.inOut),
+            ])
+        }
+        // Less motion asked for: the face alone says it.
+        guard !still else { return }
+
+        hop("oy", from: 0) { CGFloat($0.y) }
+        hop("sx", from: 1) { CGFloat($0.sx) - 1 }
+        hop("sy", from: 1) { CGFloat($0.sy) - 1 }
+        hop("tilt", from: tgTilt) { CGFloat($0.tilt) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (sent ? 0.3 : 0.42)) { [weak self] in
+            if sent { self?.burst() } else { self?.drip() }
+        }
+    }
+
+    /// One of the hop's four properties, along the whole of it: a beat to
+    /// gather himself, then `offset` from where he stands.
+    private func hop(_ key: String, from rest: CGFloat, _ offset: @escaping (SendGlowMotion.Hop) -> CGFloat) {
+        // The curve is an offset, so the key it runs on is exactly 1 long.
+        let along: (CGFloat) -> CGFloat = { p in
+            offset(SendGlowMotion.hop(Double(p) * SendGlowMotion.hopLength))
+        }
+        anim(key, keys: [
+            TweenKey(target: rest, duration: CGFloat(SendGlowMotion.hopDelay * 1000), ease: Ease.inOut),
+            TweenKey(target: rest + 1, duration: CGFloat(SendGlowMotion.hopLength * 1000), ease: along),
+        ])
+    }
+
+    /// Seven sparks, fanned over his head from the top of the hop.
+    private func burst() {
+        for i in 0..<7 {
+            let angle: CGFloat = -.pi * (0.06 + 0.88 * CGFloat(i) / 6)
+            let far: CGFloat = i % 2 == 0 ? 1.5 : 1.9
+            particles.append(Particle(
+                type: .spark,
+                x: cos(angle) * 0.5, y: -0.25 + sin(angle) * 0.4,
+                vx: cos(angle) * far, vy: sin(angle) * far * 0.85,
+                age: -Double(i % 3) * 0.03, life: 0.6,
+                rot: CGFloat(i), size: i % 2 == 0 ? 0.2 : 0.3))
+        }
+    }
+
+    /// One drop, down the side of his face.
+    private func drip() {
+        particles.append(Particle(type: .sweat, x: 0.66, y: -0.5, vx: 0.06, vy: 0.55,
+                                  age: 0, life: 0.75, rot: 0, size: 0.2))
+    }
+
     func emit(_ type: Particle.ParticleType, count: Int) {
         for i in 0..<count {
             let isZ = type == .z

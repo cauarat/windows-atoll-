@@ -24,12 +24,16 @@ import { writesOnCard } from "../core/compose";
 import { t } from "../core/i18n";
 import { Sound } from "../core/sound";
 import { Composer } from "../island/composer";
+import { SendArrow, SendField, SendGlow } from "../island/sendGlow";
 import * as ReplyAttachments from "../island/replyAttachments";
 import * as VoiceNote from "../island/voiceNote";
 
+/** Until a card that closed is out of sight. */
+const FOLD_MS = 480;
+
 export function buildDirect(actions: ViewActions): ViewHost {
   // ── Who ───────────────────────────────────────────────────────────────────
-  const who = h("div", { class: "who-row", style: "flex:0 0 auto" });
+  const who = h("div", { class: "who-row glow-ink", style: "flex:0 0 auto" });
 
   // ── What is being written, in the body's place ────────────────────────────
   //
@@ -55,8 +59,11 @@ export function buildDirect(actions: ViewActions): ViewHost {
   const send = h("button", {
     class: "send-btn", title: t("Send"), style: "width:24px;height:24px;flex:0 0 24px",
   }, svg(ICONS.arrowUp, 11));
+  // What both say once it went, or did not.
+  const field = new SendField(hint);
+  const arrow = new SendArrow(send);
   const bar = h("div", { class: "chat-bar", style: "flex:1 1 auto;min-width:0" },
-                clip, mic, hint, micRow, send);
+                clip, mic, field.el, micRow, send);
   const openButton = btn(t("Open"), "secondary", () => openConversation());
   const row = h("div", { class: "actions", style: "flex:0 0 auto;align-items:center" }, bar, openButton);
 
@@ -76,6 +83,8 @@ export function buildDirect(actions: ViewActions): ViewHost {
   let seenOpened = -1;
   /** Who the draft was started for, so somebody else picked on the ring gets a clean one. */
   let draftFor: string | null = null;
+  /** The card is folding on what was just sent, which goes with it. */
+  let leaving = false;
 
   function person() {
     const p = Composer.recipient;
@@ -125,10 +134,17 @@ export function buildDirect(actions: ViewActions): ViewHost {
   function closed() {
     leave();
     void actions.focusField(false);
-    draft.value = "";
     draftFor = null;
     seenOpened = -1;
-    Composer.draftOverflow = 0;
+    const wipe = () => {
+      draft.value = "";
+      Composer.draftOverflow = 0;
+    };
+    // The words fold with the card they were sent from; one opened again in
+    // the meantime starts clean by itself.
+    if (leaving) window.setTimeout(() => { if (!isOpen()) wipe(); }, FOLD_MS);
+    else wipe();
+    leaving = false;
     Composer.cancel();
     VoiceNote.cancel();
     ReplyAttachments.clear();
@@ -138,12 +154,27 @@ export function buildDirect(actions: ViewActions): ViewHost {
     const text = draft.value.trim();
     const attachments = State.replyAttachments;
     if ((!text && attachments.length === 0) || Composer.isSending) return;
-    if (!(await Composer.send(text, ReplyAttachments.paths(attachments)))) return;
-    draft.value = "";
-    Composer.draftOverflow = 0;
-    ReplyAttachments.clear();
+    const to = person();
+    if (!to || SendGlow.isClosing(to.id)) return;
+    const typing = document.activeElement === draft;
+    SendGlow.begin(to.id, true, send);
+    if (!(await Composer.send(text, ReplyAttachments.paths(attachments)))) {
+      SendGlow.failed(to.id, to.name);
+      // The field gave the cursor up while it sent. It comes back, to try again.
+      if (typing && isOpen() && person()?.id === to.id) {
+        draft.disabled = false;
+        draft.focus();
+      }
+      return;
+    }
+    SendGlow.sent(to.id, to.name, true);
     Sound.play("finish");
+    // Long enough to be read, then the card goes, words and all.
+    if (!(await SendGlow.held(to.id)) || !isOpen() || person()?.id !== to.id) return;
+    leaving = true;
+    ReplyAttachments.clear();
     leave();
+    SendGlow.release();
     actions.collapse();
   }
 
@@ -172,6 +203,7 @@ export function buildDirect(actions: ViewActions): ViewHost {
 
   draft.addEventListener("input", () => {
     measure();
+    SendGlow.typed(person()?.id, draft.value);
     // Words hold the card, and nothing else about it does: with none, the
     // pointer that came and went folds it like any other.
     actions.noteDraft(draft.value);
@@ -239,6 +271,8 @@ export function buildDirect(actions: ViewActions): ViewHost {
         if (!open) closed();
       }
       const p = person();
+      field.sync(p?.id);
+      arrow.sync(p?.id);
       if (!open || !p) return;
 
       if (seenOpened !== Composer.opened) {
@@ -265,7 +299,9 @@ export function buildDirect(actions: ViewActions): ViewHost {
       clear(who);
       // Where the incoming card says when: here, who they are on the service —
       // or, after a send that did not go, why. What was typed stays.
-      const aside = Composer.sendProblem
+      // Not while the bar is saying that it did not: why comes after.
+      const closing = SendGlow.isClosing(p.id);
+      const aside = Composer.sendProblem && !SendGlow.covering(p.id)
         ? h("span", {
           class: "direct-problem", title: Composer.sendProblem, text: Composer.sendProblem,
         })
@@ -278,7 +314,7 @@ export function buildDirect(actions: ViewActions): ViewHost {
       );
 
       draft.placeholder = t("Message %@…", p.name);
-      draft.disabled = Composer.isSending;
+      draft.disabled = Composer.isSending || closing;
       hint.textContent = Composer.isSending ? t("Sending…") : t("Return sends · Shift-Return adds a line");
       send.disabled = !canSend() || Composer.isSending;
       send.style.opacity = Composer.isSending ? "0.4" : "1";

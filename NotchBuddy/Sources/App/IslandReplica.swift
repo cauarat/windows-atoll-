@@ -219,6 +219,9 @@ struct IslandReplicaView: View {
                                         shoulder: tab ? 1 : 0,
                                         ears: layout.square != nil && !tab && mode != .hidden ? 1 : 0)
                 shape.fill(Color.black).opacity(bare ? 0 : 1)
+                // A message sent from the live island lights this one too.
+                SendGlowWash(width: w, height: h)
+                    .clipShape(shape)
                 // The snow the live island wears. A tab's is the very same
                 // snow, so it carries on as the pointer takes the live island
                 // from one display to another; a bar's is its bank, settled.
