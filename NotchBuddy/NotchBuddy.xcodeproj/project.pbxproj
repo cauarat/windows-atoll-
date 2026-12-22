@@ -63,6 +63,7 @@
 		406E65144E942E756023BF19 /* JarvisStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50B7FD9CD16734AD34689C00 /* JarvisStore.swift */; };
 		41021B48AAB2E9F43C4729BD /* IslandDisplays.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C2552A13BD4C57BCBE414A5 /* IslandDisplays.swift */; };
 		42525CA8B1C87BA0C65A756B /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 3F78104894FE71FBE4725FE0 /* Localizable.strings */; };
+		4940A9D42F031F42F8F9A90B /* JarvisMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1270BB8402558736B909DDA7 /* JarvisMark.swift */; };
 		4976F8BF814D6F817370F1D8 /* ChatMarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFE88A53AEAA637F866D479D /* ChatMarkdownView.swift */; };
 		49CB136729DE03C1F4D9F7A9 /* SettingsDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6728E54F0884F06C4B4E433 /* SettingsDefaults.swift */; };
 		4B6AC00F22EC75E90E0157D5 /* AppLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F6D7015D6A77AA59323C0E7 /* AppLog.swift */; };
@@ -234,6 +235,7 @@
 		0CD852C91456C93B1F260498 /* MochiCharacter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MochiCharacter.swift; sourceTree = "<group>"; };
 		0D91F3CAF9B0C47448C19D30 /* PillLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillLogo.swift; sourceTree = "<group>"; };
 		1213214E06A5E1FE59737924 /* MessagePasteboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagePasteboard.swift; sourceTree = "<group>"; };
+		1270BB8402558736B909DDA7 /* JarvisMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JarvisMark.swift; sourceTree = "<group>"; };
 		12C76C4EAE06897925930662 /* IslandTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandTabView.swift; sourceTree = "<group>"; };
 		15A1A8206F73376F4CAF2057 /* IslandRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandRootView.swift; sourceTree = "<group>"; };
 		16D089E25D452E283ACC179E /* JarvisRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JarvisRules.swift; sourceTree = "<group>"; };
@@ -567,6 +569,7 @@
 				BD3768FAC1B49419F3411675 /* JarvisHeadset.swift */,
 				82753AF51A93CFE0709F3B75 /* JarvisLook.swift */,
 				C86A1842AA4DB3574D0CD7EE /* JarvisLookSettings.swift */,
+				1270BB8402558736B909DDA7 /* JarvisMark.swift */,
 				0B5D99EBABE8E0D2831ACDD0 /* JarvisMascotView.swift */,
 				47BDDD6C916B1FB73B1C9C5E /* JarvisNoticeView.swift */,
 				16D089E25D452E283ACC179E /* JarvisRules.swift */,
@@ -970,6 +973,7 @@
 				8367BA2C0F64A006EE86FB98 /* JarvisHeadset.swift in Sources */,
 				09A443B7D2CE2001B0DBDF0D /* JarvisLook.swift in Sources */,
 				0DCCCF0E6026B716E5BD2C86 /* JarvisLookSettings.swift in Sources */,
+				4940A9D42F031F42F8F9A90B /* JarvisMark.swift in Sources */,
 				564ACEC23A56F1137563756E /* JarvisMascotView.swift in Sources */,
 				AD92DE2F1A9FF1081CB2126D /* JarvisNoticeView.swift in Sources */,
 				7ACE076765986DF4AF2AB9A9 /* JarvisRules.swift in Sources */,
