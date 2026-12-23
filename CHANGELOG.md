@@ -11,6 +11,7 @@ Jarvis comes to Notchy. If you run Jarvis on your computer, what he finds shows 
 - **On an Ato message**, the client's stage beside the name.
 - **Settings → Jarvis** says what to tell and until when, which clients and stages, on which days and hours, how long a card stays, and how he dresses. Until January 6 he is in his Christmas look.
 - **Every saved phrase on the radial menu.** Rest on the Clipboard and all of your Memory's phrases fan out, not only the first eight. Fifteen or so always stand round the ring at once, and often more than twenty; past that, scroll, or walk on with the arrow keys, for the rest. On the Mac, Windows and Linux.
+- **On Windows and Linux, phrases have names too.** Each saved phrase on the radial menu is now a pill with a nickname of up to two words, or its initials when it has none, as on the Mac. Give it one where you write the phrase, in the Memory list; drag a phrase there to change the order, which the ring follows; and click the Clipboard icon to open the Clipboard Manager on that list.
 
 **In more detail**
 

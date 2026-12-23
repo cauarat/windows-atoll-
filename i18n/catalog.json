@@ -1470,13 +1470,9 @@
     "es": "Escribe una frase para guardarla aquí y cópiala cuando la necesites.",
     "pt-BR": "Escreva uma frase para guardá-la aqui e copie quando precisar."
   },
-  "Click a phrase to copy it and paste it wherever you want. Drag it to change the order: the ring shows the first eight. Phrases are kept on this computer.": {
-    "es": "Haz clic en una frase para copiarla y pégala donde quieras. Arrástrala para cambiar el orden: el anillo muestra las ocho primeras. Las frases se guardan en este ordenador.",
-    "pt-BR": "Clique numa frase para copiar e cole onde quiser. Arraste para mudar a ordem: o anel mostra as oito primeiras. As frases ficam guardadas neste computador."
-  },
-  "Click a phrase to copy it and paste it wherever you want. Phrases are kept on this computer.": {
-    "es": "Haz clic en una frase para copiarla y pégala donde quieras. Las frases se guardan en este ordenador.",
-    "pt-BR": "Clique numa frase para copiar e cole onde quiser. As frases ficam guardadas neste computador."
+  "Click a phrase to copy it and paste it wherever you want. Drag it to change the order, which the ring follows. Phrases are kept on this computer.": {
+    "es": "Haz clic en una frase para copiarla y pégala donde quieras. Arrástrala para cambiar el orden, que el anillo sigue. Las frases se guardan en este ordenador.",
+    "pt-BR": "Clique numa frase para copiar e cole onde quiser. Arraste para mudar a ordem, que o anel segue. As frases ficam guardadas neste computador."
   },
   "Keep": {
     "es": "Guardar",

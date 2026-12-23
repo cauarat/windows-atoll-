@@ -373,8 +373,7 @@
 "Edit" = "Edit";
 "Delete" = "Delete";
 "Write down a phrase to keep it here, then copy it whenever you need it." = "Write down a phrase to keep it here, then copy it whenever you need it.";
-"Click a phrase to copy it and paste it wherever you want. Drag it to change the order: the ring shows the first eight. Phrases are kept on this computer." = "Click a phrase to copy it and paste it wherever you want. Drag it to change the order: the ring shows the first eight. Phrases are kept on this computer.";
-"Click a phrase to copy it and paste it wherever you want. Phrases are kept on this computer." = "Click a phrase to copy it and paste it wherever you want. Phrases are kept on this computer.";
+"Click a phrase to copy it and paste it wherever you want. Drag it to change the order, which the ring follows. Phrases are kept on this computer." = "Click a phrase to copy it and paste it wherever you want. Drag it to change the order, which the ring follows. Phrases are kept on this computer.";
 "Keep" = "Keep";
 "Copy" = "Copy";
 "Forget" = "Forget";

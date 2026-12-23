@@ -242,6 +242,34 @@
 [data-theme="light"] .ring-disc { background: rgba(240, 240, 242, 0.92); border-color: rgba(0, 0, 0, 0.12); }
 .ring-fan-item.focused .ring-disc { border: 2px solid var(--ring-accent); }
 
+/* A phrase of the Clipboard: its nickname, or its initials, on a pill. */
+.ring-phrase {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  transition: border-color 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
+  display: grid;
+  /* One column, never wider than the pill: a long name ends in "…". */
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  /* The label stops 8 px from the pill's ends; one of them is the border's. */
+  padding: 0 7px;
+  background: rgba(58, 59, 64, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+[data-theme="light"] .ring-phrase { background: rgba(240, 240, 242, 0.92); border-color: rgba(0, 0, 0, 0.12); }
+.ring-fan-item.focused .ring-phrase { padding: 0 6px; border: 2px solid var(--ring-accent); }
+.ring-phrase span {
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
 .ring-glyph { display: grid; place-items: center; }
 
 .ring-fan-icon {

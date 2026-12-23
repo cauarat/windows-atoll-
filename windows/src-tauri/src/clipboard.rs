@@ -58,6 +58,18 @@ pub struct MemoryPhrase {
     pub text: String,
     /// Unix milliseconds.
     pub saved_at: i64,
+    /// A short name of up to two words, given on purpose: what the ring's fan
+    /// shows for it. None when none was given, and in files from before it;
+    /// an earlier version reads past it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nickname: Option<String>,
+}
+
+impl MemoryPhrase {
+    /// What the ring's fan shows: the nickname, or the phrase's initials.
+    pub fn badge(&self) -> String {
+        self.nickname.as_deref().and_then(memory::cleaned_nickname).unwrap_or_else(|| memory::initials(&self.text))
+    }
 }
 
 #[derive(Default)]
@@ -178,17 +190,27 @@ impl Clipboard {
     }
 
     /// Keeps a phrase. False when there was nothing to keep.
-    pub fn add_phrase(&self, typed: &str) -> bool {
+    pub fn add_phrase(&self, typed: &str, nickname: &str) -> bool {
         let mut memory = self.memory.lock().unwrap();
-        let Some(list) = memory::adding(typed, &memory, next_phrase_id(), now_ms()) else { return false };
+        let Some(list) = memory::adding(typed, nickname, &memory, next_phrase_id(), now_ms()) else { return false };
         *memory = list;
         save_memory(&memory);
         true
     }
 
-    pub fn edit_phrase(&self, id: &str, typed: &str) -> bool {
+    pub fn edit_phrase(&self, id: &str, typed: &str, nickname: &str) -> bool {
         let mut memory = self.memory.lock().unwrap();
-        let Some(list) = memory::editing(id, typed, &memory, now_ms()) else { return false };
+        let Some(list) = memory::editing(id, typed, nickname, &memory, now_ms()) else { return false };
+        *memory = list;
+        save_memory(&memory);
+        true
+    }
+
+    /// Dragged to another place, the one it has in the list without it. The
+    /// ring's fan follows the same order.
+    pub fn move_phrase(&self, id: &str, to: usize) -> bool {
+        let mut memory = self.memory.lock().unwrap();
+        let Some(list) = memory::moving(id, to, &memory) else { return false };
         *memory = list;
         save_memory(&memory);
         true
@@ -230,6 +252,61 @@ pub mod memory {
     pub const MAX_LENGTH: usize = 20_000;
     /// So the list stays a list.
     pub const MAX_PHRASES: usize = 200;
+    /// A nickname is a word or two, short enough for a pill on the ring.
+    pub const NICKNAME_WORDS: usize = 2;
+    pub const NICKNAME_MAX_LENGTH: usize = 20;
+    /// Small words skipped by the initials, so "Segue o link" is "SL".
+    const INITIALS_SKIP: [&str; 18] = [
+        "a", "o", "as", "os", "e", "de", "da", "do", "das", "dos", "em", "na", "no", "the", "of", "to", "and", "an",
+    ];
+
+    /// What belongs to the character before it: an accent of its own, a skin
+    /// tone, what joins two emoji into one.
+    fn joins(before: Option<char>, c: char) -> bool {
+        matches!(c, '\u{300}'..='\u{36f}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{1f3fb}'..='\u{1f3ff}')
+            || before == Some('\u{200d}')
+    }
+
+    /// The characters as they are read, so a cut never splits one.
+    fn characters(text: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for c in text.chars() {
+            match out.last_mut() {
+                Some(last) if joins(last.chars().last(), c) => last.push(c),
+                _ => out.push(c.to_string()),
+            }
+        }
+        out
+    }
+
+    /// What is kept of a typed nickname: its first two words, spaces made
+    /// single, at most `NICKNAME_MAX_LENGTH` characters. None when empty.
+    pub fn cleaned_nickname(typed: &str) -> Option<String> {
+        let words: Vec<&str> = typed.split_whitespace().take(NICKNAME_WORDS).collect();
+        let short: String = characters(&words.join(" ")).into_iter().take(NICKNAME_MAX_LENGTH).collect();
+        // "Boa tarde," is "Boa tarde": a comma left from the phrase is noise.
+        let name = short.trim_matches([' ', ',', '.', ';', ':', '-', '\u{2013}', '\u{2014}']);
+        (!name.is_empty()).then(|| name.to_string())
+    }
+
+    /// The initials of a phrase with no nickname: the first letters of its
+    /// first two words that start with a letter, small words skipped. One
+    /// such word gives its first two letters ("Valeu" is "Va").
+    pub fn initials(text: &str) -> String {
+        let words: Vec<&str> = text
+            .split(|c: char| !c.is_alphanumeric() && !('\u{300}'..='\u{36f}').contains(&c))
+            .filter(|w| w.chars().next().is_some_and(char::is_alphabetic))
+            .collect();
+        let kept: Vec<&str> =
+            words.iter().copied().filter(|w| !INITIALS_SKIP.contains(&w.to_lowercase().as_str())).collect();
+        let used = if kept.is_empty() { &words } else { &kept };
+        let letter = |w: &str, k: usize| characters(w).into_iter().nth(k).unwrap_or_default();
+        match used.as_slice() {
+            [] => "\u{201c}".to_string(),
+            [word] => letter(word, 0).to_uppercase() + &letter(word, 1).to_lowercase(),
+            [first, second, ..] => letter(first, 0).to_uppercase() + &letter(second, 0).to_uppercase(),
+        }
+    }
 
     /// What is kept of what was typed: blank lines around it go, the lines
     /// inside stay as written. None when nothing is left, or too much.
@@ -239,25 +316,52 @@ pub mod memory {
     }
 
     /// A new phrase goes on top; one already kept moves up instead.
-    pub fn adding(typed: &str, list: &[MemoryPhrase], id: String, now: i64) -> Option<Vec<MemoryPhrase>> {
+    pub fn adding(
+        typed: &str,
+        nickname: &str,
+        list: &[MemoryPhrase],
+        id: String,
+        now: i64,
+    ) -> Option<Vec<MemoryPhrase>> {
         let text = cleaned(typed)?;
         let id = list.iter().find(|p| p.text == text).map_or(id, |p| p.id.clone());
-        let mut out = vec![MemoryPhrase { id, text: text.clone(), saved_at: now }];
+        let mut out = vec![MemoryPhrase { id, text: text.clone(), saved_at: now, nickname: cleaned_nickname(nickname) }];
         out.extend(list.iter().filter(|p| p.text != text).cloned());
         out.truncate(MAX_PHRASES);
         Some(out)
     }
 
+    /// The phrase dragged to another place: `to` is where it ends up in the
+    /// list without it. None when it is gone or already there.
+    pub fn moving(id: &str, to: usize, list: &[MemoryPhrase]) -> Option<Vec<MemoryPhrase>> {
+        let from = list.iter().position(|p| p.id == id)?;
+        let mut out = list.to_vec();
+        let phrase = out.remove(from);
+        let at = to.min(out.len());
+        if at == from {
+            return None;
+        }
+        out.insert(at, phrase);
+        Some(out)
+    }
+
     /// An edit keeps the phrase's place; emptied, the phrase is left as it was.
-    pub fn editing(id: &str, typed: &str, list: &[MemoryPhrase], now: i64) -> Option<Vec<MemoryPhrase>> {
+    pub fn editing(
+        id: &str,
+        typed: &str,
+        nickname: &str,
+        list: &[MemoryPhrase],
+        now: i64,
+    ) -> Option<Vec<MemoryPhrase>> {
         let text = cleaned(typed)?;
+        let edited = MemoryPhrase { id: id.to_string(), text, saved_at: now, nickname: cleaned_nickname(nickname) };
         if !list.iter().any(|p| p.id == id) {
             return None;
         }
         Some(
             list.iter()
-                .filter(|p| p.id == id || p.text != text)
-                .map(|p| if p.id == id { MemoryPhrase { text: text.clone(), saved_at: now, ..p.clone() } } else { p.clone() })
+                .filter(|p| p.id == id || p.text != edited.text)
+                .map(|p| if p.id == id { edited.clone() } else { p.clone() })
                 .collect(),
         )
     }
@@ -542,8 +646,12 @@ mod memory_tests {
             .unwrap()
             .iter()
             .enumerate()
-            .map(|(i, t)| MemoryPhrase { id: format!("p{i}"), text: t.as_str().unwrap().to_string(), saved_at: 0 })
+            .map(|(i, t)| phrase(&format!("p{i}"), t.as_str().unwrap(), None))
             .collect()
+    }
+
+    fn phrase(id: &str, text: &str, nickname: Option<&str>) -> MemoryPhrase {
+        MemoryPhrase { id: id.into(), text: text.into(), saved_at: 0, nickname: nickname.map(str::to_string) }
     }
 
     fn texts(list: Option<Vec<MemoryPhrase>>) -> Value {
@@ -558,13 +666,13 @@ mod memory_tests {
             assert_eq!(got.map(Value::from).unwrap_or(Value::Null), c["expect"], "cleaned {:?}", c["typed"]);
         }
         for c in file["adding"].as_array().unwrap() {
-            let got = adding(c["typed"].as_str().unwrap(), &phrases(&c["list"]), "new".into(), 1);
+            let got = adding(c["typed"].as_str().unwrap(), "", &phrases(&c["list"]), "new".into(), 1);
             assert_eq!(texts(got), c["expect"], "adding {:?}", c["typed"]);
         }
         for c in file["editing"].as_array().unwrap() {
             let list = phrases(&c["list"]);
             let at = c["at"].as_u64().unwrap() as usize;
-            let got = editing(&list[at].id, c["typed"].as_str().unwrap(), &list, 1);
+            let got = editing(&list[at].id, c["typed"].as_str().unwrap(), "", &list, 1);
             assert_eq!(texts(got), c["expect"], "editing {:?}", c["typed"]);
         }
         for c in file["rows"].as_array().unwrap() {
@@ -572,6 +680,64 @@ mod memory_tests {
             assert_eq!(title(text), c["title"].as_str().unwrap());
             assert_eq!(line_count(text) as u64, c["lines"].as_u64().unwrap());
         }
+        for c in file["nicknames"].as_array().unwrap() {
+            let got = cleaned_nickname(c["typed"].as_str().unwrap());
+            assert_eq!(got.map(Value::from).unwrap_or(Value::Null), c["expect"], "nickname {:?}", c["typed"]);
+        }
+        for c in file["initials"].as_array().unwrap() {
+            assert_eq!(initials(c["text"].as_str().unwrap()), c["expect"].as_str().unwrap(), "initials {:?}", c["text"]);
+        }
+        for c in file["moving"].as_array().unwrap() {
+            let list = phrases(&c["list"]);
+            let got = moving(&list[c["at"].as_u64().unwrap() as usize].id, c["to"].as_u64().unwrap() as usize, &list);
+            assert_eq!(texts(got), c["expect"], "moving {} to {}", c["at"], c["to"]);
+        }
+    }
+
+    #[test]
+    fn a_nickname_is_kept_replaced_and_cleared() {
+        let list = adding("Bom dia!", " Oferta   nova. ", &[], "a".into(), 1).unwrap();
+        assert_eq!((list[0].nickname.as_deref(), list[0].badge().as_str()), (Some("Oferta nova"), "Oferta nova"));
+        let list = editing("a", "Bom dia!", "Saudação", &list, 2).unwrap();
+        assert_eq!(list[0].badge(), "Saudação");
+        let list = editing("a", "Bom dia!", "", &list, 3).unwrap();
+        assert_eq!((list[0].nickname.as_deref(), list[0].badge().as_str()), (None, "BD"));
+        // Written again, a kept phrase takes the nickname it is given now.
+        let list = adding("Bom dia!", "Oi", &list, "b".into(), 4).unwrap();
+        assert_eq!((list.len(), list[0].id.as_str(), list[0].nickname.as_deref()), (1, "a", Some("Oi")));
+        // Moved, it keeps it.
+        let two = vec![list[0].clone(), phrase("z", "Valeu", None)];
+        assert_eq!(moving("a", 1, &two).unwrap()[1].nickname.as_deref(), Some("Oi"));
+        assert!(moving("gone", 0, &two).is_none());
+    }
+
+    #[test]
+    fn a_character_is_never_cut_in_two() {
+        // An e with its own accent, and hands with a skin tone: one each.
+        assert_eq!(initials("E\u{301}rica"), "E\u{301}r");
+        let hands = "\u{1f64f}\u{1f3fc}".repeat(21);
+        assert_eq!(cleaned_nickname(&hands), Some("\u{1f64f}\u{1f3fc}".repeat(20)));
+    }
+
+    /// What the version before nicknames reads and writes.
+    #[derive(serde::Serialize, serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Earlier {
+        id: String,
+        text: String,
+        saved_at: i64,
+    }
+
+    #[test]
+    fn the_file_is_read_by_the_version_before_and_the_other_way_round() {
+        let old = serde_json::to_string(&[Earlier { id: "a".into(), text: "Bom dia!".into(), saved_at: 7 }]).unwrap();
+        let read: Vec<MemoryPhrase> = serde_json::from_str(&old).unwrap();
+        assert_eq!((read[0].nickname.as_deref(), read[0].badge().as_str(), read[0].saved_at), (None, "BD", 7));
+        assert_eq!(serde_json::to_string(&read).unwrap(), old, "with no nickname, the same file to the letter");
+
+        let named = serde_json::to_string(&[phrase("a", "Bom dia!", Some("Oi"))]).unwrap();
+        let back: Vec<Earlier> = serde_json::from_str(&named).unwrap();
+        assert_eq!((back[0].id.as_str(), back[0].text.as_str()), ("a", "Bom dia!"));
     }
 
     #[test]
@@ -580,12 +746,12 @@ mod memory_tests {
         assert_eq!(cleaned(&long).as_deref(), Some(long.as_str()));
         assert_eq!(cleaned(&(long + "a")), None);
         let many: Vec<MemoryPhrase> =
-            (0..MAX_PHRASES).map(|i| MemoryPhrase { id: format!("p{i}"), text: format!("p{i}"), saved_at: 0 }).collect();
-        let full = adding("new", &many, "n".into(), 1).unwrap();
+            (0..MAX_PHRASES).map(|i| phrase(&format!("p{i}"), &format!("p{i}"), None)).collect();
+        let full = adding("new", "", &many, "n".into(), 1).unwrap();
         assert_eq!(full.len(), MAX_PHRASES);
         assert_eq!(full[0].text, "new");
-        let again = adding("p3", &many, "n".into(), 1).unwrap();
+        let again = adding("p3", "", &many, "n".into(), 1).unwrap();
         assert_eq!(again[0].id, "p3", "a kept phrase written again is that same phrase, moved up");
-        assert!(editing("gone", "x", &many, 1).is_none());
+        assert!(editing("gone", "x", "", &many, 1).is_none());
     }
 }

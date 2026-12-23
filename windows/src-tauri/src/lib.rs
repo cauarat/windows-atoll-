@@ -663,13 +663,18 @@ fn clipboard_memory(shared: State<Shared>) -> Vec<clipboard::MemoryPhrase> {
 }
 
 #[tauri::command]
-fn clipboard_add_phrase(shared: State<Shared>, text: String) -> bool {
-    shared.clipboard.add_phrase(&text)
+fn clipboard_add_phrase(shared: State<Shared>, text: String, nickname: String) -> bool {
+    shared.clipboard.add_phrase(&text, &nickname)
 }
 
 #[tauri::command]
-fn clipboard_edit_phrase(shared: State<Shared>, id: String, text: String) -> bool {
-    shared.clipboard.edit_phrase(&id, &text)
+fn clipboard_edit_phrase(shared: State<Shared>, id: String, text: String, nickname: String) -> bool {
+    shared.clipboard.edit_phrase(&id, &text, &nickname)
+}
+
+#[tauri::command]
+fn clipboard_move_phrase(shared: State<Shared>, id: String, to: usize) -> bool {
+    shared.clipboard.move_phrase(&id, to)
 }
 
 #[tauri::command]
@@ -1725,6 +1730,7 @@ pub fn run() {
             clipboard_memory,
             clipboard_add_phrase,
             clipboard_edit_phrase,
+            clipboard_move_phrase,
             clipboard_remove_phrase,
             clipboard_copy_phrase,
             media::media_command,

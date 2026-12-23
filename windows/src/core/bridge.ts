@@ -161,6 +161,8 @@ export interface BootInfo {
 export interface MemoryPhrase {
   id: string;
   text: string;
+  /** What the ring shows for it. Missing: none was given, and the ring shows its initials. */
+  nickname?: string | null;
   /** Unix milliseconds. */
   savedAt: number;
 }
@@ -241,8 +243,12 @@ export const Bridge = {
   clipboardRemove: (id: string) => call<void>("clipboard_remove", { id }),
   clipboardClear: () => call<void>("clipboard_clear"),
   clipboardMemory: () => call<MemoryPhrase[]>("clipboard_memory"),
-  clipboardAddPhrase: (text: string) => call<boolean>("clipboard_add_phrase", { text }),
-  clipboardEditPhrase: (id: string, text: string) => call<boolean>("clipboard_edit_phrase", { id, text }),
+  clipboardAddPhrase: (text: string, nickname: string) =>
+    call<boolean>("clipboard_add_phrase", { text, nickname }),
+  clipboardEditPhrase: (id: string, text: string, nickname: string) =>
+    call<boolean>("clipboard_edit_phrase", { id, text, nickname }),
+  /** `to` is its place in the list without it. The ring's fan follows. */
+  clipboardMovePhrase: (id: string, to: number) => call<boolean>("clipboard_move_phrase", { id, to }),
   clipboardRemovePhrase: (id: string) => call<void>("clipboard_remove_phrase", { id }),
   clipboardCopyPhrase: (id: string) => call<boolean>("clipboard_copy_phrase", { id }),
 

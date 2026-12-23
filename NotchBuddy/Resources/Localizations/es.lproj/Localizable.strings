@@ -373,8 +373,7 @@
 "Edit" = "Editar";
 "Delete" = "Eliminar";
 "Write down a phrase to keep it here, then copy it whenever you need it." = "Escribe una frase para guardarla aquí y cópiala cuando la necesites.";
-"Click a phrase to copy it and paste it wherever you want. Drag it to change the order: the ring shows the first eight. Phrases are kept on this computer." = "Haz clic en una frase para copiarla y pégala donde quieras. Arrástrala para cambiar el orden: el anillo muestra las ocho primeras. Las frases se guardan en este ordenador.";
-"Click a phrase to copy it and paste it wherever you want. Phrases are kept on this computer." = "Haz clic en una frase para copiarla y pégala donde quieras. Las frases se guardan en este ordenador.";
+"Click a phrase to copy it and paste it wherever you want. Drag it to change the order, which the ring follows. Phrases are kept on this computer." = "Haz clic en una frase para copiarla y pégala donde quieras. Arrástrala para cambiar el orden, que el anillo sigue. Las frases se guardan en este ordenador.";
 "Keep" = "Guardar";
 "Copy" = "Copiar";
 "Forget" = "Olvidar";
