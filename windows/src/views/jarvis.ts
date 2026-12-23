@@ -24,6 +24,7 @@ export interface JarvisCard {
   who: string;
   about: string;
   body: string | null;
+  bodyLines: number;
   reasons: string[];
   text: string | null;
   link: Action | null;
@@ -86,7 +87,7 @@ function reasonsHeight(reasons: string[], hasBody: boolean): number {
 /** What a card says and offers now: the notice, and how far he is with it. */
 export function describe(n: JarvisNotice): JarvisCard {
   const c: JarvisCard = {
-    hex: n.hex, who: n.name, about: n.about, body: null, reasons: [], text: null, link: null, rows: [],
+    hex: n.hex, who: n.name, about: n.about, body: null, bodyLines: 2, reasons: [], text: null, link: null, rows: [],
     mood: "idle", height: 160,
   };
   const openJarvis: Action = { title: t("Open Jarvis"), run: () => Jarvis.openJarvis() };
@@ -106,7 +107,7 @@ export function describe(n: JarvisNotice): JarvisCard {
         c.about = t("Audit passed");
         c.body = t("Nothing pending.");
         c.mood = "finished";
-        c.rows = [[toJarvis(t("Prepare 1st message")), profile()]];
+        c.rows = [[{ title: t("Send 1st message"), look: "primary", run: () => void Jarvis.sendFirstMessage() }, profile()]];
       } else {
         c.about = n.about === "" ? t("Audit failed") : t("Audit failed, %@", n.about);
         c.mood = "error";
@@ -203,6 +204,22 @@ export function describe(n: JarvisNotice): JarvisCard {
       c.link = back(t("Back"));
       c.rows = maskRows(phase.action);
       break;
+    case "sending":
+      c.about = n.system === "" ? t("Sending the 1st message") : t("Sending the 1st message, %@", n.system);
+      c.body = phase.step === "" ? t("One moment.") : phase.step.slice(0, 1).toUpperCase() + phase.step.slice(1);
+      c.mood = "working";
+      c.rows = phase.stops ? [[{ title: t("Cancel"), run: () => void Jarvis.stopMessage() }]] : [];
+      break;
+    case "again":
+      c.body = phase.question;
+      c.mood = "approval";
+      c.link = back(t("Back"));
+      c.rows = [[{ title: t("Send another"), look: "hot", run: () => void Jarvis.sendFirstMessage(true) }]];
+      break;
+    case "stopped":
+      c.body = phase.text;
+      c.mood = "idle";
+      break;
     case "opened":
       c.mood = "idle";
       c.body = n.kind === "tracking" && n.good
@@ -216,6 +233,9 @@ export function describe(n: JarvisNotice): JarvisCard {
       });
       c.rows = [[first(openJarvis)]];
       if (n.kind !== "standby" && n.kind !== "session" && !phase.good) c.rows[0].push(back(t("Back")));
+      // His whole sentence: what to check is often at its end.
+      c.bodyLines = Math.min(5, Math.max(2, Math.round(measureBodyHeight(phase.text, 640 - 20 - 116 - 16) / REASON_LINE)));
+      c.height += Math.ceil((c.bodyLines - 2) * REASON_LINE);
       break;
   }
 
@@ -314,7 +334,11 @@ export function buildJarvis(actions: ViewActions): ViewHost {
       h("span", { class: "n", text: c.who, title: c.who }),
       h("span", { class: "jv-about", text: c.about }),
       corner())];
-    if (c.body !== null) parts.push(h("div", { class: "sub jv-body", text: c.body, title: c.body }));
+    if (c.body !== null) {
+      const body = h("div", { class: "sub jv-body", text: c.body, title: c.body });
+      body.style.setProperty("--lines", String(c.bodyLines));
+      parts.push(body);
+    }
     for (const reason of c.reasons) {
       parts.push(h("div", { class: "jv-reason" }, dot("#F4505E", 4), h("span", { text: reason, title: reason })));
     }

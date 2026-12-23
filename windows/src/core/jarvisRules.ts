@@ -511,6 +511,70 @@ export function parseContacted(root: unknown): Set<string> | null {
   return out;
 }
 
+// ── The first message ────────────────────────────────────────────────────────
+
+/**
+ * Where a message Jarvis is sending is, out of the one line all of his go
+ * through.
+ *
+ * - `waiting`, `going`: behind another of his, or on its way;
+ * - `sent`; `stopped`: called off before it left;
+ * - `failed`: it did not leave, and he says why;
+ * - `held`: the one in front failed, and he let nothing after it leave;
+ * - `unsure`: the button in Ato was pressed, and nothing came back to prove it;
+ * - `lost`: he speaks of it no more, started again or on to another.
+ */
+export interface JarvisMessage {
+  state: "waiting" | "going" | "sent" | "stopped" | "failed" | "held" | "unsure" | "lost";
+  /** Jarvis's own words: the step he is at, how it ended, or, while it waits,
+   *  what is in front of it. */
+  words: string;
+  /** Whether it can still be called off. */
+  stops: boolean;
+}
+
+/** Failures from before the button in Ato: nothing left. */
+export const UNPRESSED: ReadonlySet<string> =
+  new Set(["sem_aba", "dialogo_fechado", "mensagem_incompleta", "iniciar_indisponivel"]);
+
+/** The message numbered `id`. Null when the answer is not about his line. */
+export function parseMessage(root: unknown, id: number): JarvisMessage | null {
+  const o = asObject(root);
+  if (typeof o.fase !== "string") return null;
+  const now = (state: JarvisMessage["state"], words = "", stops = false): JarvisMessage => ({ state, words, stops });
+  const words = asText(o.mensagem);
+  if (o.id !== id) {
+    if (list(o.fila).some((x) => x.id === id)) return now("waiting", asText(o.rotulo), true);
+    return now(list(o.fila_parada).some((x) => x.id === id) ? "held" : "lost");
+  }
+  const pressed = isTrue(o.enviando);
+  if (isTrue(o.rodando)) return now("going", words, asText(o.tipo) === "auto" && !pressed);
+  const failure = asText(o.erro);
+  if (failure === "") return now(o.fase.trim() === "pronto" ? "sent" : "unsure", words);
+  if (failure === "cancelado_antes_de_enviar") return now("stopped", words);
+  // Past his own time limit he stops watching, not working: it may leave yet.
+  return now(failure === "demorou_demais" || (pressed && !UNPRESSED.has(failure)) ? "unsure" : "failed", words);
+}
+
+/** The number of a message already on its way to this client, asked for here or
+ *  on their sheet. */
+export function sendingTo(root: unknown, code: string): number | null {
+  const o = asObject(root);
+  const one = [...(isTrue(o.rodando) ? [o] : []), ...list(o.fila)]
+    .find((x) => ["auto", "enviar"].includes(asText(x.tipo)) && code !== "" && asText(x.cliente) === code.toUpperCase());
+  return typeof one?.id === "number" ? one.id : null;
+}
+
+/** When the last WhatsApp message Jarvis knows of went to a client, by any of
+ *  their codes. */
+export function lastSent(root: unknown, codes: ReadonlySet<string>): number | null {
+  const wanted = new Set([...codes].map((x) => x.toUpperCase()));
+  const all = Object.entries(asObject(asObject(root).feitos)).flatMap(([key, done]) =>
+    wanted.has(key.split("|").pop()!.toUpperCase()) ? [jarvisDate(asText(asObject(asObject(done).whatsapp).em))] : [])
+    .filter((at): at is number => at !== null);
+  return all.length ? Math.max(...all) : null;
+}
+
 // ── A notice ─────────────────────────────────────────────────────────────────
 
 export interface JarvisNotice {
@@ -843,6 +907,16 @@ export function repaired(old: JarvisNotice, r: JarvisReading): JarvisNotice {
 /** Whom to ask Jarvis about: never nobody, which he answers with "which
  *  client?". */
 export const whoIs = (n: JarvisNotice): string => (n.code === "" ? n.name : n.code);
+
+/** Every code of the client a notice is about. */
+export function codesOf(n: JarvisNotice, r: JarvisReading): Set<string> {
+  const c = n.caseID === "" ? undefined : r.cases.find((x) => x.id === n.caseID);
+  return new Set([n.code, ...(c?.codes ?? []), ...(c?.records ?? []).map((x) => x.code)].filter((x) => x !== ""));
+}
+
+/** What Jarvis files a system's messages under, and picks the Ato channel by. */
+export const channelOf = (system: string): string =>
+  ["Actuar The New", "Actuar legado"].includes(system) ? "Actuar" : system;
 
 /** The records an audit from this card goes through. A client who just arrived
  *  is audited whole; audited again, it is what had failed. */

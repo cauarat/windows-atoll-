@@ -18,6 +18,7 @@ struct JarvisCard {
     var who = ""
     var about = ""
     var body: String?
+    var bodyLines = 2
     var reasons: [String] = []
     var text: String?
     var link: Action?
@@ -44,7 +45,7 @@ struct JarvisCard {
             rows = [[Action(title: L("Audit"), look: .primary) { store.audit() }, profile]]
         case .audit where n.good:
             about = L("Audit passed"); body = L("Nothing pending."); mood = .finished
-            rows = [[Action(title: L("Prepare 1st message"), look: .primary) { store.openJarvis() }, profile]]
+            rows = [[Action(title: L("Send 1st message"), look: .primary) { store.sendFirstMessage() }, profile]]
         case .audit:
             about = n.about.isEmpty ? L("Audit failed") : L("Audit failed, \(n.about)")
             mood = .error
@@ -125,6 +126,17 @@ struct JarvisCard {
             }
             link = Action(title: L("Back")) { store.back() }
             rows = Self.mask(store, armed: action)
+        case .sending(let step, let stops):
+            about = n.system.isEmpty ? L("Sending the 1st message") : L("Sending the 1st message, \(n.system)")
+            body = step.isEmpty ? L("One moment.") : step.prefix(1).uppercased() + step.dropFirst()
+            mood = .working
+            rows = stops ? [[Action(title: L("Cancel")) { store.stopMessage() }]] : []
+        case .again(let question):
+            body = question; mood = .approval
+            link = Action(title: L("Back")) { store.back() }
+            rows = [[Action(title: L("Send another"), look: .hot) { store.sendFirstMessage(again: true) }]]
+        case .stopped(let words):
+            body = words; mood = .idle
         case .opened:
             mood = .idle
             body = n.kind == .tracking && n.good ? L("Profile open in the browser. Checked it? Prepare the message.")
@@ -135,6 +147,9 @@ struct JarvisCard {
             hex = good ? "#49B47F" : "#F4505E"
             rows = [[Action(title: L("Open Jarvis"), look: .primary) { store.openJarvis() }]]
             if n.kind != .standby, n.kind != .session, !good { rows[0].append(Action(title: L("Back")) { store.back() }) }
+            // His whole sentence: what to check is often at its end.
+            let lines = min(5, max(2, Int((Self.box(words, width: 640 - 20 - 116 - 16) / Self.reasonLine).rounded())))
+            bodyLines = lines; height += CGFloat(lines - 2) * Self.reasonLine
         }
 
         if !reasons.isEmpty { height = max(height, Self.height(reasons: reasons, hasBody: body != nil)) }
@@ -163,15 +178,17 @@ struct JarvisCard {
 
     static let reasonFont = NSFont.systemFont(ofSize: 13)
     static let reasonLines = 5
+    private static let reasonLine = ceil(reasonFont.ascender - reasonFont.descender + reasonFont.leading)
+
+    private static func box(_ words: String, width: CGFloat) -> CGFloat {
+        ceil((words as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                                              options: [.usesLineFragmentOrigin], attributes: [.font: reasonFont]).height)
+    }
 
     /// The island a list of reasons needs. One reason fits the usual card.
     static func height(reasons: [String], hasBody: Bool) -> CGFloat {
-        let width: CGFloat = 640 - 20 - 116 - 16 - 12
-        let line = ceil(reasonFont.ascender - reasonFont.descender + reasonFont.leading)
         let lists = reasons.reduce(CGFloat(0)) { sum, r in
-            let box = (r as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
-                                                   options: [.usesLineFragmentOrigin], attributes: [.font: reasonFont])
-            return sum + min(ceil(box.height), line * CGFloat(reasonLines)) + 6
+            sum + min(box(r, width: 640 - 20 - 116 - 16 - 12), reasonLine * CGFloat(reasonLines)) + 6
         }
         // Header row, buttons and the paddings around them.
         let natural = 62 + 8 + 15 + lists + 6 + 29 + (hasBody ? 22 : 0)
@@ -215,7 +232,7 @@ struct JarvisNoticeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 header(c)
                 if let body = c.body {
-                    Text(verbatim: body).font(.system(size: 13)).foregroundColor(Color(hex: "#9398A1")).lineLimit(2)
+                    Text(verbatim: body).font(.system(size: 13)).foregroundColor(Color(hex: "#9398A1")).lineLimit(c.bodyLines)
                         .help(body)
                 }
                 ForEach(Array(c.reasons.enumerated()), id: \.offset) { _, reason in

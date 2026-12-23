@@ -7,7 +7,7 @@ import { notice, type JarvisKind, type JarvisNotice } from "../src/core/jarvisRu
 import { Jarvis, type JarvisDay, type JarvisDayRow } from "../src/core/jarvisStore";
 
 export const SCENES = [
-  "arrival", "auditing", "failed1", "failed", "failed4", "passed", "stage", "minutes", "recording",
+  "arrival", "auditing", "failed1", "failed", "failed4", "passed", "sending", "again", "sent", "unsure", "stopped", "stage", "minutes", "recording",
   "mask", "masktext", "maskconfirm", "maskredo", "standby", "session", "task", "tracking", "opened", "draft",
   "morning", "evening", "inbox", "empty", "down",
 ] as const;
@@ -36,6 +36,7 @@ export function fill(scene: string): void {
   const mask = sample("mask", BOX, "", "#F5A524");
   const tracking = sample("tracking", GYM, "", "#FF8A3D", { detail: "pronto" });
   const stage = sample("stage", STUDIO, "Aguardando despacho", "#9776C6", { detail: "Aguardando contato" });
+  const passed = sample("audit", GYM, "Toletus", "#49B47F", { good: true });
   const failed = (reasons: string[]) => sample("audit", GYM, "Toletus", "#F4505E", { good: false, reasons });
   const meeting = { about: t("Today's meeting, %@", "14h"), minutesURL: "https://example.invalid/ata" };
   switch (scene) {
@@ -44,7 +45,17 @@ export function fill(scene: string): void {
     case "failed1": return Jarvis.preview(failed(REASONS.slice(0, 1)));
     case "failed": return Jarvis.preview(failed(REASONS.slice(0, 2)));
     case "failed4": return Jarvis.preview(failed(REASONS));
-    case "passed": return Jarvis.preview(sample("audit", GYM, "Toletus", "#49B47F", { good: true }));
+    case "passed": return Jarvis.preview(passed);
+    case "sending": return Jarvis.preview(passed, null, { kind: "sending", step: "procurando o contato no Ato", stops: true });
+    case "again":
+      return Jarvis.preview(passed, null,
+        { kind: "again", question: t("A message already went to this client, %@. Send another?", "21/12, 09:14") }, true);
+    case "sent":
+      return Jarvis.preview(passed, null, { kind: "said", text: "Enviada, senhor. O contato ficou com a equipe de exemplo.", good: true });
+    case "unsure":
+      return Jarvis.preview(passed, null, { kind: "said", text: "Apertei Iniciar conversa e passei do prazo esperando a confirmação, senhor. NÃO SEI se saiu — confira a conversa antes de repetir.", good: false });
+    case "stopped":
+      return Jarvis.preview(passed, null, { kind: "stopped", text: "Cancelei antes de enviar, senhor. A conversa ficou montada no Ato." });
     case "stage": return Jarvis.preview(stage);
     case "minutes": return Jarvis.preview(sample("minutes", STUDIO, "", "#49B47F", meeting));
     case "recording":

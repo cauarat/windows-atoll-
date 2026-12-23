@@ -24,12 +24,12 @@ const PULSE_TIMEOUT: Duration = Duration::from_secs(5);
 const LISTEN_TIMEOUT: Duration = Duration::from_secs(40);
 
 /// The questions the notices are made of, and nothing else of Jarvis's.
-const READS: [&str; 7] = [
+const READS: [&str; 9] = [
     "/api/graph", "/api/novos", "/api/erros", "/api/mascaras", "/api/acompanhamentos", "/api/assinatura",
-    "/api/automacoes",
+    "/api/automacoes", "/api/whatsapp_job", "/api/feitos",
 ];
 /// What a button on a card, or the switch in Settings, may ask him to do.
-const WRITES: [&str; 3] = ["/api/tool", "/api/abrir_ficha", "/api/automacoes"];
+const WRITES: [&str; 4] = ["/api/tool", "/api/abrir_ficha", "/api/automacoes", "/api/whatsapp_job"];
 
 static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
     reqwest::Client::builder()
@@ -107,6 +107,7 @@ mod tests {
             assert_eq!(jarvis_get("/api/graph/../chat".into()).await, Err("unknown question".into()));
             assert_eq!(jarvis_get("/api/pulso?desde=a&x=/chat".into()).await, Err("unknown question".into()));
             assert_eq!(jarvis_post("/api/chat".into(), serde_json::json!({})).await, Err("unknown action".into()));
+            assert_eq!(jarvis_post("/api/feitos".into(), serde_json::json!({})).await, Err("unknown action".into()));
         });
     }
 

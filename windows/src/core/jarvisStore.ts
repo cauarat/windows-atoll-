@@ -4,8 +4,9 @@
 // What counts as new is in core/jarvisRules.ts, pure and compared with the
 // Swift. This is the half with the clock, the network and the island. Three
 // things hold everywhere: nothing that writes in Jarvis happens without a click
-// on this card and a second one to confirm; nothing here sends a message to
-// anybody; and with the switch off not one request leaves.
+// on this card and a second one to confirm; the one message that leaves from
+// here is the first one to a client whose audit passed, on the click of the
+// button that says so; and with the switch off not one request leaves.
 //
 // Two windows load it. The island asks, and owns the cards. Settings only
 // writes the switch and the settings, in localStorage, and the island hears of
@@ -15,11 +16,11 @@ import { Bridge } from "./bridge";
 import { language, t } from "./i18n";
 import {
   HOLD_SECONDS, JARVIS_KIND_TITLE, REMIND_SECONDS, STAGE_DONE, STAGE_GRAY,
-  asObject, asText, caseNamed, clockText, covers, dayKey, dayStart, emptyReading, inboxAdding, inboxSettled,
-  isOpenHour, isPaused, jarvisDate, jarvisNews, meetingKey, meetingsToCheck, mergedAudit, minuteOf, newJarvisSeen, notice,
-  overdue, pageFor, parseArrivals, parseContacted, parseFaults, parseGraph, parseJarvisSettings, parseMasks, repaired,
-  shortTime, stageOf, summaryDue, tells, termEnd, toAudit, uncontacted, whoIs,
-  type JarvisKind, type JarvisNotice, type JarvisReading, type JarvisSeen, type JarvisSettings, type JarvisTerm,
+  asObject, asText, caseNamed, channelOf, clockText, codesOf, covers, dayKey, dayStart, emptyReading, inboxAdding,
+  inboxSettled, isOpenHour, isPaused, jarvisDate, jarvisNews, lastSent, meetingKey, meetingsToCheck, mergedAudit, minuteOf,
+  newJarvisSeen, notice, overdue, pageFor, parseArrivals, parseContacted, parseFaults, parseGraph, parseJarvisSettings,
+  parseMasks, parseMessage, repaired, sendingTo, shortTime, stageOf, summaryDue, tells, termEnd, toAudit, uncontacted, whoIs,
+  type JarvisKind, type JarvisMessage, type JarvisNotice, type JarvisReading, type JarvisSeen, type JarvisSettings, type JarvisTerm,
   type JarvisVerdict,
 } from "./jarvisRules";
 import { Sound } from "./sound";
@@ -49,6 +50,12 @@ export type JarvisPhase =
   | { kind: "reading"; text: string }
   | { kind: "draft"; text: string }
   | { kind: "confirm"; action: JarvisMaskAction }
+  /** The first message: the step it is at, and whether it can be stopped. */
+  | { kind: "sending"; step: string; stops: boolean }
+  /** One may have reached the client already: whether to send another. */
+  | { kind: "again"; question: string }
+  /** Stopped before it left. */
+  | { kind: "stopped"; text: string }
   /** The profile opened, and the card waits for him to come back. */
   | { kind: "opened" }
   /** What Jarvis answered. */
@@ -76,6 +83,9 @@ const QUIET_POLL_MS = 5 * 60_000;
 const MEETINGS_MS = 15 * 60_000;
 /** How long a card nobody answered stays one hover away. */
 const REACHABLE_MS = 10 * 60_000;
+/** How often he is asked where a message is, and how long he may say nothing. */
+const STEPS_APART_MS = 400;
+const SILENCE_MS = 20_000;
 const HOME = "http://127.0.0.1:8420";
 
 const OFFER: JarvisPhase = { kind: "offer" };
@@ -90,14 +100,18 @@ const parse = (text: string | null): unknown => {
 };
 
 const jobOf = (tool: string, client: string): string => `${tool}|${client}`;
+const pause = (ms: number) => new Promise<void>((done) => { window.setTimeout(done, ms); });
 
 /** What one of Jarvis's tools answered: a sentence, and a card of fields. */
 export class JarvisReply {
   readonly speech: string;
   readonly card: Record<string, unknown>;
+  /** Its number, for work he does in the background. */
+  readonly id: number | null;
 
   constructor(text: string) {
     const root = asObject(parse(text));
+    this.id = typeof root.id === "number" ? root.id : null;
     const word = (v: unknown) => (typeof v === "string" ? v : null);
     this.speech = word(root.speech) ?? word(root.error) ?? "";
     const card = root.card;
@@ -171,6 +185,10 @@ class JarvisStore {
   private auditedHere = new Map<string, number>();
   /** What was asked from here and when, by the work and the client. */
   private ranHere = new Map<string, number>();
+  /** The message on this card, and whether he asked to stop it. */
+  private message: { id: number; stopping: boolean } | null = null;
+  /** The clients whose last message left nobody knows whether. */
+  private unsure = new Set<string>();
   private base = HOME;
   private island = false;
   private loaded = false;
@@ -246,7 +264,7 @@ class JarvisStore {
   get awaits(): boolean {
     return this.hasCard && (this.pinned || this.busy || Date.now() - this.shownAt < REACHABLE_MS);
   }
-  get busy(): boolean { return this.phase.kind === "working"; }
+  get busy(): boolean { return this.phase.kind === "working" || this.phase.kind === "sending"; }
   /** Whether the card on screen refuses to fold on a timer. */
   get holdsIsland(): boolean { return this.hasCard && (this.pinned || this.busy); }
   get holdSeconds(): number { return HOLD_SECONDS[this.settings.hold] ?? 15; }
@@ -923,6 +941,130 @@ class JarvisStore {
   }
 
   back() { this.settle(OFFER); }
+
+  // The first message. Jarvis builds it in Ato and sends it, as from the
+  // client's own sheet. The click is the yes, so it asks nothing more, except
+  // when one may have reached the client already.
+
+  async sendFirstMessage(again = false) {
+    const n = this.refreshCurrent();
+    if (!n) return;
+    if (n.code === "") return this.say(t("Jarvis does not have this client's code yet. Try again in a moment."), false);
+    const ticket = this.startWork("", true);
+    this.message = null;
+    this.phase = { kind: "sending", step: "", stops: false };
+    this.emit();
+    const [line, done] = await Promise.all([this.get("/api/whatsapp_job"), this.get("/api/feitos")]);
+    // Closed before anything was asked: nothing is.
+    if (this.work !== ticket) return;
+    if (line === null || done === null) return this.noAnswer();
+    const start = Date.now(), going = sendingTo(line, n.code);
+    if (going !== null) return this.follow(going, n, start, ticket);
+    const question = again ? null : this.doubt(n, done);
+    if (question !== null) {
+      this.pinned = true;
+      return this.settle({ kind: "again", question });
+    }
+    const reply = await this.tool("preparar_e_enviar_whatsapp", { cliente: n.code, marca: channelOf(n.system) });
+    if (!reply) {
+      // He was there a moment ago: he may have it and not have said so.
+      this.unsure.add(n.code);
+      if (this.work === ticket) this.say(this.unheard, false);
+      return;
+    }
+    // With a number it is in his line, whatever is said there of the one in front.
+    if (reply.id === null) {
+      if (this.work === ticket) this.say(reply.says || t("Jarvis could not do this."), false);
+      return;
+    }
+    await this.follow(reply.id, n, start, ticket);
+  }
+
+  private get unheard(): string {
+    return t("Jarvis stopped answering. Check the conversation in Ato before sending again.");
+  }
+
+  /** Why one more message to this client would be asked about first. */
+  private doubt(n: JarvisNotice, done: unknown): string | null {
+    const at = lastSent(done, codesOf(n, this.reading));
+    if (at !== null) {
+      const when = new Date(at).toLocaleString(language(),
+        { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      return t("A message already went to this client, %@. Send another?", when);
+    }
+    return this.unsure.has(n.code)
+      ? t("The last one may have gone out. Check the conversation in Ato. Send another?") : null;
+  }
+
+  /** To the end even with the card closed: what is sent leaves the list. */
+  private async follow(id: number, n: JarvisNotice, start: number, ticket: number) {
+    const fault = jobOf("enviar_whatsapp", n.code), lost: JarvisMessage = { state: "lost", words: "", stops: false };
+    this.ranHere.set(fault, Infinity);
+    if (this.work === ticket) this.message = { id, stopping: false };
+    let last = lost, heardAt = Date.now(), isAway = false;
+    for (;;) {
+      const now = parseMessage(await this.get("/api/whatsapp_job"), id);
+      if (now) {
+        last = now;
+        heardAt = Date.now();
+        if (now.state !== "waiting" && now.state !== "going") break;
+        if (this.work === ticket) this.showMessage(now);
+      } else if (Date.now() - heardAt > SILENCE_MS) {
+        last = lost;
+        isAway = true;
+        break;
+      }
+      await pause(STEPS_APART_MS);
+    }
+    // He notes a message the moment it leaves, whatever comes after.
+    if (last.state === "unsure" || last.state === "lost") {
+      const at = lastSent(await this.get("/api/feitos"), new Set([n.code]));
+      if (at !== null && at > start - 1000) last = { ...lost, state: "sent" };
+    }
+    const isOpen = this.work === ticket;
+    // Taken off his line, he has nothing more to say about it.
+    if (last.state === "lost" && !isAway && isOpen && this.message?.stopping) last = { ...lost, state: "stopped" };
+    // With the card closed, what went wrong comes as a notice of its own.
+    if (isOpen) this.ranHere.set(fault, Date.now());
+    else this.ranHere.delete(fault);
+    if (last.state === "unsure" || last.state === "lost") this.unsure.add(n.code);
+    else if (last.state === "sent") {
+      this.unsure.delete(n.code);
+      this.dismiss(n);
+      this.answered.add(n.id);
+    }
+    if (!isOpen) return;
+    this.message = null;
+    switch (last.state) {
+      case "sent": return this.say(last.words || t("Sent."), true);
+      case "stopped": return this.settle({ kind: "stopped", text: last.words || t("Stopped. Nothing was sent.") });
+      case "held":
+        return this.say(t("The message in front of this one failed, and Jarvis stopped there. This one was not sent."), false);
+      case "unsure": return this.say(last.words || this.unheard, false);
+      case "lost": return this.say(this.unheard, false);
+      default: return this.say(last.words || t("Jarvis could not do this."), false);
+    }
+  }
+
+  private showMessage(m: JarvisMessage) {
+    const stopping = this.message?.stopping === true;
+    const step = stopping ? t("Stopping") : m.state === "waiting" ? t("In line, after: %@", m.words) : m.words;
+    const stops = m.stops && !stopping, now = this.phase;
+    if (now.kind === "sending" && now.step === step && now.stops === stops) return;
+    this.phase = { kind: "sending", step, stops };
+    this.emit();
+  }
+
+  /** Until the button in Ato is pressed. From there on Jarvis says no, and the
+   *  card goes on telling how it went. */
+  async stopMessage() {
+    const m = this.message;
+    if (!m || this.phase.kind !== "sending" || !this.phase.stops) return;
+    m.stopping = true;
+    this.phase = { kind: "sending", step: t("Stopping"), stops: false };
+    this.emit();
+    if (await this.post("/api/whatsapp_job", { acao: "cancelar", id: m.id }) === null) m.stopping = false;
+  }
 
   // The mask. Its text is always read from Jarvis on the way to any of these,
   // and approving hands back the very text and id that were read: if another

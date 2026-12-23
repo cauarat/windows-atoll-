@@ -449,6 +449,85 @@ enum JarvisParse {
     }
 }
 
+// MARK: - The first message
+
+/// Where a message Jarvis is sending is, out of the one line all of his go
+/// through.
+struct JarvisMessage: Equatable, Sendable {
+    enum State: Equatable, Sendable {
+        /// Behind another of his, or on its way.
+        case waiting, going
+        case sent
+        /// Called off before it left.
+        case stopped
+        /// It did not leave, and he says why.
+        case failed
+        /// The one in front failed, and he let nothing after it leave.
+        case held
+        /// The button in Ato was pressed, and nothing came back to prove it.
+        case unsure
+        /// He speaks of it no more: started again, or on to another.
+        case lost
+    }
+
+    var state: State
+    /// Jarvis's own words: the step he is at, how it ended, or, while it waits,
+    /// what is in front of it.
+    var words = ""
+    /// Whether it can still be called off.
+    var stops = false
+
+    /// Failures from before the button in Ato: nothing left.
+    static let unpressed: Set<String> = ["sem_aba", "dialogo_fechado", "mensagem_incompleta", "iniciar_indisponivel"]
+}
+
+extension JarvisParse {
+    /// The message numbered `id`. Nil when the answer is not about his line.
+    static func message(_ data: Data, id: Int) -> JarvisMessage? {
+        let root = object(data)
+        guard root["fase"] is String else { return nil }
+        let words = text(root["mensagem"])
+        guard number(root["id"]) == id else {
+            if list(root["fila"]).contains(where: { number($0["id"]) == id }) {
+                return JarvisMessage(state: .waiting, words: text(root["rotulo"]), stops: true)
+            }
+            return JarvisMessage(state: list(root["fila_parada"]).contains { number($0["id"]) == id } ? .held : .lost)
+        }
+        let pressed = root["enviando"] as? Bool ?? false
+        if root["rodando"] as? Bool ?? false {
+            return JarvisMessage(state: .going, words: words, stops: text(root["tipo"]) == "auto" && !pressed)
+        }
+        let failure = text(root["erro"])
+        if failure.isEmpty { return JarvisMessage(state: text(root["fase"]) == "pronto" ? .sent : .unsure, words: words) }
+        if failure == "cancelado_antes_de_enviar" { return JarvisMessage(state: .stopped, words: words) }
+        // Past his own time limit he stops watching, not working: it may leave yet.
+        let unsure = failure == "demorou_demais" || pressed && !JarvisMessage.unpressed.contains(failure)
+        return JarvisMessage(state: unsure ? .unsure : .failed, words: words)
+    }
+
+    /// The number of a message already on its way to this client, asked for here
+    /// or on their sheet.
+    static func sending(_ data: Data, to code: String) -> Int? {
+        let root = object(data)
+        let line = (root["rodando"] as? Bool ?? false ? [root] : []) + list(root["fila"])
+        return line.first { ["auto", "enviar"].contains(text($0["tipo"])) && !code.isEmpty && text($0["cliente"]) == code.uppercased() }
+            .flatMap { number($0["id"]) }
+    }
+
+    /// When the last WhatsApp message Jarvis knows of went to a client, by any of
+    /// their codes.
+    static func lastSent(_ data: Data, to codes: Set<String>, calendar: Calendar) -> Date? {
+        let wanted = Set(codes.map { $0.uppercased() })
+        return (object(data)["feitos"] as? Obj ?? [:]).compactMap { key, done in
+            guard let code = key.split(separator: "|").last, wanted.contains(code.uppercased()),
+                  let whatsapp = (done as? Obj)?["whatsapp"] as? Obj else { return nil }
+            return JarvisTime.date(text(whatsapp["em"]), calendar)
+        }.max()
+    }
+
+    private static func number(_ v: Any?) -> Int? { (v as? NSNumber)?.intValue }
+}
+
 // MARK: - A notice
 
 struct JarvisNotice: Codable, Equatable, Identifiable, Sendable {
@@ -751,6 +830,17 @@ enum JarvisRules {
     /// Whom to ask Jarvis about: never nobody, which he answers with "which
     /// client?".
     static func who(_ n: JarvisNotice) -> String { n.code.isEmpty ? n.name : n.code }
+
+    /// Every code of the client a notice is about.
+    static func codes(of n: JarvisNotice, _ r: JarvisReading) -> Set<String> {
+        let c = r.cases.first { !n.caseID.isEmpty && $0.id == n.caseID }
+        return Set([n.code] + (c?.codes ?? []) + (c?.records.map(\.code) ?? [])).subtracting([""])
+    }
+
+    /// What Jarvis files a system's messages under, and picks the Ato channel by.
+    static func channel(_ system: String) -> String {
+        ["Actuar The New", "Actuar legado"].contains(system) ? "Actuar" : system
+    }
 
     /// The records an audit from this card goes through. A client who just
     /// arrived is audited whole; audited again, it is what had failed.

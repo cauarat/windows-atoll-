@@ -19,7 +19,7 @@ struct JarvisClient: Sendable {
         return URLSession(configuration: c)
     }()
 
-    func get(_ path: String) async throws -> Data { try await send(path, body: nil, timeout: 25) }
+    func get(_ path: String, timeout: TimeInterval = 25) async throws -> Data { try await send(path, body: nil, timeout: timeout) }
 
     /// Jarvis's mark for everything the notices are made of. Given the last one,
     /// he answers when something changed, or in 25 seconds with the same mark.
@@ -57,11 +57,14 @@ struct JarvisClient: Sendable {
 struct JarvisReply {
     let speech: String
     let card: [String: Any]
+    /// Its number, for work he does in the background.
+    let id: Int?
 
     init(_ data: Data) {
         let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         speech = root["speech"] as? String ?? root["error"] as? String ?? ""
         card = root["card"] as? [String: Any] ?? (root["error"] != nil ? ["erro": "erro"] : [:])
+        id = root["id"] as? Int
     }
 
     var failed: Bool { (card["erro"] as? String).map { !$0.isEmpty } ?? (card["erro"] as? Bool ?? false) }

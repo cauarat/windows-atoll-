@@ -12,7 +12,8 @@ import {
   clockMinutes, defaultJarvisSettings, emptyReading, inboxAdding, inboxSettled, jarvisDate, jarvisNews, dayKey,
   maskNoticeID, meetingKey, meetingsToCheck, newJarvisSeen, notice, parseArrivals, parseContacted, parseGraph, parseJarvisSettings,
   parseMasks, shortTime, stageOf, summaryDue, tabIn, termEnd,
-  auditNotice, brandRecord, mergedAudit, pageFor, parseFaults, recordBrand, repaired, toAudit, whoIs,
+  UNPRESSED, auditNotice, brandRecord, channelOf, codesOf, lastSent, mergedAudit, pageFor, parseFaults, parseMessage,
+  recordBrand, repaired, sendingTo, toAudit, whoIs,
   type JarvisAudit, type JarvisCase, type JarvisFault, type JarvisKind, type JarvisMask, type JarvisMeeting,
   type JarvisNews, type JarvisNotice, type JarvisReading, type JarvisSeen, type JarvisSettings,
 } from "../windows/src/core/jarvisRules.ts";
@@ -353,6 +354,45 @@ console.log("Jarvis rules (TypeScript) — the list");
   check("the client, the list, or the front page",
         [newcomer, saved("mask", { code: "CD5678" }), saved("standby"), saved("session"), saved("task"), saved("arrival")].map(pageFor),
         ["cliente=p2", "cliente=CD5678", "aba=standby", "aba=erros", "aba=erros", ""]);
+
+  console.log("Jarvis rules (TypeScript) — the first message");
+  const job = (more: object = {}) => ({
+    rodando: false, fase: "pronto", mensagem: "Enviada, senhor.", erro: "", id: 7, tipo: "auto", cliente: "EF1111", enviando: true,
+    rotulo: "montar E ENVIAR para EF1111", fila: [], fila_parada: [], ...more,
+  });
+  const state = (more: object = {}) => parseMessage(job(more), 7);
+  const step = { rodando: true, fase: "contato", mensagem: "procurando o contato no Ato", enviando: false };
+  check("on its way it says the step, and can be stopped", state(step), { state: "going", words: "procurando o contato no Ato", stops: true });
+  check("until the button in Ato is pressed", state({ ...step, enviando: true })?.stops, false);
+  check("nor is one that stops at the preview his to stop here", state({ ...step, tipo: "preparar" })?.stops, false);
+  check("at the end it is sent", state(), { state: "sent", words: "Enviada, senhor.", stops: false });
+  const ended = (erro: string, enviando: boolean) => state({ fase: "erro", erro, enviando })?.state;
+  check("stopped is not failed", ended("cancelado_antes_de_enviar", false), "stopped");
+  check("before the button, nothing left", [ended("contato_nao_encontrado", false), ...[...UNPRESSED].map((e) => ended(e, true))],
+        ["failed", "failed", "failed", "failed", "failed"]);
+  check("after it, nobody knows", [ended("envio_sem_confirmacao", true), ended("demorou_demais", false), ended("", true)], ["unsure", "unsure", "unsure"]);
+  const mine = [{ id: 7, tipo: "auto", cliente: "EF1111" }];
+  const line = { id: 6, rodando: true, cliente: "AB1234", tipo: "preparar", rotulo: "montar para AB1234", fila: mine };
+  check("behind another it says which, and can be stopped", state(line), { state: "waiting", words: "montar para AB1234", stops: true });
+  check("the one in front failed, and it stayed", state({ id: 6, erro: "sem_aba", fila_parada: mine })?.state, "held");
+  check("started again, he knows nothing of it", state({ id: 0, fase: "" })?.state, "lost");
+  check("another answer is no answer", [parseMessage({ error: "x" }, 7), parseMessage(null, 7)], [null, null]);
+
+  const going = (more: object, code = "EF1111") => sendingTo(job(more), code);
+  check("one already leaving to the same client is that one", [going(step), going(line), going({ ...step, tipo: "enviar" })], [7, 7, 7]);
+  check("and nobody else's, nor one that ended, nor a preview",
+        [going(step, "AB1234"), going({}), going(line, "AB1234"), going(step, "")], [null, null, null, null]);
+
+  const book = { feitos: {
+    "Actuar|EF1111": { whatsapp: { estado: "enviada", em: "2026-12-21T09:14:31-03:00" }, mascara: { em: "2026-12-22T10:00:00-03:00" } },
+    "Facil Fit|GH2222": { whatsapp: { estado: "enviada", em: "2026-12-22T14:00:00-03:00" } },
+    "Actuar|AB1234": { mascara: { em: "2026-12-22T10:00:00-03:00" } },
+  } };
+  check("the last one sent, by any code of the client", [lastSent(book, codesOf(newcomer, known)), [...codesOf(newcomer, known)].sort()],
+        [at(14), ["EF1111", "GH2222"]]);
+  check("whatever the case it is written in", lastSent(book, new Set(["ef1111"])) !== null, true);
+  check("none for whom none was", [lastSent(book, new Set(["AB1234"])), lastSent({}, new Set(["EF1111"]))], [null, null]);
+  check("Actuar's two systems share one channel", ["Actuar The New", "Actuar legado", "Facil Fit"].map(channelOf), ["Actuar", "Actuar", "Facil Fit"]);
 }
 
 console.log("Jarvis rules (TypeScript) — the same values as the Mac's");
@@ -366,6 +406,8 @@ console.log("Jarvis rules (TypeScript) — the same values as the Mac's");
   check("the stages and their colours", JARVIS_STAGES, stages);
   const tools = /readOnlyTools[^=]*= \[([^\]]+)\]/.exec(swift)?.[1]?.match(/"([^"]+)"/g)?.map((x) => x.slice(1, -1)).sort();
   check("the tools that may be repeated", [...READ_ONLY_TOOLS].sort(), tools);
+  const unpressed = /unpressed[^=]*= \[([^\]]+)\]/.exec(swift)?.[1]?.match(/"([^"]+)"/g)?.map((x) => x.slice(1, -1)).sort();
+  check("the failures from before the button in Ato", [...UNPRESSED].sort(), unpressed);
   check("how long a card stays, and when it comes back", [HOLD_SECONDS, REMIND_SECONDS],
         [{ five: 5, fifteen: 15, minute: 60, untilClosed: null }, { never: null, halfHour: 1800, twoHours: 7200 }]);
 }

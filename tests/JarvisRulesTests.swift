@@ -326,6 +326,42 @@ struct JarvisRulesTests {
         print("Jarvis rules — where Open Jarvis goes")
         check("the client, the list, or the front page", [newcomer, saved(.mask, code: "CD5678"), saved(.standby), saved(.session), saved(.task), saved(.arrival)].map(JarvisRules.page)
               == ["cliente=p2", "cliente=CD5678", "aba=standby", "aba=erros", "aba=erros", ""])
+
+        print("Jarvis rules — the first message")
+        func job(_ more: [String: Any] = [:]) -> Data {
+            json(["rodando": false, "fase": "pronto", "mensagem": "Enviada, senhor.", "erro": "", "id": 7, "tipo": "auto", "cliente": "EF1111", "enviando": true,
+                  "rotulo": "montar E ENVIAR para EF1111", "fila": [], "fila_parada": []].merging(more) { $1 })
+        }
+        func state(_ more: [String: Any] = [:], id: Int = 7) -> JarvisMessage? { JarvisParse.message(job(more), id: id) }
+        let step: [String: Any] = ["rodando": true, "fase": "contato", "mensagem": "procurando o contato no Ato", "enviando": false]
+        check("on its way it says the step, and can be stopped", state(step) == JarvisMessage(state: .going, words: "procurando o contato no Ato", stops: true))
+        check("until the button in Ato is pressed", state(step.merging(["enviando": true]) { $1 })?.stops == false)
+        check("nor is one that stops at the preview his to stop here", state(step.merging(["tipo": "preparar"]) { $1 })?.stops == false)
+        check("at the end it is sent", state() == JarvisMessage(state: .sent, words: "Enviada, senhor."))
+        func ended(_ error: String, pressed: Bool) -> JarvisMessage.State? { state(["fase": "erro", "erro": error, "enviando": pressed])?.state }
+        check("stopped is not failed", ended("cancelado_antes_de_enviar", pressed: false) == .stopped)
+        check("before the button, nothing left", ended("contato_nao_encontrado", pressed: false) == .failed && JarvisMessage.unpressed.allSatisfy { ended($0, pressed: true) == .failed })
+        check("after it, nobody knows", ended("envio_sem_confirmacao", pressed: true) == .unsure && ended("demorou_demais", pressed: false) == .unsure && ended("", pressed: true) == .unsure)
+        let line: [String: Any] = ["id": 6, "rodando": true, "cliente": "AB1234", "tipo": "preparar", "rotulo": "montar para AB1234", "fila": [["id": 7, "tipo": "auto", "cliente": "EF1111"]]]
+        check("behind another it says which, and can be stopped", state(line) == JarvisMessage(state: .waiting, words: "montar para AB1234", stops: true))
+        check("the one in front failed, and it stayed", state(["id": 6, "erro": "sem_aba", "fila_parada": [["id": 7, "tipo": "auto", "cliente": "EF1111"]]])?.state == .held)
+        check("started again, he knows nothing of it", state(["id": 0, "fase": ""])?.state == .lost)
+        check("another answer is no answer", JarvisParse.message(json(["error": "x"]), id: 7) == nil && JarvisParse.message(Data("oi".utf8), id: 7) == nil)
+
+        func going(_ more: [String: Any], _ code: String = "EF1111") -> Int? { JarvisParse.sending(job(more), to: code) }
+        check("one already leaving to the same client is that one", going(step) == 7 && going(line) == 7 && going(step.merging(["tipo": "enviar"]) { $1 }) == 7)
+        check("and nobody else's, nor one that ended, nor a preview", going(step, "AB1234") == nil && going([:]) == nil && going(line, "AB1234") == nil && going(step, "") == nil)
+
+        let book = json(["feitos": [
+            "Actuar|EF1111": ["whatsapp": ["estado": "enviada", "em": "2026-12-21T09:14:31-03:00"], "mascara": ["em": "2026-12-22T10:00:00-03:00"]],
+            "Facil Fit|GH2222": ["whatsapp": ["estado": "enviada", "em": "2026-12-22T14:00:00-03:00"]],
+            "Actuar|AB1234": ["mascara": ["em": "2026-12-22T10:00:00-03:00"]],
+        ]])
+        check("the last one sent, by any code of the client", JarvisParse.lastSent(book, to: JarvisRules.codes(of: newcomer, known), calendar: cal) == at(14)
+              && JarvisRules.codes(of: newcomer, known) == ["EF1111", "GH2222"])
+        check("whatever the case it is written in", JarvisParse.lastSent(book, to: ["ef1111"], calendar: cal) != nil)
+        check("none for whom none was", JarvisParse.lastSent(book, to: ["AB1234"], calendar: cal) == nil && JarvisParse.lastSent(json([:]), to: ["EF1111"], calendar: cal) == nil)
+        check("Actuar's two systems share one channel", ["Actuar The New", "Actuar legado", "Facil Fit"].map(JarvisRules.channel) == ["Actuar", "Actuar", "Facil Fit"])
         if failures > 0 { print("\n\(failures) failed"); exit(1) }
         print("\nall good")
     }
