@@ -163,7 +163,7 @@ struct SettingsView: View {
                     .padding(.bottom, 10)
                     Divider()
                     List(selection: Binding(
-                        get: { Optional(selectedSection) },
+                        get: { Optional(shownSection) },
                         set: { if let v = $0 { selectedSection = v; statusMessage = "" } }
                     )) {
                         ForEach(Self.sidebarSections, id: \.id) { section in
@@ -230,10 +230,10 @@ struct SettingsView: View {
 
     /// The sidebar's rows, from `SettingsSection` — the table the Windows
     /// sidebar is tested against. The App Store build has no AI Agents panel,
-    /// so its row goes there; the table keeps it.
+    /// so its row goes there; the table keeps it. Jarvis's is there where he is.
     private static var sidebarSections: [SettingsSection] {
         #if !APPSTORE
-        return SettingsSection.all
+        return SettingsSection.all.filter { $0.id != "jarvis" || JarvisPermit.here }
         #else
         return SettingsSection.all.filter { !$0.hiddenInAppStore }
         #endif
@@ -242,11 +242,16 @@ struct SettingsView: View {
     /// The pane's title: the selected row's, or General's for an id no row has
     /// — `sectionContent` falls back to General the same way.
     private var sectionTitle: String {
-        SettingsSection.named(selectedSection)?.title ?? "General"
+        SettingsSection.named(shownSection)?.title ?? "General"
+    }
+
+    /// The pane last left open, unless its row is not on this computer.
+    private var shownSection: String {
+        selectedSection == "jarvis" && !JarvisPermit.here ? SettingsSection.defaultID : selectedSection
     }
 
     @ViewBuilder private var sectionContent: some View {
-        switch selectedSection {
+        switch shownSection {
         case "activepills":  activePillsSection
         case "island":       IslandSettingsView(state: state)
         case "radial":       AppRingSettingsView(state: state)
