@@ -329,7 +329,7 @@ struct IslandSettingsView: View {
 struct IslandRingEditor: View {
     @ObservedObject var state: AppState
 
-    private var buttons: [IslandEdgeButton] { state.edgeButtons }
+    private var buttons: [IslandEdgeButton] { state.edgeButtons.filter { !IslandEdgeAction.isMissing($0.action) } }
 
     private var unusedActions: [IslandEdgeAction] {
         let taken = Set(buttons.map(\.action))
@@ -444,7 +444,7 @@ struct IslandRingEditor: View {
     }
 
     private func write(_ list: [IslandEdgeButton]) {
-        state.islandEdgeButtons = list
+        state.islandEdgeButtons = list + state.edgeButtons.filter { IslandEdgeAction.isMissing($0.action) }
     }
 }
 
@@ -479,7 +479,7 @@ private struct IslandButtonRowIcon: View {
 struct IslandTabPinnedEditor: View {
     @ObservedObject var state: AppState
 
-    private var pinned: [String] { state.tabPinned }
+    private var pinned: [String] { state.tabPinned.filter { !IslandEdgeAction.isMissing($0) } }
 
     private var unusedActions: [IslandEdgeAction] {
         let taken = Set(pinned)
@@ -582,6 +582,6 @@ struct IslandTabPinnedEditor: View {
         let to = i + delta
         guard to >= 0, to < list.count else { return }
         list.swapAt(i, to)
-        state.tabPinned = list
+        state.tabPinned = list + state.tabPinned.filter { IslandEdgeAction.isMissing($0) }
     }
 }
