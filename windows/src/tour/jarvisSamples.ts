@@ -31,7 +31,7 @@ export function board(): JarvisReading {
     const c: JarvisCase = {
       id: `sample-${code}`, name, stage, hex: "#9398A1", codes: [code], system: "Toletus", code,
       profile: null, toletus: null, toletusCode: null, owners: ["Ana"], audit: null, returnsAt: null,
-      tracking: null, trackingStuck: false, nodes: [`sample-${code}`], standbySince: null, standbyID: "", ...more,
+      tracking: null, trackingStuck: false, nodes: [`sample-${code}`], standbySince: null, standbyID: "", records: [], ...more,
     };
     r.cases.push(c);
     return c;
@@ -48,8 +48,8 @@ export function board(): JarvisReading {
     ["Box Amostra", "Aguardando contato", 8.1]];
   r.arrivals = came.map(([name, stage, ago], i) => {
     const c = client(name, `BB00${10 + i}`, stage, i ? {}
-      : { audit: { approved: false, when: "", reasons: ["2 parcelas vencidas"], brand: "Toletus" } });
-    return { caseID: c.id, name, stage, hex: c.hex, at: now - ago * HOUR, id: c.id };
+      : { audit: { approved: false, when: "", reasons: ["2 parcelas vencidas"], brand: "Toletus", failed: ["Toletus"] } });
+    return { caseID: c.id, name, stage, hex: c.hex, at: now - ago * HOUR, id: c.id, code: c.code };
   });
   const went = [["agendar_reuniao", "Não encontrou horário para a 1ª conexão."],
     ["auditoria_comercial", "Não conseguiu ler o cadastro do cliente."],
@@ -57,7 +57,7 @@ export function board(): JarvisReading {
   r.faults = ["AA0010", "AA0013", "AA0012", "AA0011", "AA0014", "AA0015", "AA0016", "AA0017"].map((who, i) => ({
     id: String(i), origin: "ferramenta", tool: went[i % 4][0], code: "exemplo", message: went[i % 4][1], client: who,
     last: (now - (i === 0 ? 0.6 : i < 5 ? i * 0.9 : 24 + i) * HOUR) / 1000,
-    seen: false, clients: [who], times: i === 0 ? 3 : 1, phase: "", arguments: "",
+    seen: false, clients: [who], times: i === 0 ? 3 : 1, phase: "", arguments: "", system: "",
   }));
   const drafts: [string, number][] = [["Studio Amostra", 1.1], ["Arena Fictícia", 3.1], ["Clube Exemplo", 25]];
   r.masks = drafts.map(([name, ago], i) =>
