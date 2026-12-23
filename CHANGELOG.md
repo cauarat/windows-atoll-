@@ -14,6 +14,7 @@ Jarvis comes to Notchy. If you run Jarvis on your computer, what he finds shows 
 - **"I'm back! I learned a trick."** After an update Notchy offers to show you what is new, on himself: he goes to the side, across to the other display, splits in two and comes back, while a caption says what the hand is doing. Then it is your turn. He asks once. Watch it again whenever you like from Settings → General → Updates, or from the icon in the menu bar or by the clock.
 - **On Windows, a Notchy on every display by hand.** Hold Alt while you carry the island and it splits in two, as ⌥ does on the Mac. Press Esc with it still in your hand and it goes back to where it was.
 - **The map of your displays on Windows and Linux too**, just after you put the island down, and the same choices on a right click.
+- **On Windows and Linux, phrases have names too.** Each saved phrase on the radial menu is now a pill with a nickname of up to two words, or its initials when it has none, as on the Mac. Give it one where you write the phrase, in the Memory list; drag a phrase there to change the order, which the ring follows; and click the Clipboard icon to open the Clipboard Manager on that list.
 
 **In more detail**
 

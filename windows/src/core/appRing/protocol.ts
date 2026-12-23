@@ -50,6 +50,16 @@ export interface RingFanItem {
   accent: string | null;
   /** One of an app's windows. */
   window: RingWindow | null;
+  /** A phrase of the Memory: a pill with its name on it, not a disc. */
+  phrase: RingPhrase | null;
+}
+
+/** A phrase's pill on the Clipboard's fan. */
+export interface RingPhrase {
+  /** Its nickname, or its initials. */
+  label: string;
+  /** The pill's, the same for every phrase of the fan: drawn this wide, because the pointer is held to it. */
+  width: number;
 }
 
 /** A window on its app's fan. */
