@@ -45,6 +45,10 @@ final class AppRingController: NSObject {
     /// The recent people the open fan was built with. Kept until it closes:
     /// a list refreshed meanwhile is for the next time it opens.
     private var fanPeople: [ComposeRecipient] = []
+    /// The open Clipboard fan whole: the manager, then every phrase. The model
+    /// has those shown, `phraseRows` of them at a time.
+    private var clipboardItems: [AppRingFanItem] = []
+    private var phraseRows = 0
     private var closeWork: DispatchWorkItem?
     /// The displays as they were when the ring opened.
     fileprivate var screensAtOpen: [CGRect] = []
@@ -172,6 +176,9 @@ final class AppRingController: NSObject {
         model.notifications = [:]
         model.windowLayout = nil
         model.columnScroll = 0
+        model.fanScroll = 0
+        clipboardItems = []
+        phraseRows = 0
         self.visibleCG = visibleCG
         flash = nil
         navigator = AppRingNavigator()
@@ -319,8 +326,8 @@ final class AppRingController: NSObject {
         case .notchy: return AppRingPreferences.shared.notchyActions.count
         case .clipboard:
             // No phrase kept, no fan: the slot opens the manager at once.
-            let items = clipboardFan()
-            return items.isEmpty ? nil : items.count
+            let phrases = model.fanSlot == slot ? clipboardItems.count - 1 : ClipboardStore.shared.memory.count
+            return phrases > 0 ? phrases + 1 : nil
         case .more: return model.composition.overflow.count
         case .app:
             if model.fanSlot == slot { return model.fanItems.isEmpty ? nil : model.fanItems.count }
@@ -337,9 +344,8 @@ final class AppRingController: NSObject {
     }
 
     /// The Clipboard's fan: the manager first, always in the same place, then
-    /// the Memory's newest phrases. Empty when nothing is kept.
-    private func clipboardFan() -> [AppRingFanItem] {
-        let phrases = ClipboardStore.shared.memory.prefix(AppRingCatalog.clipboardFanPhrases)
+    /// every phrase of the Memory. Empty when nothing is kept.
+    private func clipboardFan(_ phrases: [MemoryPhrase]) -> [AppRingFanItem] {
         guard !phrases.isEmpty else { return [] }
         let manager = AppRingFanItem(id: "clipboard", title: "Clipboard Manager", translatable: true,
                                      symbol: RadialAction.clipboard.icon, icon: nil, available: true,
@@ -357,6 +363,26 @@ final class AppRingController: NSObject {
                            symbol: "quote.opening", icon: nil, available: true, action: nil, item: nil,
                            phrase: p, pill: pill, label: p.badge)
         }
+    }
+
+    /// How many of the open Clipboard fan's phrases are past the ones shown.
+    private var phrasesHidden: Int { max(clipboardItems.count - 1 - phraseRows, 0) }
+
+    /// The manager, then as many phrases as stand round the ring, from the
+    /// one scrolled to.
+    private func showPhrases(from scroll: Int) {
+        model.fanScroll = min(max(scroll, 0), phrasesHidden)
+        model.fanItems = Array(clipboardItems.prefix(1))
+            + clipboardItems.dropFirst(1 + model.fanScroll).prefix(phraseRows)
+    }
+
+    /// An item of the whole Clipboard fan, brought on if it is not shown, as
+    /// its place among those that are.
+    private func revealPhrase(_ index: Int) -> Int {
+        guard !clipboardItems.isEmpty, index > 0 else { return index }
+        showPhrases(from: AppRingWindows.scroll(keeping: index - 1, from: model.fanScroll, rows: phraseRows,
+                                                count: clipboardItems.count - 1))
+        return index - model.fanScroll
     }
 
     /// The fan item under `p`, laid out as `AppRingView` draws it.
@@ -391,7 +417,8 @@ final class AppRingController: NSObject {
             return
         }
         guard let pill = mascotPill(model.fanSlot ?? model.target) else {
-            model.detail = nil
+            // More phrases than stand round the ring: say how to reach them.
+            model.detail = phrasesHidden > 0 ? ("Scroll for more", true) : nil
             model.artwork = nil
             return
         }
@@ -443,9 +470,16 @@ final class AppRingController: NSObject {
                                icon: nil, available: a.isAvailable, action: a, item: nil)
             }
         case .clipboard:
-            let items = clipboardFan()
+            var phrases = ClipboardStore.shared.memory
+            #if DEBUG
+            phrases = seededPhrases ?? phrases
+            #endif
+            let items = clipboardFan(phrases)
             guard !items.isEmpty else { return }
-            model.fanItems = items
+            clipboardItems = items
+            phraseRows = max(model.geometry.fanCapacity(anchor: model.geometry.angle(ofSlot: slot),
+                                                        sizes: items.map(\.fanSize)) - 1, 1)
+            showPhrases(from: 0)
         case .more:
             model.fanItems = model.composition.overflow.map { o in
                 AppRingFanItem(id: o.id, title: o.title, translatable: false, symbol: nil,
@@ -476,6 +510,9 @@ final class AppRingController: NSObject {
         model.fanTarget = nil
         model.windowLayout = nil
         model.columnScroll = 0
+        model.fanScroll = 0
+        clipboardItems = []
+        phraseRows = 0
         wheel = 0
         fanPeople = []
         flash = nil
@@ -774,6 +811,11 @@ final class AppRingController: NSObject {
             if let k = model.fanTarget { runFan(slot: f, index: k) } else { commitSlot(f) }
             return true
         }
+        // A list that scrolls under the arrows: Return takes what is lit.
+        if key == .enter, phrasesHidden > 0, let f = model.fanSlot, let k = model.fanTarget {
+            runFan(slot: f, index: k)
+            return true
+        }
         if key == .enter, navigator.fanSlot == nil, let f = navigator.focus,
            f < model.composition.slots.count, model.composition.slots[f]?.kind == .app {
             commitSlot(f)
@@ -798,7 +840,7 @@ final class AppRingController: NSObject {
             model.fanTarget = 0
             keepRowInView()
         case .focusFan(let index):
-            model.fanTarget = index
+            model.fanTarget = revealPhrase(index)
             keepRowInView()
             if model.windowLayout != nil { refreshStatus() }
         case .closeFan: closeFan()
@@ -935,15 +977,21 @@ final class AppRingController: NSObject {
         if let p = lastPointer { followFan(p) }
     }
 
-    /// The wheel, or two fingers, over the ring: the list beside it scrolls.
+    /// The wheel, or two fingers, over the ring: the list beside it scrolls,
+    /// or the phrases round it when there are more than fit.
     func scrollWheel(_ event: NSEvent) {
-        guard machine.isOpen, let c = model.windowLayout else { return }
-        wheel += event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / AppRingWindows.card.height : event.scrollingDeltaY
+        guard machine.isOpen, model.windowLayout != nil || phrasesHidden > 0 else { return }
+        let row = model.windowLayout == nil ? AppRingCatalog.phrasePillHeight : AppRingWindows.card.height
+        wheel += event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / row : event.scrollingDeltaY
         let rows = Int(wheel.rounded(.towardZero))
         guard rows != 0 else { return }
         wheel -= CGFloat(rows)
-        let top = max(model.fanItems.count - c.rows, 0)
-        model.columnScroll = min(max(model.columnScroll - rows, 0), top)
+        if let c = model.windowLayout {
+            let top = max(model.fanItems.count - c.rows, 0)
+            model.columnScroll = min(max(model.columnScroll - rows, 0), top)
+        } else {
+            showPhrases(from: model.fanScroll - rows)
+        }
         if let p = lastPointer { followFan(p) }
     }
 
@@ -1029,6 +1077,8 @@ final class AppRingController: NSObject {
     private var frozen = false
 
     /// `AppRingPreview`: the ring frozen on a known state, opened for clicking.
+    private var seededPhrases: [MemoryPhrase]?
+
     func debugOpen(at p: CGPoint, seed: String, style: AppRingLook?, target: Int?) {
         if machine.isOpen { close(animated: false, reason: "debug reopen") }
         frozen = true
@@ -1063,6 +1113,16 @@ final class AppRingController: NSObject {
                 openFan(slot)
                 model.fanTarget = target
             }
+        case "phrases":
+            // The same fan with more made-up phrases than stand round the
+            // ring, brought on as far as the one in focus.
+            seededPhrases = (1...40).map { MemoryPhrase(id: UUID(), text: "Phrase \($0)", savedAt: Date(), nickname: "Phrase \($0)") }
+            if let slot = model.composition.slots.firstIndex(where: { $0?.kind == .clipboard }) {
+                setTarget(slot)
+                openFan(slot)
+                model.fanTarget = target.map { revealPhrase(min($0, 40)) }
+            }
+            seededPhrases = nil
         default:
             if let target, target < model.composition.slots.count { setTarget(target) }
         }

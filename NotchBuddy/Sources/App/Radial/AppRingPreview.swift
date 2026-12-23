@@ -6,11 +6,12 @@ import AppKit
 /// be synthesised on the machine this was built on, so this is the way to see
 /// the ring without a hand on the mouse.
 ///
-/// - `NOTCHY_SEED_RING=dock|notchy|filter|mascots|music|mattermost|ato|whatsapp|notifications|windows|thumbnails|tabs|column`
+/// - `NOTCHY_SEED_RING=dock|notchy|filter|mascots|music|mattermost|ato|whatsapp|notifications|windows|thumbnails|tabs|column|clipboard|phrases`
 ///   — what to show: the real Dock, the Notchy slot's fan open, "ca" typed,
 ///   the first mascot aimed at, that pill's fan open (with
 ///   `NOTCHY_RING_TARGET` as the button in focus), or made-up windows on the
-///   open apps with one app's fan open as cards, pictures, tabs or a list.
+///   open apps with one app's fan open as cards, pictures, tabs or a list;
+///   `clipboard` is the phrases kept, `phrases` forty made-up ones.
 ///   `NOTCHY_SEED_PRESENCE` says who is asleep;
 /// - `NOTCHY_RING_STYLE=liquidGlass|glass|outline` — overrides the look;
 /// - `NOTCHY_RING_TARGET=<slot>` — the slot aimed at;

@@ -150,6 +150,27 @@ enum AppRingTests {
               "the fan item under the pointer is found by angle")
         check(g.fanHover(CGVector(dx: 10, dy: 0), anchor: .pi / 2, count: 7, item: item) == nil, "inside the ring is not the fan")
 
+        // The Clipboard's fan takes every phrase there is room for.
+        var least = Int.max, hit = true
+        for tier in AppRingCatalog.tiers {
+            let ring = AppRingGeometry(slotCount: tier)
+            for slot in 0..<tier {
+                for width in stride(from: CGFloat(52), through: 104, by: 13) {
+                    let anchor = ring.angle(ofSlot: slot)
+                    let all = [item] + Array(repeating: CGSize(width: width, height: 30), count: 40)
+                    let fits = ring.fanCapacity(anchor: anchor, sizes: all)
+                    least = min(least, fits - 1)
+                    let run = Array(all.prefix(fits))
+                    for (k, v) in ring.fanSpots(anchor: anchor, sizes: run).enumerated()
+                    where ring.fanHover(v, anchor: anchor, sizes: run) != k { hit = false }
+                }
+            }
+        }
+        check(least >= 14, "fourteen phrases at least stand round any ring at once (\(least))")
+        check(hit, "each of them is the one its own middle points at")
+        check(g.fanCapacity(anchor: 0, sizes: [item, item]) == 2, "a short fan stands whole")
+        check(AppRingGeometry(slotCount: 8).fanArcCapacity(item: item) >= 16, "round buttons go all the way round too")
+
         let frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let corner = AppRingGeometry.clamp(center: CGPoint(x: 5, y: 5), outer: g.outer, in: frame)
         check(close(corner.x, g.outer + 12) && close(corner.y, g.outer + 12), "near a corner it shifts just enough")

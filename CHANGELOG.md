@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Every saved phrase on the radial menu.** Rest on the Clipboard and all of your Memory's phrases fan out, not only the first eight. Fifteen or so always stand round the ring at once, and often more than twenty; past that, scroll, or walk on with the arrow keys, for the rest. On the Mac, Windows and Linux.
+
 ## 0.1.43 — December 22, 2026
 
 Send a message from Notchy and it tells you at a glance whether it went. Green for sent, red for not sent.
