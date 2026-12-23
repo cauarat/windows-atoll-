@@ -725,13 +725,31 @@ enum AtoRules {
     /// Whether a preview stands in for a file rather than saying anything.
     ///
     /// Ato previews a message that is only a file as a bracketed word —
-    /// `[anexo]` — or not at all. Either is the cue to fetch the message and
-    /// see what it carries; a preview with words in it is the words.
+    /// `[anexo]` — and, since the end of November 2026, the file's name after
+    /// it: `[anexo] 5511… - 2026-11-30 16-14.mp3`. Or not at all. Any of these
+    /// is the cue to fetch the message and see what it carries; a preview with
+    /// words in it is the words, even one that opens on a tag like `[urgente]`.
     static func isAttachmentPreview(_ preview: String?) -> Bool {
         let text = (preview ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty { return true }
-        guard text.hasPrefix("["), text.hasSuffix("]"), text.count <= 32 else { return false }
-        return !text.dropFirst().dropLast().contains("[")
+        guard text.hasPrefix("["), let close = text.firstIndex(of: "]") else { return false }
+        let tag = text[text.index(after: text.startIndex)..<close]
+        guard !tag.isEmpty, tag.count <= 30, !tag.contains("["), !tag.contains("\n") else { return false }
+        let rest = text[text.index(after: close)...].trimmingCharacters(in: .whitespacesAndNewlines)
+        // `[anexo]` is Ato's own word for a file, whatever follows it — a name
+        // with no extension included. Another tag needs a file's name after it.
+        return rest.isEmpty || tag.lowercased() == "anexo" || looksLikeFileName(rest)
+    }
+
+    /// One line ending in a short extension with a letter in it: `.mp3`,
+    /// `.jpeg`, `.m4a` — not the full stop ending a sentence, nor `2.0`.
+    private static func looksLikeFileName(_ text: String) -> Bool {
+        guard !text.contains("\n"), let dot = text.lastIndex(of: "."), dot != text.startIndex
+        else { return false }
+        let ext = text[text.index(after: dot)...]
+        return (1...5).contains(ext.count)
+            && ext.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            && ext.contains(where: \.isLetter)
     }
 
     /// The query for the newest thing the customer said in a conversation,
