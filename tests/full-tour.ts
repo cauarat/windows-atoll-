@@ -3,7 +3,7 @@
 // apart from the real one (windows/src/core/tourGuard.ts).
 
 import { readFileSync } from "node:fs";
-import { ALL_STEPS, linesOf, readingTime, SCENES, tourSteps, isScene, type SceneId } from "../windows/src/core/fullTour.ts";
+import { ALL_STEPS, linesOf, opensRing, readingTime, SCENES, tourSteps, type Opens, type SceneId } from "../windows/src/core/fullTour.ts";
 import { STEPS, stepsFor } from "../windows/src/core/dragTour.ts";
 import { STORIES } from "../windows/src/core/whatsNewRules.ts";
 import { TourGuard } from "../windows/src/core/tourGuard.ts";
@@ -18,7 +18,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const root = new URL("..", import.meta.url).pathname;
 
 console.log("\nThe steps");
-const desk = { displays: 2, hasJarvis: true, hasRing: true };
+const desk = { displays: 2, hasJarvis: true };
 const scenes = Object.keys(SCENES) as SceneId[];
 check("every story but the last is a scene, in one order", same(scenes, STORIES.filter((s) => s !== "drag")));
 check("everything is told, and it ends with taking him anywhere",
@@ -37,19 +37,18 @@ check("whoever has him: he is shown to them",
 check("whoever has him: nobody else sees a thing of his",
   same(tourSteps(STORIES, { ...desk, hasJarvis: false }, "whoHasHim"), [...noJarvis, ...STEPS]));
 check("nobody: he is left out of it", same(tourSteps(STORIES, desk, "nobody"), [...noJarvis, ...STEPS]));
-check("no ring here: nothing that needs one",
-  tourSteps(STORIES, { ...desk, hasRing: false }, "everyone").every((s) => !isScene(s) || !SCENES[s].ring));
 check("every step has parts to show and a length", scenes.every((s) => SCENES[s].parts.length > 0 && SCENES[s].seconds > 3));
 check("no part is named twice", scenes.every((s) => new Set(SCENES[s].parts).size === SCENES[s].parts.length));
 
 console.log("\nThe words");
 const catalog = JSON.parse(readFileSync(`${root}i18n/catalog.json`, "utf8")) as Record<string, unknown>;
 setLanguage("en");
-const english = new Map(ALL_STEPS.flatMap((s) => [true, false].map((m) => [`${s} ${m}`, linesOf(s, m)] as const)));
+const ways: Opens[] = ["middle", "other", "off"];
+const english = new Map(ALL_STEPS.flatMap((s) => ways.map((m) => [`${s} ${m}`, linesOf(s, m)] as const)));
 check("every step says something", [...english.values()].every((w) => w.title && w.lines.length && w.lines.every(Boolean)));
 for (const lang of ["pt-BR", "es"] as const) {
   setLanguage(lang);
-  const untold = ALL_STEPS.flatMap((s) => [true, false].flatMap((m) => {
+  const untold = ALL_STEPS.flatMap((s) => ways.flatMap((m) => {
     const before = english.get(`${s} ${m}`)!, now = linesOf(s, m);
     return [now.title, ...now.lines].filter((line, i) => line === [before.title, ...before.lines][i]);
   }));
@@ -57,12 +56,18 @@ for (const lang of ["pt-BR", "es"] as const) {
   const odd = ALL_STEPS.flatMap((s) => linesOf(s).lines).filter((line) => /%@|[—–]/.test(line));
   check(`no hole left in it, ${lang}`, odd.length === 0, odd.join(" | "));
   // Two lines at 13 px across 512 px: what the caption has room for.
-  const long = ALL_STEPS.flatMap((s) => [true, false].flatMap((m) => linesOf(s, m).lines)).filter((line) => line.length > 130);
+  const long = ALL_STEPS.flatMap((s) => ways.flatMap((m) => linesOf(s, m).lines)).filter((line) => line.length > 130);
   check(`every line fits the caption, ${lang}`, long.length === 0, long.join(" | "));
 }
 setLanguage("pt-BR");
 check("without the middle button nobody is told to press it",
-  ALL_STEPS.every((s) => !/bot[ãa]o do meio/.test(linesOf(s, false).lines.join())));
+  ALL_STEPS.every((s) => (["other", "off"] as const).every((o) => !/bot[ãa]o do meio/.test(linesOf(s, o).lines.join()))));
+check("where the menu is off, they say where to turn it on, and nowhere else",
+  (["ring-phrases", "write"] as const).every((s) => /Ligue em Configurações/.test(linesOf(s, "off").lines[0]!))
+  && ALL_STEPS.every((s) => (["middle", "other"] as const).every((o) => !/Ligue em/.test(linesOf(s, o).lines.join()))));
+check("what opens it is read from the settings", same(
+  [{ enabled: false, middleButton: true }, { enabled: true, middleButton: true }, { enabled: true, middleButton: false }].map(opensRing),
+  ["off", "middle", "other"]));
 check("this is the menu's own name, not a drawing's", ALL_STEPS.every((s) => !/anel|roda/.test(linesOf(s).lines.join())));
 check("the walkthrough's words are in the catalog", "I'll show you all of them, one by one. Want to see?" in catalog);
 check("a longer line stays longer", readingTime("a".repeat(80)) > readingTime("a".repeat(20)) && readingTime("") === 800);

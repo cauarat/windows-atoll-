@@ -24,7 +24,7 @@ import {
   CAPTION, TOP, WAITS_FOR_NEXT, beatsOf, doneWords, lengthOf, makeStage, pathAt, pointOf, secondsOf, startOf, wordsOf,
   type Beat, type DeskDisplay, type Stage,
 } from "../core/dragTour";
-import { NEARLY, SCENES, isScene, linesOf, tourSteps, type TourStep } from "../core/fullTour";
+import { NEARLY, SCENES, isScene, linesOf, opensRing, tourSteps, type TourStep } from "../core/fullTour";
 import { t } from "../core/i18n";
 import { Jarvis } from "../core/jarvisStore";
 import { Sound } from "../core/sound";
@@ -162,7 +162,7 @@ export class DragTour {
     if (!displays?.length) return false;
     let steps = tourSteps(WhatsNew.stories, {
       displays: island.tourCrosses ? displays.length : 1,
-      hasJarvis: Jarvis.enabled, hasRing: State.settings.appRing.enabled,
+      hasJarvis: Jarvis.enabled,
     });
     let scenes: typeof TourPlayer | null = null;
     if (steps.some(isScene)) {
@@ -625,7 +625,7 @@ export class DragTour {
       const { title, text, later } = wordsOf(this.step);
       return { title, text: this.says && later ? later : text };
     }
-    const { title, lines } = linesOf(this.step, State.settings.appRing.middleButton);
+    const { title, lines } = linesOf(this.step, opensRing(State.settings.appRing));
     return {
       title,
       text: this.fell && this.phase === "shown" ? t("This step didn't come up whole. Click the arrow to see it again.")

@@ -1628,6 +1628,7 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Write to someone, on the same screen": { "es": "Escríbele a alguien, en la misma pantalla", "pt-BR": "Escreva para alguém, na mesma tela" },
   "Want to write first? Open the radial menu with the middle mouse button.": { "es": "¿Quieres escribir primero? Abre el menú radial con el botón central del ratón.", "pt-BR": "Quer chamar alguém primeiro? Abra o menu radial, com o botão do meio do mouse." },
   "Want to write first? Open the radial menu.": { "es": "¿Quieres escribir primero? Abre el menú radial.", "pt-BR": "Quer chamar alguém primeiro? Abra o menu radial." },
+  "Turn it on in Settings › Radial menu.": { "es": "Actívalo en Ajustes › Menú radial.", "pt-BR": "Ligue em Configurações › Menu radial." },
   "Point at Ato, or at Mattermost, and choose the person.": { "es": "Pasa por Ato, o por Mattermost, y elige a la persona.", "pt-BR": "Passe pelo Ato, ou pelo Mattermost, e escolha a pessoa." },
   "It is the same screen as a reply, with files, voice and emoji.": { "es": "Es la misma pantalla de la respuesta, con archivo, audio y emoji.", "pt-BR": "É a mesma tela da resposta, com arquivo, áudio e emoji." },
   "Every button opens smoothly": { "es": "Cada botón se abre sin tirones", "pt-BR": "Cada botão abre sem tranco" },

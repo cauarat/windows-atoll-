@@ -10,7 +10,7 @@
 import "./tour.css";
 import type { Point, Rect } from "../core/anchor";
 import type { MessageEvent } from "../core/bridge";
-import { NEARLY, SCENES, linesOf, readingTime, type SceneId } from "../core/fullTour";
+import { NEARLY, SCENES, linesOf, opensRing, readingTime, type SceneId } from "../core/fullTour";
 import { emptyReading } from "../core/jarvisRules";
 import { Jarvis } from "../core/jarvisStore";
 import type { IslandViewName } from "../core/layout";
@@ -176,7 +176,7 @@ export class TourPlayer {
   }
 
   private async tell(scene: SceneId, clock: Clock) {
-    const { lines } = linesOf(scene, State.settings.appRing.middleButton);
+    const { lines } = linesOf(scene, opensRing(State.settings.appRing));
     let since = -ENTRY_MS;
     const read = () => clock.sleep(Math.max(0, since + readingTime(lines[this.line] ?? "") - clock.ms));
     try {
