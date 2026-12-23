@@ -441,7 +441,7 @@ class JarvisStore {
       const graph = map === null ? null : parseGraph(map);
       await this.heard(graph && {
         ...graph,
-        arrivals: fresh === null ? null : parseArrivals(fresh),
+        arrivals: fresh === null ? null : parseArrivals(fresh, graph.cases),
         faults: faults === null ? null : parseFaults(faults),
         masks: masks === null ? null : parseMasks(masks),
         contacted: contacted === null ? null : parseContacted(contacted),

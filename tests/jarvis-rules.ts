@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import {
   JARVIS_KINDS, JARVIS_KIND_TITLE, JARVIS_STAGES, READ_ONLY_TOOLS, INBOX_MOST, HOLD_SECONDS, REMIND_SECONDS,
   clockMinutes, defaultJarvisSettings, emptyReading, inboxAdding, inboxSettled, jarvisDate, jarvisNews, dayKey,
-  maskNoticeID, meetingKey, meetingsToCheck, newJarvisSeen, notice, parseContacted, parseGraph, parseJarvisSettings,
+  maskNoticeID, meetingKey, meetingsToCheck, newJarvisSeen, notice, parseArrivals, parseContacted, parseGraph, parseJarvisSettings,
   parseMasks, shortTime, stageOf, summaryDue, tabIn, termEnd,
   type JarvisAudit, type JarvisCase, type JarvisFault, type JarvisKind, type JarvisMask, type JarvisMeeting,
   type JarvisNews, type JarvisNotice, type JarvisReading, type JarvisSeen, type JarvisSettings,
@@ -29,7 +29,7 @@ const one = (id: string, o: { stage?: string; owners?: string[]; returns?: numbe
   id, name: `Academia ${id}`, stage: o.stage ?? "Aguardando contato", hex: "#5ACBE2", codes: [`XX${id}`],
   system: "Facil Fit", code: `XX${id}`, profile: null, toletus: `https://t.invalid/${id}`, toletusCode: `TT${id}`,
   owners: o.owners ?? ["Ana Souza"], audit: null as JarvisAudit | null, returnsAt: o.returns ?? null,
-  tracking: o.tracking ?? null, trackingStuck: false,
+  tracking: o.tracking ?? null, trackingStuck: false, nodes: [],
 });
 const reading = (o: Partial<JarvisReading>): JarvisReading => ({ ...emptyReading(), ...o });
 const all = (r: JarvisReading, seen: JarvisSeen, s = defaultJarvisSettings(), now = at(15)): JarvisNews =>
@@ -58,7 +58,7 @@ console.log("Jarvis rules (TypeScript) — what is news");
   check("stuck tracking is told as stuck", news(r, seen)[0]?.good, false);
 
   r.cases.push(one("3"));
-  r.arrivals = [{ caseID: "3", name: "Academia 3", stage: "Aguardando contato", hex: "#5ACBE2", at: at(14, 50) }];
+  r.arrivals = [{ caseID: "3", name: "Academia 3", stage: "Aguardando contato", hex: "#5ACBE2", at: at(14, 50), id: "" }];
   check("an arrival is one card, not an arrival and a stage", kinds(news(r, seen)), ["arrival"]);
   r.masks = [{ client: "XX3", at: at(14, 55) }];
   n = news(r, seen);
@@ -186,6 +186,19 @@ console.log("Jarvis rules (TypeScript) — reading what Jarvis sends");
     news(r, seen);
     check(`${what}: the same map twice says nothing`, [news(r, seen), news(r, seen), seen.held], [[], [], {}]);
   }
+  // An arrival names the client by a dot on the map; its own id is not theirs.
+  const map = parseGraph({ nodes: [copy, there] })?.cases ?? [];
+  const came = { id: "arrival-1", no: there.id, titulo: "Academia Exemplo", etapa: "Contrato pendente", em: "2026-12-22T14:50:00" };
+  const arrivals = parseArrivals({ fonte: "painel", chegadas: [came] }, map);
+  check("an arrival finds its client on the map", arrivals?.map((a) => a.caseID), ["p1"]);
+  const met = seenToday(), then = reading({ cases: map, arrivals: [], faults: [], masks: [], contacted: new Set() });
+  news(then, met);
+  check("and its card has the client's code and profile",
+        news({ ...then, arrivals }, met).map((n) => [n.kind, n.caseID, n.code, n.profile]),
+        [["arrival", "p1", "AB1234", "https://exemplo.test/1"]]);
+  check("one that is not on the map is told all the same",
+        parseArrivals({ chegadas: [{ id: "x", no: "nowhere" }] }, map)?.map((a) => a.caseID), [""]);
+  check("Jarvis with no source has not looked", parseArrivals({ fonte: null, chegadas: [] }, map), null);
   check("a copy on its own still counts", parseGraph({ nodes: [copy] })?.cases.map((x) => x.stage), ["Standby"]);
 }
 

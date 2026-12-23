@@ -199,6 +199,8 @@ struct JarvisCase: Equatable, Sendable {
     /// "pronto", or what is in the way.
     var tracking: String?
     var trackingStuck: Bool
+    /// What the map calls it: the client's own dot, and its copy on Standby.
+    var nodes: [String] = []
 }
 
 struct JarvisMeeting: Equatable, Sendable {
@@ -218,6 +220,10 @@ struct JarvisArrival: Equatable, Sendable {
     var stage: String
     var hex: String
     var at: Date?
+    /// Jarvis's name for this arrival, which is not the client's.
+    var id = ""
+
+    var key: String { "\(id.isEmpty ? caseID : id)|\(stage)|\(at?.timeIntervalSince1970 ?? 0)" }
 }
 
 struct JarvisFault: Equatable, Sendable {
@@ -276,6 +282,7 @@ enum JarvisParse {
         func isCopy(_ n: Obj) -> Bool { n["standby_faixa"] as? Bool ?? false }
         let real = Set(nodes.filter { !isCopy($0) }.map { text($0["painel_id"]) })
         let copies = Dictionary(nodes.filter(isCopy).map { (text($0["painel_id"]), $0) }, uniquingKeysWith: { a, _ in a })
+        let dots = Dictionary(grouping: nodes) { text($0["painel_id"]) }.mapValues { $0.map { text($0["id"]) }.filter { !$0.isEmpty } }
         var listed: Set<String> = []
         let cases = nodes.compactMap { n -> JarvisCase? in
             let id = text(n["painel_id"])
@@ -309,7 +316,8 @@ enum JarvisParse {
                               owners: owners, audit: audit,
                               returnsAt: JarvisTime.date(text((n["standby"] as? Obj)?["retorno_previsto"]), calendar),
                               tracking: tracking.map { text($0["estado"]) },
-                              trackingStuck: tracking?["travado"] as? Bool ?? false)
+                              trackingStuck: tracking?["travado"] as? Bool ?? false,
+                              nodes: dots[id] ?? [])
         }
         let byNode = Dictionary(nodes.map { (text($0["id"]), text($0["painel_id"])) }, uniquingKeysWith: { a, _ in a })
         let meetings = list(root["agenda"]).compactMap { a -> JarvisMeeting? in
@@ -324,14 +332,17 @@ enum JarvisParse {
         return (cases, meetings)
     }
 
-    static func arrivals(_ data: Data, calendar: Calendar) -> [JarvisArrival]? {
+    /// An arrival names the client by its dot on the map, so it takes the map to
+    /// know who came.
+    static func arrivals(_ data: Data, cases: [JarvisCase], calendar: Calendar) -> [JarvisArrival]? {
         let root = object(data)
-        guard root["chegadas"] is [Any] else { return nil }
+        // With no source he has not looked yet, which is not "nobody came".
+        guard root["chegadas"] is [Any], !(root["fonte"] is NSNull) else { return nil }
+        let owner = Dictionary(cases.flatMap { c in c.nodes.map { ($0, c.id) } }, uniquingKeysWith: { a, _ in a })
         return list(root["chegadas"]).map { a in
-            let caseID = text(a["id"]).isEmpty ? text(a["chave"]) : text(a["id"])
-            return JarvisArrival(caseID: caseID, name: text(a["titulo"]).isEmpty ? text(a["nome"]) : text(a["titulo"]),
-                                 stage: text(a["etapa"]), hex: text(a["cor"]).isEmpty ? JarvisStage.hex(text(a["etapa"])) : text(a["cor"]),
-                                 at: JarvisTime.date(text(a["em"]), calendar))
+            JarvisArrival(caseID: owner[text(a["no"])] ?? "", name: text(a["titulo"]).isEmpty ? text(a["nome"]) : text(a["titulo"]),
+                          stage: text(a["etapa"]), hex: text(a["cor"]).isEmpty ? JarvisStage.hex(text(a["etapa"])) : text(a["cor"]),
+                          at: JarvisTime.date(text(a["em"]), calendar), id: text(a["id"]).isEmpty ? text(a["chave"]) : text(a["id"]))
         }
     }
 
@@ -514,7 +525,7 @@ enum JarvisRules {
         var arrived: Set<String> = []
         if let arrivals = reading.arrivals {
             for a in arrivals {
-                let key = "\(a.caseID)|\(a.stage)|\(a.at?.timeIntervalSince1970 ?? 0)"
+                let key = a.key
                 guard seen.arrivals.insert(key).inserted, seen.arrivalsStarted else { continue }
                 arrived.insert(a.caseID)
                 let c = byID[a.caseID]

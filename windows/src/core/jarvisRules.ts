@@ -254,6 +254,8 @@ export interface JarvisCase {
   /** "pronto", or what is in the way. */
   tracking: string | null;
   trackingStuck: boolean;
+  /** What the map calls it: the client's own dot, and its copy on Standby. */
+  nodes: string[];
 }
 
 export interface JarvisMeeting {
@@ -273,7 +275,10 @@ export interface JarvisArrival {
   stage: string;
   hex: string;
   at: number | null;
+  /** Jarvis's name for this arrival, which is not the client's. */
+  id: string;
 }
+export const arrivalKey = (a: JarvisArrival): string => `${a.id || a.caseID}|${a.stage}|${a.at ?? 0}`;
 
 export interface JarvisFault {
   id: string;
@@ -335,6 +340,11 @@ export function parseGraph(root: unknown): { cases: JarvisCase[]; meetings: Jarv
   const real = new Set(nodes.filter((n) => !isCopy(n)).map((n) => asText(n.painel_id)));
   const copies = new Map<string, Obj>();
   for (const n of nodes) if (isCopy(n) && !copies.has(asText(n.painel_id))) copies.set(asText(n.painel_id), n);
+  const dots = new Map<string, string[]>();
+  for (const n of nodes) {
+    const id = asText(n.painel_id), dot = asText(n.id);
+    if (dot !== "") dots.set(id, [...(dots.get(id) ?? []), dot]);
+  }
   const listed = new Set<string>();
   const cases: JarvisCase[] = [];
   for (const n of nodes) {
@@ -373,6 +383,7 @@ export function parseGraph(root: unknown): { cases: JarvisCase[]; meetings: Jarv
       returnsAt: jarvisDate(asText(asObject(n.standby).retorno_previsto)),
       tracking: tracking ? asText(tracking.estado) : null,
       trackingStuck: isTrue(tracking?.travado),
+      nodes: dots.get(id) ?? [],
     });
   }
   const byNode = new Map<string, string>();
@@ -388,12 +399,17 @@ export function parseGraph(root: unknown): { cases: JarvisCase[]; meetings: Jarv
   return { cases, meetings };
 }
 
-export function parseArrivals(root: unknown): JarvisArrival[] | null {
+/** An arrival names the client by its dot on the map, so it takes the map to
+ *  know who came. */
+export function parseArrivals(root: unknown, cases: readonly JarvisCase[]): JarvisArrival[] | null {
   const o = asObject(root);
-  if (!Array.isArray(o.chegadas)) return null;
+  // With no source he has not looked yet, which is not "nobody came".
+  if (!Array.isArray(o.chegadas) || o.fonte === null) return null;
+  const owner = new Map<string, string>();
+  for (const c of cases) for (const dot of c.nodes) if (!owner.has(dot)) owner.set(dot, c.id);
   return list(o.chegadas).map((a) => ({
-    caseID: asText(a.id) || asText(a.chave), name: asText(a.titulo) || asText(a.nome), stage: asText(a.etapa),
-    hex: asText(a.cor) || stageHex(asText(a.etapa)), at: jarvisDate(asText(a.em)),
+    caseID: owner.get(asText(a.no)) ?? "", name: asText(a.titulo) || asText(a.nome), stage: asText(a.etapa),
+    hex: asText(a.cor) || stageHex(asText(a.etapa)), at: jarvisDate(asText(a.em)), id: asText(a.id) || asText(a.chave),
   }));
 }
 
@@ -596,7 +612,7 @@ export function jarvisNews(
   if (reading.arrivals) {
     const known = new Set(seen.arrivals);
     for (const a of reading.arrivals) {
-      const key = `${a.caseID}|${a.stage}|${a.at ?? 0}`;
+      const key = arrivalKey(a);
       if (known.has(key)) continue;
       known.add(key);
       seen.arrivals.push(key);

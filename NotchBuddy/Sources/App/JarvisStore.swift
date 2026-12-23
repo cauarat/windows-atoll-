@@ -291,7 +291,7 @@ final class JarvisStore: ObservableObject {
             let reading = await Task.detached(priority: .utility) { () -> JarvisReading? in
                 guard let data = answers.0, let g = JarvisParse.graph(data, calendar: calendar) else { return nil }
                 return JarvisReading(cases: g.cases, meetings: g.meetings,
-                                     arrivals: answers.1.flatMap { JarvisParse.arrivals($0, calendar: calendar) },
+                                     arrivals: answers.1.flatMap { JarvisParse.arrivals($0, cases: g.cases, calendar: calendar) },
                                      faults: answers.2.flatMap(JarvisParse.faults),
                                      masks: answers.3.flatMap { JarvisParse.masks($0, calendar: calendar) },
                                      contacted: answers.4.flatMap(JarvisParse.contacted))

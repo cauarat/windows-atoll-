@@ -176,6 +176,19 @@ struct JarvisRulesTests {
             _ = news(r, &seen)
             check("\(what): the same map twice says nothing", news(r, &seen).isEmpty && news(r, &seen).isEmpty && seen.held.isEmpty)
         }
+        // An arrival names the client by a dot on the map; its own id is not theirs.
+        let map = JarvisParse.graph(json(["nodes": [copy, there]]), calendar: cal)?.cases ?? []
+        let came: [String: Any] = ["id": "arrival-1", "no": there["id"]!, "titulo": "Academia Exemplo", "etapa": "Contrato pendente", "em": "2026-12-22T14:50:00"]
+        let arrivals = JarvisParse.arrivals(json(["fonte": "painel", "chegadas": [came]]), cases: map, calendar: cal) ?? []
+        check("an arrival finds its client on the map", !map.isEmpty && arrivals.map(\.caseID) == map.map(\.id), "\(arrivals)")
+        var met = JarvisSeen(); met.standbyDay = "2026-12-22"
+        var now = JarvisReading(cases: map, arrivals: [], faults: [], masks: [], contacted: [])
+        _ = news(now, &met); now.arrivals = arrivals
+        let card = news(now, &met).first
+        check("and its card has the client's code and profile", card?.kind == .arrival && card?.caseID == map.first?.id
+              && card?.code == map.first?.code && card?.profile == "https://exemplo.test/1", "\(String(describing: card))")
+        check("one that is not on the map is told all the same", JarvisParse.arrivals(json(["chegadas": [["id": "x", "no": "nowhere"]]]), cases: map, calendar: cal)?.map(\.caseID) == [""])
+        check("Jarvis with no source has not looked", JarvisParse.arrivals(json(["fonte": NSNull(), "chegadas": []]), cases: map, calendar: cal) == nil)
         check("a copy on its own still counts", JarvisParse.graph(json(["nodes": [copy]]), calendar: cal)?.cases.map(\.stage) == ["Standby"])
 
         print("Jarvis rules — times")
