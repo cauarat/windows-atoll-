@@ -112,6 +112,13 @@ const TILE_GLYPHS: Record<string, TileGlyph> = {
       + '<path d="M4.95 9Q7 10.7 9.05 9" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/></mask>'
       + `<circle cx="7" cy="7" r="7" fill="currentColor" mask="url(#${m})"/>`,
   },
+  // A bell with its clapper under it.
+  "bell.fill": {
+    ink: [3.5, 3, 13, 14.5],
+    viewBox: "0 0 13 14.5",
+    draw: () => '<g fill="currentColor"><path d="M6.5 0a1.1 1.1 0 0 0-1.1 1.1v.3C3.3 1.9 2 3.6 2 5.9c0 2.9-.7 3.9-1.6 4.8-.7.8-.3 1.7.7 1.7h10.8c1 0 1.4-.9.7-1.7-.9-.9-1.6-1.9-1.6-4.8 0-2.3-1.3-4-3.4-4.5v-.3A1.1 1.1 0 0 0 6.5 0z"/>'
+      + '<path d="M4.6 13.1a1.9 1.4 0 0 0 3.8 0z"/></g>',
+  },
   "drop.fill": {
     ink: [5, 3.5, 9.5, 14],
     viewBox: "5.4 2.2 13.2 19",

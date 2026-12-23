@@ -23,6 +23,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "aiagents",     title: "AI Agents",      symbol: "sparkles",                          color: "#E07950" },
   { id: "chat",         title: "Chat",           symbol: "bubble.left.and.bubble.right.fill", color: "#E07950" },
   { id: "integrations", title: "Integrations",   symbol: "puzzlepiece.extension.fill",        color: "#7C5CFF" },
+  { id: "jarvis",       title: "Jarvis",         symbol: "bell.fill",                         color: "#5ACBE2" },
   { id: "characters",   title: "Characters",     symbol: "face.smiling.inverse",              color: "#2DD4BF" },
   { id: "hydration",    title: "Hydration",      symbol: "drop.fill",                         color: "#22D3EE" },
 ];

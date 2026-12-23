@@ -47,6 +47,8 @@ struct SettingsSection: Equatable, Sendable {
                         hiddenInAppStore: true),
         SettingsSection("chat",         "Chat",           symbol: "bubble.left.and.bubble.right.fill", color: "#E07950"),
         SettingsSection("integrations", "Integrations",   symbol: "puzzlepiece.extension.fill",        color: "#7C5CFF"),
+        SettingsSection("jarvis",       "Jarvis",         symbol: "bell.fill",                         color: "#5ACBE2",
+                        hiddenInAppStore: true),
         SettingsSection("characters",   "Characters",     symbol: "face.smiling.inverse",              color: "#2DD4BF"),
         SettingsSection("hydration",    "Hydration",      symbol: "drop.fill",                         color: "#22D3EE"),
     ]

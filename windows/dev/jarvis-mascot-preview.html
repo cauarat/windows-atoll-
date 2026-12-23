@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Coucou — Jarvis preview</title>
+    <style>
+      body { margin: 0; background: #000; font: 12px system-ui; color: #c9ced6; }
+      .wrap { padding: 12px 18px 40px; }
+      .label { color: #8a8f98; font-weight: 600; margin: 18px 0 6px; }
+      .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+      .cell { text-align: center; }
+      .cell canvas { margin: 0 auto; }
+      .cell span { display: block; margin-top: 2px; font-size: 9.5px; color: #7b818b; }
+      .cell.worn span { color: #c9ced6; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap" id="stages"></div>
+    <script type="module" src="./jarvis-mascot-preview.ts"></script>
+  </body>
+</html>

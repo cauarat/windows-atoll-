@@ -168,8 +168,8 @@ struct HomeMessageView: View {
     // MARK: – Behaviour
 
     private func origin(_ message: InboxMessage) -> String {
-        if let channel = message.channel, !channel.isEmpty { return "in \(channel)" }
-        return "\(message.source.displayName) · direct"
+        if let channel = message.channel, !channel.isEmpty { return L("in \(channel)") }
+        return L("\(message.source.displayName) · direct")
     }
 
     private func resetIfNew(_ message: InboxMessage) {

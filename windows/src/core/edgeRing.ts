@@ -196,12 +196,13 @@ export function addingMoved(list: readonly EdgeButton[]): EdgeButton[] {
 
 /**
  * The ring the island draws, and so the one the pointer can hit: without the
- * Agenda while the Agenda is off — `AppState.drawnEdgeButtons`. Filtered on the
+ * Agenda while the Agenda is off, and without Jarvis while his notices are —
+ * `AppState.drawnEdgeButtons`. Filtered on the
  * way out rather than out of the stored list, so switching it off and on again
  * gives the disc back where the user had put it.
  */
-export function drawn(all: readonly EdgeButton[], agendaEnabled: boolean): EdgeButton[] {
-  return agendaEnabled ? [...all] : all.filter((b) => b.action !== "agenda");
+export function drawn(all: readonly EdgeButton[], agendaEnabled: boolean, jarvisEnabled: boolean): EdgeButton[] {
+  return all.filter((b) => (b.action !== "agenda" || agendaEnabled) && (b.action !== "jarvis" || jarvisEnabled));
 }
 
 // ── Out of the way of the bezel ──────────────────────────────────────────────
@@ -391,6 +392,8 @@ export const EDGE_ACTIONS: readonly EdgeActionDef[] = [
   // that is what the user asked for. White because it stands for no brand,
   // whichever one is answering behind it.
   { id: "chat", title: "Chat", color: "#F5F6F8" },
+  // The headset's light. Only offered while his notices are on.
+  { id: "jarvis", title: "Jarvis", color: "#2FD8A5" },
 ];
 
 export function edgeAction(id: string): EdgeActionDef | null {

@@ -147,8 +147,8 @@ final class MessageNotifier: NSObject {
     /// The same line the card shows under the sender, so the banner and the
     /// notch do not describe one message two ways.
     private static func origin(_ message: InboxMessage) -> String {
-        if let channel = message.channel, !channel.isEmpty { return "in \(channel)" }
-        return "\(message.source.displayName) · direct"
+        if let channel = message.channel, !channel.isEmpty { return L("in \(channel)") }
+        return L("\(message.source.displayName) · direct")
     }
 
     /// Prefixed so `withdrawAll` can never reach past Coucou's own banners, and

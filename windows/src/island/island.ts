@@ -14,6 +14,8 @@ import { Gesture, HoverGate, THRESHOLD, handleZone, headerZone } from "../core/g
 import { FocusTimer, TIMER_COLOR } from "../core/timer";
 import { Hydration } from "../core/hydrationStore";
 import { Updates } from "../core/updates";
+import { Jarvis } from "../core/jarvisStore";
+import { JarvisLooks } from "../core/jarvisLooks";
 import {
   Bridge, IS_TAURI, onDragDrop, type CarryStart, type Dropped, type ScreenInfo,
 } from "../core/bridge";
@@ -36,10 +38,13 @@ import * as ReplyAttachments from "./replyAttachments";
 import { BotEngine, hexToRGB } from "../mochi/engine";
 import { Greeting, GREETING_COLLAPSE_MS } from "../mochi/greeting";
 import { createMiniBot, pruneMiniBots, syncMiniBotStates, tickMiniBots } from "../mochi/minibots";
+import { jarvisMoves, jarvisSlot, pruneJarvis, tickJarvis } from "../mochi/jarvisLive";
+import { jarvisMark } from "../mochi/jarvisMark";
 import { UploadCanvas } from "../upload/canvas";
 import { USC, UploadSeq } from "../upload/sequence";
 import { buildHeader, buildViews, type ViewActions, type ViewHost } from "../views/views";
 import { buildCompactSip } from "../views/hydration";
+import { jarvisExtraHeight } from "../views/jarvis";
 import { h, svg, clear, measureBodyHeight } from "../views/dom";
 import { ICONS } from "../views/icons";
 import { PILL_LOGOS, siteGlyph } from "../views/logos";
@@ -789,6 +794,19 @@ export class Island {
       this.dirty = true;
       this.ensureRunning();
     });
+    // A notice said something else, or was answered: the card is as tall as its
+    // words, so it is sized again with them. Whether it still holds the island
+    // is told at once, since closing it is the next thing asked.
+    Jarvis.subscribe(() => {
+      this.fsm.heldOpen = this.holdsOpen();
+      if (State.mode === "expanded" && State.view === "jarvis" && !this.carry) {
+        const { h } = this.targetSize();
+        if (h !== this.jarvisHeight) this.animateGeometry(h < this.jarvisHeight);
+        this.jarvisHeight = h;
+      }
+      this.dirty = true;
+      this.ensureRunning();
+    });
     let pulse = Hydration.pulse;
     let celebrating = Hydration.celebrating;
     Hydration.subscribe(() => {
@@ -800,6 +818,9 @@ export class Island {
       this.ensureRunning();
     });
   }
+
+  /** How tall the Jarvis card was last asked to be. */
+  private jarvisHeight = 0;
 
   /** Starts the island if it has not been yet, and plays the launch greeting. */
   launch() {
@@ -817,6 +838,8 @@ export class Island {
     if (Hydration.enabled && Hydration.awaiting) return "sip";
     // So is a new version nobody has said Later to — `defaultView()` on the Mac.
     if (Updates.awaitsAnswer) return "update";
+    // And a card of Jarvis's nobody has closed.
+    if (Jarvis.awaits) return "jarvis";
     return State.defaultView();
   }
 
@@ -853,6 +876,7 @@ export class Island {
       this.pages.hideAll();
       // "Logged", "back in 30 min": said, and over once the card has folded.
       Hydration.clearPrompt();
+      Jarvis.islandFolded();
       // A card that folded before the pointer reached it is not waiting for it
       // any more: the resting tab's own hover takes over.
       this.hoverGate.folded();
@@ -1009,6 +1033,8 @@ export class Island {
       || VoicePlayer.busy()
       // A message on its way, and the moment it is seen to have gone or not.
       || SendGlow.holdsCard() || SendGlow.holdsHome()
+      // A Jarvis card he pinned, or one still waiting for its answer.
+      || (State.mode === "expanded" && State.view === "jarvis" && Jarvis.holdsIsland)
       || this.viewHoldsIslandOpen;
   }
 
@@ -1135,6 +1161,8 @@ export class Island {
       this.closeScreen();
       return;
     }
+    // The X is the one way out of a pinned Jarvis card.
+    if (State.view === "jarvis") Jarvis.close();
     this.collapse();
   }
 
@@ -1201,7 +1229,8 @@ export class Island {
     this.fsm.pinned = State.isPinned;
     // The user's setting, read fresh: a card is held for as long as the field
     // in Settings says, not for whatever the machine was last told.
-    this.fsm.notificationHoldDelay = State.settings.autoCloseInterval;
+    // Jarvis's notices have a hold of their own, in their own tab.
+    this.fsm.notificationHoldDelay = view === "jarvis" ? Jarvis.holdSeconds : State.settings.autoCloseInterval;
     this.fsm.forceHome();
     this.expand(view);
     // expand() clears the countdown; re-arm it to mirror the FSM's hold.
@@ -1852,7 +1881,7 @@ export class Island {
     // Always there, and hidden while the island rests: taken in and out with
     // the mode, each disc was put straight down where the open card's edge
     // would end up, out in the air beside a card still growing toward it.
-    const buttons = ringDrawn(State.edgeButtons, State.settings.agendaEnabled);
+    const buttons = ringDrawn(State.edgeButtons, State.settings.agendaEnabled, Jarvis.enabled);
     // The site's disc is named after its address, so that is part of what the
     // ring is built from.
     const key = buttons.map((b) => `${b.side}:${b.action}`).join("|")
@@ -1970,7 +1999,10 @@ export class Island {
     // disc is the tile — in the disc's tint. It is named by where it goes.
     const logo = PILL_LOGOS[button.action];
     const site = button.action === "site" && !task;
-    const mark = site
+    // Jarvis's is the radar of his own site, turning, in the light he has on.
+    const mark = button.action === "jarvis"
+      ? jarvisMark(20, true, () => JarvisLooks.worn().light)
+      : site
       ? siteGlyph(RING_D)
       : logo
         ? logo(16)
@@ -2021,6 +2053,10 @@ export class Island {
       case "agenda":
         this.setView("agenda");
         return;
+      case "jarvis":
+        Jarvis.openByHand();
+        this.setView("jarvis");
+        return;
       case "chat":
         // The built-in chat, or ChatGPT's own page when that is what the user
         // asked for — the choice the header's chat tab makes.
@@ -2061,6 +2097,7 @@ export class Island {
     // The direct card's body is what is being typed, measured by that card
     // as it is typed rather than from a message that arrived.
     if (State.view === "direct") return Composer.draftOverflow;
+    if (State.view === "jarvis") return jarvisExtraHeight();
     const full = State.settings.messageFullBody;
     const message = State.view === "message"
       ? State.activeMessage
@@ -2123,7 +2160,7 @@ export class Island {
     // The ring is part of the island as far as the mouse is concerned: a disc
     // outside this rect would be drawn over a window that lets clicks through,
     // and leaving the island to reach one would fold it away mid-reach.
-    const buttons = ringVisible(ringDrawn(State.edgeButtons, State.settings.agendaEnabled), State.mode === "expanded");
+    const buttons = ringVisible(ringDrawn(State.edgeButtons, State.settings.agendaEnabled, Jarvis.enabled), State.mode === "expanded");
     const chrome = placedChromeBounds(this.ringPlacement(buttons, w, h), w, h);
     return { x: x + chrome.x, y: y + chrome.y, w: chrome.w, h: chrome.h };
   }
@@ -2317,7 +2354,8 @@ export class Island {
   /** `AppState.tabSlots`: Mochi, the cue, the other characters, what is pinned, the "+". */
   private tabSlots(): Slot[] {
     const s = State.settings;
-    const known = (s.tabPinned ?? []).filter((id) => tabCanPin(id) && (id !== "agenda" || s.agendaEnabled));
+    const known = (s.tabPinned ?? []).filter((id) => tabCanPin(id)
+      && (id !== "agenda" || s.agendaEnabled) && (id !== "jarvis" || Jarvis.enabled));
     const cue = FocusTimer.isActive || (Hydration.enabled && Hydration.awaiting);
     return slotsFor(known, this.tabCharacterIds(), cue, s.tabHidden ?? [], s.tabOrder ?? []);
   }
@@ -2394,6 +2432,7 @@ export class Island {
         this.tabSlotsEl.replaceChildren(...buildSlots(slots, wearer, (id) => this.tabTask(id), State.tasks,
           mascots, () => Hydration.level));
         pruneMiniBots();
+        pruneJarvis();
       }
     }
     this.paintTabHover();
@@ -2613,7 +2652,7 @@ export class Island {
         // The ones that only switch the view, and the pills, need the island
         // up first; the rest open panels of their own (`pressRingButton`).
         if (!edgeAction(slot.id) || slot.id === "timer" || slot.id === "hydration"
-            || slot.id === "agenda" || slot.id === "chat") {
+            || slot.id === "agenda" || slot.id === "chat" || slot.id === "jarvis") {
           this.openFromTab(null);
         }
         this.pressRingButton(slot.id);
@@ -2694,7 +2733,8 @@ export class Island {
 
   /** The rows, in the order the ring's "Add a button" menu offers them. */
   private pickerActions() {
-    return EDGE_ACTIONS.filter((a) => tabCanPin(a.id) && (a.id !== "agenda" || State.settings.agendaEnabled));
+    return EDGE_ACTIONS.filter((a) => tabCanPin(a.id)
+      && (a.id !== "agenda" || State.settings.agendaEnabled) && (a.id !== "jarvis" || Jarvis.enabled));
   }
 
   private pickerPills() {
@@ -2725,7 +2765,8 @@ export class Island {
         mark, h("span", { class: "tp-name", text: name }), tick);
     };
     const row = (action: string, name: string) =>
-      shell(name, pinned.has(action), buildDisc(action, State.tasks),
+      // Jarvis is himself on the tab, so he is here.
+      shell(name, pinned.has(action), action === "jarvis" ? jarvisSlot(16) : buildDisc(action, State.tasks),
             () => this.togglePinned(action));
     const away = new Set(State.settings.tabHidden ?? []);
     const rows: HTMLElement[] = [h("div", { class: "tp-head", text: t("On the tab") })];
@@ -2739,6 +2780,7 @@ export class Island {
     rows.push(h("div", { class: "tp-divider" }));
     for (const p of this.pickerPills()) rows.push(row(p.id, t(p.name)));
     this.pickerEl.replaceChildren(...rows);
+    pruneJarvis();
   }
 
   /**
@@ -3707,6 +3749,7 @@ export class Island {
     this.viewsEl.classList.toggle("hidden-by-upload", uploadActive);
 
     tickMiniBots(dt);
+    tickJarvis(dt, State.mouse);
     this.views.get(State.view)?.tick?.(nowMs);
     if (UploadSeq.isActive) this.stepSequence();
     this.updateCountdown(nowMs);
@@ -3744,7 +3787,7 @@ export class Island {
       : settling ||
         !this.botCx.settled || !this.botCy.settled || !this.botSize.settled ||
         greetingActive || this.engine.busy || UploadSeq.isActive || this.pages.pending ||
-        rowFading || (row != null && row.busy));
+        rowFading || (row != null && row.busy) || jarvisMoves());
 
     if (busy) {
       requestAnimationFrame(this.frame);

@@ -17,7 +17,9 @@ import {
 import { Bridge } from "../../core/bridge";
 import { matches, type Mode } from "../../core/displays";
 import { EDGE_ACTIONS, edgeAction, type EdgeButton, type EdgeSide } from "../../core/edgeRing";
+import { Jarvis } from "../../core/jarvisStore";
 import { isFestiveSeason } from "../../mochi/festive";
+import { jarvisMark } from "../../mochi/jarvisMark";
 import { h, clear, svg } from "../../views/dom";
 import { ICONS } from "../../views/icons";
 import { PILL_LOGOS, mattermostMark } from "../../views/logos";
@@ -89,6 +91,9 @@ function colorOf(action: string): string {
   return pillDef(action)?.color ?? edgeAction(action)?.color ?? "#8E939C";
 }
 
+/** Jarvis is offered while his switch is on (Settings › Jarvis). */
+const offered = (action: string) => action !== "jarvis" || Jarvis.enabled;
+
 /**
  * The symbol each pill and built-in wears, as the island draws it on its
  * border (RING_MARKS in island/island.ts). Mattermost and Ato draw their own
@@ -128,6 +133,8 @@ function markFor(action: string): HTMLElement {
   } else if (action === "integration_music") {
     // music.note, one eighth note — not the pair of the player's own mark.
     frame.append(boxedSymbol("music.note", 11));
+  } else if (action === "jarvis") {
+    frame.append(jarvisMark(14));
   } else {
     // circle.fill, the Mac's fallback for an id it cannot name.
     frame.append(svg(MARKS[action] ?? "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z", 13));
@@ -281,7 +288,7 @@ function ringEditor(): HTMLElement {
   /** "+ Add a button": the built-ins not on the border yet, a divider, then the pills. */
   function addMenu(ring: EdgeButton[]): HTMLElement | null {
     const taken = new Set(ring.map((b) => b.action));
-    const actions = EDGE_ACTIONS.filter((a) => !taken.has(a.id));
+    const actions = EDGE_ACTIONS.filter((a) => !taken.has(a.id) && offered(a.id));
     const pills = availablePills().filter((p) => !taken.has(p.id));
     if (actions.length === 0 && pills.length === 0) return null;
     const entries: MenuEntry[] = actions.map((a) => ({ label: t(a.title), onSelect: () => add(a.id) }));
@@ -297,7 +304,7 @@ function ringEditor(): HTMLElement {
     const ring = currentRing();
     // The broadcast of a change made here comes back as "settings" too, and
     // rebuilding identical rows would only take the keyboard away.
-    const signature = JSON.stringify(ring);
+    const signature = JSON.stringify([ring, Jarvis.enabled]);
     if (signature === painted) return;
     painted = signature;
 
@@ -653,7 +660,7 @@ function pinnedEditor(): HTMLElement {
 
   function addMenu(list: string[]): HTMLElement | null {
     const taken = new Set(list);
-    const actions = EDGE_ACTIONS.filter((a) => tabCanPin(a.id) && !taken.has(a.id));
+    const actions = EDGE_ACTIONS.filter((a) => tabCanPin(a.id) && !taken.has(a.id) && offered(a.id));
     const pills = availablePills().filter((p) => tabCanPin(p.id) && !taken.has(p.id));
     if (actions.length === 0 && pills.length === 0) return null;
     const entries: MenuEntry[] = actions.map((a) => ({ label: t(a.title), onSelect: () => store([...list, a.id], { key: "add", row: -1 }) }));
@@ -667,7 +674,7 @@ function pinnedEditor(): HTMLElement {
 
   function paint(spot = focusedSpot(editor)): void {
     const list = settings.tabPinned ?? [];
-    const signature = JSON.stringify([list, settings.tabMascots ?? []]);
+    const signature = JSON.stringify([list, settings.tabMascots ?? [], Jarvis.enabled]);
     if (signature === painted) return;
     painted = signature;
     closeMenus();

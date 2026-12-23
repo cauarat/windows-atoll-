@@ -108,7 +108,7 @@ function show(els: HTMLElement[], on: boolean): void {
  * the ellipsis cuts it — the Mac's `minimumScaleFactor(0.8)`. Reads every
  * width first and writes after, so it costs one layout, not one a name.
  */
-function fitNames(within: HTMLElement): void {
+export function fitNames(within: HTMLElement): void {
   const spans = [...within.querySelectorAll<HTMLElement>(".ch-tile.shrink > span")];
   for (const span of spans) span.style.fontSize = "";
   const sizes = spans.map((span) => {

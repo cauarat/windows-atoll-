@@ -30,6 +30,7 @@ import {
 import { State, type AgentTask } from "../core/state";
 import { TIMER_COLOR, timerClock } from "../core/timer";
 import { BotEngine, hexToRGB } from "../mochi/engine";
+import { pruneJarvis, tickJarvis } from "../mochi/jarvisLive";
 import { createMiniBot, pruneMiniBots, syncMiniBotStates, tickMiniBots } from "../mochi/minibots";
 import { ATO_PILL, AtoDriver, atoFestiveFrom, drawAtoInBotFrame, reactionFrom } from "../ato/view";
 import { buildCompactCue } from "../views/glass";
@@ -294,6 +295,7 @@ export class Replica {
     this.miniGrid.style.top = `${c.y - 14.5}px`;
     this.miniGrid.style.transform = rest.miniGridScale < 1 ? `scale(${rest.miniGridScale})` : "";
     if (content === "grid" || tab) tickMiniBots(dt);
+    if (tab) tickJarvis(dt);
 
     const timer = content === "timer" ? resting.timer : null;
     this.compactTimer.style.opacity = timer ? "1" : "0";
@@ -354,6 +356,7 @@ export class Replica {
     this.tabSlotsEl.replaceChildren(...buildSlots(slots.map(toSlot), wearer, taskFor, [],
       new Set(mascots), () => this.tabWater));
     pruneMiniBots();
+    pruneJarvis();
   }
 
   /**

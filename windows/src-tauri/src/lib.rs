@@ -15,6 +15,7 @@ mod i18n;
 #[rustfmt::skip]
 mod i18n_generated;
 mod integrations;
+mod jarvis;
 mod mattermost;
 mod media;
 mod media_app;
@@ -1687,6 +1688,9 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            jarvis::jarvis_address,
+            jarvis::jarvis_get,
+            jarvis::jarvis_post,
             boot,
             save_settings,
             shortcut::close_shortcut_error,

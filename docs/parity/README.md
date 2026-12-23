@@ -83,6 +83,17 @@ with the box in the General pane, the Mac's strings and the same switches (docs/
 Windows and Linux are not a gap in the island's parity but a missing feature, said so in docs/ANDROID.md and
 the README.
 
+## Jarvis (2026-12-22)
+
+The owner's own assistant, a local server on each computer (`http://127.0.0.1:8420`), told in cards. One feature on three platforms: `JarvisStore.swift` / `core/jarvisStore.ts` (the clock, the network, the island), `JarvisRules.swift` / `core/jarvisRules.ts` (what counts as news; `scripts/test-jarvis-rules.sh` runs both), `JarvisNoticeView.swift` + `JarvisInboxView.swift` / `views/jarvis.ts` (cards, summary, list), `JarvisSettingsView.swift` + `JarvisLookSettings.swift` / `settings/panes/jarvis.ts`, and the mascot (`JarvisLook`, `JarvisHeadset`, `JarvisMark` / `mochi/jarvis*.ts`, held together by `scripts/test-jarvis-look-parity.sh`). Rules that hold everywhere: off until switched on, and then nothing is asked; nothing that writes in Jarvis without a click and a second one to confirm; nothing sent to anybody.
+
+To see the cards without a Jarvis: `NOTCHY_SEED_JARVIS=<scene>` on the Mac, `dev/jarvis-preview.html` or `/?seed-jarvis=<scene>` in `npm run dev`. The scenes are the same, word for word.
+
+- **Platform-forced:** the requests go through Rust (`jarvis.rs`), because a page's own carry an `Origin` and Jarvis takes only a request without one as the machine's own. It knows the few addresses the feature needs and refuses any other.
+- **The engine's own, and small:** his wink is drawn whole, and the ink of his eyes is one shade.
+- **His colours are the Mac's**, cat-ear pink and the arc of a sleeping eye included, where the other characters on Windows still keep their own values.
+- **The resting island's cue does not count his notices**, on either side: it is for the timer and the water.
+
 ## Where the island sits (2026-11-28)
 
 The island can be carried anywhere on any display, docked to a side as a tab, and each display keeps a spot of its own; the displays mode says where it may be (follow the pointer, every display, main display, custom). The rules are one table for three ports — `IslandAnchor.swift` / `core/anchor.ts` / `anchor.rs` and `IslandDisplays.swift` / `core/displays.ts` / `displays.rs`, each checked against the fixtures the Swift suites write (`tests/fixtures/island-anchor.tsv`, `island-displays.tsv`) — so what differs below is where a platform cannot do what the Mac does, not arithmetic.

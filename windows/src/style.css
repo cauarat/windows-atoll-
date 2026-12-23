@@ -3388,6 +3388,23 @@ img.np-img {
   height: 34px;
 }
 
+.jv-slot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s cubic-bezier(0.3, 1.2, 0.4, 1);
+}
+
+.jv-slot canvas {
+  flex: none;
+}
+
+.tab-slot.hover .jv-slot,
+.tab-slot.drag .jv-slot {
+  transform: scale(1.08);
+}
+
 .tab-slot .mini {
   position: absolute;
   left: 0;
@@ -3582,12 +3599,358 @@ img.np-img {
 /* The message list keeps no gutter to close; what it closes is the seat it
    holds on the header line. */
 .no-mochi .msg-mochi  { display: none; }
+/* Jarvis goes with the other characters: out of his gutter, and off the list's
+   header and the day's. */
+.no-mochi .jv-bot,
+.no-mochi .jv-seat,
+.no-mochi .jv-day-bot { display: none; }
 
 /* Faces inside a view that was built before the switch was thrown. New views
    do not build these at all — see `buildPill` and `buildNowPlaying`. */
 .no-mochi .pill .mini,
 .no-mochi .np-mochi {
   display: none;
+}
+
+/* ── Jarvis ─────────────────────────────────────────────────────────────────
+   JarvisNoticeView and JarvisInboxView: a notice with its buttons, the day's
+   summary, and the list, which is the message list's own rows. */
+
+/* 62 across the island is his centre, and the card starts 10 in. */
+.jv-bot {
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.jv-card {
+  gap: 6px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.jv-card > * {
+  flex: 0 0 auto;
+}
+
+.jv-card.reading {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.jv-head {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.jv-head .n {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jv-about {
+  flex: 0 0 auto;
+  color: #8e939c;
+}
+
+.jv-back,
+.jv-stays {
+  margin-left: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.jv-stays {
+  font: 400 12px var(--font);
+  color: #8e939c;
+}
+
+.jv-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0 4px 8px;
+  border: 0;
+  background: none;
+  font: 400 11px var(--font);
+  color: #6b7079;
+  cursor: pointer;
+}
+
+.jv-back:hover,
+.jv-clear:hover {
+  color: #f5f6f8;
+}
+
+.jv-body {
+  color: #9398a1;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Why it failed, word for word. */
+.jv-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font: 400 13px var(--font);
+  line-height: 1.35;
+  color: #d5d8de;
+}
+
+.jv-reason > :first-child {
+  margin-top: 6px;
+}
+
+.jv-reason > :last-child {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.jv-card > .jv-text {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+  border-radius: 9px;
+  background: #101114;
+  font: 400 12.5px var(--font);
+  line-height: 1.35;
+  color: #d5d8de;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.jv-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 400 12.5px var(--font);
+  color: #8ab8ff;
+  cursor: pointer;
+}
+
+.view.jarvis .btn {
+  white-space: nowrap;
+}
+
+/* The second press of something that is not taken back. */
+.btn.hot {
+  background: #f5a524;
+  color: #1a1200;
+}
+
+/* The day */
+
+.jv-day {
+  position: relative;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 0 14px 4px;
+}
+
+.jv-day-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  flex: 0 0 auto;
+  font: 400 12px var(--font);
+  color: #8e939c;
+  white-space: nowrap;
+}
+
+.jv-day-head b {
+  font: 600 13px var(--font);
+  color: #f5f6f8;
+}
+
+.jv-day-bot,
+.jv-seat {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.jv-day-bot {
+  width: 42px;
+  height: 40px;
+}
+
+.jv-day-bot canvas,
+.jv-seat canvas {
+  flex: none;
+}
+
+.jv-day-numbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+
+.jv-day-numbers > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #101114;
+}
+
+.jv-day-numbers b {
+  font: 600 20px var(--font);
+  color: #f5f6f8;
+}
+
+.jv-day-numbers span {
+  font: 400 11px var(--font);
+  color: #8e939c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jv-day-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 10px 22px;
+}
+
+.jv-day-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.jv-day-col > b {
+  font: 600 11.5px var(--font);
+  color: #8e939c;
+}
+
+.jv-day-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: 400 12px var(--font);
+  color: #f5f6f8;
+}
+
+button.jv-day-row {
+  cursor: pointer;
+}
+
+button.jv-day-row:hover .jv-day-text {
+  text-decoration: underline;
+}
+
+.jv-day-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jv-day-side {
+  flex: 0 0 auto;
+  color: #8e939c;
+}
+
+/* The list */
+
+.jv-list {
+  justify-content: flex-start;
+  gap: 4px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+/* A little light behind him: he is dark gray on a card nearly as dark. */
+.jv-seat {
+  position: relative;
+  width: 34px;
+  height: 24px;
+}
+
+.jv-seat::before {
+  content: "";
+  position: absolute;
+  width: 53px;
+  height: 53px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.15), transparent 70%);
+  pointer-events: none;
+}
+
+.jv-seat canvas {
+  position: relative;
+}
+
+.jv-none {
+  padding-top: 2px;
+  color: #8e939c;
+}
+
+.jv-none.down {
+  color: #ff8d97;
+}
+
+.jv-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+  flex: 0 0 auto;
+}
+
+.jv-clear {
+  margin-left: auto;
+  padding: 5px 8px;
+  border: 0;
+  background: none;
+  font: 400 11px var(--font);
+  color: #6b7079;
+  cursor: pointer;
+}
+
+/* The client's stage, on the native Ato card. */
+.jv-chip {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 600 11px var(--font);
+  white-space: nowrap;
+  color: var(--stage);
+  background: color-mix(in srgb, var(--stage) 15%, transparent);
 }
 
 /* ── Voice notes ──────────────────────────────────────────────────────────

@@ -16,6 +16,7 @@ import type { RingDo } from "./core/appRing/protocol";
 import { Agenda } from "./island/agenda";
 import { Hydration } from "./core/hydrationStore";
 import { Updates } from "./core/updates";
+import { Jarvis } from "./core/jarvisStore";
 import { resolve, setLanguage } from "./core/i18n";
 
 async function main() {
@@ -145,6 +146,19 @@ async function main() {
     island.alert("update");
   };
   void Updates.load();
+
+  // Something in Jarvis asks for attention. The sound is the store's: it knows
+  // a new notice from one that only comes back.
+  Jarvis.onDue = () => island.alert("jarvis");
+  Jarvis.onCollapse = () => island.collapse();
+  Jarvis.taken = () => State.pendingApproval != null || State.isPinned || State.isComposing
+    || State.paused || !State.settings.enabled || island.viewHoldsIslandOpen;
+  // `?seed-jarvis=<scene>` in a plain browser puts a made-up one up, and asks
+  // nothing of the real one (dev/jarvis-samples.ts).
+  const scene = new URLSearchParams(location.search).get("seed-jarvis");
+  if (import.meta.env.DEV && !IS_TAURI && scene !== null) {
+    void import("../dev/jarvis-samples").then((samples) => samples.fill(scene));
+  } else Jarvis.load();
 
   // The crash notice goes out with the first greeting, whenever that is.
   let recoveredNote = boot?.recovered ?? false;

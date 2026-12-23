@@ -1,0 +1,46 @@
+/* Jarvis — JarvisSettingsView.swift and JarvisLookSettings.swift, value for
+   value. The tiles are Characters' own (characters.css). */
+
+/* Everything but the switch, while it is off. */
+.jv-rest.off {
+  opacity: 0.5;
+}
+
+/* The picture of the look being changed: 122 of drawing, centred in a black
+   116x104 that clips it. */
+.jv-hero {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 116px;
+  height: 104px;
+  border-radius: 12px;
+  background: #000;
+  overflow: hidden;
+}
+
+.jv-look {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.jv-look > .mc-stack {
+  flex: 1;
+}
+
+.jv-stages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.jv-stages > .mc-row {
+  gap: 6px;
+}
+
+.jv-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}

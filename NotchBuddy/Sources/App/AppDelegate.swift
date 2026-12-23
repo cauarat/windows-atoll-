@@ -434,6 +434,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let kind = env["NOTCHY_SEED_UPDATE"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { Updater.shared.preview(kind) }
         }
+        // `NOTCHY_SEED_JARVIS=<scene>` puts a made-up Jarvis notice up (see
+        // `JarvisSamples`), and reads nothing from the real one.
+        if let scene = env["NOTCHY_SEED_JARVIS"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { JarvisStore.shared.seedForPreview(scene) }
+        } else {
+            JarvisStore.shared.start()
+        }
         _ = MusicController.shared
         // Not under the welcome: a fresh install's message pills would put the
         // notification-permission prompt on top of it. It starts as it ends.

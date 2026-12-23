@@ -4,6 +4,7 @@
 
 import "../style.css";
 import { Bridge, onEvent, onOwnEvent } from "../core/bridge";
+import { Jarvis } from "../core/jarvisStore";
 import { QUIET, type ReplicaLayout, type RestingState } from "../core/replica";
 import { Sound } from "../core/sound";
 import { State, type Settings } from "../core/state";
@@ -14,6 +15,8 @@ async function main() {
   if (!root) return;
   // Passive: the live island already plays every sound once.
   Sound.setEnabled(false);
+  // Read, never asked: his mascot sleeps on this tab too while he is away.
+  Jarvis.load("settings");
   const replica = new Replica(root, (shown) => void Bridge.replicaShown(shown));
   let booted = false;
 
