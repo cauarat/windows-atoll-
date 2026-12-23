@@ -1,0 +1,98 @@
+// Proves that the engine build-voice.mjs made writes down speech, on the
+// machine it runs on: both builds of it, with the models the app downloads.
+//
+//   node scripts/check-voice.mjs
+//
+// It says out loud when it could not download the models and checked nothing:
+// that is the network's failure and not the engine's, so it does not fail.
+
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const voice = join(root, "voice");
+const models = JSON.parse(readFileSync(join(voice, "models.json"), "utf8"));
+const modelDir = join(voice, "target", "models");
+const exe = process.platform === "win32" ? ".exe" : "";
+
+let failed = 0;
+function check(what, ok, detail = "") {
+  console.log(`  ${ok ? "ok  " : "FAIL"} ${what}${detail ? ` (${detail})` : ""}`);
+  if (!ok) failed += 1;
+}
+
+const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+async function model({ file, url, bytes, sha256 }) {
+  const path = join(modelDir, file);
+  if (existsSync(path) && sha(readFileSync(path)) === sha256) return path;
+  const response = await fetch(url, { signal: AbortSignal.timeout(240_000) });
+  if (!response.ok) throw new Error(`${file}: the server answered ${response.status}`);
+  const body = Buffer.from(await response.arrayBuffer());
+  // The app refuses anything else too, so a wrong file here is a real failure.
+  check(`${file} is the file the app expects`, body.length === bytes && sha(body) === sha256, `${body.length} bytes`);
+  mkdirSync(modelDir, { recursive: true });
+  writeFileSync(path, body);
+  return path;
+}
+
+/** The samples of a WAV file, without its header. */
+function samples(path) {
+  const wav = readFileSync(path);
+  for (let at = 12; at + 8 <= wav.length;) {
+    const size = wav.readUInt32LE(at + 4);
+    if (wav.toString("latin1", at, at + 4) === "data") return wav.subarray(at + 8, at + 8 + size);
+    at += 8 + size + (size % 2);
+  }
+  throw new Error(`${path} has no audio`);
+}
+
+const jfk = samples(join(voice, "samples", "jfk.wav"));
+const silence = Buffer.alloc(16_000 * 2 * 5);
+const hiss = Buffer.alloc(16_000 * 2 * 5);
+for (let i = 0, seed = 1; i < hiss.length; i += 2) {
+  seed = (seed * 48_271) % 2_147_483_647;
+  hiss.writeInt16LE((seed % 2_000) - 1_000, i);
+}
+
+let speech;
+let detector;
+try {
+  [speech, detector] = await Promise.all([model(models.speech), model(models.detector)]);
+} catch (why) {
+  const lead = process.env.GITHUB_ACTIONS ? "::warning::" : "";
+  console.log(`${lead}check-voice: the models could not be downloaded, nothing was checked: ${why.message}`);
+  process.exit(failed ? 1 : 0);
+}
+
+for (const name of ["coucou-voice", "coucou-voice-basic"]) {
+  const path = join(root, "target", "release", `${name}${exe}`);
+  console.log(name);
+  const hear = (audio, lang) => {
+    const began = Date.now();
+    const run = spawnSync(path, ["--model", speech, "--vad", detector, "--lang", lang], {
+      input: audio, encoding: "utf8", timeout: 120_000, windowsHide: true,
+    });
+    const took = `${((Date.now() - began) / 1000).toFixed(1)} s`;
+    if (run.status !== 0) return { kind: `stopped: ${run.signal ?? run.status} ${run.error ?? run.stderr}`, took };
+    return { ...JSON.parse(run.stdout), took };
+  };
+  const said = hear(jfk, "en");
+  const text = (said.text ?? "").toLowerCase().replace(/[^a-z ]/g, "");
+  check("writes down the speech", text.includes("ask not what your country can do for you"), `${said.kind}, ${said.took}`);
+  const nothing = hear(silence, "pt");
+  check("silence has no words", nothing.kind === "noSpeech", `${nothing.kind}, ${nothing.took}`);
+  const noise = hear(hiss, "pt");
+  check("noise has no words", noise.kind === "noSpeech", `${noise.kind}, ${noise.took}`);
+  if (process.platform === "win32") {
+    // A clean PC has neither: the program would not even start there.
+    const asks = readFileSync(path).toString("latin1").match(/(MSVCP|VCRUNTIME)\d+[\w]*\.dll/gi) ?? [];
+    check("runs without the Visual C++ package", asks.length === 0, asks.join(", "));
+  }
+}
+
+console.log(failed ? `check-voice: ${failed} failed` : "check-voice: all good");
+process.exit(failed ? 1 : 0);

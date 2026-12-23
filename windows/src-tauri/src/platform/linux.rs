@@ -176,6 +176,11 @@ pub fn no_console(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
+/// Nothing to ask for here either: coucou-voice steps back by itself (`nice`).
+pub fn in_the_background(cmd: &mut Command) -> &mut Command {
+    cmd
+}
+
 pub fn open_url(url: &str) {
     let _ = Command::new("xdg-open").arg(url).spawn();
 }

@@ -35,6 +35,7 @@ mod shortcut;
 mod tab;
 mod tray;
 mod update;
+mod voice_text;
 mod volume;
 mod web;
 mod whatsapp;
@@ -1103,6 +1104,25 @@ async fn mattermost_voice_note(file_id: String) -> Result<tauri::ipc::Response, 
     mattermost::voice_note_bytes(file_id).await.map(tauri::ipc::Response::new)
 }
 
+/// What a voice message says, written down on this machine: the audio comes in
+/// as raw PCM (voice_text.rs) and never goes anywhere else.
+#[tauri::command]
+async fn write_down_voice(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<voice_text::Heard, String> {
+    let audio = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
+        // The road Tauri falls back to when the webview refuses the first one
+        // carries the same bytes as a list of numbers.
+        tauri::ipc::InvokeBody::Json(list) => {
+            serde_json::from_value(list.clone()).map_err(|_| "No audio".to_string())?
+        }
+    };
+    let language = request.headers().get("x-language").and_then(|v| v.to_str().ok()).unwrap_or("");
+    Ok(voice_text::write_down(app.path().resource_dir().ok(), audio, language).await)
+}
+
 /// When you last read each of these Ato conversations in the console, for the
 /// island to clear what has since been read there.
 #[tauri::command]
@@ -1838,6 +1858,7 @@ pub fn run() {
             compose_avatar,
             ato_voice_note,
             mattermost_voice_note,
+            write_down_voice,
             ato_read_states,
             mattermost_photo,
             mattermost_open_photo,
