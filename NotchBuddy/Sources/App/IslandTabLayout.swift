@@ -55,6 +55,9 @@ enum IslandTabLayout {
     static let handleStroke: CGFloat = 4
     /// A disc under the pointer grows by this much.
     static let hoverScale: CGFloat = 1.08
+    /// How much of a mini's big eyes a character keeps on the tab: at 34 pt he
+    /// is no pill of the bar (`BotEngine.eyeTrim`).
+    static let eyeTrim: CGFloat = 0.78
 
     /// The card the "+" opens: pin or unpin anything the ring can hold.
     static let pickerWidth: CGFloat = 220

@@ -90,17 +90,17 @@ enum AppRingCatalog {
 
     // MARK: Mascots
 
-    /// A mascot stands on a dark tile the size and shape of a Dock icon, so
-    /// it reads as one of the ring's own — and so a white mascot never stands
-    /// on a light ring. 40, not `iconSize`: an app's icon is drawn inside its
-    /// 48 pt with a margin all round, and a tile filling the 48 stood a size
-    /// larger than every app beside it.
+    /// The room a mascot has, with nothing drawn behind him, and the dark tile
+    /// the Clipboard's symbol stands on. 40, not `iconSize`: an app's icon is
+    /// drawn inside its 48 pt with a margin all round, and a tile filling the
+    /// 48 stood a size larger than every app beside it.
     static let mascotTile: CGFloat = 40
     static let mascotCorner: CGFloat = 9
-    /// How wide the mascot's body is on its tile.
-    static let mascotBody: CGFloat = 26
-    /// The "disconnected" mark on a tile's corner.
+    /// How wide the mascot's body is.
+    static let mascotBody: CGFloat = 30
+    /// The "disconnected" mark, on the corner of his body.
     static let mascotBadge: CGFloat = 14
+    static var mascotBadgeOffset: CGFloat { mascotBody / 2 - 2 }
 
     // MARK: Defaults
 

@@ -116,6 +116,8 @@ export class AppRingView {
       "--ring-tile": APP_RING.mascotTile,
       "--ring-tile-corner": APP_RING.mascotCorner,
       "--ring-badge": APP_RING.mascotBadge,
+      // `AppRingCatalog.mascotBadgeOffset`.
+      "--ring-badge-offset": APP_RING.mascotBody / 2 - 2,
       "--ring-initials": APP_RING.fanItemSize * 0.42,
       "--ring-card-w": RING_WINDOWS.cardWidth,
       "--ring-card-h": RING_WINDOWS.cardHeight,
@@ -218,7 +220,7 @@ export class AppRingView {
     syncMiniBotStates(pills.pills.map((p) => this.taskFor(p.id)));
     for (const slot of this.slots) {
       const pill = slot.el.dataset.pill;
-      if (pill) this.paintTile(slot.el, pill);
+      if (pill) this.paintFigure(slot.el, pill);
     }
   }
 
@@ -307,8 +309,8 @@ export class AppRingView {
       if (!item) return;
       if (item.kind === "mascot" && item.pill) {
         slot.el.dataset.pill = item.pill;
-        slot.el.append(this.buildTile(item.pill));
-        this.paintTile(slot.el, item.pill);
+        slot.el.append(this.buildFigure(item.pill));
+        this.paintFigure(slot.el, item.pill);
       } else if (item.kind === "clipboard") {
         slot.el.append(this.buildSymbolTile(RADIAL_ACTION_ICON.clipboard, CLIPBOARD_TINT));
       } else if (item.kind === "more") {
@@ -333,10 +335,10 @@ export class AppRingView {
   }
 
   /**
-   * A pill's mascot on its tile: alive, drawn at the size the magnification
+   * A pill's mascot, on nothing: alive, drawn at the size the magnification
    * grows him to and shown smaller, so growing only ever gives pixels back.
    */
-  private buildTile(pillId: string): HTMLElement {
+  private buildFigure(pillId: string): HTMLElement {
     const over = APP_RING.targetScale;
     const bot = createMiniBot(this.taskFor(pillId), APP_RING.mascotBody * over);
     const scaled = h("div", { class: "ring-mascot" }, bot);
@@ -345,27 +347,24 @@ export class AppRingView {
     // filter on the shrunk element would be shrunk with it.
     const shaded = h("div", { class: "ring-mascot-shade" }, scaled);
     const badge = h("div", { class: "ring-badge" }, ringGlyph("wifi.slash", 9));
-    return h("div", { class: "ring-tile" }, h("div", { class: "ring-tile-glow" }), shaded, badge);
+    return h("div", { class: "ring-figure" }, shaded, badge);
   }
 
   /**
-   * One of Notchy's own tools, the Clipboard: its symbol on the mascots' dark
-   * tile, in the colour the island's edge button gives it (AppRingSymbolTile).
+   * One of Notchy's own tools, the Clipboard: its symbol on a dark tile, in the
+   * colour the island's edge button gives it (AppRingSymbolTile).
    */
   private buildSymbolTile(symbol: string, tint: string): HTMLElement {
-    const tile = h("div", { class: "ring-tile ring-symbol-tile" }, h("div", { class: "ring-tile-glow" }), ringGlyph(symbol, 18));
-    tile.style.setProperty("--pill", tint);
-    tile.dataset.presence = "awake";
+    const tile = h("div", { class: "ring-tile" }, h("div", { class: "ring-tile-glow" }), ringGlyph(symbol, 18));
+    tile.style.setProperty("--tint", tint);
     return tile;
   }
 
-  /** The tile's colour and its "disconnected" mark, from what the pill is now. */
-  private paintTile(slotEl: HTMLElement, pillId: string) {
-    const tile = slotEl.querySelector<HTMLElement>(".ring-tile");
-    if (!tile) return;
-    const pill = this.pills.pills.find((p) => p.id === pillId);
-    tile.style.setProperty("--pill", pill?.color ?? PILL_GREY);
-    tile.dataset.presence = pill?.presence ?? "awake";
+  /** His "disconnected" mark, from what the pill is now. */
+  private paintFigure(slotEl: HTMLElement, pillId: string) {
+    const figure = slotEl.querySelector<HTMLElement>(".ring-figure");
+    if (!figure) return;
+    figure.dataset.presence = this.pills.pills.find((p) => p.id === pillId)?.presence ?? "awake";
   }
 
   private fanKey(item: RingFanItem): string {

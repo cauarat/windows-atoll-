@@ -9,7 +9,7 @@
  * does is the island's (`tabClick`).
  */
 
-import { DISC, PLUS_GLYPH, slotCenter, slotKey, type Slot } from "../core/tab";
+import { DISC, EYE_TRIM, PLUS_GLYPH, slotCenter, slotKey, type Slot } from "../core/tab";
 import { edgeAction } from "../core/edgeRing";
 import { INTEGRATION_AGENTS, type AgentTask } from "../core/state";
 import { tabHasMascot } from "../core/tabPins";
@@ -69,7 +69,7 @@ export function buildDisc(
   const logo = PILL_LOGOS[action];
   const site = action === "site" && !task;
   const mark = character
-    ? createMiniBot(character, CHARACTER_BODY, water ? { water } : {})
+    ? createMiniBot(character, CHARACTER_BODY, { eyeTrim: EYE_TRIM, ...(water ? { water } : {}) })
     : site
       ? siteGlyph(DISC)
       : logo
@@ -127,7 +127,7 @@ export function buildSlots(
     switch (slot.kind) {
       case "mochi": {
         const task = wearer ? taskFor(wearer) : null;
-        if (task) el.append(createMiniBot(task, DISC));
+        if (task) el.append(createMiniBot(task, DISC, { eyeTrim: EYE_TRIM }));
         break;
       }
       case "cue":
@@ -135,14 +135,14 @@ export function buildSlots(
         break;
       case "character": {
         const task = taskFor(slot.id);
-        if (task) el.append(createMiniBot(task, DISC));
+        if (task) el.append(createMiniBot(task, DISC, { eyeTrim: EYE_TRIM }));
         break;
       }
       case "pinned": {
         // Jarvis is somebody, and stands in line with the other characters,
         // with no disc round him.
         if (slot.id === "jarvis") {
-          el.append(jarvisSlot(DISC), jarvisDots());
+          el.append(jarvisSlot(DISC, EYE_TRIM), jarvisDots());
           break;
         }
         const wears = mascots.has(slot.id) && tabHasMascot(slot.id);

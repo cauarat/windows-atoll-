@@ -24,9 +24,9 @@ const live = new Map<HTMLCanvasElement, Live>();
  */
 export function createJarvis(
   size: number, mood: () => BotStateName,
-  { mini = false, shown = () => true }: { mini?: boolean; shown?: () => boolean } = {},
+  { mini = false, eyeTrim = 1, shown = () => true }: { mini?: boolean; eyeTrim?: number; shown?: () => boolean } = {},
 ): HTMLCanvasElement {
-  const mascot = new JarvisMascot({ size, mini, look: JarvisLooks.worn });
+  const mascot = new JarvisMascot({ size, mini, eyeTrim, look: JarvisLooks.worn });
   mascot.el.style.pointerEvents = "none";
   live.set(mascot.el, { mascot, mood, shown });
   return mascot.el;
@@ -38,12 +38,12 @@ const HEADSET_ROOM = 0.9;
 
 /** Him in a slot of the tab, or on his row of the "+" card: `body` px of him in
  *  a `body` px box, his canvas over its edges — `JarvisTabMascot`. */
-export function jarvisSlot(body: number): HTMLElement {
+export function jarvisSlot(body: number, eyeTrim = 1): HTMLElement {
   const slot = document.createElement("span");
   slot.className = "jv-slot";
   slot.style.width = slot.style.height = `${body}px`;
   slot.append(createJarvis((body / 0.6) * HEADSET_ROOM,
-    () => (Jarvis.busy ? "working" : Jarvis.link === "down" ? "sleeping" : "idle"), { mini: true }));
+    () => (Jarvis.busy ? "working" : Jarvis.link === "down" ? "sleeping" : "idle"), { mini: true, eyeTrim }));
   return slot;
 }
 
