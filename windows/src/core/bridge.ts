@@ -9,6 +9,7 @@ import type { Settings } from "./state";
 import type { RingPills } from "./appRing/protocol";
 import type { AppRingPin } from "./appRing/catalog";
 import type { ComposeRecipient } from "./compose";
+import { Guard } from "./tourGuard";
 
 /** An app as the ring knows it: by its program's path, with where to open it from and its name. */
 export type RingApp = AppRingPin;
@@ -48,9 +49,11 @@ function replyArgs(
 }
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
-  if (!IS_TAURI) return null;
   try {
-    return await invoke<T>(cmd, args);
+    const madeUp = Guard.answer<T>(cmd, args);
+    if (madeUp) return await madeUp;
+    if (!IS_TAURI) return null;
+    return await Guard.kept(cmd, invoke<T>(cmd, args));
   } catch (err) {
     console.error(`[coucou] ${cmd} failed`, err);
     return null;
@@ -918,9 +921,15 @@ export interface DroppedFile {
 
 /** Same as `call`, but surfaces the error so the UI can show what went wrong. */
 async function callOrThrow<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const madeUp = Guard.answer<T>(cmd, args);
+  if (madeUp) return madeUp;
   if (!IS_TAURI) throw new Error("not running inside Notchy");
-  return invoke<T>(cmd, args);
+  return Guard.kept(cmd, invoke<T>(cmd, args));
 }
+
+/** Everything Rust says goes through the walkthrough's guard first. */
+const hears = <T>(name: string, payload: T, handler: (payload: T) => void) =>
+  Guard.hears(name, payload, handler, (id) => void invoke("approval_decline", { requestId: id }).catch(() => {}));
 
 export type BridgeEvent =
   | { name: "cursor"; payload: { x: number; y: number } }
@@ -969,13 +978,13 @@ export interface DragDropPayload {
 export async function onDragDrop(handler: (e: DragDropPayload) => void) {
   if (!IS_TAURI) return () => {};
   return getCurrentWebview().onDragDropEvent((event) => {
-    handler(event.payload as DragDropPayload);
+    if (!Guard.up) handler(event.payload as DragDropPayload);
   });
 }
 
 export async function onEvent<T>(name: string, handler: (payload: T) => void) {
   if (!IS_TAURI) return () => {};
-  return listen<T>(name, (e) => handler(e.payload));
+  return listen<T>(name, (e) => hears(name, e.payload, handler));
 }
 
 /**
@@ -988,5 +997,5 @@ export async function onEvent<T>(name: string, handler: (payload: T) => void) {
  */
 export async function onOwnEvent<T>(name: string, handler: (payload: T) => void) {
   if (!IS_TAURI) return () => {};
-  return getCurrentWebview().listen<T>(name, (e) => handler(e.payload));
+  return getCurrentWebview().listen<T>(name, (e) => hears(name, e.payload, handler));
 }

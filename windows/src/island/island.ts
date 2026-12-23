@@ -13,6 +13,7 @@ import { position as displayPosition } from "../core/displays";
 import { asleepFor, drawModeFor, foldFor, refoldNeeded, type Fold } from "../core/fold";
 import { Gesture, HoverGate, THRESHOLD, handleZone, headerZone } from "../core/grab";
 import { FocusTimer, TIMER_COLOR } from "../core/timer";
+import { Guard } from "../core/tourGuard";
 import { Hydration } from "../core/hydrationStore";
 import { Updates } from "../core/updates";
 import { WhatsNew } from "../core/whatsNew";
@@ -870,7 +871,7 @@ export class Island implements TourIsland {
     this.started = true;
     // A focus or break ran out: open on the timer so the end is visible, not
     // just audible. `alert` gives it the same hold every notification gets.
-    FocusTimer.onFinished = () => this.alert("timer");
+    FocusTimer.onFinished = () => Guard.later(() => this.alert("timer"));
     // Starting, pausing or stopping repaints at once rather than waiting for
     // the next half-second tick.
     FocusTimer.subscribe(() => {
@@ -892,7 +893,7 @@ export class Island implements TourIsland {
     // is told at once, since closing it is the next thing asked.
     Jarvis.subscribe(() => {
       this.fsm.heldOpen = this.holdsOpen();
-      if (State.mode === "expanded" && State.view === "jarvis" && !this.carry) {
+      if (State.mode === "expanded" && State.view === "jarvis" && !this.away) {
         const { h } = this.targetSize();
         if (h !== this.jarvisHeight) this.animateGeometry(h < this.jarvisHeight);
         this.jarvisHeight = h;
@@ -994,7 +995,7 @@ export class Island implements TourIsland {
     }
     this.updateWindowCollapsed();
     const now = performance.now();
-    const onTab = this.form() === "tab" && !this.carry;
+    const onTab = this.form() === "tab" && !this.away;
     this.tabMotionUntil = onTab ? now + TAB_MORPH_MS : 0;
     if (closing) {
       this.cardFold = { size: closing, tab: onTab, until: now + (onTab ? TAB_MORPH_MS : CONTENT_HOLD_MS) };
@@ -1056,7 +1057,7 @@ export class Island implements TourIsland {
   expand(view: IslandViewName) {
     // Nothing opens out of the hand that is carrying it: it is delivered when
     // the island lands.
-    if (this.carry) {
+    if (this.away) {
       this.pendingCarryView = view;
       return;
     }
@@ -1072,7 +1073,7 @@ export class Island implements TourIsland {
   }
 
   setView(view: IslandViewName) {
-    if (this.carry) {
+    if (this.away) {
       this.pendingCarryView = view;
       return;
     }
@@ -1315,7 +1316,7 @@ export class Island implements TourIsland {
     if (this.viewHoldsIslandOpen) return;
     // In the hand, the island waits to be put down; the card is delivered
     // when it lands.
-    if (this.carry) {
+    if (this.away) {
       this.pendingCarryView = view;
       return;
     }
@@ -1558,6 +1559,16 @@ export class Island implements TourIsland {
     return this.carry && !this.carry.parked ? this.carry : null;
   }
 
+  /** At rest on the walkthrough's surface with a scene to play: cards open there as they do in its own window. */
+  private get onScene(): boolean {
+    return this.carry?.parked === true && this.tour?.inScene === true;
+  }
+
+  /** Not somewhere a card can open: carried, or on the walkthrough's surface to be. */
+  private get away(): Carry | null {
+    return this.onScene ? null : this.carry;
+  }
+
   /**
    * The window this island wants — see `foldFor` in core/fold.ts.
    *
@@ -1716,7 +1727,7 @@ export class Island implements TourIsland {
     const inHand = this.held != null && this.held.phase !== "landing";
     drive(this.shoulder, this.shoulderTarget());
     drive(this.lifted, inHand ? 1 : 0);
-    drive(this.ringOpen, State.mode === "expanded" && !this.carry ? 1 : 0);
+    drive(this.ringOpen, State.mode === "expanded" && !this.away ? 1 : 0);
     this.ensureRunning();
   }
 
@@ -1824,7 +1835,7 @@ export class Island implements TourIsland {
       outline: shouldered
         ? outlinePath(w, hh, dock.side === "right", EAR_RADIUS * s, r + (CORNER_RADIUS - r) * s)
         : islandOutlineD(this.held ? null : square, w, hh, r, eared, pad, pad),
-      spill: this.collapsed || this.carry ? 0 : State.mode === "expanded" ? 34 : 16,
+      spill: this.collapsed || this.away ? 0 : State.mode === "expanded" ? 34 : 16,
     };
     this.glow.place(place);
     this.tourLight.place(place);
@@ -2042,7 +2053,7 @@ export class Island implements TourIsland {
   }
 
   private placeRing() {
-    const open = State.mode === "expanded" && !this.carry;
+    const open = State.mode === "expanded" && !this.away;
     const p = clamp(this.ringOpen.value, 0, 1);
     const shown = this.ring.length > 0 && (open || p > 0.001);
     this.ringEl.style.display = shown ? "" : "none";
@@ -2083,7 +2094,14 @@ export class Island implements TourIsland {
   private ringPlacement(buttons: readonly EdgeButton[], w: number, h: number): PlacedEdgeButton[] {
     if (buttons.length === 0) return [];
     const o = this.origin(w, h);
-    const reach = intersect({ x: 0, y: 0, w: PANEL_W, h: PANEL_H }, this.workInWindow());
+    const work = this.workInWindow();
+    const reach = intersect({ x: 0, y: 0, w: PANEL_W, h: PANEL_H }, work);
+    if (this.onScene) {
+      // The surface is the whole display, and the window is not at its corner:
+      // the discs go where they would around the card in its own window.
+      reach.x += this.screenWork.x - work.x;
+      reach.y += this.screenWork.y - work.y;
+    }
     const area = { x: reach.x - o.x, y: reach.y - o.y, w: reach.w, h: reach.h };
     return ringPlaced(buttons, ringBlocked({ x: 0, y: 0, w, h }, area));
   }
@@ -2337,6 +2355,12 @@ export class Island implements TourIsland {
    */
   private clickRect(): { x: number; y: number; w: number; h: number } {
     const r = this.targetRect();
+    // What a scene draws beside the island is not there to be clicked through.
+    const drawn = this.onScene ? this.tour?.sceneDrawn : null;
+    if (drawn) {
+      const x = Math.min(r.x, drawn.x), y = Math.min(r.y, drawn.y);
+      return { x, y, w: Math.max(r.x + r.w, drawn.x + drawn.w) - x, h: Math.max(r.y + r.h, drawn.y + drawn.h) - y };
+    }
     if (!this.handleEl.classList.contains("on")) return r;
     const t = this.targetSize();
     const o = this.origin(t.w, t.h);
@@ -2842,7 +2866,7 @@ export class Island implements TourIsland {
    * takes, and words on it hold it past then (`holdsCard`).
    */
   private openFromTab(view: IslandViewName | null) {
-    if (!State.settings.enabled || this.carry) return;
+    if (!State.settings.enabled || this.away) return;
     this.setPickerOpen(false);
     this.fsm.requested();
     // Whatever was counting down was the card this one replaces.
@@ -3048,7 +3072,7 @@ export class Island implements TourIsland {
   private canGrab(x: number, y: number, on: "island" | "handle"): boolean {
     if (!State.settings.enabled || this.fsm.state === "coucou" || this.lifting) return false;
     // On the walkthrough's surface: once it has shown all it was showing.
-    if (this.carry) return this.carry.demo && this.carry.parked && (on === "island" || this.form() === "tab");
+    if (this.carry) return this.carry.demo && this.carry.parked && !this.onScene && (on === "island" || this.form() === "tab");
     // The handle is only there while the tab rests.
     if (on === "handle") return State.mode !== "expanded" && formOf(this.anchorGeom) === "tab";
     if (State.mode !== "expanded") return true;
@@ -3888,10 +3912,19 @@ export class Island implements TourIsland {
     if (!c?.demo) return;
     // Nothing folds it away, and a card that opens itself waits (`alert`).
     this.fsm.cancelTimers();
+    this.homeCollapseAt = null;
     if (State.mode === "hidden") this.reveal({ silent: true });
-    else if (State.mode === "expanded") this.collapse();
+    else if (State.mode === "expanded" && !this.onScene) this.collapse();
     if (look) State.mouse = this.localTo(c.screen, look);
     this.ensureRunning();
+  }
+
+  sceneWrites() {
+    this.openFromTab("direct");
+  }
+
+  sceneEdge(action: string): Element | null {
+    return this.ring.find((b) => b.button.action === action)?.el ?? null;
   }
 
   tourPress(at: Point) {
@@ -4960,7 +4993,7 @@ export class Island implements TourIsland {
     // What is on a card can ask for more room while it stays up: the emoji
     // opened, a file staged, a draft on its third line. Nothing navigated, so
     // nothing else has sent the island to its new height.
-    if (expanded && !this.carry && this.targetSize().h !== this.aimedH) this.animateGeometry(false);
+    if (expanded && !this.away && this.targetSize().h !== this.aimedH) this.animateGeometry(false);
 
     // The chat is opened by clicking the chat tab, so taking the keyboard when
     // it appears is answering a request. Nothing else may.

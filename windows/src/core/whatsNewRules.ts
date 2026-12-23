@@ -10,9 +10,12 @@
 //
 // Imports nothing, so the parity suite can load it on its own.
 
-/** The stories this app knows how to tell. `drag` is taking Notchy to the
- *  sides, the top and the other display. */
-export const STORIES = ["drag"] as const;
+/** The stories this app knows how to tell: the scenes of core/fullTour.ts, and
+ *  `drag`, which is taking Notchy to the sides, the top and the other display. */
+export const STORIES = [
+  "jarvis-notice", "jarvis-day", "client-stage", "ring-phrases", "jarvis-panel", "voice-text", "files",
+  "loose-mascots", "emoji", "write", "buttons", "drag",
+] as const;
 export type Story = (typeof STORIES)[number];
 export type NewsTable = Readonly<Record<string, readonly string[]>>;
 
@@ -23,9 +26,22 @@ export function storiesOf(version: string, table: NewsTable): Story[] {
   return named.filter((s): s is Story => (STORIES as readonly string[]).includes(s));
 }
 
+/** An answer, as it is kept: the version, and what it had to show by then. */
+export const settledAs = (version: string, stories: readonly string[]): string => `${version} ${stories.join(",")}`;
+
+/** What was already answered for `version`. Before the list was kept with it,
+ *  the version alone was, and `drag` was all there was to answer. */
+export function answered(version: string, settled: string | null): string[] {
+  const [at, told] = (settled ?? "").split(" ");
+  if (at !== version) return [];
+  return told === undefined ? ["drag"] : told.split(",");
+}
+
 /** Whether Notchy brings the card himself on this launch: once for each version
- *  with something to show. `settled` is the last version answered, or met on a
- *  first launch, when all of it is new anyway. */
+ *  with something to show, and again if that version has come to show more.
+ *  `settled` is the last answer, or what a first launch met, when all of it is
+ *  new anyway. */
 export function offers(version: string, settled: string | null, table: NewsTable): boolean {
-  return settled !== version && storiesOf(version, table).length > 0;
+  const known = answered(version, settled);
+  return storiesOf(version, table).some((s) => !known.includes(s));
 }

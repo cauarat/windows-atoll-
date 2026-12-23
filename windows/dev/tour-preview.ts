@@ -5,6 +5,7 @@
 //   ?lang=pt-BR   its words
 //   ?at=bottom-right   where the island lives when it begins
 //   ?start=card   the card that offers it, instead of the walkthrough itself
+//   ?only=emoji,drag   these of its stories, instead of all of them
 //   ?start=rest   the island at rest, to be carried or right-clicked
 //   ?clock=manual   time stands still until `await step(ms)`: a tab nobody is
 //                   looking at is given a frame every second or so
@@ -15,8 +16,10 @@
 import "../src/style.css";
 import { METRICS, RULES_PC, anchorFor, islandX, islandY, panelOrigin } from "../src/core/anchor";
 import { setLanguage, type Language } from "../src/core/i18n";
+import { Jarvis } from "../src/core/jarvisStore";
 import { State } from "../src/core/state";
 import { WhatsNew } from "../src/core/whatsNew";
+import { STORIES } from "../src/core/whatsNewRules";
 import { browserDisplays, screenOf } from "../src/island/browserDesk";
 import { Island } from "../src/island/island";
 
@@ -54,6 +57,7 @@ const lang = asked.get("lang");
 if (lang) setLanguage(lang as Language);
 State.settings = {
   ...State.settings, enabled: true, alwaysVisible: true, position: asked.get("at") ?? "bottom-right", displayPositions: {},
+  appRing: { ...State.settings.appRing, enabled: true },
 };
 
 const root = document.getElementById("root")!;
@@ -63,7 +67,9 @@ const key = "desk-1";
 const displays = browserDisplays(key);
 island.setScreen(screenOf(displays[0]!));
 island.applySettings();
-WhatsNew.load("0.0.0", ["drag"]);
+WhatsNew.load("0.0.0", asked.get("only")?.split(",") ?? STORIES);
+Jarvis.onDue = () => island.alert("jarvis");
+Jarvis.onCollapse = () => island.collapse();
 island.start();
 island.reveal({ silent: true });
 island.followPageCursor();

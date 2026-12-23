@@ -224,8 +224,9 @@ export class AppRingView {
     }
   }
 
-  /** One frame. Returns false once the ring is closed and has nothing left to move. */
-  frame(dt: number): boolean {
+  /** One frame. Returns false once the ring is closed and has nothing left to
+   *  move. `mascots`: false where the page moves its own already, these included. */
+  frame(dt: number, mascots = true): boolean {
     if (!this.snapshot) return false;
     this.opened.step(dt);
     this.fade.t += dt;
@@ -247,7 +248,7 @@ export class AppRingView {
       }
     }
     this.paint();
-    tickMiniBots(dt);
+    if (mascots) tickMiniBots(dt);
     return true;
   }
 

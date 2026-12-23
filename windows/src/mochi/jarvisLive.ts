@@ -12,6 +12,9 @@ interface Live {
   mascot: JarvisMascot;
   mood: () => BotStateName;
   shown: () => boolean;
+  /** A view's own: it keeps him while another of its pages is up, and he is
+   *  not in the document. */
+  kept: boolean;
 }
 
 const live = new Map<HTMLCanvasElement, Live>();
@@ -24,11 +27,11 @@ const live = new Map<HTMLCanvasElement, Live>();
  */
 export function createJarvis(
   size: number, mood: () => BotStateName,
-  { mini = false, eyeTrim = 1, shown = () => true }: { mini?: boolean; eyeTrim?: number; shown?: () => boolean } = {},
+  { mini = false, eyeTrim = 1, shown }: { mini?: boolean; eyeTrim?: number; shown?: () => boolean } = {},
 ): HTMLCanvasElement {
   const mascot = new JarvisMascot({ size, mini, eyeTrim, look: JarvisLooks.worn });
   mascot.el.style.pointerEvents = "none";
-  live.set(mascot.el, { mascot, mood, shown });
+  live.set(mascot.el, { mascot, mood, shown: shown ?? (() => true), kept: shown != null });
   return mascot.el;
 }
 
@@ -72,9 +75,9 @@ export function showJarvisDots(colors: readonly JarvisColor[]) {
   for (const el of document.querySelectorAll(".jv-dots")) fillDots(el);
 }
 
-/** Forgets every one no longer in the page: views are rebuilt wholesale. */
+/** Forgets every one no longer in the page: tabs and lists are rebuilt wholesale. */
 export function pruneJarvis() {
-  for (const el of live.keys()) if (!el.isConnected) live.delete(el);
+  for (const [el, { kept }] of live) if (!kept && !el.isConnected) live.delete(el);
 }
 
 /** One frame of the island's loop. The pointer in window coordinates, or none:

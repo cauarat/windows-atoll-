@@ -35,8 +35,12 @@ struct WhatsNewTests {
         let shipped = WhatsNewRules.table(try Data(contentsOf: URL(fileURLWithPath: "shared/whats-new.json")))
         check(!shipped.isEmpty, "shared/whats-new.json is read")
         for (version, stories) in shipped {
-            check(WhatsNewRules.stories(of: version, in: shipped).count == stories.count && !stories.isEmpty,
-                  "\(version): every story it names is one the app can tell")
+            // Windows tells more of them: what the Mac has not learned to tell
+            // yet is left out here, never offered and not opened.
+            let told = WhatsNewRules.stories(of: version, in: shipped)
+            check(told == [.drag] && stories.last == "drag", "\(version): the Mac tells the one it knows")
+            let kept = WhatsNewRules.settled(version, told)
+            check(!WhatsNewRules.offers(version, settled: kept, in: shipped), "\(version): answered, it is not offered again")
         }
         check(WhatsNewRules.table(nil).isEmpty && WhatsNewRules.table(Data("not json".utf8)).isEmpty,
               "a table that is missing or broken shows nothing")

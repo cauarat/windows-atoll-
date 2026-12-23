@@ -12,6 +12,7 @@ import {
 } from "../core/bridge";
 import { Sound } from "../core/sound";
 import { SUPPORTS_ATTACHMENTS } from "../core/attachments";
+import { Guard } from "../core/tourGuard";
 import {
   INTEGRATION_AGENTS, PILL_FOR_SOURCE, SOURCE_LABEL, State, type InboxMessage,
 } from "../core/state";
@@ -156,7 +157,7 @@ function scheduleClear(pillId: string) {
   if (existing != null) window.clearTimeout(existing);
   clearTimers.set(
     pillId,
-    window.setTimeout(() => {
+    window.setTimeout(() => Guard.later(() => {
       clearTimers.delete(pillId);
       const task = State.tasks.find((t) => t.id === pillId);
       if (!task || task.state !== "question") return;
@@ -166,6 +167,6 @@ function scheduleClear(pillId: string) {
       task.pillBadge = null;
       task.name = DEFAULT_PILL_NAME[pillId] ?? task.name;
       State.notify();
-    }, CLEAR_AFTER_MS),
+    }), CLEAR_AFTER_MS),
   );
 }
