@@ -92,6 +92,7 @@ struct IslandTabContent: View {
             JarvisTabMascot(size: canvas)
                 .frame(width: canvas, height: canvas)
                 .scaleEffect(hovering ? IslandTabLayout.hoverScale : 1)
+                .overlay(alignment: .bottom) { JarvisDots().offset(y: -3) }
         } else {
             pinnedDisc(action, hovering: hovering)
         }

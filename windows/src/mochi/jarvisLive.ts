@@ -2,6 +2,7 @@
 // minibots.ts is for the pills. He keeps no ticker, so a hidden island draws
 // none of him, and a card that is not the one up costs nothing either.
 
+import { JARVIS_COLOR_HEX, type JarvisColor } from "../core/jarvisBoard";
 import { Jarvis } from "../core/jarvisStore";
 import { JarvisLooks } from "../core/jarvisLooks";
 import type { BotStateName } from "../core/layout";
@@ -44,6 +45,31 @@ export function jarvisSlot(body: number): HTMLElement {
   slot.append(createJarvis((body / 0.6) * HEADSET_ROOM,
     () => (Jarvis.busy ? "working" : Jarvis.link === "down" ? "sleeping" : "idle"), { mini: true }));
   return slot;
+}
+
+let waiting: readonly JarvisColor[] = [];
+
+function fillDots(el: Element) {
+  el.replaceChildren(...waiting.map((c) => {
+    const spot = document.createElement("i");
+    spot.style.background = JARVIS_COLOR_HEX[c];
+    return spot;
+  }));
+}
+
+/** Under him in the tab: a dot for each colour with something waiting — `JarvisDots`. */
+export function jarvisDots(): HTMLElement {
+  const el = document.createElement("span");
+  el.className = "jv-dots";
+  fillDots(el);
+  return el;
+}
+
+/** Which colours those are, asked at every paint of the tab. A resting copy is told. */
+export function showJarvisDots(colors: readonly JarvisColor[]) {
+  if (colors.join() === waiting.join()) return;
+  waiting = colors;
+  for (const el of document.querySelectorAll(".jv-dots")) fillDots(el);
 }
 
 /** Forgets every one no longer in the page: views are rebuilt wholesale. */

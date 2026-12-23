@@ -38,7 +38,7 @@ import * as ReplyAttachments from "./replyAttachments";
 import { BotEngine, hexToRGB } from "../mochi/engine";
 import { Greeting, GREETING_COLLAPSE_MS } from "../mochi/greeting";
 import { createMiniBot, pruneMiniBots, syncMiniBotStates, tickMiniBots } from "../mochi/minibots";
-import { jarvisMoves, jarvisSlot, pruneJarvis, tickJarvis } from "../mochi/jarvisLive";
+import { jarvisMoves, jarvisSlot, pruneJarvis, showJarvisDots, tickJarvis } from "../mochi/jarvisLive";
 import { jarvisMark } from "../mochi/jarvisMark";
 import { UploadCanvas } from "../upload/canvas";
 import { USC, UploadSeq } from "../upload/sequence";
@@ -2435,6 +2435,7 @@ export class Island {
         pruneJarvis();
       }
     }
+    showJarvisDots(Jarvis.waiting);
     this.paintTabHover();
   }
 
@@ -3451,7 +3452,10 @@ export class Island {
         // While the page itself has the keyboard, Rust sends "page-escape".
         if (this.pickerOpen) this.setPickerOpen(false);
         else if (this.viewHoldsIslandOpen) this.closeScreen();
-        else if (State.mode === "expanded" && !State.isPinned) this.collapse();
+        else if (State.mode === "expanded" && !State.isPinned) {
+          // Out of a card of Jarvis's to its list, and out of that to the four.
+          if (State.view !== "jarvis" || !Jarvis.stepBack()) this.collapse();
+        }
       }
       State.lastActivity = performance.now();
     });
@@ -4314,6 +4318,7 @@ export class Island {
       tabWearer: State.settings.tabCharacter === "automatic" ? null : State.settings.tabCharacter,
       tabMascots: State.settings.tabMascots ?? [],
       tabWater: Hydration.level,
+      tabJarvis: Jarvis.waiting,
       glow: SendGlow.glow,
     };
     const sent = JSON.stringify(resting);

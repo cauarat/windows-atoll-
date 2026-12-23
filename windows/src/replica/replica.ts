@@ -30,7 +30,7 @@ import {
 import { State, type AgentTask } from "../core/state";
 import { TIMER_COLOR, timerClock } from "../core/timer";
 import { BotEngine, hexToRGB } from "../mochi/engine";
-import { pruneJarvis, tickJarvis } from "../mochi/jarvisLive";
+import { pruneJarvis, showJarvisDots, tickJarvis } from "../mochi/jarvisLive";
 import { createMiniBot, pruneMiniBots, syncMiniBotStates, tickMiniBots } from "../mochi/minibots";
 import { ATO_PILL, AtoDriver, atoFestiveFrom, drawAtoInBotFrame, reactionFrom } from "../ato/view";
 import { buildCompactCue } from "../views/glass";
@@ -281,6 +281,7 @@ export class Replica {
     this.tabSlotsEl.style.top = `${y}px`;
     this.tabWater = resting.tabWater;
     this.syncTabSlots(tab ? resting.tabSlots : [], resting.tabWearer, resting.tabMascots);
+    showJarvisDots(resting.tabJarvis);
 
     // What the bar keeps on its right, where the island's compact bar keeps it
     // (`applyGeometry`): the cue's slot on a tab, 40 in from the end on a bar.

@@ -1,23 +1,25 @@
-// Dev harness: every Jarvis card, the day's two summaries and the list, each at
-// the height the island asks for, filled with dev/jarvis-samples.ts. A button
-// that needs Jarvis answers that he is away: nothing leaves this page. Not part
-// of the app bundle.
+// Dev harness: every Jarvis card, the day's two summaries, his panel and his
+// slot in the tab with its dots, each at the height the island asks for, filled
+// with dev/jarvis-samples.ts. A button that needs Jarvis answers that he is
+// away: nothing leaves this page. Not part of the app bundle.
 //
 // The store is one singleton and the page shows two dozen states of it, so each
 // card is a picture of the moment it was seeded, with its mascot alive. Click
 // inside one and it becomes the live one.
 //
 // `npx vite`, then /dev/jarvis-preview.html — `?only=failed,mask` keeps those
-// scenes, `?lang=pt-BR` or `?lang=es` picks the language, `?everyday` takes the
-// Christmas look off. The same scene on the real island, tab and ring included:
+// scenes (`tab` is his slot), `?lang=pt-BR` or `?lang=es` picks the language,
+// `?everyday` takes the Christmas look off. The same scene on the real island,
+// tab and ring included:
 // /index.html?seed-jarvis=failed.
 
 import "../src/style.css";
 import { JarvisLooks } from "../src/core/jarvisLooks";
 import { Jarvis } from "../src/core/jarvisStore";
-import { islandSize } from "../src/core/layout";
+import { TAB_W, islandSize, tabHeight } from "../src/core/layout";
 import { State } from "../src/core/state";
-import { tickJarvis } from "../src/mochi/jarvisLive";
+import { buildSlots } from "../src/island/tabSlots";
+import { showJarvisDots, tickJarvis } from "../src/mochi/jarvisLive";
 import { buildJarvis, jarvisExtraHeight } from "../src/views/jarvis";
 import type { ViewActions, ViewHost } from "../src/views/views";
 import { SCENES, fill } from "./jarvis-samples";
@@ -72,7 +74,20 @@ for (const scene of SCENES) {
     label.append(" ", Object.assign(document.createElement("b"), { textContent: "live" }));
   }, true);
 }
+
+if (!only || only.includes("tab")) {
+  fill("inbox");
+  const el = Object.assign(document.createElement("div"), { className: "tab-stage" });
+  el.style.width = `${TAB_W}px`;
+  el.style.height = `${tabHeight(3)}px`;
+  el.append(...buildSlots([{ kind: "mochi" }, { kind: "pinned", id: "jarvis" }, { kind: "add" }], null,
+    () => null, [], new Set(), () => 0));
+  document.getElementById("cols")!.append(el);
+  showJarvisDots(Jarvis.waiting);
+}
+
 Jarvis.subscribe(() => { if (live) show(live); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && live) Jarvis.stepBack(); });
 
 let last = performance.now();
 function loop(now: number) {

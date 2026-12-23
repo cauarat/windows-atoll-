@@ -1992,6 +1992,10 @@ final class IslandWindowController: NSWindowController {
                     } else if self.state.viewHoldsIslandOpen {
                         self.closeScreen()
                     } else if self.state.mode == .expanded && !self.state.isPinned {
+                        #if !APPSTORE
+                        // Out of a card to its list, and out of that to the four.
+                        if self.state.view == .jarvis, JarvisStore.shared.stepBack() { return }
+                        #endif
                         self.collapse()
                     }
                 }

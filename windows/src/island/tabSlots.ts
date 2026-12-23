@@ -13,7 +13,7 @@ import { DISC, PLUS_GLYPH, slotCenter, slotKey, type Slot } from "../core/tab";
 import { edgeAction } from "../core/edgeRing";
 import { INTEGRATION_AGENTS, type AgentTask } from "../core/state";
 import { tabHasMascot } from "../core/tabPins";
-import { jarvisSlot } from "../mochi/jarvisLive";
+import { jarvisDots, jarvisSlot } from "../mochi/jarvisLive";
 import { createMiniBot } from "../mochi/minibots";
 import { h, svg } from "../views/dom";
 import { ICONS } from "../views/icons";
@@ -142,7 +142,7 @@ export function buildSlots(
         // Jarvis is somebody, and stands in line with the other characters,
         // with no disc round him.
         if (slot.id === "jarvis") {
-          el.append(jarvisSlot(DISC));
+          el.append(jarvisSlot(DISC), jarvisDots());
           break;
         }
         const wears = mascots.has(slot.id) && tabHasMascot(slot.id);
