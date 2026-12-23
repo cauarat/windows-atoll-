@@ -433,6 +433,18 @@ jobs:
             }
             public static void KeyDown(byte vk) { keybd_event(vk, 0, 0, UIntPtr.Zero); }
             public static void KeyUp(byte vk) { keybd_event(vk, 0, 2, UIntPtr.Zero); }
+            [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint a, uint p, IntPtr v, uint f);
+            public static bool Animations() { return SystemParametersInfo(0x1043, 0, new IntPtr(1), 3); }
+            [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+            public static int[] Desk() { return new[] { GetSystemMetrics(76), GetSystemMetrics(77), GetSystemMetrics(78), GetSystemMetrics(79) }; }
+            // Over every display, which Win.MoveTo does not reach.
+            public static void To(int x, int y) {
+              int l = GetSystemMetrics(76), t = GetSystemMetrics(77), w = GetSystemMetrics(78), h = GetSystemMetrics(79);
+              mouse_event(0xC001, (uint)((x - l) * 65535L / (w - 1)), (uint)((y - t) * 65535L / (h - 1)), 0, UIntPtr.Zero);
+            }
+            public static void Glide(int x0, int y0, int x1, int y1, int n) {
+              for (int i = 1; i <= n; i++) { To(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); Thread.Sleep(25); }
+            }
             public static void Right() {
               mouse_event(0x0008, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(60);
               mouse_event(0x0010, 0, 0, 0, UIntPtr.Zero);
@@ -502,147 +514,150 @@ jobs:
             Note "$tag | window $at | mode $($saved.displayMode) | spots $($saved.displayPositions | ConvertTo-Json -Compress)"
           }
 
-          # The first start of all, which WebView2 is slow at.
-          $settings.language = 'pt-BR'
-          [System.IO.File]::WriteAllText((Join-Path $cfg 'settings.json'), ($settings | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
-          Launch ''
-          Start-Sleep -Seconds 20
-          Quit
-          [Win]::MinimizeConsoles()
-          [Win]::SetCursorPos(300, 700) | Out-Null
-
-          # 1. The card comes by itself after an update. "Not now".
-          Launch ''
-          $null = Wait-Look 'Me mostra' 30
-          Start-Sleep -Seconds 1
-          Shot '10-card-by-itself'
-          Spots 'born'
-          $null = Press (U 'Agora n\u00e3o')
-          [Win]::SetCursorPos(300, 700) | Out-Null
-          Start-Sleep -Seconds 3
-          Shot '11-not-now'
-          Start-Sleep -Seconds 8
-          Quit
-
-          # 2. The next launch: it does not come again.
-          Launch ''
-          Start-Sleep -Seconds 16
-          if (Look 'Me mostra') { Note 'WRONG: the card came back by itself' } else { Note 'the card did not come back' }
-          Shot '12-next-launch'
-
-          # 3. Settings, beside the version.
+          function Away { [Win]::SetCursorPos(300, 700) | Out-Null }
+          function Fresh([string]$lang, [bool]$met) {
+            $settings.language = $lang
+            $settings.onboardingVersion = if ($met) { 1 } else { 0 }
+            [System.IO.File]::WriteAllText((Join-Path $cfg 'settings.json'), ($settings | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
+          }
+          # What the page remembers of the card, gone: the copy that has just
+          # been updated from a version that never had one.
+          function Forget {
+            Get-ChildItem $env:LOCALAPPDATA -Directory -Filter 'fr.louisraille.coucou*' | ForEach-Object { Note "forget $($_.Name)"; Remove-Item $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+          }
+          Note "animations on: $([Hand]::Animations())"
           function OpenSettings {
             $r = IslandRect
             if ($r) { [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) }
             Start-Sleep -Seconds 2
-            Shot "$($args[0])-open"
             $null = Press (U 'Configura\u00e7\u00f5es') 8
-            Start-Sleep -Seconds 6
-            [Win]::SetCursorPos(5, 760) | Out-Null
-            Shot "$($args[0])-settings"
-          }
-          OpenSettings '13'
-          $el = Wait-Look (U 'Ver as novidades desta vers\u00e3o') 8
-          if ($el) {
-            try { $el.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch { Note "scroll: $_" }
-            Start-Sleep -Seconds 1
-            Shot '14-option'
-            $null = Press (U 'Ver as novidades desta vers\u00e3o')
-            Start-Sleep -Seconds 3
-            Shot '15-option-pressed'
-          }
-
-          # 4. The walkthrough, whole, poked on the way; skipped in the second step.
-          if (Press 'Me mostra' 10) {
-            Film '20-side' (U 'Pr\u00f3xima') 40 $true
-            Shot '21-side-shown'
-            Start-Sleep -Seconds 4
-            if (Calls (U 'Pr\u00f3xima')) { Note 'it waits for the button' } else { Note 'WRONG: it went on by itself' }
-            $null = Press (U 'Pr\u00f3xima')
-            [Win]::SetCursorPos(300, 700) | Out-Null
             Start-Sleep -Seconds 5
-            Shot '22-sides-midway'
-            $null = Press 'Pular tudo'
-            [Win]::SetCursorPos(300, 700) | Out-Null
-            Start-Sleep -Milliseconds 600
-            Shot '23-skipped'
-            Start-Sleep -Seconds 4
-            Shot '24-back-where-it-was'
-            Spots 'after skipping'
+            [Win]::SetCursorPos(5, 700) | Out-Null
           }
 
-          # 5. Again from Settings, to the end, and the last step by hand.
-          foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) { Note "window: $([Win]::Describe($h))" }
-          $null = Press (U 'Ver as novidades desta vers\u00e3o') 8
+          # 0. Somebody meeting Notchy: the welcome, then no card at all.
+          Fresh 'pt-BR' $false
+          Launch ''
+          Start-Sleep -Seconds 22
+          Shot '01-first-run'
+          if (Look 'Me mostra') { Note 'WRONG: the card under the welcome' }
+          Quit
+          [Win]::MinimizeConsoles(); Away
+          Fresh 'pt-BR' $true
+          Launch ''
+          $came = $false
+          foreach ($i in 1..18) { Start-Sleep -Seconds 1; if (Look 'Me mostra') { $came = $true } }
+          Shot '02-after-first-run'
+          Note "first run: the card came by itself: $came"
+          OpenSettings
+          Note "first run: the option is there: $([bool](Look (U 'Ver as novidades desta vers\u00e3o')))"
+          Quit
+
+          # 1. Updated: the card by itself, and "Not now" once it can be read.
+          Forget
+          Away
+          Launch ''
+          $null = Wait-Look 'Me mostra' 30
+          Start-Sleep -Seconds 9
+          Shot '10-card'
+          $null = Press (U 'Agora n\u00e3o')
+          Start-Sleep -Milliseconds 700
+          Away
           Start-Sleep -Seconds 2
+          Shot '11-not-now'
+          Start-Sleep -Seconds 10
+          Quit
+          Launch ''
+          $came = $false
+          foreach ($i in 1..24) { Start-Sleep -Seconds 1; if (Look 'Me mostra') { $came = $true } }
+          Shot '12-next-launch'
+          Note "after Not now: the card came back by itself: $came"
+
+          # 2. The icon by the clock.
+          function Desk([string]$like) {
+            $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+            foreach ($cls in 'Shell_TrayWnd', 'TopLevelWindowForOverflowXamlIsland', 'NotifyIconOverflowWindow') {
+              $h = [Win]::FindByClass($cls)
+              if ($h -eq [IntPtr]::Zero) { continue }
+              foreach ($el in $AE::FromHandle($h).FindAll($Tree, $cond)) {
+                if ($el.Current.Name -like $like -and $el.Current.BoundingRectangle.Width -gt 0) { return $el }
+              }
+            }
+            return $null
+          }
+          function At($el) { $r = $el.Current.BoundingRectangle; return @([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
+          $icon = Desk 'Notchy*'
+          if (-not $icon) {
+            $more = Desk '*idden*'
+            if ($more) { $p = At $more; [Win]::Click($p[0], $p[1]); Start-Sleep -Seconds 2 } else { Note 'no arrow for the hidden icons' }
+            $icon = Desk 'Notchy*'
+          }
+          Shot '13-tray'
+          if ($icon) {
+            $p = At $icon
+            [Win]::SetCursorPos($p[0], $p[1]) | Out-Null
+            Start-Sleep -Milliseconds 400
+            [Hand]::Right()
+            Start-Sleep -Seconds 1
+            Shot '14-tray-menu'
+            $item = $null
+            $cond = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, 'Ver as novidades')
+            $item = $AE::RootElement.FindFirst($Tree, $cond)
+            if ($item) {
+              $p = At $item
+              [Win]::Click($p[0], $p[1])
+              Start-Sleep -Milliseconds 700
+              Away
+              Start-Sleep -Seconds 2
+              Shot '15-from-the-tray'
+              Note "the tray brought the card: $([bool](Look 'Me mostra'))"
+            } else { Note 'no item in the tray menu found' }
+          } else { Note 'no Notchy icon found by the clock' }
+
+          # 3. The walkthrough with Windows' animations on, watched closely.
+          if (-not (Look 'Me mostra')) {
+            OpenSettings
+            $null = Press (U 'Ver as novidades desta vers\u00e3o') 8
+            Start-Sleep -Seconds 2
+          }
           if (Press 'Me mostra' 10) {
-            [Win]::SetCursorPos(300, 700) | Out-Null
-            Film '30-side' (U 'Pr\u00f3xima') 40 $false
-            $null = Press (U 'Pr\u00f3xima')
-            [Win]::SetCursorPos(300, 700) | Out-Null
+            Away
+            Film '20-side' (U 'Pr\u00f3xima') 40 $false
+            foreach ($i in 1..7) { Shot "21-pulse-$i"; Start-Sleep -Milliseconds 120 }
+            $null = Press (U 'Pr\u00f3xima'); Away
             Start-Sleep -Milliseconds 600
-            Film '31-sides' (U 'Pr\u00f3xima') 40 $false
-            $null = Press (U 'Pr\u00f3xima')
-            [Win]::SetCursorPos(300, 700) | Out-Null
+            Film '22-sides' (U 'Pr\u00f3xima') 40 $false
+            $null = Press (U 'Pr\u00f3xima'); Away
             Start-Sleep -Milliseconds 600
-            Film '32-escape' (U 'Pr\u00f3xima') 40 $false
-            $null = Press (U 'Pr\u00f3xima')
-            [Win]::SetCursorPos(300, 700) | Out-Null
-            Start-Sleep -Milliseconds 1500
-            Film '33-yours' 'Concluir' 12 $false
-            foreach ($i in 1..4) { Shot "34-white-light-$i"; Start-Sleep -Milliseconds 500 }
+            Film '23-escape' (U 'Pr\u00f3xima') 40 $false
+            $null = Press (U 'Pr\u00f3xima'); Away
+            Start-Sleep -Seconds 3
+            foreach ($i in 1..5) { Shot "24-yours-$i"; Start-Sleep -Milliseconds 350 }
             [Win]::Down(512, 14)
             [Win]::Glide(512, 14, 700, 300)
-            Shot '35-in-the-hand'
             [Win]::Glide(700, 300, 1015, 330)
             Start-Sleep -Milliseconds 500
-            Shot '36-over-the-side'
             [Win]::Up()
-            foreach ($i in 1..8) { Shot "37-done-$i"; Start-Sleep -Milliseconds 300 }
-            $null = Press 'Concluir'
-            [Win]::SetCursorPos(300, 700) | Out-Null
+            foreach ($i in 1..14) { Shot ('25-done-{0:00}' -f $i); Start-Sleep -Milliseconds 90 }
+            $null = Press 'Concluir'; Away
             Start-Sleep -Seconds 3
-            Shot '38-kept'
+            Shot '26-kept'
             Spots 'after finishing'
-          }
-
-          # 6. Esc with it in the hand, and a right click, for real.
-          $r = IslandRect
-          if ($r) {
-            # Open, by the empty middle of its header, the way the stock carry
-            # does it: resting the mouse on it opens it before the press.
-            [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2))
-            Start-Sleep -Seconds 2
-            $c = FindButton 'Fechar'
-            if (-not $c) { Note 'WRONG: no Fechar on the open card'; $c = @(999, 583) }
-            $x = [int]($c[0] - 180); $y = [int]$c[1]
-            Note "header at $x,$y"
-            [Win]::Down($x, $y)
-            [Win]::Glide($x, $y, $x + 10, $y + 10)
-            Start-Sleep -Milliseconds 900
-            [Win]::Glide($x + 10, $y + 10, 560, 420)
-            Start-Sleep -Milliseconds 700
-            Shot '40-carried'
-            [Hand]::KeyDown(0x1B); Start-Sleep -Milliseconds 120; [Hand]::KeyUp(0x1B)
-            Start-Sleep -Milliseconds 150
-            Shot '41-esc-1'
-            Start-Sleep -Milliseconds 250
-            Shot '41-esc-2'
-            Start-Sleep -Seconds 1
-            Shot '42-esc-home'
-            [Win]::Up()
-            Start-Sleep -Seconds 1
-            Spots 'after Esc'
           }
           Quit
 
-          # 7. A version with nothing to show: no card, no option.
+          # 4. A version with nothing to show: no card, no option.
+          Fresh 'pt-BR' $true
           $env:NOTCHY_NEWS_VERSION = '9.9.9'
           Launch ''
-          Start-Sleep -Seconds 16
-          if (Look 'Me mostra') { Note 'WRONG: a card with nothing to show' }
-          OpenSettings '50'
-          if (Look (U 'Ver as novidades desta vers\u00e3o')) { Note 'WRONG: the option is there with nothing to show' } else { Note 'no option with nothing to show' }
+          $came = $false
+          foreach ($i in 1..16) { Start-Sleep -Seconds 1; if (Look 'Me mostra') { $came = $true } }
+          Note "nothing to show: the card came: $came"
+          OpenSettings
+          $check = Look (U 'Procurar atualiza\u00e7\u00f5es')
+          if ($check) { try { $check.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch { }; Start-Sleep -Seconds 1 }
+          Shot '30-nothing-to-show'
+          Note "nothing to show: Settings is open: $([bool]$check), the option is there: $([bool](Look (U 'Ver as novidades desta vers\u00e3o')))"
           Quit
           $env:NOTCHY_NEWS_VERSION = ''
 
