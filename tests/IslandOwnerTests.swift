@@ -75,13 +75,16 @@ enum IslandOwnerTests {
     }
 
     static func dump() {
-        for attachments in [0, 1, 3] {
-            for notice in [false, true] {
-                for overflow in [CGFloat(0), 40, 200, 10_000] {
-                    let h = IslandView.messageHeight(attachmentCount: attachments,
-                                                     notice: notice,
-                                                     bodyOverflow: overflow)
-                    print("\(attachments)\t\(notice)\t\(Int(overflow))\t\(Int(h))")
+        for (canReply, open) in [(false, false), (false, true), (true, false), (true, true)] {
+            let tray = IslandView.emojiTrayHeight(canReply: canReply, open: open)
+            for attachments in [0, 1, 3] {
+                for notice in [false, true] {
+                    for overflow in [CGFloat(0), 40, 200, 10_000] {
+                        let h = IslandView.messageHeight(attachmentCount: attachments,
+                                                         notice: notice,
+                                                         bodyOverflow: overflow + tray)
+                        print("\(attachments)\t\(notice)\t\(Int(overflow))\t\(canReply)\t\(open)\t\(Int(h))")
+                    }
                 }
             }
         }
@@ -204,6 +207,20 @@ enum IslandOwnerTests {
         check("files on a capped card do not push it past the cap either",
               IslandView.messageHeight(attachmentCount: 3, notice: true, bodyOverflow: 10_000),
               IslandView.fullBodyCap)
+
+        print("")
+        print("The emoji under the reply bar")
+        func tray(_ canReply: Bool, _ open: Bool, files: Int = 0, overflow: CGFloat = 0) -> CGFloat {
+            IslandView.messageHeight(attachmentCount: files, notice: false,
+                                     bodyOverflow: overflow + IslandView.emojiTrayHeight(canReply: canReply, open: open))
+        }
+        check("a card that can be answered has the row of them", tray(true, false), 204)
+        check("and opens to show them all", tray(true, true), 394)
+        check("a file's chips go on top of either", tray(true, true, files: 1), 426)
+        check("a card nobody can answer has none", tray(false, false), base)
+        check("whatever the last card was left at", tray(false, true), base)
+        check("a long message with them open stops at the cap",
+              tray(true, true, overflow: 10_000), IslandView.fullBodyCap)
 
         print("")
         print("When the card has to fill the island")

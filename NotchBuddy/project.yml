@@ -82,6 +82,11 @@ targets:
       # the same file with include_str!, so both platforms drive the page alike.
       - path: ../shared/whatsapp-bridge.js
         buildPhase: resources
+      # Every emoji by name, one file per language, for the tray under a reply.
+      # Shared with the Tauri app; written by scripts/generate-emojis.mjs.
+      - path: ../shared/emojis
+        buildPhase: resources
+        type: folder
     # Built from vendored source on every build, so a fresh clone needs nothing
     # but Xcode. Declaring the output lets Xcode skip it when it is current.
     # Copies the built app to /Applications, so there is something to open,

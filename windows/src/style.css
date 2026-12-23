@@ -641,35 +641,6 @@ body {
   background: rgba(255, 255, 255, 0.15);
 }
 
-/* Copy on a message card: every face in one grid cell, only one visible, so
-   the button is as wide as its widest face — `CopyMessageButton` on the Mac. */
-.btn.copy-btn {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-}
-
-.copy-btn > .copy-face {
-  grid-area: 1 / 1;
-  visibility: hidden;
-}
-
-.copy-btn > .copy-face.on {
-  visibility: visible;
-}
-
-.copy-btn .copy-done {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.copy-btn .copy-spin {
-  display: block;
-  width: 10px;
-  height: 10px;
-}
-
 .btn .kbd {
   font-size: 10.5px;
   padding: 0 4px;
@@ -2121,6 +2092,292 @@ input[type="range"]::-webkit-slider-thumb {
 #island.glow-covered .card.wash::after { opacity: 0; transition-duration: 0.35s; }
 #island.glow-lit .glow-ink { filter: brightness(1); transition: filter 0.55s ease-in-out; }
 #island.glow-covered .glow-ink { filter: brightness(1.65); transition-duration: 0.3s; }
+
+/* ── Answering a message card (views/message.ts, views/emojiTray.ts) ────────
+   MessageReplySection.swift, MessageOriginButton.swift and EmojiTray.swift.
+   The bar and its buttons are the chat's, "New message"'s and the direct
+   card's too, so everything here is said of this card alone. */
+
+/* Whose it is, and the way to their conversation. The pill is drawn around the
+   words, which keep their place. */
+.who-open {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: -3px 0 -3px -8px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: normal;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s ease-out;
+}
+.who-open:disabled { cursor: default; }
+.who-open .dot { flex: 0 0 auto; }
+.who-open .n,
+.who-open .w {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who-open .n { flex: 0 1 auto; }
+.who-open .w { flex: 0 2 auto; }
+.who-open > svg {
+  flex: 0 0 auto;
+  margin-left: -2px;
+  opacity: 0.6;
+  transition: opacity 0.16s ease-out, transform 0.16s ease-out;
+}
+.who-open:disabled > svg { display: none; }
+.who-open:enabled:hover { background: rgba(255, 255, 255, 0.12); }
+.who-open:enabled:hover > svg { opacity: 1; transform: translate(1px, -1px); }
+
+.who-aside {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font: 400 11px var(--font);
+  color: var(--dim-3);
+}
+
+/* What came is files the card does not draw: the line that says so stands for
+   them, and a click copies them. */
+.msg-words.copyable { user-select: none; cursor: pointer; }
+.msg-words.copyable:hover { color: #c6cbd4; }
+
+/* The rows from the top, and only the emoji give way: the message, the bar and
+   the ten stay where they are while the card grows under them. */
+/* Never scrolled, as `#island-clip` is not: words typed before the card has
+   grown to its field would push the name off the top of it, for good. */
+.card:has(> .reply-stack) { overflow: clip; }
+
+.reply-stack { justify-content: flex-start; }
+.reply-stack > * { flex-shrink: 0; }
+
+.reply-row { align-items: center; }
+
+.chat-bar.reply-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  box-sizing: border-box;
+  gap: 0;
+  padding: 0 5px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.09);
+  cursor: text;
+}
+.reply-bar.focused { background: rgba(255, 255, 255, 0.14); }
+
+.reply-in {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+/* It stands in for the whole bar, so it starts where the bar's words do. */
+.reply-bar .send-said {
+  left: 11px;
+  right: 11px;
+  font-size: 13px;
+}
+/* Pressing what the words are lying over would be pressing it blind. */
+.reply-bar .send-field.covered .clip-btn { pointer-events: none; }
+.chat-bar.reply-bar.recording .send-field { display: flex; }
+
+.reply-bar .chat-input { padding: 0 5px; }
+.reply-bar .chat-input.alone { padding: 0 9px; }
+.reply-bar .chat-input::placeholder,
+.em-search .chat-input::placeholder { color: #7b808a; }
+
+.reply-bar .clip-btn {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 50%;
+  color: var(--dim-2);
+}
+.reply-bar .clip-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+}
+.reply-bar .mic-btn.on { color: #ff8d97; }
+.reply-bar .mic-row { padding-left: 5px; }
+.reply-bar .mic-level { background: #ff8d97; }
+.reply-bar .mic-row .clip-btn { margin-left: auto; }
+
+.send-btn.plane {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  background: rgba(255, 255, 255, 0.11);
+  color: rgba(255, 255, 255, 0.42);
+  cursor: default;
+}
+.send-btn.plane:hover { background: rgba(255, 255, 255, 0.18); }
+.send-btn.plane.ready {
+  background: linear-gradient(#2b9bff, #0a78f0);
+  color: #fff;
+  cursor: pointer;
+}
+.send-btn.plane:disabled { cursor: default; }
+.send-btn.plane:enabled:active { transform: scale(0.93); }
+.send-btn.plane .send-mark { color: #fff; }
+/* The plane's weight sits up and to the right of its box. */
+.send-btn.plane > svg,
+.send-btn.plane .send-mark > svg:last-child { margin: 1px 1px 0 0; }
+
+/* The emoji. */
+.em-tray {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 36px;
+  margin-top: 3px;
+  overflow: clip;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.reply-stack > .em-tray { flex-shrink: 1; }
+
+/* Eleven columns evenly apart, the first centred under the bar's paperclip (19
+   in) and the last under the send button (18 in): the outer two reach half a
+   column past those, which is what the margins take off. */
+.em-row {
+  --apart: calc((100% - 37px) / 10);
+  flex: 0 0 36px;
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  margin: 0 calc(18px - var(--apart) / 2) 0 calc(19px - var(--apart) / 2);
+}
+
+.em-cell,
+.em-more {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.em-cell > span {
+  font: 20px/1 "Segoe UI Emoji", "Noto Color Emoji", "Apple Color Emoji", var(--font);
+  transition: transform 0.24s cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+.em-cell:hover > span { transform: scale(1.22); }
+.em-cell:active > span { transform: scale(0.9); transition: transform 0.08s ease-out; }
+
+.em-disc {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #d5d7dc;
+  transition: background 0.16s ease-out;
+}
+.em-more:hover .em-disc { background: rgba(255, 255, 255, 0.22); }
+.em-disc > svg { transition: transform 0.26s ease-out; }
+.em-tray.open .em-disc > svg { transform: rotate(180deg); }
+
+.em-panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  opacity: 0;
+  transition: opacity 0.18s ease-out;
+}
+.em-tray.open .em-panel { opacity: 1; }
+.em-tray:not(.open) .em-panel { pointer-events: none; }
+
+.em-search {
+  flex: 0 0 28px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 6px 6px;
+  padding: 0 5px 0 7px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--dim-2);
+  cursor: text;
+}
+.em-search:focus-within { background: rgba(255, 255, 255, 0.14); }
+.em-search > svg { flex: 0 0 auto; }
+.em-search .chat-input { font-size: 12px; }
+
+.em-wipe {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.em-wipe > span {
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--dim-2);
+  color: #24262b;
+}
+
+/* No scrollbar: at the edge it would push the columns off their axis, and the
+   lines fading out at the bottom are what say there is more. */
+.em-list {
+  flex: 0 1 147px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+}
+.em-list::-webkit-scrollbar { display: none; }
+/* Clipped, or half a column past the edge would scroll sideways. */
+.em-sheet { position: relative; overflow-x: clip; }
+.em-sheet > * {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.em-sheet .em-cell { height: 32px; }
+.em-title {
+  padding: 6px 12px 1px;
+  font: 600 11px/16px var(--font);
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.em-none {
+  padding: 44px 26px 0;
+  font: 400 12px/1.35 var(--font);
+  color: var(--dim);
+  text-align: center;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 
 /* ── Drop zone ──────────────────────────────────────────────────────────── */
 
@@ -3959,7 +4216,7 @@ button.jv-day-row:hover .jv-day-text {
    are not typing while you talk. */
 .chat-bar.recording .send-field,
 .chat-bar.recording .chat-input,
-.chat-bar.recording .clip-btn:not(.mic-btn) { display: none; }
+.chat-bar.recording > .clip-btn:not(.mic-btn) { display: none; }
 
 .mic-row {
   display: none;

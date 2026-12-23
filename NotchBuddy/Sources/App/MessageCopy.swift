@@ -41,6 +41,9 @@ enum MessageCopy: Equatable, Sendable {
         return words.map(MessageCopy.text)
     }
 
+    /// Whether it is files the card only says arrived.
+    var isFiles: Bool { kind == "files" }
+
     /// Which of the four it is, as the TypeScript twin names it.
     var kind: String {
         switch self {

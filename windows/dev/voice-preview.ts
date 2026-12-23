@@ -15,7 +15,7 @@ import { Bridge, type AtoAudio } from "../src/core/bridge";
 import * as VoicePlayer from "../src/island/voicePlayer";
 import {
   MESSAGE_BODY_TWO_LINES, MESSAGE_EXPANDED_CAP, VOICE_GAP, VOICE_PLAYER_HEIGHT,
-  VOICE_SCROLLER_ROOM, botPosition, islandSize, messageBodyWidth,
+  VOICE_SCROLLER_ROOM, botPosition, emojiTrayHeight, islandSize, messageBodyWidth,
 } from "../src/core/layout";
 import { measureBodyHeight } from "../src/views/dom";
 
@@ -96,7 +96,7 @@ function column(id: string, full: boolean) {
     State.activeMessageId = msg.id;
 
     const { h } = islandSize("expanded", "message", 0, "automatic", 0, false, false,
-                             overflow(msg.body, full));
+                             overflow(msg.body, full) + emojiTrayHeight(msg.conversationId != null, false));
     const bot = botPosition("expanded", "message", h);
     host.append(Object.assign(document.createElement("div"),
       { className: "label", textContent: `${fixture.label} — ${h}px` }));

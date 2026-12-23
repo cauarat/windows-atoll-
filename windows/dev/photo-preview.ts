@@ -14,7 +14,7 @@ import { State, type InboxMessage } from "../src/core/state";
 import { Bridge, type MessagePhoto } from "../src/core/bridge";
 import * as InboxPhoto from "../src/island/inboxPhoto";
 import {
-  MESSAGE_BODY_TWO_LINES, MESSAGE_EXPANDED_CAP, PHOTO_CAPTION_GAP, botPosition, islandSize,
+  MESSAGE_BODY_TWO_LINES, MESSAGE_EXPANDED_CAP, PHOTO_CAPTION_GAP, botPosition, emojiTrayHeight, islandSize,
   photoColumnWidth, photoDisplaySize,
 } from "../src/core/layout";
 import { measureBodyHeight } from "../src/views/dom";
@@ -159,7 +159,7 @@ function column(id: string, full: boolean) {
     State.activeMessageId = msg.id;
 
     const { h } = islandSize("expanded", "message", 0, "automatic", 0, false, false,
-                             overflow(fixture.photo, full));
+                             overflow(fixture.photo, full) + emojiTrayHeight(msg.conversationId != null, false));
     const bot = botPosition("expanded", "message", h);
 
     host.append(Object.assign(document.createElement("div"),

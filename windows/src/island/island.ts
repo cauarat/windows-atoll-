@@ -20,7 +20,7 @@ import {
   Bridge, IS_TAURI, onDragDrop, type CarryStart, type Dropped, type ScreenInfo,
 } from "../core/bridge";
 import {
-  EXPANDED_CORNER, EXPANDED_W, MESSAGE_BODY_TWO_LINES, messageBodyWidth,
+  EXPANDED_CORNER, EXPANDED_W, MESSAGE_BODY_TWO_LINES, emojiTrayHeight, messageBodyWidth,
   VOICE_GAP, VOICE_PLAYER_HEIGHT, VOICE_SCROLLER_ROOM, PHOTO_CAPTION_GAP, photoColumnWidth, photoDisplaySize,
   DOCK_STRIP_W, NOTCH_W, PANEL_H, PANEL_W, TAB_W,
   ROUNDED_CORNER, VIEW_LAYOUTS, WAKE_STRIP_H, WAKE_STRIP_W,
@@ -33,7 +33,7 @@ import { PageHost } from "./pageHost";
 import { Sound } from "../core/sound";
 import { opensTarget, opensTargetAt, type PillClick } from "../core/pillOpen";
 import {
-  CLAUDE_CODE_PILL, INTEGRATION_AGENTS, NOTIFICATIONS_PILL, State, sourceForPill, type AgentTask } from "../core/state";
+  CLAUDE_CODE_PILL, INTEGRATION_AGENTS, NOTIFICATIONS_PILL, State, sourceForPill, type AgentTask, type InboxMessage } from "../core/state";
 import * as ReplyAttachments from "./replyAttachments";
 import { BotEngine, hexToRGB } from "../mochi/engine";
 import { Greeting, GREETING_COLLAPSE_MS } from "../mochi/greeting";
@@ -867,6 +867,7 @@ export class Island {
       Sound.play("close");
       SendGlow.cardClosed();
       State.isPinned = false;
+      State.replyEmojisOpen = false;
       // The words go with the card they were on.
       this.draftHeld = false;
       void Bridge.focusWindow(false);
@@ -962,6 +963,7 @@ export class Island {
       return;
     }
     this.stopSequenceIfLeaving(view);
+    if (view !== State.view) State.replyEmojisOpen = false;
     State.view = view;
     if (State.mode !== "expanded") this.setMode("expanded");
     else this.animateGeometry(false);
@@ -992,6 +994,7 @@ export class Island {
     // not its table height: a long one shrinking back to the overview would
     // otherwise animate as though it were growing.
     const before = this.targetSize().h;
+    if (view !== State.view) State.replyEmojisOpen = false;
     State.view = view;
     // Before the motion starts, so a page leaving is off the card before the
     // card moves.
@@ -1512,6 +1515,7 @@ export class Island {
    */
   private arrive() {
     const { w, h, r } = this.targetSize();
+    this.aimedH = h;
     this.cardFold = null;
     this.tabMotionUntil = 0;
     this.tabLeavingUntil = 0;
@@ -1551,6 +1555,9 @@ export class Island {
     return displayPosition(this.screenKey, State.settings.displayPositions ?? {}, State.settings.position);
   }
 
+  /** The height the island was last sent to. */
+  private aimedH = 0;
+
   /**
    * Aims every animated dimension at the current target. Called again whenever
    * the target changes, mid-flight included: `Tracked` carries position and
@@ -1559,6 +1566,7 @@ export class Island {
    */
   private animateGeometry(shrinking: boolean) {
     const { w, h, r } = this.targetSize();
+    this.aimedH = h;
     const now = performance.now();
     // Out of a docked tab and back into one is its own slower, critically
     // damped spring, the same both ways: no notch hides the end of it
@@ -2085,23 +2093,30 @@ export class Island {
   private bodyOverflowMemo: { key: string; value: number } | null = null;
 
   /**
-   * How much taller than its two reserved lines the message on screen needs
-   * the card to be — the twin of `AppState.messageBodyOverflow`.
+   * How much taller than its three rows the message on screen needs the card
+   * to be: the body past its two reserved lines, and the emoji tray under the
+   * reply bar — the twin of `AppState.messageBodyOverflow`.
    *
-   * Zero with the preference off, which is what keeps the geometry identical
-   * to the card that ships. Every consumer of `islandSize` is handed the same
-   * number: the window rect and Mochi's placement are worked out separately,
-   * and they have to agree or he floats outside the card.
+   * Every consumer of `islandSize` is handed the same number: the window rect
+   * and Mochi's placement are worked out separately, and they have to agree or
+   * he floats outside the card.
    */
   private bodyOverflow(): number {
     // The direct card's body is what is being typed, measured by that card
     // as it is typed rather than from a message that arrived.
     if (State.view === "direct") return Composer.draftOverflow;
     if (State.view === "jarvis") return jarvisExtraHeight();
-    const full = State.settings.messageFullBody;
     const message = State.view === "message"
       ? State.activeMessage
       : State.view === "overview" ? State.homeMessage : null;
+    return this.bodyOverflowOf(message)
+      + emojiTrayHeight(message?.conversationId != null, State.replyEmojisOpen);
+  }
+
+  /** The body's half. Zero with the preference off, except for a voice
+   *  message, whose player always takes its own row, and a photo. */
+  private bodyOverflowOf(message: InboxMessage | null): number {
+    const full = State.settings.messageFullBody;
     const hidden = State.settings.hideCharacters;
     const voice = message?.audio != null;
     const photo = message?.photo ?? null;
@@ -4142,11 +4157,17 @@ export class Island {
     this.greetingCanvas.style.display = greetingActive ? "block" : "none";
 
     this.header.sync();
+    // The ten again, wherever they are seen next.
+    if (this.lastSyncedView != null && this.lastSyncedView !== State.view) State.replyEmojisOpen = false;
     for (const [name, view] of this.views) {
       const on = name === State.view;
       view.el.classList.toggle("on", on);
       if (on) view.sync();
     }
+    // What is on a card can ask for more room while it stays up: the emoji
+    // opened, a file staged, a draft on its third line. Nothing navigated, so
+    // nothing else has sent the island to its new height.
+    if (expanded && !this.carry && this.targetSize().h !== this.aimedH) this.animateGeometry(false);
 
     // The chat is opened by clicking the chat tab, so taking the keyboard when
     // it appears is answering a request. Nothing else may.

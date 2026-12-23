@@ -383,6 +383,13 @@ export const Bridge = {
    *  store, which the front end cannot read. */
   openMessageService: (source: MessageSource) =>
     call<void>("open_message_service", { source }),
+  /** Open the conversation a message belongs to, in the service it came from:
+   *  its page or its app at that post, and for WhatsApp, which gives a chat no
+   *  address, the page Notchy is linked with. */
+  openConversation: (message: { id: string; source: MessageSource; link: string | null; conversationId: string | null }) =>
+    call<void>("open_conversation", {
+      source: message.source, link: message.link, conversationId: message.conversationId, messageId: message.id,
+    }),
 
   quit: () => call<void>("quit_app"),
 

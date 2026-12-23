@@ -1694,6 +1694,42 @@ pub fn whatsapp_message_id(key: &str) -> String {
     format!("whatsapp:{key}")
 }
 
+/// The notification a message came from, which is what opens that exact chat.
+/// `WhatsAppRules.key(fromMessageID:)` on the Mac.
+pub fn whatsapp_key(message_id: &str) -> Option<String> {
+    message_id.strip_prefix("whatsapp:").filter(|key| !key.is_empty()).map(str::to_string)
+}
+
+// ── One post, rather than the service ────────────────────────────────────────
+
+/// A post's address as Mattermost's desktop app takes it: the same one, in the
+/// scheme the app registers. It finds which of its servers that is by the host
+/// and path. None for anything that is not a web address.
+/// `PillOpen.mattermostAppLink(for:)` on the Mac.
+pub fn mattermost_app_link(link: &str) -> Option<String> {
+    let (scheme, rest) = link.split_once("://")?;
+    let web = scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https");
+    if !web || rest.is_empty() || rest.starts_with('/') {
+        return None;
+    }
+    Some(format!("mattermost://{rest}"))
+}
+
+/// What to hand the application picked for the Mattermost pill, by its file
+/// name, so that it opens one post. Only the desktop app answers to
+/// `mattermost://`; a browser gets the ordinary address. None for a program
+/// that opens neither: it would swallow the click, so the default browser
+/// takes it.
+pub fn mattermost_address_for(app_name: &str, link: &str) -> Option<String> {
+    const BROWSERS: [&str; 7] =
+        ["chrome", "chromium", "msedge", "firefox", "brave", "opera", "vivaldi"];
+    let name = app_name.to_lowercase();
+    if name.contains("mattermost") {
+        return mattermost_app_link(link);
+    }
+    BROWSERS.iter().any(|browser| name.contains(browser)).then(|| link.to_string())
+}
+
 /// True for an allowed host or a subdomain of one, over https; about:, blob:
 /// and data: are the page's own.
 pub fn whatsapp_keeps_in_webview(url: &str) -> bool {
@@ -2069,6 +2105,36 @@ mod tests {
         assert!(whatsapp_is_summary("WhatsApp"));
         assert!(!whatsapp_is_summary("WhatsApp Suporte"));
         assert_eq!(whatsapp_message_id("nabc-1"), "whatsapp:nabc-1");
+        assert_eq!(whatsapp_key("whatsapp:nabc-1").as_deref(), Some("nabc-1"));
+        assert_eq!(whatsapp_key("whatsapp:"), None);
+        assert_eq!(whatsapp_key("mattermost:nabc-1"), None);
+    }
+
+    #[test]
+    fn a_post_opens_in_the_mattermost_app_by_its_own_scheme() {
+        assert_eq!(
+            mattermost_app_link("https://team.actuar.group/devs/pl/abc123").as_deref(),
+            Some("mattermost://team.actuar.group/devs/pl/abc123")
+        );
+        assert_eq!(
+            mattermost_app_link("http://localhost:8065/chat/devs/pl/abc123").as_deref(),
+            Some("mattermost://localhost:8065/chat/devs/pl/abc123")
+        );
+        assert_eq!(mattermost_app_link("file:///etc/hosts"), None);
+        assert_eq!(mattermost_app_link("https:///devs/pl/abc123"), None);
+        assert_eq!(mattermost_app_link("devs/pl/abc123"), None);
+    }
+
+    #[test]
+    fn the_picked_application_gets_an_address_it_can_open() {
+        let link = "https://team.actuar.group/devs/pl/abc123";
+        let app = Some("mattermost://team.actuar.group/devs/pl/abc123");
+        assert_eq!(mattermost_address_for("Mattermost", link).as_deref(), app);
+        assert_eq!(mattermost_address_for("com.mattermost.Desktop", link).as_deref(), app);
+        assert_eq!(mattermost_address_for("msedge", link).as_deref(), Some(link));
+        assert_eq!(mattermost_address_for("google-chrome", link).as_deref(), Some(link));
+        assert_eq!(mattermost_address_for("notepad", link), None);
+        assert_eq!(mattermost_address_for("", link), None);
     }
 
     #[test]

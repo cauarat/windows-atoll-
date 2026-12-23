@@ -193,6 +193,15 @@ pub fn open_application(path: &std::path::Path) -> bool {
     Command::new(path).spawn().is_ok()
 }
 
+/// The same, on one address. xdg-open takes a .desktop file with nothing to
+/// open in it; `gio launch` is what hands one an address.
+pub fn open_application_with(path: &std::path::Path, address: &str) -> bool {
+    if path.extension().and_then(|e| e.to_str()) == Some("desktop") {
+        return Command::new("gio").arg("launch").arg(path).arg(address).spawn().is_ok();
+    }
+    Command::new(path).arg(address).spawn().is_ok()
+}
+
 /// Our own `which`: the first executable file named `stem` on $PATH.
 pub fn find_on_path(stem: &str) -> Option<PathBuf> {
     let dirs = std::env::var_os("PATH")?;

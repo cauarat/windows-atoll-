@@ -862,6 +862,49 @@ fn open_message_service(source: String) {
     }
 }
 
+/// Open the conversation a message belongs to: a click on the name at the head
+/// of its card. `MessageConversation.open` on the Mac.
+///
+/// A link is one post's address, which the service puts in the message, so it
+/// goes to the system only as a web address and escaped for a command line.
+/// WhatsApp gives a conversation no address: it is found in the page Notchy is
+/// linked with.
+#[tauri::command]
+fn open_conversation(
+    app: AppHandle,
+    source: String,
+    link: Option<String>,
+    conversation_id: Option<String>,
+    message_id: String,
+) {
+    if source == messages::WHATSAPP {
+        if let Some(chat) = conversation_id {
+            whatsapp::show_conversation(&app, &chat, message_proto::whatsapp_key(&message_id));
+        }
+        return;
+    }
+    let Some(url) = link
+        .and_then(|link| tauri::Url::parse(&link).ok())
+        .filter(web::safe_web_url)
+    else {
+        return;
+    };
+    let address = web::for_the_system(&url);
+    if source == messages::MATTERMOST {
+        let target = settings::load().mattermost_open_target;
+        let path = std::path::Path::new(&target);
+        if path.is_absolute() && path.exists() {
+            let name = path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            if let Some(address) = message_proto::mattermost_address_for(&name, &address) {
+                if platform::open_application_with(path, &address) {
+                    return;
+                }
+            }
+        }
+    }
+    platform::open_url(&address);
+}
+
 /// Launch an application the user picked in Settings, for the pill whose
 /// second click opens a desktop app rather than a web page.
 ///
@@ -1746,6 +1789,7 @@ pub fn run() {
             move_island_to,
             open_url,
             open_message_service,
+            open_conversation,
             open_application,
             open_in_vscode,
             quit_app,

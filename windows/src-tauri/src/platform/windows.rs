@@ -161,6 +161,13 @@ pub fn open_application(path: &std::path::Path) -> bool {
     no_console(&mut cmd).spawn().is_ok()
 }
 
+/// The same, on one address: a browser opens it, and Mattermost's app goes to
+/// that post, in the copy already running if there is one.
+pub fn open_application_with(path: &std::path::Path, address: &str) -> bool {
+    let mut cmd = Command::new(path);
+    no_console(cmd.arg(address)).spawn().is_ok()
+}
+
 /// Our own `where`: walks %PATH% against %PATHEXT%, no shell involved.
 /// Rust quotes arguments correctly for `.cmd`/`.bat` targets since 1.77, so
 /// spawning `code.cmd` directly is safe.

@@ -10,7 +10,7 @@
 // Run by scripts/test-island-owner.sh, which supplies TABLE.
 
 import { readFileSync } from "node:fs";
-import { messageCardHeight } from "../windows/src/core/layout.ts";
+import { emojiTrayHeight, messageCardHeight } from "../windows/src/core/layout.ts";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -23,12 +23,14 @@ const rows = readFileSync(process.env.TABLE!, "utf8")
 
 console.log("\nThe message card is as tall here as Swift says it is");
 
-for (const [attachments, notice, overflow, height] of rows) {
-  const mine = messageCardHeight(Number(attachments), notice === "true", Number(overflow));
+for (const [attachments, notice, overflow, canReply, open, height] of rows) {
+  const tray = emojiTrayHeight(canReply === "true", open === "true");
+  const mine = messageCardHeight(Number(attachments), notice === "true", Number(overflow) + tray);
   const want = Number(height);
   check(
     mine === want,
-    `${attachments} file(s), notice ${notice}, overflow ${overflow} → ${want}`
+    `${attachments} file(s), notice ${notice}, overflow ${overflow}, `
+      + `${canReply === "true" ? `emoji ${open === "true" ? "open" : "row"}` : "no reply"} → ${want}`
       + (mine === want ? "" : ` (got ${mine})`),
   );
 }

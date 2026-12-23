@@ -259,6 +259,13 @@ final class AppState: ObservableObject {
     /// chips and cleared as soon as the staged set changes.
     @Published var replyNotice: String? = nil
 
+    /// Whether the emoji tray under the reply bar is open on all of them, with
+    /// its search, rather than on the ten that are always there.
+    ///
+    /// Here rather than in the card because the island is grown for it, and so
+    /// is everything measured from the island (`messageBodyOverflow`).
+    @Published var replyEmojisOpen: Bool = false
+
     /// What the last overflow was measured for, so the card does not re-wrap a
     /// paragraph on every frame of its own spring.
     private var bodyOverflowMemo: (key: String, value: CGFloat)?
@@ -270,12 +277,13 @@ final class AppState: ObservableObject {
     /// all grown by the one figure a long incoming message grows them by.
     @Published var draftOverflow: CGFloat = 0
 
-    /// How much taller than its two reserved lines the message on screen needs
-    /// the card to be.
+    /// How much taller than its three rows the message on screen needs the
+    /// card to be: the body past its two reserved lines, and the emoji tray
+    /// under the reply bar.
     ///
-    /// Zero with `messageFullBody` off, which is what keeps the geometry
-    /// identical to the card that ships — except for a voice message, whose
-    /// player always takes its own row above the body. Read by every caller of `islandSize`
+    /// The body's half is zero with `messageFullBody` off, except for a voice
+    /// message, whose player always takes its own row above the body, and a
+    /// photo. Read by every caller of `islandSize`
     /// the way `replyAttachments` and `replyNotice` already are: the window
     /// frame and Mochi's placement are computed from it separately, and they
     /// have to be given the same number or he floats outside the card.
@@ -287,6 +295,11 @@ final class AppState: ObservableObject {
         if view == .jarvis { return JarvisStore.shared.extraHeight }
         #endif
         let message = MessageInbox.shared.replyTarget(for: view)
+        return bodyOverflow(of: message)
+            + IslandView.emojiTrayHeight(canReply: message?.conversationID != nil, open: replyEmojisOpen)
+    }
+
+    private func bodyOverflow(of message: InboxMessage?) -> CGFloat {
         // The body is in the key because a voice message keeps its id while
         // its transcript arrives and grows it.
         // And the photo, because one can be put on a message after it arrived.

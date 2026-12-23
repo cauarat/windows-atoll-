@@ -678,6 +678,14 @@ class AppState {
   /** Why the last file was turned away, or null. */
   replyNotice: string | null = null;
   /**
+   * Whether the emoji tray under the reply bar is open on all of them, with
+   * its search, rather than on the ten that are always there.
+   *
+   * Here rather than in the card because the island is grown for it, and so is
+   * everything measured from the island (`bodyOverflow`).
+   */
+  replyEmojisOpen = false;
+  /**
    * The file picker is up for the reply box.
    *
    * The dialog takes focus, which blurs the input and un-pins the card; this

@@ -381,7 +381,7 @@ fn route_new_window(label: &str, url: &Url, app_origin: bool) -> Route {
 /// The parsed address alone is not enough. A `mailto:` or `tel:` address has
 /// an opaque path, and the URL parser leaves quotes and spaces in it, so
 /// `tel:x" "C:\…` would come out of `Url::parse` unchanged.
-fn for_the_system(url: &Url) -> String {
+pub(crate) fn for_the_system(url: &Url) -> String {
     const KEPT: &[u8] = b";/?:@&=+$,!'()*-._~#[]";
     let raw = url.as_str().as_bytes();
     let mut out = String::with_capacity(raw.len());
