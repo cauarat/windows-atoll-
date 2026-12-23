@@ -226,6 +226,19 @@ impl Geometry {
         if best_gap <= pitch * 0.75 { best } else { None }
     }
 
+    /// How many of these items, from the first, stand round the ring at once
+    /// before the run comes back round and meets itself.
+    pub fn fan_capacity(&self, anchor: f64, sizes: &[Size]) -> usize {
+        let fits = |n: &usize| stand_apart(&sizes[..*n], &self.fan_spots(anchor, &sizes[..*n]));
+        (1..=sizes.len()).take_while(fits).count()
+    }
+
+    /// How many of a fan's equal items stand round the ring at once: a full
+    /// turn of them.
+    pub fn fan_arc_capacity(&self, item: Size) -> usize {
+        (2.0 * std::f64::consts::PI * (self.fan_radius(item) / (item.width + c::FAN_ITEM_GAP))) as usize
+    }
+
     /// Centres for a fan whose items are not all the same size — the
     /// Clipboard's phrase pills. They stand on one circle, so the row reads as
     /// one curve, and neighbours keep the same gap: side by side where the arc
@@ -298,6 +311,16 @@ impl Geometry {
     pub fn placement_radius(&self) -> f64 {
         self.outer() + c::FAN_GAP + c::FAN_ITEM_SIZE.max(c::PHRASE_PILL_MAX_WIDTH) * c::FAN_ANCHOR_SCALE
     }
+}
+
+fn stand_apart(sizes: &[Size], spots: &[Vector]) -> bool {
+    (0..sizes.len()).all(|i| {
+        (0..i).all(|j| {
+            let across = (spots[i].dx - spots[j].dx).abs() - (sizes[i].width + sizes[j].width) / 2.0;
+            let down = (spots[i].dy - spots[j].dy).abs() - (sizes[i].height + sizes[j].height) / 2.0;
+            across.max(down) >= c::FAN_CLEARANCE
+        })
+    })
 }
 
 /// How far an upright box reaches back toward the centre from its own.
@@ -379,6 +402,20 @@ mod tests {
                     k.map(|k| k.to_string()).unwrap_or_else(|| "none".into())
                 ));
             }
+        }
+        // How many stand round each ring at once, wide pills and narrow.
+        for tier in c::TIERS {
+            let ring = Geometry::new(tier);
+            for width in [52.0, 78.0, 104.0] {
+                let mut many = vec![item];
+                many.extend(std::iter::repeat(Size { width, height: c::PHRASE_PILL_HEIGHT }).take(60));
+                let fit: Vec<String> = [1, tier / 2, tier - 2]
+                    .iter()
+                    .map(|&s| ring.fan_capacity(ring.angle_of_slot(s), &many).to_string())
+                    .collect();
+                out.push(format!("capacity.{tier}.{}\t{}", n(width), fit.join(",")));
+            }
+            out.push(format!("arccapacity.{tier}\t{}", ring.fan_arc_capacity(item)));
         }
         let frame = Rect { x: 0.0, y: 0.0, width: 1440.0, height: 900.0 };
         for p in [Point { x: 10.0, y: 10.0 }, Point { x: 720.0, y: 450.0 }, Point { x: 1430.0, y: 890.0 }] {

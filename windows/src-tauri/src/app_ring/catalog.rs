@@ -55,9 +55,9 @@ pub const CLOSE_DURATION: f64 = 0.12;
 pub const NOTCHY_ACTIONS_MIN: usize = 1;
 pub const NOTCHY_ACTIONS_MAX: usize = 9;
 
-/// The newest phrases of the Clipboard Manager's Memory on the Clipboard
-/// slot's fan, after the button that opens the manager (AppRingCatalog).
-pub const CLIPBOARD_FAN_PHRASES: usize = 8;
+/// The least left between two phrases of the Clipboard's fan for both to
+/// stand round the ring.
+pub const FAN_CLEARANCE: f64 = 4.0;
 
 pub const MASCOT_TILE: f64 = 40.0;
 pub const MASCOT_CORNER: f64 = 9.0;
@@ -107,6 +107,7 @@ mod tests {
                 "fanItemSize" => number(FAN_ITEM_SIZE),
                 "fanItemGap" => number(FAN_ITEM_GAP),
                 "fanArcMax" => assert_eq!(FAN_ARC_MAX.to_string(), value),
+                "fanClearance" => number(FAN_CLEARANCE),
                 "phrasePillHeight" => number(PHRASE_PILL_HEIGHT),
                 "phrasePillMinWidth" => number(PHRASE_PILL_MIN_WIDTH),
                 "phrasePillMaxWidth" => number(PHRASE_PILL_MAX_WIDTH),
@@ -132,6 +133,6 @@ mod tests {
                 _ => seen -= 1,
             }
         }
-        assert_eq!(seen, 38, "every number the Mac lists is a number Rust has");
+        assert_eq!(seen, 39, "every number the Mac lists is a number Rust has");
     }
 }

@@ -18,6 +18,7 @@ fanGap	22.000
 fanItemSize	44.000
 fanItemGap	12.000
 fanArcMax	9
+fanClearance	4.000
 phrasePillHeight	30.000
 phrasePillMinWidth	52.000
 phrasePillMaxWidth	104.000

@@ -37,6 +37,8 @@ export const APP_RING = {
   fanItemSize: 44,
   fanItemGap: 12,
   fanArcMax: 9,
+  /** The least left between two phrases of the Clipboard's fan for both to stand round the ring. */
+  fanClearance: 4,
   /** A phrase on the Clipboard's fan is a pill with its nickname or initials, as wide as the longest one needs within these bounds. */
   phrasePillHeight: 30,
   phrasePillMinWidth: 52,
