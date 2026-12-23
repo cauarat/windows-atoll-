@@ -8,6 +8,10 @@
 // here is the first one to a client whose audit passed, on the click of the
 // button that says so; and with the switch off not one request leaves.
 //
+// He is not on every computer. Rust says whether he is on this one (`allowed`,
+// from a file next to the settings: jarvis.rs), and where he is not, all of this
+// stays as it is born: off, whatever was saved, and asking nothing.
+//
 // Two windows load it. The island asks, and owns the cards. Settings only
 // writes the switch and the settings, in localStorage, and the island hears of
 // it through `storage` — as hydration does.
@@ -145,6 +149,8 @@ export class JarvisReply {
 }
 
 class JarvisStore {
+  /** He is on this computer. Said once, at boot, by Rust. */
+  allowed = false;
   enabled = false;
   settings: JarvisSettings = parseJarvisSettings(null);
   link: JarvisLink = "off";
@@ -315,12 +321,17 @@ class JarvisStore {
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
+  /** On, on a computer that has him, until somebody switches him off. */
+  private get switchedOn(): boolean { return this.allowed && this.read(ENABLED_KEY) !== false; }
+
   /** Once, at boot. The settings window asks nothing on its own. */
-  load(role: "island" | "settings" = "island") {
+  load(role: "island" | "settings", allowed: boolean) {
     if (this.loaded || this.previewing) return;
     this.loaded = true;
+    this.allowed = allowed;
+    if (!allowed) return;
     this.island = role === "island";
-    this.enabled = this.read(ENABLED_KEY) === true;
+    this.enabled = this.switchedOn;
     this.settings = parseJarvisSettings(this.read(SETTINGS_KEY));
     window.addEventListener("storage", (e) => this.onStorage(e.key));
     if (!this.island) return this.readShared();
@@ -349,12 +360,12 @@ class JarvisStore {
   }
 
   private onStorage(key: string | null) {
-    if (this.previewing) return;
+    if (this.previewing || !this.allowed) return;
     if (key === null || key === SETTINGS_KEY) {
       this.settings = parseJarvisSettings(this.read(SETTINGS_KEY));
       this.rebuild();
     }
-    if (key === null || key === ENABLED_KEY) this.apply(this.read(ENABLED_KEY) === true);
+    if (key === null || key === ENABLED_KEY) this.apply(this.switchedOn);
     if (this.island) {
       const search = this.read(SEARCH_KEY);
       if (key === SEARCH_KEY && typeof search === "boolean") this.searchesAlone = search;
@@ -376,7 +387,7 @@ class JarvisStore {
   }
 
   setEnabled(on: boolean) {
-    if (on === this.enabled) return;
+    if (!this.allowed || on === this.enabled) return;
     this.write(ENABLED_KEY, on);
     this.apply(on);
     this.emit();
@@ -536,6 +547,7 @@ class JarvisStore {
 
   /** One of the questions, parsed; null when he did not answer it. */
   private async get(path: string): Promise<unknown> {
+    if (!this.allowed) return null;
     try {
       return JSON.parse(await Bridge.jarvisGet(path));
     } catch {
@@ -544,6 +556,7 @@ class JarvisStore {
   }
 
   private async post(path: string, body: Record<string, unknown>): Promise<string | null> {
+    if (!this.allowed) return null;
     try {
       return await Bridge.jarvisPost(path, body);
     } catch {

@@ -18,6 +18,11 @@ const KNOWN: [&str; 12] = [
     "loose-mascots", "emoji", "write", "buttons", "drag",
 ];
 
+/// What Jarvis brought. Nobody is told of him on a computer without him:
+/// neither the card, nor the walkthrough, nor the way in where he is all there
+/// is to tell. The same four are marked `jarvis` in core/fullTour.ts.
+const ABOUT_JARVIS: [&str; 4] = ["jarvis-notice", "jarvis-day", "client-stage", "jarvis-panel"];
+
 /// The version whose news is shown. `NOTCHY_NEWS_VERSION` pretends to be
 /// another, as on the Mac: the way to look at one with nothing to show.
 fn version() -> String {
@@ -26,7 +31,12 @@ fn version() -> String {
 
 /// What this copy has to show. Empty hides every way in.
 pub fn stories() -> Vec<String> {
-    stories_of(&version(), TABLE)
+    told_here(stories_of(&version(), TABLE), crate::jarvis::allowed())
+}
+
+fn told_here(mut stories: Vec<String>, jarvis: bool) -> Vec<String> {
+    stories.retain(|s| jarvis || !ABOUT_JARVIS.contains(&s.as_str()));
+    stories
 }
 
 fn stories_of(version: &str, table: &str) -> Vec<String> {
@@ -61,6 +71,15 @@ mod tests {
             let expected: Vec<String> = serde_json::from_value(case["stories"].clone()).unwrap();
             assert_eq!(stories_of(case["version"].as_str().unwrap(), &table), expected, "{}", case["name"]);
         }
+    }
+
+    #[test]
+    fn without_jarvis_nothing_of_his_is_told() {
+        let all: Vec<String> = KNOWN.map(String::from).to_vec();
+        assert_eq!(told_here(all.clone(), true), all);
+        let rest = told_here(all, false);
+        assert_eq!(rest, ["ring-phrases", "voice-text", "files", "loose-mascots", "emoji", "write", "buttons", "drag"]);
+        assert!(told_here(vec!["jarvis-panel".into()], false).is_empty(), "and then there is no way in either");
     }
 
     #[test]

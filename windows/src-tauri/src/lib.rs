@@ -439,6 +439,8 @@ pub struct BootInfo {
     /// What this version brought that can be shown — whats_new.rs. Empty, and
     /// neither Settings nor the tray offers it.
     news: Vec<String>,
+    /// Whether Jarvis is on this computer at all — jarvis.rs `allowed`.
+    jarvis: bool,
 }
 
 #[tauri::command]
@@ -458,6 +460,7 @@ fn boot(app: AppHandle, shared: State<Shared>) -> BootInfo {
         account_name: platform::account_name(),
         welcome: shared.welcome.lock().unwrap().step.clone(),
         news: whats_new::stories(),
+        jarvis: jarvis::allowed(),
     }
 }
 

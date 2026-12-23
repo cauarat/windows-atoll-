@@ -22,21 +22,21 @@ const desk = { displays: 2, hasJarvis: true };
 const scenes = Object.keys(SCENES) as SceneId[];
 check("every story but the last is a scene, in one order", same(scenes, STORIES.filter((s) => s !== "drag")));
 check("everything is told, and it ends with taking him anywhere",
-  same(tourSteps(STORIES, desk, "everyone"), [...scenes, ...STEPS]));
-check("a version tells only what it brought", same(tourSteps(["emoji", "drag"], desk, "everyone"), ["emoji", ...STEPS]));
-check("a version with nothing about dragging doesn't tell it", same(tourSteps(["emoji"], desk, "everyone"), ["emoji"]));
-check("the table's order is the walkthrough's", same(tourSteps(["files", "emoji"], desk, "everyone"), ["files", "emoji"]));
+  same(tourSteps(STORIES, desk), [...scenes, ...STEPS]));
+check("a version tells only what it brought", same(tourSteps(["emoji", "drag"], desk), ["emoji", ...STEPS]));
+check("a version with nothing about dragging doesn't tell it", same(tourSteps(["emoji"], desk), ["emoji"]));
+check("the table's order is the walkthrough's", same(tourSteps(["files", "emoji"], desk), ["files", "emoji"]));
 check("one display: no other display, no twin",
-  same(tourSteps(STORIES, { ...desk, displays: 1 }, "everyone"), [...scenes, ...stepsFor(1)]) && !stepsFor(1).includes("twin"));
+  same(tourSteps(STORIES, { ...desk, displays: 1 }), [...scenes, ...stepsFor(1)]) && !stepsFor(1).includes("twin"));
 const about = scenes.filter((s) => SCENES[s].jarvis);
 check("four of them are about Jarvis", about.length === 4, about.join());
 const noJarvis = scenes.filter((s) => !SCENES[s].jarvis);
-check("everyone: without him too", same(tourSteps(STORIES, { ...desk, hasJarvis: false }, "everyone").slice(0, 11), scenes));
-check("whoever has him: he is shown to them",
-  same(tourSteps(STORIES, desk, "whoHasHim").slice(0, 11), scenes));
-check("whoever has him: nobody else sees a thing of his",
-  same(tourSteps(STORIES, { ...desk, hasJarvis: false }, "whoHasHim"), [...noJarvis, ...STEPS]));
-check("nobody: he is left out of it", same(tourSteps(STORIES, desk, "nobody"), [...noJarvis, ...STEPS]));
+check("where he is not, nobody sees a thing of his",
+  same(tourSteps(STORIES, { ...desk, hasJarvis: false }), [...noJarvis, ...STEPS]));
+check("on one display: fifteen steps with him, eleven without",
+  tourSteps(STORIES, { displays: 1, hasJarvis: true }).length === 15 && tourSteps(STORIES, { displays: 1, hasJarvis: false }).length === 11);
+const rust = readFileSync(`${root}windows/src-tauri/src/whats_new.rs`, "utf8").match(/ABOUT_JARVIS: \[&str; \d+\] = \[([^\]]*)\]/)?.[1] ?? "";
+check("and whats_new.rs leaves the same ones out", same([...rust.matchAll(/"([^"]+)"/g)].map((m) => m[1]), about), rust);
 check("every step has parts to show and a length", scenes.every((s) => SCENES[s].parts.length > 0 && SCENES[s].seconds > 3));
 check("no part is named twice", scenes.every((s) => new Set(SCENES[s].parts).size === SCENES[s].parts.length));
 

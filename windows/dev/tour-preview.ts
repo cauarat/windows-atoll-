@@ -6,6 +6,7 @@
 //   ?at=bottom-right   where the island lives when it begins
 //   ?start=card   the card that offers it, instead of the walkthrough itself
 //   ?only=emoji,drag   these of its stories, instead of all of them
+//   ?jarvis=0     a computer without Jarvis: nothing of his, anywhere
 //   ?start=rest   the island at rest, to be carried or right-clicked
 //   ?clock=manual   time stands still until `await step(ms)`: a tab nobody is
 //                   looking at is given a frame every second or so
@@ -68,6 +69,7 @@ const displays = browserDisplays(key);
 island.setScreen(screenOf(displays[0]!));
 island.applySettings();
 WhatsNew.load("0.0.0", asked.get("only")?.split(",") ?? STORIES);
+Jarvis.allowed = asked.get("jarvis") !== "0";
 Jarvis.onDue = () => island.alert("jarvis");
 Jarvis.onCollapse = () => island.collapse();
 island.start();

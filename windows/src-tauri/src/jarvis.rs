@@ -6,8 +6,10 @@
 // takes only one without it as coming from the machine itself. No credentials
 // either: nothing here signs in to anything.
 //
-// Nothing runs on its own. With the switch off, not one request leaves.
+// Nothing runs on its own. With the switch off, not one request leaves; and on
+// a computer that was not given him, nothing here asks at all (`allowed`).
 
+use std::path::Path;
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -31,6 +33,24 @@ const READS: [&str; 10] = [
 /// What a button on a card, or the switch in Settings, may ask him to do.
 const WRITES: [&str; 4] = ["/api/tool", "/api/abrir_ficha", "/api/automacoes", "/api/whatsapp_job"];
 
+/// He is only on the computers that have this file, next to settings.json. What
+/// is in it does not matter. The app never writes it, and neither installing nor
+/// updating touches that folder, so whoever has it keeps it.
+const PERMIT: &str = "jarvis-on";
+
+/// Read once, as the app opens.
+static ALLOWED: LazyLock<bool> = LazyLock::new(|| permitted(&crate::platform::config_dir()));
+
+fn permitted(dir: &Path) -> bool {
+    dir.join(PERMIT).is_file()
+}
+
+/// Whether this computer has Jarvis at all: without him nothing in the app
+/// shows him, and nothing is asked.
+pub fn allowed() -> bool {
+    *ALLOWED
+}
+
 static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
     reqwest::Client::builder()
         // This machine's own: a company proxy has no business in between, and
@@ -48,6 +68,11 @@ fn base() -> String {
         .map(|a| a.trim().trim_end_matches('/').to_string())
         .filter(|a| a.starts_with("http://") || a.starts_with("https://"))
         .unwrap_or_else(|| HOME.to_string())
+}
+
+/// Where to ask, and `None` on a computer that was not given him.
+fn home() -> Option<String> {
+    allowed().then(base)
 }
 
 /// The page his "Open Jarvis" opens.
@@ -72,19 +97,27 @@ fn patience(path: &str) -> Option<Duration> {
 
 #[tauri::command]
 pub async fn jarvis_get(path: String) -> Result<String, String> {
-    let Some(timeout) = patience(&path) else {
-        return Err("unknown question".into());
-    };
-    answer(HTTP.get(format!("{}{path}", base())).timeout(timeout)).await
+    get(home(), &path).await
+}
+
+async fn get(home: Option<String>, path: &str) -> Result<String, String> {
+    let home = home.ok_or("not on this computer")?;
+    let timeout = patience(path).ok_or("unknown question")?;
+    answer(HTTP.get(format!("{home}{path}")).timeout(timeout)).await
 }
 
 #[tauri::command]
 pub async fn jarvis_post(path: String, body: serde_json::Value) -> Result<String, String> {
-    if !WRITES.contains(&path.as_str()) {
+    post(home(), &path, &body).await
+}
+
+async fn post(home: Option<String>, path: &str, body: &serde_json::Value) -> Result<String, String> {
+    let home = home.ok_or("not on this computer")?;
+    if !WRITES.contains(&path) {
         return Err("unknown action".into());
     }
     let timeout = if path == "/api/tool" { TOOL_TIMEOUT } else { POST_TIMEOUT };
-    answer(HTTP.post(format!("{}{path}", base())).timeout(timeout).json(&body)).await
+    answer(HTTP.post(format!("{home}{path}")).timeout(timeout).json(body)).await
 }
 
 async fn answer(request: reqwest::RequestBuilder) -> Result<String, String> {
@@ -99,16 +132,67 @@ async fn answer(request: reqwest::RequestBuilder) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{ErrorKind, Read, Write};
+    use std::net::TcpListener;
 
     #[test]
     fn only_the_known_questions_are_asked() {
+        let home = || Some("http://127.0.0.1:9".to_string());
+        let nothing = serde_json::json!({});
         tauri::async_runtime::block_on(async {
-            assert_eq!(jarvis_get("/api/tool".into()).await, Err("unknown question".into()));
-            assert_eq!(jarvis_get("/api/graph/../chat".into()).await, Err("unknown question".into()));
-            assert_eq!(jarvis_get("/api/pulso?desde=a&x=/chat".into()).await, Err("unknown question".into()));
-            assert_eq!(jarvis_post("/api/chat".into(), serde_json::json!({})).await, Err("unknown action".into()));
-            assert_eq!(jarvis_post("/api/feitos".into(), serde_json::json!({})).await, Err("unknown action".into()));
+            assert_eq!(get(home(), "/api/tool").await, Err("unknown question".into()));
+            assert_eq!(get(home(), "/api/graph/../chat").await, Err("unknown question".into()));
+            assert_eq!(get(home(), "/api/pulso?desde=a&x=/chat").await, Err("unknown question".into()));
+            assert_eq!(post(home(), "/api/chat", &nothing).await, Err("unknown action".into()));
+            assert_eq!(post(home(), "/api/feitos", &nothing).await, Err("unknown action".into()));
         });
+    }
+
+    #[test]
+    fn he_is_only_where_the_file_is() {
+        let dir = std::env::temp_dir().join(format!("notchy-jarvis-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!permitted(&dir), "a folder that is not there");
+        std::fs::create_dir_all(dir.join("other")).unwrap();
+        std::fs::write(dir.join("settings.json"), "{\"jarvis-on\": true}").unwrap();
+        assert!(!permitted(&dir), "the settings do not give him");
+        std::fs::write(dir.join(PERMIT), "").unwrap();
+        assert!(permitted(&dir), "an empty file is enough");
+        std::fs::remove_file(dir.join(PERMIT)).unwrap();
+        std::fs::create_dir(dir.join(PERMIT)).unwrap();
+        assert!(!permitted(&dir), "a folder of that name is not the file");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn without_the_file_nothing_leaves() {
+        let him = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", him.local_addr().unwrap());
+        him.set_nonblocking(true).unwrap();
+        let nothing = serde_json::json!({});
+        let no = || Err("not on this computer".to_string());
+        tauri::async_runtime::block_on(async {
+            for path in READS.iter().chain([&PULSE, &"/api/pulso?desde=0a1b2c"]) {
+                assert_eq!(get(None, path).await, no(), "{path}");
+            }
+            for path in WRITES {
+                assert_eq!(post(None, path, &nothing).await, no(), "{path}");
+            }
+        });
+        assert_eq!(him.accept().unwrap_err().kind(), ErrorKind::WouldBlock, "somebody knocked");
+
+        // The same door, open: he is asked, so the silence above means something.
+        him.set_nonblocking(false).unwrap();
+        let answering = std::thread::spawn(move || {
+            let (mut asked, _) = him.accept().unwrap();
+            let mut heard = [0; 1024];
+            let n = asked.read(&mut heard).unwrap();
+            asked.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").unwrap();
+            String::from_utf8_lossy(&heard[..n]).into_owned()
+        });
+        let answer = tauri::async_runtime::block_on(get(Some(address), "/api/graph"));
+        assert_eq!(answer, Ok("{}".to_string()));
+        assert!(answering.join().unwrap().starts_with("GET /api/graph "));
     }
 
     #[test]
