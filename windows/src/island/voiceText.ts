@@ -8,7 +8,7 @@
 
 import { Bridge, type AtoAudio, type MessageSource } from "../core/bridge";
 import { State } from "../core/state";
-import { language } from "../core/i18n";
+import { language, t } from "../core/i18n";
 import { VoiceQueue, type Heard, type Voiced } from "../core/voiceQueue";
 import { fetchClip } from "./voicePlayer";
 import { sayOnPill } from "./messagePill";
@@ -17,6 +17,9 @@ import { sayOnPill } from "./messagePill";
 const RATE = 16_000;
 /** A clip the webview neither decodes nor refuses must not hold the rest up. */
 const DECODE_LIMIT_MS = 120_000;
+
+/** What a voice message is called while its words are not known. */
+export const untold = (): string => `🎤 ${t("Voice message")}`;
 
 /** The clip as the engine wants it: 16-bit sound, one channel, no header. */
 export async function plainSound(clip: ArrayBuffer): Promise<Uint8Array> {
@@ -45,7 +48,7 @@ const queue = new VoiceQueue({
   find: (id) => State.messages.find((m) => m.id === id),
   put: (id, audio) => {
     const before = State.messages.find((m) => m.id === id)?.body;
-    const message = State.setMessageAudio(id, audio);
+    const message = State.setMessageAudio(id, audio, untold());
     if (message) sayOnPill(message, before);
   },
   listen,

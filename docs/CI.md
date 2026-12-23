@@ -89,6 +89,8 @@ time, `run-tests.sh island mochi` only those whose name holds a word, and
 | Rust, Windows (`Swatinem/rust-cache`, key `windows`) | CI on `notchy` | every pull request; `windows.yml` |
 | Rust, Linux (key `linux`, CI profile) | CI on `notchy` | every pull request |
 | Gradle (`setup-gradle`) | CI on `notchy` (the default branch) | every pull request |
+| Voice engine, one per system (`.github/actions/voice`) | every run that built it | every run of the same ref, and `notchy`'s for all |
+| Speech models, 190 MB (same action) | CI on `notchy` | every pull request |
 | npm (`setup-node`) | every run | every run of the same ref, and `notchy`'s for all |
 
 Only `notchy` writes the big ones. A cache saved by a pull request can be read
@@ -96,6 +98,12 @@ by that pull request alone, so saving one per pull request filled the
 repository's 10 GB with copies of the same 1.7 GB while every new pull request
 still compiled all 814 crates. The keys include the compiler and Cargo.lock;
 a tag build uses its own optimiser settings and starts cold.
+
+The voice engine (`windows/voice`) is C++ that takes minutes to build and comes
+out at a few MB, so a pull request that changes it keeps its own. Its key is its
+sources; `scripts/check-voice.mjs` then has it write down a recording on each
+system, and on Linux once more from inside the .deb and the AppImage. A release
+never takes it from a cache: `npm run pack` builds it.
 
 CI builds the Linux release profile without LTO and with 16 codegen units: a
 check, not something anyone runs. Tags and dry runs build with Cargo.toml's

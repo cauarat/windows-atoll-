@@ -12,8 +12,17 @@ Jarvis comes to Notchy. If you run Jarvis on your computer, what he finds shows 
 - **Settings → Jarvis** says what to tell and until when, which clients and stages, on which days and hours, how long a card stays, and how he dresses. Until January 6 he is in his Christmas look.
 - **Every saved phrase on the radial menu.** Rest on the Clipboard and all of your Memory's phrases fan out, not only the first eight. Fifteen or so always stand round the ring at once, and often more than twenty; past that, scroll, or walk on with the arrow keys, for the rest. On the Mac, Windows and Linux.
 
+And every voice message can be heard and read, whoever sends it and whatever computer you are on.
+
+- **A player and the words, always.** An audio from Ato or Mattermost opens a card with play, back and forward, a bar to drag, and what was said written underneath. When the service sends no transcript, your computer writes it. Lately an audio from Ato could arrive as a line of text with a file name, and nothing to play.
+- **It tells you what is going on.** "Transcribing…" while it writes, "Nothing is said in this audio" when nobody speaks, and **Try again** if it did not work. The player stays there throughout.
+- **One bar to answer with.** The paperclip, the microphone and the send arrow sit in the bar itself, with a row of emoji under it. The arrow at its end opens all of them, with a search.
+- **A click on the name opens the conversation**, in Mattermost, Ato or WhatsApp.
+- **A PDF, a spreadsheet or any other file shows as a row** with its name, type and size, and how many more came with it. A click copies it.
+
 **In more detail**
 
+- **What is said stays on your computer.** The audio is never sent anywhere to be written down. The Mac uses macOS's own speech recognition. Windows and Linux fetch a speech model once, 190 MB, soon after Ato or Mattermost connects, and need no connection for it after that.
 - **It is off until you switch it on**, in Settings → Jarvis, and while it is off nothing is asked of him. Notchy talks only to the Jarvis on the same computer.
 - **He never sends a message for you.** A message he prepares is yours to copy.
 - **On the Mac, Windows and Linux.**
@@ -89,12 +98,6 @@ Picking somebody on the radial menu opens their card and leaves it open for you 
 - **Pass over it and leave, and it folds,** as any other card does, when nothing has been written. With words on it, a file or a recording, it stays whatever the pointer does. The X, Escape and sending close it.
 - **A message that arrives while you are writing waits its turn.** On Windows and Linux it used to take the card's place.
 - **On the Mac, the chat's field no longer takes the cursor unseen** each time the island opens: what you typed could go there instead of to the card in front of you.
-
-A voice message plays on the card again, and a file is something you can see.
-
-- **Ato voice messages have their player and transcript back.** Since Ato began writing the file's name after `[anexo]` in its preview, every voice message arrived as words, with nothing to play. Notchy now asks Ato what each message carries instead of reading the preview, so a new preview format can no longer hide one.
-- **Mattermost voice messages play on the card** — back, play, forward, and a bar to drag — with the file's name under the player. Mattermost does not transcribe, so there is no transcript to show.
-- **A PDF, a spreadsheet or any other file shows as a row** with its name, type and size, and how many more came with it, instead of the one line "📎 Sent a file". A click copies it, as a click on a photo does.
 
 ## 0.1.39 — December 1, 2026
 

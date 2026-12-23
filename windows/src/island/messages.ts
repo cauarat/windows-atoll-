@@ -45,7 +45,7 @@ export function registerMessageHandlers(island: Island) {
   void onEvent<MessageEvent>("message", (event) => handle(island, event));
   void onEvent<MessageUpdate>("message-updated", (update) => {
     const before = State.messages.find((m) => m.id === update.id)?.body;
-    const message = State.updateMessage(update);
+    const message = State.updateMessage(update, VoiceText.untold());
     if (!message) return;
     if (message.photo) InboxPhoto.load(message.photo);
     sayOnPill(message, before);

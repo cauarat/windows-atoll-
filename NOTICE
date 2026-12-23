@@ -92,6 +92,15 @@ every emoji, in English, Spanish and Portuguese. It is licensed MIT:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
+The Windows and Linux app comes with a program that writes down voice messages
+(windows/voice). whisper.cpp (https://github.com/ggml-org/whisper.cpp), MIT,
+Copyright (c) 2023-2026 The ggml authors, is compiled into it, through
+whisper-rs (Unlicense). The two models it reads are not in this repository nor in
+the packages: Notchy downloads them once from Hugging Face. They are OpenAI's
+Whisper "small" (MIT, Copyright (c) 2022 OpenAI) and Silero VAD (MIT, Copyright
+(c) 2020-present Silero Team), as converted by whisper.cpp. The MIT licence they
+are all under is the one given in full above.
+
 Notchy on phones
 ----------------
 

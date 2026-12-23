@@ -13,16 +13,9 @@ import { DEFAULT_POSITION, type IslandPosition } from "./anchor";
 import type { Mode as DisplayMode } from "./displays";
 import { defaults as ringDefaults, type EdgeButton } from "./edgeRing";
 import { characterFromStorage, type MochiCharacter } from "../mochi/character";
-import { t, type Language } from "./i18n";
-import { mergeAudio } from "./voiceTranscript";
+import type { Language } from "./i18n";
+import { cardBody, mergeAudio } from "./voiceTranscript";
 import { APP_RING_SETTINGS, type AppRingSettings } from "./appRing/catalog";
-
-/**
- * What the list, the pill and the card's copy say for a voice message: what
- * was said once there is a transcript, that it is a voice message until then.
- * `VoiceTranscripts.cardBody`.
- */
-const voiceBody = (audio: AtoAudio): string => audio.transcript ?? `🎤 ${t("Voice message")}`;
 
 export type AgentSource = "claudeCode" | "n8n" | "agent";
 export type PillBadge = "approval" | "finished" | "error";
@@ -940,14 +933,15 @@ class AppState {
    * Changes a message already held, without announcing it again — what a
    * transcript arriving after its voice message does. The object is changed
    * in place, so `lastBySource` and the list hold the new text too.
+   * `untold` is what stands for a voice message without its words yet.
    */
-  updateMessage(update: MessageUpdate): InboxMessage | null {
+  updateMessage(update: MessageUpdate, untold: string): InboxMessage | null {
     const message = this.messages.find((m) => m.id === update.id);
     if (!message) return null;
     if (update.audio) message.audio = mergeAudio(message.audio, update.audio);
     // A voice message stays one: an answer that leaves its audio out does not
     // take the player away, nor the words this machine wrote under it.
-    message.body = message.audio ? voiceBody(message.audio) : update.body;
+    message.body = message.audio ? cardBody(message.audio, untold) : update.body;
     // Absent from a transcript's update, which must not take a photo away —
     // nor the files.
     if (update.photo) message.photo = update.photo;
@@ -957,11 +951,11 @@ class AppState {
   }
 
   /** What is known now about a message's voice note — a transcript written here. */
-  setMessageAudio(id: string, audio: AtoAudio): InboxMessage | null {
+  setMessageAudio(id: string, audio: AtoAudio, untold: string): InboxMessage | null {
     const message = this.messages.find((m) => m.id === id);
     if (!message) return null;
     message.audio = audio;
-    message.body = voiceBody(audio);
+    message.body = cardBody(audio, untold);
     this.notify();
     return message;
   }

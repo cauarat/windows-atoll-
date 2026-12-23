@@ -52,6 +52,13 @@ export function mergeAudio(mine: AtoAudio | null | undefined, service: AtoAudio)
 }
 
 /**
+ * What the list, the pill and the card's copy say for a voice message: what
+ * was said once there is a transcript, `untold` until then — already in the
+ * user's language, from whoever draws it. `VoiceTranscripts.cardBody`.
+ */
+export const cardBody = (audio: AtoAudio, untold: string): string => audio.transcript ?? untold;
+
+/**
  * How many seconds to wait before listening again after attempt number
  * `attempt` (from 0) went wrong, or null when it is time to say so and leave
  * it to the button. `InboxAudio.retryDelay(after:)`.

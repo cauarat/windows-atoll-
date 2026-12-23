@@ -462,7 +462,7 @@ The owner approved it from a side-by-side preview on 2026-12-22, and both sides 
 - Green 1.5px drop outline on the reply bar while a file hovers
 - Attachment rules: kinds, extensions, MIME table, limits 10 / 20 MB / 50 MB, rejection sentences, size labels (parity-tested by scripts/test-reply-attachments.sh)
 - Message card height growth with chips/notice/overflow and 650 cap (parity-tested by tests/message-height-parity.ts)
-- Voice-note transcript states copy: 'Transcribing…', 'No transcript for this one', 'Voice message', 'Couldn't load the audio'
+- A voice message always has its player and a line under it, on every source that has the audio (Ato, Mattermost): the service's words, or this machine's when it sends none, or 'Transcribing…', 'Nothing is said in this audio', 'Couldn't transcribe it just now.' with a 'Try again' button. The line is decided in one table per platform (InboxAudio.swift = core/voiceTranscript.ts, held to the same answers by scripts/test-voice-transcript.sh); 'Couldn't load the audio' takes the player's label when there is nothing to play. The queue that asks again after 5 and 30 s is VoiceTranscriber.swift = core/voiceQueue.ts
 - Received clip semantics: toggle/seek/skip load on demand, end leaves it loaded at 0 paused, listening holds the card
 - Recording rules: 0.5 s minimum, 5-minute cap, 'blip' on start, 'Voice message <yyyy-MM-dd at HH.mm.ss>' and 'Pasted image <stamp>.png' names, 'attach' sound when staged
 - Source colours #1B6FF3 / #1B2FEB / #25D366, labels, pill ids, supportsAttachments
