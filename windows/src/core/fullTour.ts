@@ -14,13 +14,8 @@ import type { Story } from "./whatsNewRules";
 export type SceneId = Exclude<Story, "drag">;
 export type TourStep = SceneId | Step;
 
-/** Who is shown what Jarvis learned: everyone, only who has him connected, or
- *  nobody. One word to change. */
-export type JarvisFor = "everyone" | "whoHasHim" | "nobody";
-export const JARVIS_FOR: JarvisFor = "everyone";
-
 export interface Scene {
-  /** It is about Jarvis. */
+  /** It is about Jarvis: only told where he is. whats_new.rs names the same ones. */
   jarvis?: true;
   /** About how long it takes, seconds: what the bar above the words fills over. */
   seconds: number;
@@ -50,16 +45,14 @@ export const isScene = (step: TourStep): step is SceneId => step in SCENES;
 export interface Desk {
   /** How many displays the island can be carried across. */
   displays: number;
-  /** Jarvis answers on this computer. */
+  /** Jarvis is on this computer, awake or not. */
   hasJarvis: boolean;
 }
 
 /** The steps for what a version has to show, in its order. Taking the island
  *  anywhere is always the last of them: it ends with the user trying it. */
-export function tourSteps(stories: readonly Story[], desk: Desk, jarvis: JarvisFor = JARVIS_FOR): TourStep[] {
-  const shows = (id: SceneId): boolean =>
-    !SCENES[id].jarvis || jarvis === "everyone" || (jarvis === "whoHasHim" && desk.hasJarvis);
-  const scenes = stories.filter((s): s is SceneId => s !== "drag" && shows(s));
+export function tourSteps(stories: readonly Story[], desk: Desk): TourStep[] {
+  const scenes = stories.filter((s): s is SceneId => s !== "drag" && (desk.hasJarvis || !SCENES[s].jarvis));
   return [...scenes, ...(stories.includes("drag") ? stepsFor(desk.displays) : [])];
 }
 

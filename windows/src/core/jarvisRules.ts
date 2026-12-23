@@ -226,12 +226,37 @@ export function jarvisDate(s: unknown): number | null {
 
 // ── What Jarvis answered ─────────────────────────────────────────────────────
 
+/** A client in one of the systems: what an action of Jarvis's needs to be told. */
+export interface JarvisRecord {
+  system: string;
+  code: string;
+  profile: string | null;
+}
+
+/** Jarvis writes the two as one, "Facil Fit AB1234", and takes back only the
+ *  system on its own. */
+export function brandRecord(brand: string): JarvisRecord {
+  const words = brand.split(" ").filter((w) => w !== "");
+  const code = codesIn(words[words.length - 1] ?? "")[0] ?? "";
+  return { system: (code === "" ? words : words.slice(0, -1)).join(" "), code, profile: null };
+}
+export const recordBrand = (r: JarvisRecord): string => [r.system, r.code].filter((x) => x !== "").join(" ");
+
 export interface JarvisAudit {
   approved: boolean;
   when: string;
   reasons: string[];
-  /** The brand the reasons are about. */
+  /** The record the reasons are about, as Jarvis writes it: "Ediz AB1234". */
   brand: string;
+  /** Every record that did not pass. */
+  failed: string[];
+}
+
+/** What one record's audit answered. */
+export interface JarvisVerdict {
+  record: JarvisRecord;
+  approved: boolean;
+  reasons: string[];
 }
 
 export interface JarvisCase {
@@ -259,6 +284,19 @@ export interface JarvisCase {
   /** This stay on Standby: since when, and Jarvis's name for it. */
   standbySince: number | null;
   standbyID: string;
+  /** Every system the client is in, the main record first. */
+  records: JarvisRecord[];
+}
+
+const mainRecord = (c: JarvisCase): JarvisRecord => ({ system: c.system, code: c.code, profile: c.profile });
+const everyRecord = (c: JarvisCase): JarvisRecord[] => (c.records.length === 0 ? [mainRecord(c)] : c.records);
+export const recordOf = (c: JarvisCase, code: string): JarvisRecord | null =>
+  code === "" ? null : everyRecord(c).find((r) => r.code === code) ?? null;
+/** "Ediz AB1234", or "Ediz" alone. */
+export function recordNamed(c: JarvisCase, brand: string): JarvisRecord | null {
+  const named = brandRecord(brand);
+  if (named.code !== "") return recordOf(c, named.code) ?? named;
+  return everyRecord(c).find((r) => normal(r.system) === normal(named.system)) ?? null;
 }
 
 export interface JarvisMeeting {
@@ -280,6 +318,8 @@ export interface JarvisArrival {
   at: number | null;
   /** Jarvis's name for this arrival, which is not the client's. */
   id: string;
+  /** The client's code, for one the map does not have yet. */
+  code: string;
 }
 export const arrivalKey = (a: JarvisArrival): string => `${a.id || a.caseID}|${a.stage}|${a.at ?? 0}`;
 
@@ -293,13 +333,17 @@ export interface JarvisFault {
   /** Epoch seconds, as Jarvis writes it. */
   last: number;
   seen: boolean;
-  /** Everyone it is about, the first of them in `client`. */
+  /** Everyone it ever happened to, oldest first; the last time is `client`. */
   clients: string[];
   times: number;
   phase: string;
   /** What the tool was given, as written. */
   arguments: string;
+  /** Where he was looking for the client, when he said. */
+  system: string;
 }
+/** This failure, this time. */
+export const faultMark = (f: JarvisFault): string => `${f.id}|${f.last}`;
 
 export interface JarvisMask {
   client: string;
@@ -393,6 +437,14 @@ export function parseGraph(root: unknown): { cases: JarvisCase[]; meetings: Jarv
     }
     const toletusRecord = [...records, ...ids].find((r) => asText(r.sistema).toLowerCase() === "toletus");
     const toletus = asText(toletusRecord?.perfil) || asText(toletusRecord?.link);
+    const all: JarvisRecord[] = [];
+    for (const r of [main, ...records, ...ids]) {
+      const code = asText(r.id), system = asText(r.sistema);
+      if (code === "" || all.some((x) => x.code === code && x.system === system)) continue;
+      const link = asText(r.perfil) || asText(r.link)
+        || asText(ids.find((i) => asText(i.id) === code && asText(i.sistema) === system)?.link);
+      all.push({ system, code, profile: orNull(link) });
+    }
     const owners = list(n.responsaveis).flatMap((r) => [asText(r.nome), asText(r.dono)]).filter((x) => x !== "");
 
     let audit: JarvisAudit | null = null;
@@ -403,14 +455,14 @@ export function parseGraph(root: unknown): { cases: JarvisCase[]; meetings: Jarv
         .map(([k]) => k).sort();
       audit = {
         approved: verdict === "aprovado", when: asText(a.quando), reasons: texts(a.motivos),
-        brand: failing[0] ?? asText(main.sistema),
+        brand: failing[0] ?? asText(main.sistema), failed: failing,
       };
     }
     const tracking = n.rastreio && typeof n.rastreio === "object" ? asObject(n.rastreio) : null;
     const standby = asObject(n.standby);
     cases.push({
       id, name: asText(n.titulo) || asText(n.title), stage: asText(place.type), hex: asText(place.color) || STAGE_GRAY,
-      codes: ids.map((i) => asText(i.id)).filter((x) => x !== ""),
+      codes: all.map((x) => x.code),
       system: asText(main.sistema), code: asText(main.id),
       profile: orNull(profile), toletus: orNull(toletus), toletusCode: orNull(asText(toletusRecord?.id)),
       owners, audit,
@@ -418,6 +470,7 @@ export function parseGraph(root: unknown): { cases: JarvisCase[]; meetings: Jarv
       tracking: tracking ? asText(tracking.estado) : null,
       trackingStuck: isTrue(tracking?.travado),
       nodes: dots.get(id) ?? [], standbySince: jarvisDate(asText(standby.desde)), standbyID: asText(standby.periodo_id),
+      records: all,
     });
   }
   const byNode = new Map<string, string>();
@@ -441,10 +494,16 @@ export function parseArrivals(root: unknown, cases: readonly JarvisCase[]): Jarv
   if (!Array.isArray(o.chegadas) || o.fonte === null) return null;
   const owner = new Map<string, string>();
   for (const c of cases) for (const dot of c.nodes) if (!owner.has(dot)) owner.set(dot, c.id);
-  return list(o.chegadas).map((a) => ({
-    caseID: owner.get(asText(a.no)) ?? "", name: asText(a.titulo) || asText(a.nome), stage: asText(a.etapa),
-    hex: asText(a.cor) || stageHex(asText(a.etapa)), at: jarvisDate(asText(a.em)), id: asText(a.id) || asText(a.chave),
-  }));
+  return list(o.chegadas).map((a) => {
+    const dot = asText(a.no), name = asText(a.titulo) || asText(a.nome);
+    return {
+      // The map is a moment behind at times: the dot says who it will be.
+      caseID: owner.get(dot) ?? (dot.startsWith(CASE_PREFIX) ? dot.slice(CASE_PREFIX.length) : ""),
+      name, stage: asText(a.etapa), hex: asText(a.cor) || stageHex(asText(a.etapa)),
+      at: jarvisDate(asText(a.em)), id: asText(a.id) || asText(a.chave),
+      code: texts(a.ids)[0] ?? codesIn(name)[0] ?? "",
+    };
+  });
 }
 
 /** JSON with its keys in order, at every depth: as the Mac writes it. */
@@ -452,17 +511,22 @@ const written = (v: unknown): string => JSON.stringify(v, (_, x: unknown) =>
   x && typeof x === "object" && !Array.isArray(x)
     ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x);
 
+const CASE_PREFIX = "case:";
+
 export function parseFaults(root: unknown): JarvisFault[] | null {
   const o = asObject(root);
   if (!Array.isArray(o.itens)) return null;
   return list(o.itens).map((e) => {
-    const given = asObject(e.args), clients = texts(e.clientes);
+    // One failure keeps every client it ever happened to, oldest first. This
+    // notice is about the last time.
+    const given = asObject(e.args), asked = asText(given.cliente), message = asText(e.mensagem), clients = texts(e.clientes);
+    const client = asText(e.ultimo_cliente) || (codesIn(message)[0] ?? "") || (clients.at(-1) ?? "") || asked;
     return {
-      id: asText(e.id), origin: asText(e.origem), tool: asText(e.ferramenta), code: asText(e.codigo),
-      message: asText(e.mensagem), client: clients[0] ?? asText(given.cliente),
+      id: asText(e.id), origin: asText(e.origem), tool: asText(e.ferramenta), code: asText(e.codigo), message, client,
       last: typeof e.ultima === "number" ? e.ultima : typeof e.em === "number" ? e.em : 0,
       seen: isTrue(e.visto), clients, times: Math.max(1, typeof e.vezes === "number" ? Math.trunc(e.vezes) : 1),
       phase: asText(e.fase), arguments: Object.keys(given).length ? written(given) : "",
+      system: asked === client ? brandRecord(asText(given.sistema)).system : "",
     };
   });
 }
@@ -513,6 +577,70 @@ export function parseContacted(root: unknown): Set<string> | null {
     if (typeof c.hoje === "string" || isTrue(c.hoje) || (until !== "" && until >= today)) out.add(id);
   }
   return out;
+}
+
+// ── The first message ────────────────────────────────────────────────────────
+
+/**
+ * Where a message Jarvis is sending is, out of the one line all of his go
+ * through.
+ *
+ * - `waiting`, `going`: behind another of his, or on its way;
+ * - `sent`; `stopped`: called off before it left;
+ * - `failed`: it did not leave, and he says why;
+ * - `held`: the one in front failed, and he let nothing after it leave;
+ * - `unsure`: the button in Ato was pressed, and nothing came back to prove it;
+ * - `lost`: he speaks of it no more, started again or on to another.
+ */
+export interface JarvisMessage {
+  state: "waiting" | "going" | "sent" | "stopped" | "failed" | "held" | "unsure" | "lost";
+  /** Jarvis's own words: the step he is at, how it ended, or, while it waits,
+   *  what is in front of it. */
+  words: string;
+  /** Whether it can still be called off. */
+  stops: boolean;
+}
+
+/** Failures from before the button in Ato: nothing left. */
+export const UNPRESSED: ReadonlySet<string> =
+  new Set(["sem_aba", "dialogo_fechado", "mensagem_incompleta", "iniciar_indisponivel"]);
+
+/** The message numbered `id`. Null when the answer is not about his line. */
+export function parseMessage(root: unknown, id: number): JarvisMessage | null {
+  const o = asObject(root);
+  if (typeof o.fase !== "string") return null;
+  const now = (state: JarvisMessage["state"], words = "", stops = false): JarvisMessage => ({ state, words, stops });
+  const words = asText(o.mensagem);
+  if (o.id !== id) {
+    if (list(o.fila).some((x) => x.id === id)) return now("waiting", asText(o.rotulo), true);
+    return now(list(o.fila_parada).some((x) => x.id === id) ? "held" : "lost");
+  }
+  const pressed = isTrue(o.enviando);
+  if (isTrue(o.rodando)) return now("going", words, asText(o.tipo) === "auto" && !pressed);
+  const failure = asText(o.erro);
+  if (failure === "") return now(o.fase.trim() === "pronto" ? "sent" : "unsure", words);
+  if (failure === "cancelado_antes_de_enviar") return now("stopped", words);
+  // Past his own time limit he stops watching, not working: it may leave yet.
+  return now(failure === "demorou_demais" || (pressed && !UNPRESSED.has(failure)) ? "unsure" : "failed", words);
+}
+
+/** The number of a message already on its way to this client, asked for here or
+ *  on their sheet. */
+export function sendingTo(root: unknown, code: string): number | null {
+  const o = asObject(root);
+  const one = [...(isTrue(o.rodando) ? [o] : []), ...list(o.fila)]
+    .find((x) => ["auto", "enviar"].includes(asText(x.tipo)) && code !== "" && asText(x.cliente) === code.toUpperCase());
+  return typeof one?.id === "number" ? one.id : null;
+}
+
+/** When the last WhatsApp message Jarvis knows of went to a client, by any of
+ *  their codes. */
+export function lastSent(root: unknown, codes: ReadonlySet<string>): number | null {
+  const wanted = new Set([...codes].map((x) => x.toUpperCase()));
+  const all = Object.entries(asObject(asObject(root).feitos)).flatMap(([key, done]) =>
+    wanted.has(key.split("|").pop()!.toUpperCase()) ? [jarvisDate(asText(asObject(asObject(done).whatsapp).em))] : [])
+    .filter((at): at is number => at !== null);
+  return all.length ? Math.max(...all) : null;
 }
 
 // ── A notice ─────────────────────────────────────────────────────────────────
@@ -663,25 +791,31 @@ export function jarvisNews(
   const byID = new Map<string, JarvisCase>();
   for (const c of reading.cases) if (!byID.has(c.id)) byID.set(c.id, c);
   const found: JarvisNotice[] = [];
-  const base = (kind: JarvisKind, id: string, c: JarvisCase | null): JarvisNotice => notice(`${kind}|${id}`, kind, {
-    caseID: c?.id ?? "", code: c?.code ?? "", system: c?.system ?? "", name: c?.name ?? "",
-    hex: c?.hex ?? STAGE_GRAY, profile: c?.profile ?? null,
-  });
+  const base = (kind: JarvisKind, id: string, c: JarvisCase | null, code = ""): JarvisNotice => {
+    const r = c ? recordOf(c, code) ?? (code === "" ? mainRecord(c) : null) : null;
+    return notice(`${kind}|${id}`, kind, {
+      caseID: c?.id ?? "", code: r?.code ?? code, system: r?.system ?? "", name: c?.name ?? "",
+      hex: c?.hex ?? STAGE_GRAY, profile: r?.profile ?? c?.profile ?? null,
+    });
+  };
 
   // Arrivals first: a client who just came in is that, not a change of stage.
   const arrived = new Set<string>();
   if (reading.arrivals) {
     const known = new Set(seen.arrivals);
     for (const a of reading.arrivals) {
-      const key = arrivalKey(a);
+      const key = arrivalKey(a), c = byID.get(a.caseID) ?? caseNamed(reading, a.code);
+      // Whose client it is comes from the map: not there yet, the answer waits
+      // for the next reading instead of being no.
+      if (!c && seen.arrivalsStarted && !covers(null, settings, me)) continue;
       if (known.has(key)) continue;
       known.add(key);
       seen.arrivals.push(key);
       if (!seen.arrivalsStarted) continue;
-      arrived.add(a.caseID);
-      const c = byID.get(a.caseID) ?? null;
+      arrived.add(c?.id ?? a.caseID);
       if (settings.stagesOff.includes(a.stage) || !covers(c, settings, me)) continue;
-      found.push({ ...base("arrival", key, c), caseID: a.caseID, name: c?.name ?? a.name, about: a.stage, hex: a.hex });
+      const n = { ...base("arrival", key, c), caseID: c?.id ?? a.caseID, name: c?.name ?? a.name, about: a.stage, hex: a.hex };
+      found.push(c ? n : { ...n, code: a.code });
     }
     seen.arrivalsStarted = true;
   }
@@ -722,7 +856,7 @@ export function jarvisNews(
       if (!seen.masksStarted) continue;
       const c = caseNamed(reading, m.client);
       if (!covers(c, settings, me)) continue;
-      found.push({ ...base("mask", key, c), code: m.client, name: c?.name ?? m.client, hex: "#F5A524" });
+      found.push({ ...base("mask", key, c, m.client), name: c?.name ?? m.client, hex: "#F5A524" });
     }
     seen.masks = [...known].filter((k) => masks.some((m) => k.startsWith(`${m.client}|`)));
     seen.masksStarted = true;
@@ -737,15 +871,16 @@ export function jarvisNews(
         const colon = f.code.indexOf(":");
         const target = colon < 0 ? "" : f.code.slice(colon + 1);
         found.push({
-          ...base("session", `${f.id}|${f.last}`, null),
+          ...base("session", faultMark(f), null),
           about: target.slice(0, 1).toUpperCase() + target.slice(1), hex: "#F5A524",
         });
       } else if (f.origin === "corrente" || f.origin === "ferramenta") {
         const c = caseNamed(reading, f.client);
         if (f.client !== "" && !covers(c, settings, me)) continue;
+        const n = base("task", faultMark(f), c, f.client);
         found.push({
-          ...base("task", `${f.id}|${f.last}`, c), code: f.client, name: c?.name ?? f.client, about: f.tool,
-          detail: f.message, hex: "#F4505E",
+          ...n, code: f.client, system: f.client === "" || n.system === "" ? f.system : n.system,
+          name: c?.name ?? f.client, about: f.tool, detail: f.message, hex: "#F4505E",
         });
       }
     }
@@ -773,10 +908,110 @@ export function jarvisNews(
   return { cards: wanted.slice(0, MOST_AT_ONCE), quiet: wanted.slice(MOST_AT_ONCE) };
 }
 
-export const auditNotice = (c: JarvisCase, a: JarvisAudit): JarvisNotice => notice(`audit|${c.id}|${a.when}`, "audit", {
-  caseID: c.id, code: c.code, system: a.brand === "" ? c.system : a.brand, name: c.name, about: a.brand,
-  hex: a.approved ? "#49B47F" : "#F4505E", reasons: a.reasons, good: a.approved, profile: c.profile,
-});
+export function auditNotice(c: JarvisCase, a: JarvisAudit): JarvisNotice {
+  const r = recordNamed(c, a.brand) ?? mainRecord(c);
+  return notice(`audit|${c.id}|${a.when}`, "audit", {
+    caseID: c.id, code: r.code, system: r.system, name: c.name, about: a.brand,
+    hex: a.approved ? "#49B47F" : "#F4505E", reasons: a.reasons, good: a.approved, profile: r.profile ?? c.profile,
+  });
+}
+
+// ── Acting on one ────────────────────────────────────────────────────────────
+
+/** The client a notice is about, by whatever it has that names them. */
+export function clientOf(n: JarvisNotice, r: JarvisReading): JarvisCase | null {
+  const byID = n.caseID === "" ? undefined : r.cases.find((c) => c.id === n.caseID);
+  if (byID) return byID;
+  // An older Notchy kept the arrival's own name, which has the client's in it.
+  const parts = n.caseID.split(":").filter((p) => p !== "");
+  const inside = parts.length > 1 ? r.cases.find((c) => parts.includes(c.id)) : undefined;
+  if (inside) return inside;
+  for (const code of [n.code, ...codesIn(n.name)]) {
+    const c = caseNamed(r, code);
+    if (c) return c;
+  }
+  const name = normal(n.name), same = r.cases.filter((c) => normal(c.name) === name);
+  // Two clients under one name: which of them it is, is not known.
+  return name.length >= 4 && same.length === 1 ? same[0]! : null;
+}
+
+/**
+ * The notice with what the map knows now. One told before the client was on it,
+ * or saved by an older Notchy, has no code or the wrong system, and every
+ * button on it would ask Jarvis about nobody.
+ */
+export function repaired(old: JarvisNotice, r: JarvisReading): JarvisNotice {
+  if (old.kind === "standby" || old.kind === "session" || old.kind === "ato" || r.cases.length === 0) return old;
+  let n = old;
+  if (n.kind === "task") {
+    const f = r.faults?.find((x) => n.id === `${n.kind}|${faultMark(x)}`);
+    if (f && f.client !== n.code) {
+      n = { ...n, code: f.client, caseID: "", system: f.system, profile: null, name: caseNamed(r, f.client)?.name ?? f.client };
+    }
+    if (n.code === "") return n;
+  }
+  const c = clientOf(n, r);
+  if (!c) return n;
+  n = { ...n, caseID: c.id, name: n.name === "" ? c.name : n.name };
+  if (n.kind === "tracking") {
+    return { ...n, system: "Toletus", code: c.toletusCode ?? c.code, profile: c.toletus ?? c.profile };
+  }
+  // What names its own record keeps it; the rest is about the client.
+  const brand = n.kind === "audit" ? brandRecord(n.about === "" ? n.system : n.about) : null;
+  const named = (brand && brand.code !== "" ? recordNamed(c, recordBrand(brand)) : null) ?? recordOf(c, n.code);
+  if (!named && n.code !== "" && (n.kind === "mask" || n.kind === "task" || n.kind === "minutes" || n.kind === "recording")) return n;
+  const it = named ?? mainRecord(c);
+  return { ...n, code: it.code, system: it.system, profile: it.profile ?? c.profile };
+}
+
+/** Whom to ask Jarvis about: never nobody, which he answers with "which
+ *  client?". */
+export const whoIs = (n: JarvisNotice): string => (n.code === "" ? n.name : n.code);
+
+/** Every code of the client a notice is about. */
+export function codesOf(n: JarvisNotice, r: JarvisReading): Set<string> {
+  const c = n.caseID === "" ? undefined : r.cases.find((x) => x.id === n.caseID);
+  return new Set([n.code, ...(c?.codes ?? []), ...(c?.records ?? []).map((x) => x.code)].filter((x) => x !== ""));
+}
+
+/** What Jarvis files a system's messages under, and picks the Ato channel by. */
+export const channelOf = (system: string): string =>
+  ["Actuar The New", "Actuar legado"].includes(system) ? "Actuar" : system;
+
+/** The records an audit from this card goes through. A client who just arrived
+ *  is audited whole; audited again, it is what had failed. */
+export function toAudit(n: JarvisNotice, r: JarvisReading): JarvisRecord[] {
+  const own: JarvisRecord = { system: n.system, code: whoIs(n), profile: n.profile };
+  const c = n.caseID === "" ? undefined : r.cases.find((x) => x.id === n.caseID);
+  if (!c) return [own];
+  if (n.kind === "arrival") return c.records.length === 0 ? [own] : c.records;
+  if (n.kind !== "audit") return [own];
+  const others = (c.audit?.failed ?? []).map((b) => recordNamed(c, b))
+    .filter((x): x is JarvisRecord => x !== null && x.code !== own.code);
+  return [own, ...others];
+}
+
+/** One verdict for the client, written as Jarvis writes it on the map. */
+export function mergedAudit(all: readonly JarvisVerdict[], when: string): JarvisAudit {
+  const failing = all.filter((v) => !v.approved);
+  const reasons = all.length === 1 ? all[0]!.reasons : failing.flatMap((v) => {
+    const brand = recordBrand(v.record);
+    return v.reasons.map((x) => (x.startsWith(brand) ? x : `${brand}: ${x}`));
+  });
+  const first = failing[0] ?? all[0];
+  return {
+    approved: failing.length === 0, when, reasons, brand: first ? recordBrand(first.record) : "",
+    failed: failing.map((v) => recordBrand(v.record)),
+  };
+}
+
+/** Where in Jarvis's page a card's "Open Jarvis" goes: the client's own sheet,
+ *  or the list the card is about. */
+export function pageFor(n: JarvisNotice): string {
+  if (n.kind === "standby") return "aba=standby";
+  const who = n.caseID || n.code;
+  return who !== "" ? `cliente=${who}` : n.kind === "task" || n.kind === "session" ? "aba=erros" : "";
+}
 
 export function overdue(r: JarvisReading, s: JarvisSettings, me: string, now: number): JarvisCase[] {
   const today = dayStart(now);

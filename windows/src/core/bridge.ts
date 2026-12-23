@@ -115,6 +115,8 @@ export interface ReplicaBoot {
   /** The island as the island's page last described it; null before it has. */
   resting: RestingState | null;
   settings: Settings;
+  /** Whether Jarvis is on this computer at all (jarvis.rs). */
+  jarvis: boolean;
 }
 
 /** What the little window beside the island can be (src/aside/view.ts). */
@@ -185,6 +187,8 @@ export interface BootInfo {
   welcome: string | null;
   /** What this version brought that can be shown (core/whatsNew.ts). */
   news: string[];
+  /** Whether Jarvis is on this computer at all (jarvis.rs). */
+  jarvis: boolean;
 }
 
 /** A phrase kept in the Memory tab. Mirrors `clipboard::MemoryPhrase`. */

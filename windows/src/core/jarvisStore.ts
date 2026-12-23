@@ -4,8 +4,13 @@
 // What counts as new is in core/jarvisRules.ts, pure and compared with the
 // Swift. This is the half with the clock, the network and the island. Three
 // things hold everywhere: nothing that writes in Jarvis happens without a click
-// on this card and a second one to confirm; nothing here sends a message to
-// anybody; and with the switch off not one request leaves.
+// on this card and a second one to confirm; the one message that leaves from
+// here is the first one to a client whose audit passed, on the click of the
+// button that says so; and with the switch off not one request leaves.
+//
+// He is not on every computer. Rust says whether he is on this one (`allowed`,
+// from a file next to the settings: jarvis.rs), and where he is not, all of this
+// stays as it is born: off, whatever was saved, and asking nothing.
 //
 // Two windows load it. The island asks, and owns the cards. Settings only
 // writes the switch and the settings, in localStorage, and the island hears of
@@ -19,11 +24,13 @@ import {
 } from "./jarvisBoard";
 import {
   HOLD_SECONDS, JARVIS_KIND_TITLE, REMIND_SECONDS, STAGE_DONE, STAGE_GRAY,
-  asObject, asText, caseNamed, clockText, covers, dayKey, dayStart, emptyReading, inboxAdding,
-  isOpenHour, isPaused, jarvisDate, jarvisNews, meetingKey, meetingsToCheck, minuteOf, newJarvisSeen, notice,
-  overdue, parseArrivals, parseComments, parseContacted, parseFaults, parseGraph, parseJarvisSettings, parseMasks,
-  parseTracks, shortTime, stageOf, summaryDue, tells, termEnd, uncontacted,
-  type JarvisKind, type JarvisNotice, type JarvisReading, type JarvisSeen, type JarvisSettings, type JarvisTerm,
+  asObject, asText, caseNamed, channelOf, clockText, codesOf, covers, dayKey, dayStart, emptyReading, inboxAdding,
+  isOpenHour, isPaused, jarvisDate, jarvisNews, lastSent, meetingKey, meetingsToCheck, mergedAudit, minuteOf,
+  newJarvisSeen, notice, overdue, pageFor, parseArrivals, parseComments, parseContacted, parseFaults, parseGraph,
+  parseJarvisSettings, parseMasks, parseMessage, parseTracks, repaired, sendingTo, shortTime, stageOf, summaryDue, tells,
+  termEnd, toAudit, uncontacted, whoIs,
+  type JarvisKind, type JarvisMessage, type JarvisNotice, type JarvisReading, type JarvisSeen, type JarvisSettings, type JarvisTerm,
+  type JarvisVerdict,
 } from "./jarvisRules";
 import { Sound } from "./sound";
 import { State, type InboxMessage } from "./state";
@@ -54,6 +61,12 @@ export type JarvisPhase =
   | { kind: "confirm"; action: JarvisMaskAction }
   /** Writing his comment in the panel, asked once more. */
   | { kind: "confirmComment" }
+  /** The first message: the step it is at, and whether it can be stopped. */
+  | { kind: "sending"; step: string; stops: boolean }
+  /** One may have reached the client already: whether to send another. */
+  | { kind: "again"; question: string }
+  /** Stopped before it left. */
+  | { kind: "stopped"; text: string }
   /** The profile opened, and the card waits for him to come back. */
   | { kind: "opened" }
   /** What Jarvis answered. */
@@ -71,14 +84,22 @@ const LINK_KEY = "jarvisLink";
 /** Written by either window: Jarvis's own switch, as last heard. */
 const SEARCH_KEY = "jarvisSearchesAlone";
 
-/** How often the map is read. Jarvis's own page asks every 90 seconds. */
+/** How often everything is read with nothing heard: what changes outside
+ *  Jarvis's own files, and one from before he told of the rest. */
 const POLL_MS = 90_000;
+/** He writes in bursts, and one reading takes in the whole of one. */
+const READS_APART_MS = 5_000;
+/** He is not there: a question nobody answers costs nothing. */
+const TRIES_APART_MS = 30_000;
 const QUIET_POLL_MS = 5 * 60_000;
 const MEETINGS_MS = 15 * 60_000;
 /** Listing his comments is a tool, which may take minutes; the list may not. */
 const COMMENTS_MS = 10_000;
 /** How long a card nobody answered stays one hover away. */
 const REACHABLE_MS = 10 * 60_000;
+/** How often he is asked where a message is, and how long he may say nothing. */
+const STEPS_APART_MS = 400;
+const SILENCE_MS = 20_000;
 const HOME = "http://127.0.0.1:8420";
 
 const OFFER: JarvisPhase = { kind: "offer" };
@@ -92,13 +113,19 @@ const parse = (text: string | null): unknown => {
   }
 };
 
+const jobOf = (tool: string, client: string): string => `${tool}|${client}`;
+const pause = (ms: number) => new Promise<void>((done) => { window.setTimeout(done, ms); });
+
 /** What one of Jarvis's tools answered: a sentence, and a card of fields. */
 export class JarvisReply {
   readonly speech: string;
   readonly card: Record<string, unknown>;
+  /** Its number, for work he does in the background. */
+  readonly id: number | null;
 
   constructor(text: string) {
     const root = asObject(parse(text));
+    this.id = typeof root.id === "number" ? root.id : null;
     const word = (v: unknown) => (typeof v === "string" ? v : null);
     this.speech = word(root.speech) ?? word(root.error) ?? "";
     const card = root.card;
@@ -122,6 +149,8 @@ export class JarvisReply {
 }
 
 class JarvisStore {
+  /** He is on this computer. Said once, at boot, by Rust. */
+  allowed = false;
   enabled = false;
   settings: JarvisSettings = parseJarvisSettings(null);
   link: JarvisLink = "off";
@@ -167,12 +196,25 @@ class JarvisStore {
   private poll: number | undefined;
   private advance: number | undefined;
   private polling = false;
+  /** Jarvis's mark at the last reading. Null in one that has none to give. */
+  private mark: string | null = null;
+  /** Whichever question is waiting for a change now; an older one's answer is
+   *  nobody's. */
+  private listening = 0;
+  private readAt = 0;
   private meetingsAsked = 0;
+  private askingMeetings = false;
   private shownAt = 0;
   private work = 0;
   /** Notices he acted on or closed: those are not asked about again. */
   private answered = new Set<string>();
   private auditedHere = new Map<string, number>();
+  /** What was asked from here and when, by the work and the client. */
+  private ranHere = new Map<string, number>();
+  /** The message on this card, and whether he asked to stop it. */
+  private message: { id: number; stopping: boolean } | null = null;
+  /** The clients whose last message left nobody knows whether. */
+  private unsure = new Set<string>();
   private base = HOME;
   private island = false;
   private loaded = false;
@@ -260,7 +302,7 @@ class JarvisStore {
   get awaits(): boolean {
     return this.hasCard && (this.pinned || this.busy || Date.now() - this.shownAt < REACHABLE_MS);
   }
-  get busy(): boolean { return this.phase.kind === "working"; }
+  get busy(): boolean { return this.phase.kind === "working" || this.phase.kind === "sending"; }
   /** Whether the card on screen refuses to fold on a timer. */
   get holdsIsland(): boolean { return this.hasCard && (this.pinned || this.busy); }
   get holdSeconds(): number { return HOLD_SECONDS[this.settings.hold] ?? 15; }
@@ -279,12 +321,17 @@ class JarvisStore {
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
+  /** On, on a computer that has him, until somebody switches him off. */
+  private get switchedOn(): boolean { return this.allowed && this.read(ENABLED_KEY) !== false; }
+
   /** Once, at boot. The settings window asks nothing on its own. */
-  load(role: "island" | "settings" = "island") {
+  load(role: "island" | "settings", allowed: boolean) {
     if (this.loaded || this.previewing) return;
     this.loaded = true;
+    this.allowed = allowed;
+    if (!allowed) return;
     this.island = role === "island";
-    this.enabled = this.read(ENABLED_KEY) === true;
+    this.enabled = this.switchedOn;
     this.settings = parseJarvisSettings(this.read(SETTINGS_KEY));
     window.addEventListener("storage", (e) => this.onStorage(e.key));
     if (!this.island) return this.readShared();
@@ -313,12 +360,12 @@ class JarvisStore {
   }
 
   private onStorage(key: string | null) {
-    if (this.previewing) return;
+    if (this.previewing || !this.allowed) return;
     if (key === null || key === SETTINGS_KEY) {
       this.settings = parseJarvisSettings(this.read(SETTINGS_KEY));
       this.rebuild();
     }
-    if (key === null || key === ENABLED_KEY) this.apply(this.read(ENABLED_KEY) === true);
+    if (key === null || key === ENABLED_KEY) this.apply(this.switchedOn);
     if (this.island) {
       const search = this.read(SEARCH_KEY);
       if (key === SEARCH_KEY && typeof search === "boolean") this.searchesAlone = search;
@@ -340,7 +387,7 @@ class JarvisStore {
   }
 
   setEnabled(on: boolean) {
-    if (on === this.enabled) return;
+    if (!this.allowed || on === this.enabled) return;
     this.write(ENABLED_KEY, on);
     this.apply(on);
     this.emit();
@@ -360,6 +407,8 @@ class JarvisStore {
     } else {
       window.clearTimeout(this.poll);
       window.clearTimeout(this.advance);
+      this.listening += 1;
+      this.mark = null;
       this.queue = [];
       this.nextDay = null;
       this.setLink("off");
@@ -498,6 +547,7 @@ class JarvisStore {
 
   /** One of the questions, parsed; null when he did not answer it. */
   private async get(path: string): Promise<unknown> {
+    if (!this.allowed) return null;
     try {
       return JSON.parse(await Bridge.jarvisGet(path));
     } catch {
@@ -506,6 +556,7 @@ class JarvisStore {
   }
 
   private async post(path: string, body: Record<string, unknown>): Promise<string | null> {
+    if (!this.allowed) return null;
     try {
       return await Bridge.jarvisPost(path, body);
     } catch {
@@ -514,20 +565,38 @@ class JarvisStore {
   }
 
   private async tool(name: string, args: Record<string, unknown>): Promise<JarvisReply | null> {
+    // From the asking on: his failure is on file before his answer is here.
+    const job = jobOf(name, asText(args.cliente));
+    this.ranHere.set(job, Infinity);
     const answer = await this.post("/api/tool", { ...args, name });
+    this.ranHere.set(job, Date.now());
     return answer === null ? null : new JarvisReply(answer);
+  }
+
+  /**
+   * Jarvis's mark for everything the notices are made of. Given the last one, he
+   * answers when something changed, or in 25 seconds with the same mark. Null: he
+   * is away, or is one from before this question.
+   */
+  private async pulse(since: string | null = null): Promise<string | null> {
+    const o = asObject(await this.get("/api/pulso" + (since === null ? "" : `?desde=${encodeURIComponent(since)}`)));
+    return asText(o.marca) || null;
   }
 
   private async ask() {
     if (!this.enabled || this.polling) return;
     this.polling = true;
+    this.listening += 1;
     // Once he is known to be away he stays so until he answers, instead of
     // waking on the screen for a second at every try.
     if (this.link === "off") {
       this.setLink("trying");
       this.emit();
     }
+    let mark: string | null = null;
     try {
+      // Before the answers: what changes while they come is heard after.
+      mark = await this.pulse();
       const [map, fresh, faults, masks, contacted, tracks, comments] = await Promise.all([
         ...["/api/graph", "/api/novos", "/api/erros", "/api/mascaras", "/api/acompanhamentos", "/api/rastreio"]
           .map((p) => this.get(p)),
@@ -544,7 +613,11 @@ class JarvisStore {
       });
     } finally {
       this.polling = false;
-      this.arm((isOpenHour(this.settings, Date.now()) ? POLL_MS : QUIET_POLL_MS) / 1000);
+      this.readAt = Date.now();
+      const quiet = !isOpenHour(this.settings, this.readAt);
+      this.arm((quiet ? QUIET_POLL_MS : this.link === "down" ? TRIES_APART_MS : POLL_MS) / 1000);
+      this.mark = mark;
+      void this.listen();
       this.emit();
     }
   }
@@ -553,6 +626,26 @@ class JarvisStore {
   private async listComments(): Promise<unknown> {
     const late = new Promise<null>((done) => { window.setTimeout(() => done(null), COMMENTS_MS); });
     return parse(await Promise.race([this.post("/api/tool", { name: "comentarios_pendentes", acao: "listar" }), late]));
+  }
+
+  /**
+   * Asks Jarvis to answer when something changes, so a notice comes when it
+   * happens and not at the next round. Outside the hours nobody listens.
+   */
+  private async listen() {
+    const turn = ++this.listening, mark = this.mark;
+    while (this.enabled && this.island && !this.previewing && this.link === "up" && mark !== null
+           && isOpenHour(this.settings, Date.now())) {
+      const asked = Date.now(), now = await this.pulse(mark);
+      if (turn !== this.listening) return;
+      // Gone in the middle of the question: he is restarting.
+      if (now === null) return this.arm(10);
+      if (now !== mark) return this.arm(Math.max(300, READS_APART_MS - (Date.now() - this.readAt)) / 1000);
+      // He holds the question while there is nothing. One who does not is not
+      // asked in a circle.
+      if (Date.now() - asked < 2000) await new Promise((done) => window.setTimeout(done, 5000));
+      if (turn !== this.listening) return;
+    }
   }
 
   private async heard(next: JarvisReading | null) {
@@ -564,32 +657,57 @@ class JarvisStore {
     this.reading = filledFrom(next, this.reading);
     const now = Date.now();
     const news = jarvisNews(next, this.seen, this.settings, this.me, now);
-    await this.askMeetings(now);
-    if (!this.enabled) return;
     const today = dayKey(now);
     this.seen.meetings = Object.fromEntries(Object.entries(this.seen.meetings).filter(([key]) => key.startsWith(today)));
-    const due = summaryDue(this.settings, this.seen, now);
-    if (due.evening) this.seen.eveningDay = today;
-    else if (due.morning) this.seen.morningDay = today;
     this.saveSeen();
-    // A verdict asked for on this card comes back in the map, and is not news.
+    // A verdict asked for on this card comes back in the map, and is not news;
+    // nor is a failure he read on the card he asked it from.
     const isNew = (n: JarvisNotice) =>
-      !(n.kind === "audit" && now - (this.auditedHere.get(n.caseID) ?? 0) < 600_000);
+      !(n.kind === "audit" && now - (this.auditedHere.get(n.caseID) ?? 0) < 600_000)
+      && !(n.kind === "task" && now - (this.ranHere.get(jobOf(n.about, n.code)) ?? 0) < 60_000);
     const cards = news.cards.filter(isNew);
-    this.keep([...cards, ...news.quiet.filter(isNew)], now);
+    this.keep([...cards, ...news.quiet.filter(isNew)], now, this.inbox.map((n) => repaired(n, next)));
     this.setMarked(prunedRead(this.marked, next, now));
+    this.queue = this.queue.map((n) => repaired(n, next));
     this.queue.push(...cards.filter((n) =>
       !this.marked.has(boardID(n)) && this.current?.id !== n.id && !this.queue.some((q) => q.id === n.id)));
-    if (due.morning || due.evening) {
-      this.nextDay = this.summary(due.evening, now);
-      this.saveSeen();
-    }
+    this.refreshCurrent();
     this.showNext();
+    // The calendar takes a second or more for each meeting, and no card waits
+    // for that.
+    void this.meetingsAndDay();
+  }
+
+  /** The card on screen, with what the map knows of its client now. */
+  private refreshCurrent(): JarvisNotice | null {
+    if (this.current) this.current = repaired(this.current, this.reading);
+    return this.current;
+  }
+
+  /** Today's minutes, and then the summary, which counts them. */
+  private async meetingsAndDay() {
+    if (!this.enabled || this.askingMeetings) return;
+    this.askingMeetings = true;
+    try {
+      await this.askMeetings(Date.now());
+    } finally {
+      this.askingMeetings = false;
+    }
+    if (!this.enabled) return;
+    const now = Date.now(), today = dayKey(now);
+    const due = summaryDue(this.settings, this.seen, now);
+    if (due.morning || due.evening) {
+      if (due.evening) this.seen.eveningDay = today;
+      else this.seen.morningDay = today;
+      this.nextDay = this.summary(due.evening, now);
+    }
+    this.saveSeen();
+    if (this.nextDay) this.showNext();
   }
 
   /** What his panel has a tab for is already there; the rest waits in the list. */
-  private keep(list: JarvisNotice[], now: number) {
-    this.setInbox(inboxAdding(list.filter((n) => OTHER_KINDS.has(n.kind)), this.inbox, now));
+  private keep(list: JarvisNotice[], now: number, known: readonly JarvisNotice[] = this.inbox) {
+    this.setInbox(inboxAdding(list.filter((n) => OTHER_KINDS.has(n.kind)), known, now));
   }
 
   /** Whose machine it is, and Jarvis's own switch. */
@@ -645,19 +763,21 @@ class JarvisStore {
       const mark = recording === null ? "a" : "ag", key = meetingKey(m);
       if (this.seen.meetings[key] === mark) continue;
       this.seen.meetings[key] = mark;
+      this.saveSeen();
       const kind: JarvisKind = recording === null ? "minutes" : "recording";
       const c = this.reading.cases.find((x) => x.id === m.caseID) ?? caseNamed(this.reading, m.code);
       if (!tells(s, kind, now) || !covers(c, s, this.me)) continue;
-      const n = notice(`${kind}|${key}`, kind, {
-        caseID: c?.id ?? "", code: m.code, system: c?.system ?? "", name: c?.name ?? m.name, hex: "#49B47F",
-        profile: c?.profile ?? null,
+      const n = repaired(notice(`${kind}|${key}`, kind, {
+        caseID: c?.id ?? "", code: m.code, name: c?.name ?? m.name, hex: "#49B47F",
         about: t("Today's meeting, %@", shortTime(m.time)),
         minutesURL: `https://docs.google.com/document/d/${id}`,
         recordingURL: recording,
-      });
+      }), this.reading);
       this.keep([n], now);
-      if (isOpenHour(s, now) && !isPaused(s, now)) this.queue.push(n);
-      else this.seen.held[kind] = (this.seen.held[kind] ?? 0) + 1;
+      if (isOpenHour(s, now) && !isPaused(s, now)) {
+        this.queue.push(n);
+        this.showNext();
+      } else this.seen.held[kind] = (this.seen.held[kind] ?? 0) + 1;
     }
   }
 
@@ -666,9 +786,9 @@ class JarvisStore {
   private showNext() {
     if (!this.enabled || (!this.nextDay && !this.queue.length && !this.pinned)) return;
     // Not on top of a card being read, his or anyone's.
-    if (State.mode === "expanded" || this.taken()) return this.later(20);
+    if (State.mode === "expanded" || this.taken()) return this.later(5);
     if (this.nextDay) {
-      if (this.busy) return this.later(20);
+      if (this.busy) return this.later(5);
       const next = this.nextDay;
       this.nextDay = null;
       this.showDay(next);
@@ -771,12 +891,11 @@ class JarvisStore {
 
   // ── The buttons ─────────────────────────────────────────────────────────────
 
-  /**
-   * The Jarvis page. He has no address for one client's sheet, so what happens
-   * there starts from his front page.
-   */
-  openJarvis() {
-    void Bridge.openUrl(this.base);
+  /** The Jarvis page, already at what the card is about: the client's sheet, or
+   *  the list it speaks of. */
+  openJarvis(list = "") {
+    const n = this.refreshCurrent(), page = n ? pageFor(n) : list;
+    void Bridge.openUrl(page === "" ? this.base : `${this.base}/#${encodeURI(page)}`);
     if (!this.day) this.finish();
   }
 
@@ -804,7 +923,7 @@ class JarvisStore {
   }
 
   openProfile() {
-    const n = this.current;
+    const n = this.refreshCurrent();
     if (n) void this.openProfileAt(n.profile, n.system, { kind: "opened" });
   }
 
@@ -848,28 +967,54 @@ class JarvisStore {
   tomorrow() { this.finish(); }
 
   async audit() {
-    const n = this.current;
+    const n = this.refreshCurrent();
     if (!n) return;
-    const ticket = this.startWork(t("Auditing"));
-    const reply = await this.tool("auditoria_comercial", { cliente: n.code, ...(n.system ? { sistema: n.system } : {}) });
-    if (this.work !== ticket) return;
-    if (!reply) return this.noAnswer();
-    const verdict = reply.text("veredito");
-    if (reply.failed || (verdict !== "aprovado" && verdict !== "reprovado")) {
-      return this.say(reply.says || t("Jarvis did not finish the audit."), false);
+    const ticket = this.startWork(t("Auditing")), records = toAudit(n, this.reading);
+    // The map will bring these same verdicts as they come, and none of them is
+    // news.
+    if (n.caseID !== "") this.auditedHere.set(n.caseID, Infinity);
+    const verdicts: JarvisVerdict[] = [];
+    let trouble: JarvisReply | null = null;
+    // One at a time: Jarvis reads each system through its one session. To the
+    // end even with the card closed: the verdict goes to the list.
+    for (const record of records) {
+      const reply = await this.tool("auditoria_comercial",
+        { cliente: record.code, ...(record.system ? { sistema: record.system } : {}) });
+      if (!reply) {
+        this.auditedHere.delete(n.caseID);
+        if (this.work === ticket) this.noAnswer();
+        return;
+      }
+      const verdict = reply.text("veredito");
+      if (reply.failed || (verdict !== "aprovado" && verdict !== "reprovado")) {
+        trouble ??= reply;
+        continue;
+      }
+      verdicts.push({
+        record, approved: verdict === "aprovado",
+        reasons: Array.isArray(reply.card.motivos)
+          ? reply.card.motivos.filter((r): r is string => typeof r === "string") : [],
+      });
     }
-    const good = verdict === "aprovado", now = Date.now();
-    const reasons = Array.isArray(reply.card.motivos)
-      ? reply.card.motivos.filter((r): r is string => typeof r === "string") : [];
+    const isOpen = this.work === ticket;
+    // One that was not read is not one that passed.
+    if (trouble && !verdicts.some((v) => !v.approved)) {
+      this.auditedHere.delete(n.caseID);
+      if (isOpen) this.say(trouble.says || t("Jarvis did not finish the audit."), false);
+      return;
+    }
+    const now = Date.now(), audit = mergedAudit(verdicts, String(now / 1000));
+    const failed = verdicts.find((v) => !v.approved)?.record;
     const next: JarvisNotice = {
-      ...n, id: `audit|${n.caseID}|${now / 1000}`, kind: "audit", about: n.system, reasons, good,
-      hex: good ? "#49B47F" : "#F4505E",
+      ...n, id: `audit|${n.caseID === "" ? whoIs(n) : n.caseID}|${audit.when}`, kind: "audit", about: audit.brand,
+      reasons: audit.reasons, good: audit.approved, hex: audit.approved ? "#49B47F" : "#F4505E", at: null,
+      ...(failed ? { code: failed.code, system: failed.system, profile: failed.profile ?? n.profile } : {}),
     };
-    // The map will bring this same verdict on the next reading, and by then it
-    // is not news.
-    this.auditedHere.set(n.caseID, now);
-    this.resolve();
-    this.keep([next], now);
+    if (n.caseID !== "") this.auditedHere.set(n.caseID, now);
+    this.dismiss(n);
+    this.answered.add(n.id);
+    if (this.enabled) this.keep([next], now);
+    if (!isOpen) return this.emit();
     this.current = next;
     this.settle(OFFER);
   }
@@ -898,10 +1043,10 @@ class JarvisStore {
   }
 
   private async readTracking(then: (reply: JarvisReply) => void) {
-    const n = this.current;
+    const n = this.refreshCurrent();
     if (!n) return;
     const ticket = this.startWork(t("Reading the profile"));
-    const reply = await this.tool("rastreio_cliente", { cliente: n.code });
+    const reply = await this.tool("rastreio_cliente", { cliente: whoIs(n) });
     if (this.work !== ticket) return;
     if (!reply) return this.noAnswer();
     if (reply.failed) return this.say(reply.says, false);
@@ -924,12 +1069,136 @@ class JarvisStore {
 
   back() { this.settle(OFFER); }
 
+  // The first message. Jarvis builds it in Ato and sends it, as from the
+  // client's own sheet. The click is the yes, so it asks nothing more, except
+  // when one may have reached the client already.
+
+  async sendFirstMessage(again = false) {
+    const n = this.refreshCurrent();
+    if (!n) return;
+    if (n.code === "") return this.say(t("Jarvis does not have this client's code yet. Try again in a moment."), false);
+    const ticket = this.startWork("", true);
+    this.message = null;
+    this.phase = { kind: "sending", step: "", stops: false };
+    this.emit();
+    const [line, done] = await Promise.all([this.get("/api/whatsapp_job"), this.get("/api/feitos")]);
+    // Closed before anything was asked: nothing is.
+    if (this.work !== ticket) return;
+    if (line === null || done === null) return this.noAnswer();
+    const start = Date.now(), going = sendingTo(line, n.code);
+    if (going !== null) return this.follow(going, n, start, ticket);
+    const question = again ? null : this.doubt(n, done);
+    if (question !== null) {
+      this.pinned = true;
+      return this.settle({ kind: "again", question });
+    }
+    const reply = await this.tool("preparar_e_enviar_whatsapp", { cliente: n.code, marca: channelOf(n.system) });
+    if (!reply) {
+      // He was there a moment ago: he may have it and not have said so.
+      this.unsure.add(n.code);
+      if (this.work === ticket) this.say(this.unheard, false);
+      return;
+    }
+    // With a number it is in his line, whatever is said there of the one in front.
+    if (reply.id === null) {
+      if (this.work === ticket) this.say(reply.says || t("Jarvis could not do this."), false);
+      return;
+    }
+    await this.follow(reply.id, n, start, ticket);
+  }
+
+  private get unheard(): string {
+    return t("Jarvis stopped answering. Check the conversation in Ato before sending again.");
+  }
+
+  /** Why one more message to this client would be asked about first. */
+  private doubt(n: JarvisNotice, done: unknown): string | null {
+    const at = lastSent(done, codesOf(n, this.reading));
+    if (at !== null) {
+      const when = new Date(at).toLocaleString(language(),
+        { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      return t("A message already went to this client, %@. Send another?", when);
+    }
+    return this.unsure.has(n.code)
+      ? t("The last one may have gone out. Check the conversation in Ato. Send another?") : null;
+  }
+
+  /** To the end even with the card closed: what is sent leaves the list. */
+  private async follow(id: number, n: JarvisNotice, start: number, ticket: number) {
+    const fault = jobOf("enviar_whatsapp", n.code), lost: JarvisMessage = { state: "lost", words: "", stops: false };
+    this.ranHere.set(fault, Infinity);
+    if (this.work === ticket) this.message = { id, stopping: false };
+    let last = lost, heardAt = Date.now(), isAway = false;
+    for (;;) {
+      const now = parseMessage(await this.get("/api/whatsapp_job"), id);
+      if (now) {
+        last = now;
+        heardAt = Date.now();
+        if (now.state !== "waiting" && now.state !== "going") break;
+        if (this.work === ticket) this.showMessage(now);
+      } else if (Date.now() - heardAt > SILENCE_MS) {
+        last = lost;
+        isAway = true;
+        break;
+      }
+      await pause(STEPS_APART_MS);
+    }
+    // He notes a message the moment it leaves, whatever comes after.
+    if (last.state === "unsure" || last.state === "lost") {
+      const at = lastSent(await this.get("/api/feitos"), new Set([n.code]));
+      if (at !== null && at > start - 1000) last = { ...lost, state: "sent" };
+    }
+    const isOpen = this.work === ticket;
+    // Taken off his line, he has nothing more to say about it.
+    if (last.state === "lost" && !isAway && isOpen && this.message?.stopping) last = { ...lost, state: "stopped" };
+    // With the card closed, what went wrong comes as a notice of its own.
+    if (isOpen) this.ranHere.set(fault, Date.now());
+    else this.ranHere.delete(fault);
+    if (last.state === "unsure" || last.state === "lost") this.unsure.add(n.code);
+    else if (last.state === "sent") {
+      this.unsure.delete(n.code);
+      this.dismiss(n);
+      this.answered.add(n.id);
+    }
+    if (!isOpen) return;
+    this.message = null;
+    switch (last.state) {
+      case "sent": return this.say(last.words || t("Sent."), true);
+      case "stopped": return this.settle({ kind: "stopped", text: last.words || t("Stopped. Nothing was sent.") });
+      case "held":
+        return this.say(t("The message in front of this one failed, and Jarvis stopped there. This one was not sent."), false);
+      case "unsure": return this.say(last.words || this.unheard, false);
+      case "lost": return this.say(this.unheard, false);
+      default: return this.say(last.words || t("Jarvis could not do this."), false);
+    }
+  }
+
+  private showMessage(m: JarvisMessage) {
+    const stopping = this.message?.stopping === true;
+    const step = stopping ? t("Stopping") : m.state === "waiting" ? t("In line, after: %@", m.words) : m.words;
+    const stops = m.stops && !stopping, now = this.phase;
+    if (now.kind === "sending" && now.step === step && now.stops === stops) return;
+    this.phase = { kind: "sending", step, stops };
+    this.emit();
+  }
+
+  /** Until the button in Ato is pressed. From there on Jarvis says no, and the
+   *  card goes on telling how it went. */
+  async stopMessage() {
+    const m = this.message;
+    if (!m || this.phase.kind !== "sending" || !this.phase.stops) return;
+    m.stopping = true;
+    this.phase = { kind: "sending", step: t("Stopping"), stops: false };
+    this.emit();
+    if (await this.post("/api/whatsapp_job", { acao: "cancelar", id: m.id }) === null) m.stopping = false;
+  }
+
   // The mask. Its text is always read from Jarvis on the way to any of these,
   // and approving hands back the very text and id that were read: if another
   // draft took its place meanwhile, Jarvis refuses.
 
   readMask() {
-    const n = this.current;
+    const n = this.refreshCurrent();
     if (!n) return;
     void this.withMask(n).then((m) => {
       if (!m) return;
@@ -1040,8 +1309,11 @@ class JarvisStore {
   restoreSession() { this.runSimple("restaurar_sessoes", {}, t("Restoring the session")); }
 
   retryTask() {
-    const n = this.current;
-    if (n) this.runSimple(n.about, n.code === "" ? {} : { cliente: n.code }, t("Trying again"));
+    const n = this.refreshCurrent();
+    if (!n) return;
+    // An audit has a verdict to show, and its own way of being asked.
+    if (n.about === "auditoria_comercial" && n.code !== "") return void this.audit();
+    this.runSimple(n.about, n.code === "" ? {} : { cliente: n.code }, t("Trying again"));
   }
 
   openTab(tab: string) { this.runSimple("abrir_abas", { quais: [tab] }, t("Opening the tab")); }

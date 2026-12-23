@@ -131,6 +131,8 @@ pub struct Boot {
     layout: Layout,
     resting: Option<serde_json::Value>,
     settings: Settings,
+    /// Whether Jarvis is on this computer at all — jarvis.rs `allowed`.
+    jarvis: bool,
 }
 
 /// The copies are to be brought up to date: built, moved or destroyed to match
@@ -411,7 +413,12 @@ fn discard(app: &AppHandle, label: &str) {
 pub fn boot(label: &str, settings: Settings) -> Option<Boot> {
     let registry = REGISTRY.lock().unwrap();
     let copy = registry.copies.iter().find(|c| c.label == label)?;
-    Some(Boot { layout: copy.want.layout.clone(), resting: registry.resting.clone(), settings })
+    Some(Boot {
+        layout: copy.want.layout.clone(),
+        resting: registry.resting.clone(),
+        settings,
+        jarvis: crate::jarvis::allowed(),
+    })
 }
 
 /// A copy's page has something on screen, or nothing: its window is shown —

@@ -27,6 +27,16 @@ enum JarvisSamples {
             a.reasons = Array(a.reasons.prefix(scene == "failed" ? 2 : scene == "failed1" ? 1 : 4))
             store.preview(a)
         case "passed": store.preview(n(.audit, gym, "Toletus", "#49B47F"))
+        case "sending": store.preview(n(.audit, gym, "Toletus", "#49B47F"), phase: .sending("procurando o contato no Ato", stops: true))
+        case "again":
+            store.preview(n(.audit, gym, "Toletus", "#49B47F"),
+                          phase: .again(L("A message already went to this client, \("21/12, 09:14"). Send another?")), pinned: true)
+        case "sent": store.preview(n(.audit, gym, "Toletus", "#49B47F"), phase: .said("Enviada, senhor. O contato ficou com a equipe de exemplo.", good: true))
+        case "unsure":
+            store.preview(n(.audit, gym, "Toletus", "#49B47F"), phase: .said(
+                "Apertei Iniciar conversa e passei do prazo esperando a confirmação, senhor. NÃO SEI se saiu — confira a conversa antes de repetir.", good: false))
+        case "stopped":
+            store.preview(n(.audit, gym, "Toletus", "#49B47F"), phase: .stopped("Cancelei antes de enviar, senhor. A conversa ficou montada no Ato."))
         case "stage":
             var s = n(.stage, studio, "Aguardando despacho", "#9776C6"); s.detail = "Aguardando contato"
             store.preview(s)

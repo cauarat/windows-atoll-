@@ -14,6 +14,6 @@ if [ -z "${NODE_MAJOR:-}" ] || [ "$NODE_MAJOR" -lt 22 ]; then
   echo "  ! node 22+ not found — the TypeScript half of the Jarvis rules did NOT run."
   exit 1
 fi
-for half in rules board; do
+for half in rules board permit; do
   node --no-warnings --experimental-strip-types --import ./tests/extensionless.mjs "tests/jarvis-$half.ts"
 done

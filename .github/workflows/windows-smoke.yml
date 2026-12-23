@@ -552,44 +552,127 @@ jobs:
             }
             Note "$tag | the card came by itself: $came"
           }
-
-          # The controls of the walkthrough, over its scenes.
-          function Until-Calls([string]$tag, [string]$name, [double]$secs) {
-            $t0 = Get-Date
-            while (((Get-Date) - $t0).TotalSeconds -lt $secs) {
-              if (Calls $name) { Start-Sleep -Milliseconds 400; Shot $tag | Out-Null; Note "$tag shown after $([math]::Round(((Get-Date) - $t0).TotalSeconds, 1)) s" | Out-Host; return }
-              Start-Sleep -Milliseconds 250
+          # Whoever knocks where Jarvis lives, counted: the first line of what
+          # was asked, and an answer that says nothing.
+          Add-Type -TypeDefinition @'
+          using System; using System.Collections.Generic; using System.IO; using System.Net; using System.Net.Sockets; using System.Text; using System.Threading;
+          public static class Door {
+            static TcpListener ear; static readonly List<string> asked = new List<string>();
+            public static void Open() {
+              ear = new TcpListener(IPAddress.Loopback, 8420); ear.Start();
+              var t = new Thread(() => {
+                while (true) {
+                  TcpClient c; try { c = ear.AcceptTcpClient(); } catch { return; }
+                  try {
+                    c.ReceiveTimeout = 2000;
+                    var s = c.GetStream(); var b = new byte[2048]; int n = 0; try { n = s.Read(b, 0, b.Length); } catch { }
+                    var line = Encoding.ASCII.GetString(b, 0, n).Split('\n')[0].Trim();
+                    lock (asked) asked.Add(line == "" ? "(nothing said)" : line);
+                    var a = Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    s.Write(a, 0, a.Length); s.Flush();
+                  } catch { } finally { c.Close(); }
+                }
+              });
+              t.IsBackground = true; t.Start();
             }
-            Shot "$tag-WRONG" | Out-Null
-            Note "WRONG: $tag never called" | Out-Host
+            public static string[] Asked() { lock (asked) return asked.ToArray(); }
+            public static void Clear() { lock (asked) asked.Clear(); }
           }
+          '@
+          function Knocks([string]$tag) {
+            $all = @([Door]::Asked())
+            Note "$tag | asked of 127.0.0.1:8420: $($all.Count) $(($all | Select-Object -Unique) -join ' ; ')" | Out-Host
+          }
+          # Every element with the word in its name, whatever it is, on any of
+          # the app's windows.
+          function Named([string]$tag, [string]$word) {
+            $found = @()
+            foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) {
+              try {
+                foreach ($el in $AE::FromHandle($h).FindAll($Deep, [System.Windows.Automation.Condition]::TrueCondition)) {
+                  $n = $el.Current.Name
+                  if ($n -like "*$word*") { $found += "$($el.Current.ControlType.ProgrammaticName -replace 'ControlType\.', ''):$($n.Substring(0, [Math]::Min(60, $n.Length)))" }
+                }
+              } catch { }
+            }
+            Note "$tag | named *$word*: $($found.Count) $(($found | Select-Object -Unique) -join ' ; ')" | Out-Host
+            return $found.Count
+          }
+          # Any element, by name and optionally kind, brought into view.
+          function Reach([string]$name, [string]$kind) {
+            foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) {
+              try {
+                $cond = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $name)
+                foreach ($el in $AE::FromHandle($h).FindAll($Deep, $cond)) {
+                  if ($kind -and $el.Current.ControlType.ProgrammaticName -ne "ControlType.$kind") { continue }
+                  try { $el.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView(); Start-Sleep -Milliseconds 500 } catch { }
+                  if ($el.Current.BoundingRectangle.Width -gt 0) { return $el }
+                }
+              } catch { }
+            }
+            return $null
+          }
+          function Tap([string]$name, [string]$kind) {
+            $el = Reach $name $kind
+            if (-not $el) { Note "not found: $name ($kind)" | Out-Host; return $false }
+            $r = $el.Current.BoundingRectangle
+            Note "tap '$name' at $([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2))" | Out-Host
+            [Win]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+            Start-Sleep -Milliseconds 900
+            return $true
+          }
+          function Pane([string]$name) { Tap $name 'ListItem' }
+          function Sidebar([string]$tag) {
+            $rows = @()
+            $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
+            foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) { try { foreach ($el in $AE::FromHandle($h).FindAll($Deep, $cond)) { $rows += $el.Current.Name } } catch { } }
+            Note "$tag | rows of Settings: $($rows -join ', ')" | Out-Host
+          }
+          function Saved { Get-Content (Join-Path $cfg 'settings.json') -Raw | ConvertFrom-Json }
           function Differences([string]$tag, $a) {
-            $b = Get-Content (Join-Path $cfg 'settings.json') -Raw | ConvertFrom-Json
-            $n = 0
-            foreach ($p in $b.PSObject.Properties.Name) {
+            $b = Saved; $n = 0
+            foreach ($p in (@($a.PSObject.Properties.Name) + @($b.PSObject.Properties.Name) | Select-Object -Unique)) {
               $x = $a.$p | ConvertTo-Json -Compress -Depth 9; $y = $b.$p | ConvertTo-Json -Compress -Depth 9
               if ($x -ne $y) { $n++; Note "$tag | setting changed: $p | $x -> $y" | Out-Host }
             }
-            Note "$tag | settings changed: $n | clipboard: $(Get-Clipboard)" | Out-Host
+            Note "$tag | settings changed: $n" | Out-Host
           }
-          function Ask-Again {
-            OpenSettings
-            $opt = $null
-            foreach ($hw in [Hand]::Tops([uint32]$script:proc.Id)) {
-              try {
-                $cond = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, (U 'Ver as novidades desta vers\u00e3o'))
-                foreach ($el in $AE::FromHandle($hw).FindAll($Deep, $cond)) { if (-not $opt) { $opt = $el } }
-              } catch { }
+          # The walkthrough to its end, a photograph once each step was shown,
+          # and the title it carries.
+          function Whole-Tour([int]$n, [string[]]$steps) {
+            foreach ($step in $steps) {
+              $null = Watch "$n-$step" (U 'Pr\u00f3xima') 75
+              $null = Press (U 'Pr\u00f3xima'); Away
+              Start-Sleep -Milliseconds 700
+              $n++
             }
-            if (-not $opt) { Note 'WRONG: no option in Settings' | Out-Host; return }
-            try { $opt.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch { }
-            Start-Sleep -Seconds 1
-            $r = $opt.Current.BoundingRectangle
-            [Win]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
-            Start-Sleep -Seconds 2
-            Away
+            Start-Sleep -Seconds 3
+            Shot "$n-yours" | Out-Null
+            [Win]::Down(512, 14)
+            [Win]::Glide(512, 14, 700, 300)
+            [Win]::Glide(700, 300, 1015, 330)
+            Start-Sleep -Milliseconds 500
+            [Win]::Up()
+            Start-Sleep -Milliseconds 1500
+            Shot "$n-yours-shown" | Out-Null
+            $null = Press 'Concluir'; Away
+            Start-Sleep -Seconds 3
+            Shot "$($n + 1)-kept" | Out-Null
           }
-          $next = U 'Pr\u00f3xima'
+          function Expand-Island([string]$tag) {
+            $r = IslandRect
+            if ($r) { [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) }
+            Start-Sleep -Seconds 2
+            Shot $tag | Out-Null
+          }
+          function End-Of-Scene {
+            Copy-Item (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') $shots -ErrorAction SilentlyContinue
+            Get-ChildItem $shots | Format-Table Name, Length
+            $global:LASTEXITCODE = 0
+          }
+          $permit = Join-Path $cfg 'jarvis-on'
+          # Everybody's copy: no file, and somebody listening where he lives.
+          [Door]::Open()
           Fresh 'pt-BR' $true
           Launch ''
           Start-Sleep -Seconds 20
@@ -599,77 +682,81 @@ jobs:
           Launch ''
           $null = Wait-Look 'Me mostra' 30
           Start-Sleep -Seconds 9
-          Set-Clipboard -Value 'mine from before'
           Shot '10-card'
-          $null = Press (U 'Agora n\u00e3o')
-          Start-Sleep -Milliseconds 700; Away
-          Start-Sleep -Seconds 2
-          Shot '11-not-now'
-          $before = Get-Content (Join-Path $cfg 'settings.json') -Raw | ConvertFrom-Json
-
-          Ask-Again
-          Shot '12-asked-in-settings'
+          $before = Saved
           if (Press 'Me mostra' 10) {
             Away
-            Start-Sleep -Seconds 7
-            $null = Press 'Pausar'; Away
-            Start-Sleep -Milliseconds 800
-            Shot '20-paused'
-            Start-Sleep -Seconds 4
-            Shot '21-paused-later'
-            $null = Press 'Continuar'; Away
-            # The mouse in the way, and presses on what is being shown.
-            Start-Sleep -Seconds 2
-            foreach ($p in @(@(512, 14), @(512, 120), @(430, 200), @(900, 384))) { [Win]::Click($p[0], $p[1]); Start-Sleep -Milliseconds 120 }
-            Away
-            Until-Calls '22-notice-shown' $next 60
-            $null = Press 'Ver de novo'; Away
-            Start-Sleep -Seconds 4
-            Shot '23-again'
-            $null = Press $next; Away
-            Start-Sleep -Seconds 3
-            Shot '24-next-in-the-middle'
-            $null = Press 'Voltar'; Away
-            Start-Sleep -Seconds 4
-            Shot '25-back'
-            # Quickly through them, never waiting for one to be over.
-            foreach ($i in 1..9) { $null = Press $next 6; Away; Start-Sleep -Milliseconds 1300; Shot "26-quick-$i" }
-            Until-Calls '27-after-the-rush' $next 60
-            $null = Press 'Ver de novo'; Away
-            Start-Sleep -Seconds 13
-            Shot '28-in-the-middle'
-            $null = Press 'Pular tudo'; Away
-            Start-Sleep -Milliseconds 900
-            Shot '29-skipped-1'
-            Start-Sleep -Seconds 3
-            Shot '30-skipped-2'
-            Differences 'after Skip all' $before
-            Spots 'after Skip all'
+            Whole-Tour 11 @('ring-phrases', 'voice-text', 'files', 'loose-mascots', 'emoji', 'write', 'buttons', 'side', 'sides', 'escape')
+            Differences 'after the walkthrough' $before
+            Spots 'after the walkthrough'
           }
-          # The card of the island opens as it always did.
-          $r = IslandRect
-          if ($r) { [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) }
-          Start-Sleep -Seconds 2
-          Shot '31-opens-after'
-          Away; Start-Sleep -Seconds 4
-
-          # Closed in the middle of a scene: the next start is an ordinary one.
-          Ask-Again
-          if (Press 'Me mostra' 10) {
-            Away
-            Start-Sleep -Seconds 9
-            Shot '40-before-it-is-closed'
-          }
+          Knocks 'the whole walkthrough, no file'
           Quit
+          Fresh 'pt-BR' $true
           Launch ''
-          Start-Sleep -Seconds 14
-          Shot '41-next-start'
-          Differences 'after closing the app' $before
+          Start-Sleep -Seconds 12
+          Expand-Island '30-open'
+          $null = Named '30-open' 'Jarvis'
+          Away; Start-Sleep -Seconds 6
+          OpenSettings
+          Sidebar 'no file'
+          Shot '31-settings'
+          $null = Pane (U 'Ilha din\u00e2mica')
+          Shot '32-settings-island'
+          $null = Named '32-settings-island' 'Jarvis'
+          $null = Tap (U 'Adicionar um bot\u00e3o') ''
+          Shot '33-buttons-offered'
+          $null = Named '33-buttons-offered' 'Jarvis'
+          Knocks 'settings, no file'
           Quit
-          Copy-Item (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') $shots -ErrorAction SilentlyContinue
-          Select-String -Path (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') -Pattern 'tour' -ErrorAction SilentlyContinue | ForEach-Object { Note "log: $($_.Line)" }
-          Get-ChildItem $shots | Format-Table Name, Length
-          $global:LASTEXITCODE = 0
+
+          # Somebody who had it all switched on: the file, his switch off and
+          # on by hand, so the page itself keeps the yes. Then no file.
+          New-Item -ItemType File -Force $permit | Out-Null
+          Launch ''
+          Start-Sleep -Seconds 15
+          OpenSettings
+          $null = Pane 'Jarvis'
+          Start-Sleep -Seconds 1
+          Shot '40-with-the-file'
+          Knocks 'with the file (the door works)'
+          foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) {
+            try {
+              $all = $AE::FromHandle($h).FindAll($Deep, [System.Windows.Automation.Condition]::TrueCondition)
+              foreach ($el in $all) { if ($el.Current.ControlType.ProgrammaticName -match 'Button|CheckBox') { $p = $null; if ($el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { Note "switch '$($el.Current.Name)' $($p.Current.ToggleState)"; if (-not $script:sw) { $script:sw = $el } } } }
+            } catch { }
+          }
+          if ($script:sw) {
+            foreach ($i in 1, 2) {
+              $r = $script:sw.Current.BoundingRectangle
+              [Win]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep -Seconds 2
+              Shot "41-switched-$i"
+              $script:sw = $null
+              foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) { try { foreach ($el in $AE::FromHandle($h).FindAll($Deep, [System.Windows.Automation.Condition]::TrueCondition)) { $p = $null; if (-not $script:sw -and $el.Current.ControlType.ProgrammaticName -match 'Button|CheckBox' -and $el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $script:sw = $el } } } catch { } }
+              if (-not $script:sw) { break }
+            }
+          }
+          Start-Sleep -Seconds 4
+          Note "buttons kept in the settings: $((Saved).islandEdgeButtons | ConvertTo-Json -Compress)"
+          Quit
+          $db = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'fr.louisraille.coucou') -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*Local Storage*leveldb*' }
+          foreach ($f in $db) { try { $b = [System.IO.File]::ReadAllBytes($f.FullName); if ([Text.Encoding]::ASCII.GetString($b).Contains('jarvisEnabled')) { Note "the page keeps jarvisEnabled in $($f.Name)" } } catch { } }
+          Remove-Item $permit -Force
+          [Door]::Clear()
+          Launch ''
+          foreach ($i in 1..4) { Start-Sleep -Seconds 25; Shot "50-it-was-on-$($i * 25)s" }
+          Expand-Island '51-open'
+          $null = Named '51-open' 'Jarvis'
+          Away; Start-Sleep -Seconds 6
+          OpenSettings
+          Sidebar 'it was on, no file now'
+          $null = Pane (U 'Ilha din\u00e2mica')
+          Shot '52-settings-island'
+          $null = Named '52-settings-island' 'Jarvis'
+          Start-Sleep -Seconds 20
+          Knocks 'it was on, no file now, two and a half minutes'
+          Quit
+          End-Of-Scene
 
       - uses: actions/upload-artifact@v7
         if: always()

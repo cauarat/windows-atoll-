@@ -162,7 +162,7 @@ export class DragTour {
     if (!displays?.length) return false;
     let steps = tourSteps(WhatsNew.stories, {
       displays: island.tourCrosses ? displays.length : 1,
-      hasJarvis: Jarvis.enabled,
+      hasJarvis: Jarvis.allowed,
     });
     let scenes: typeof TourPlayer | null = null;
     if (steps.some(isScene)) {

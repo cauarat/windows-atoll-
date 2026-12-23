@@ -187,7 +187,7 @@ async function main() {
   const scene = new URLSearchParams(location.search).get("seed-jarvis");
   if (import.meta.env.DEV && !IS_TAURI && scene !== null) {
     void import("../dev/jarvis-samples").then((samples) => samples.fill(scene));
-  } else Jarvis.load();
+  } else Jarvis.load("island", boot?.jarvis ?? false);
 
   // The crash notice goes out with the first greeting, whenever that is.
   let recoveredNote = boot?.recovered ?? false;

@@ -370,7 +370,7 @@ export class TourPlayer {
     const on = new Set([...State.settings.activeIntegrations, ...PILLS]);
     const edge: Settings["islandEdgeButtons"] = [
       ...MESSAGE_PILLS.map((action) => ({ action, side: "left" as const })),
-      ...["integration_music", "agenda", "jarvis"].map((action) => ({ action, side: "right" as const })),
+      ...["integration_music", "agenda", ...(Jarvis.allowed ? ["jarvis"] : [])].map((action) => ({ action, side: "right" as const })),
     ];
     State.settings = {
       ...State.settings, activeIntegrations: [...on], agendaEnabled: true, islandEdgeButtons: edge,
@@ -439,6 +439,8 @@ export class TourPlayer {
   }
 
   private takeJarvis(): () => void {
+    // Not on this computer: there is nothing of his to take, or to show.
+    if (!Jarvis.allowed) return () => {};
     window.clearTimeout(J.poll);
     window.clearTimeout(J.advance);
     const back = keep(Jarvis, ["listeners", "onDue", "onCollapse", "taken", "poll", "advance"]);

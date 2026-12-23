@@ -15,8 +15,6 @@ async function main() {
   if (!root) return;
   // Passive: the live island already plays every sound once.
   Sound.setEnabled(false);
-  // Read, never asked: his mascot sleeps on this tab too while he is away.
-  Jarvis.load("settings");
   const replica = new Replica(root, (shown) => void Bridge.replicaShown(shown));
   let booted = false;
   let rest = { x: 0, y: 0 };
@@ -39,6 +37,8 @@ async function main() {
   // Not wanted any more: destroyed while it loaded.
   if (!boot) return;
   State.settings = { ...State.settings, ...boot.settings };
+  // Read, never asked: his mascot sleeps on this tab too while he is away.
+  Jarvis.load("settings", boot.jarvis);
   rest = boot.layout.rest;
   replica.boot(boot.layout, boot.resting ?? QUIET);
   booted = true;
