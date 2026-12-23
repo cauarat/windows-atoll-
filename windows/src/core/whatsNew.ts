@@ -7,15 +7,16 @@
 // clock can show it again for as long as this version is the one installed.
 //
 // The stories come from Rust with everything else boot says (whats_new.rs);
-// which version was answered is kept in localStorage, on this computer.
+// what was answered is kept in localStorage, on this computer.
 
-import { offers, storiesOf, type Story } from "./whatsNewRules";
+import { offers, settledAs, storiesOf, type Story } from "./whatsNewRules";
 
 const KEY = "whatsNewSettled";
 
 class WhatsNewStore {
   private version = "";
-  private stories: Story[] = [];
+  /** What this version has to show, in the order it is shown. */
+  stories: Story[] = [];
 
   /** The card is waiting for an answer: opening the island finds it. */
   awaiting = false;
@@ -43,7 +44,7 @@ class WhatsNewStore {
    *  Settings or the icon by the clock. */
   settle(): void {
     this.awaiting = false;
-    try { localStorage.setItem(KEY, this.version); } catch { /* private mode */ }
+    try { localStorage.setItem(KEY, settledAs(this.version, this.stories)); } catch { /* private mode */ }
   }
 }
 

@@ -553,167 +553,73 @@ jobs:
             Note "$tag | the card came by itself: $came"
           }
 
-          # A second display, which this machine does not have: the open-source
-          # virtual one, at fixed versions, checked before it is used.
-          $vdd = Join-Path $env:RUNNER_TEMP 'vdd'
-          New-Item -ItemType Directory -Force -Path $vdd, 'C:\VirtualDisplayDriver' | Out-Null
-          function Fetch([string]$url, [string]$sha, [string]$to) {
-            $zip = "$to.zip"
-            Invoke-WebRequest -UseBasicParsing $url -OutFile $zip
-            if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw "not what was expected: $url" }
-            Expand-Archive $zip $to -Force
-          }
-          try {
-            Fetch 'https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip' '9238068C6288E05445381E7BFB111D71E1A554D44F5F9293D5156D181C83C066' "$vdd\driver"
-            Fetch 'https://github.com/nefarius/nefcon/releases/download/v1.21.1/nefcon_v1.21.1.zip' '28292F4B1417484DB6AD23C47FFC18EA99D3DE3BDB3BBBE60C8ED11703A3780A' "$vdd\nefcon"
-            $xml = [System.IO.File]::ReadAllText("$vdd\driver\vdd_settings.xml")
-            $xml = $xml -replace '(?s)<resolutions>.*?</resolutions>', '<resolutions><resolution><width>1280</width><height>800</height><refresh_rate>60</refresh_rate></resolution></resolutions>'
-            $xml = $xml -replace '<g_refresh_rate>(90|120|144|165|240)</g_refresh_rate>', ''
-            $xml = $xml -replace '<D3D12SwapChain>true', '<D3D12SwapChain>false'
-            $xml = $xml -replace '<HardwareCursor>true', '<HardwareCursor>false'
-            [System.IO.File]::WriteAllText('C:\VirtualDisplayDriver\vdd_settings.xml', $xml)
-            $sig = Get-AuthenticodeSignature "$vdd\driver\MttVDD.cat"
-            Note "driver signed by $($sig.SignerCertificate.Subject) | $($sig.Status)"
-            foreach ($where in 'TrustedPublisher', 'Root') {
-              $store = New-Object System.Security.Cryptography.X509Certificates.X509Store($where, 'LocalMachine')
-              $store.Open('ReadWrite'); $store.Add($sig.SignerCertificate); $store.Close()
+          # The whole walkthrough, once, on one display: a photograph every so
+          # often while a step plays and one once all of it has been shown.
+          function Watch([string]$tag, [string]$name, [double]$secs) {
+            $t0 = Get-Date; $next = 1.5
+            while (((Get-Date) - $t0).TotalSeconds -lt $secs) {
+              $s = ((Get-Date) - $t0).TotalSeconds
+              if (Calls $name) {
+                Start-Sleep -Milliseconds 500
+                Shot "$tag-shown" | Out-Null
+                Note "$tag shown after $([math]::Round($s, 1)) s" | Out-Host
+                return $true
+              }
+              if ($s -ge $next) { Shot ('{0}-{1:00}s' -f $tag, $s) | Out-Null; $next = $s + 2 }
+              Start-Sleep -Milliseconds 250
             }
-            & "$vdd\nefcon\x64\nefconc.exe" --create-device-node --hardware-id 'Root\MttVDD' --class-name Display --class-guid '4d36e968-e325-11ce-bfc1-08002be10318'
-            & pnputil /add-driver "$vdd\driver\MttVDD.inf" /install
-            Start-Sleep -Seconds 8
-          } catch { Note "display: $_" }
-          Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Format-Table Status, Problem, FriendlyName, InstanceId -AutoSize | Out-String -Width 200
-          function Displays {
-            Add-Type -TypeDefinition @'
-          using System; using System.Collections.Generic; using System.Runtime.InteropServices;
-          public static class Mon {
-            delegate bool P(IntPtr m, IntPtr dc, ref R r, IntPtr d);
-            [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, Ri, B; }
-            [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, P p, IntPtr d);
-            public static List<int[]> All() {
-              var l = new List<int[]>();
-              EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr m, IntPtr dc, ref R r, IntPtr d) => { l.Add(new[] { r.L, r.T, r.Ri, r.B }); return true; }, IntPtr.Zero);
-              return l;
-            }
+            Shot "$tag-WRONG" | Out-Null
+            Note "WRONG: $tag never called within $secs s" | Out-Host
+            return $false
           }
-          '@ -ErrorAction SilentlyContinue
-            return ,([Mon]::All())
-          }
-          $all = Displays
-          if ($all.Count -lt 2) { & DisplaySwitch.exe /extend; Start-Sleep -Seconds 6; $all = Displays }
-          foreach ($m in $all) { Note "display $($m -join ',')" }
-          # The whole desk in one photograph, whatever the number of displays.
-          function Shot([string]$name) {
-            [Trace]::Mark("shot $name")
-            $v = [Hand]::Desk()
-            $bmp = New-Object System.Drawing.Bitmap $v[2], $v[3]
-            $g = [System.Drawing.Graphics]::FromImage($bmp)
-            $g.CopyFromScreen($v[0], $v[1], 0, 0, (New-Object System.Drawing.Size $v[2], $v[3]))
-            $bmp.Save((Join-Path $shots "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
-            $g.Dispose(); $bmp.Dispose()
-            "shot $name"
-          }
-          Shot '00-the-desk'
-          if ($all.Count -lt 2) { Note 'WRONG: still one display'; exit 0 }
-          $two = $all | Where-Object { $_[0] -ne 0 -or $_[1] -ne 0 } | Select-Object -First 1
-          $cx = [int](($two[0] + $two[2]) / 2); $cy = [int](($two[1] + $two[3]) / 2)
-
-          # Somebody who has just installed it: the welcome skipped, no card, and
-          # the option in Settings all the same.
-          $script:quiet = $true
-          Fresh 'pt-BR' $false
-          Launch ''
-          Start-Sleep -Seconds 12
-          Shot '60-welcome'
-          $null = Press 'Pular' 10
-          Away
-          foreach ($i in 1..6) { Start-Sleep -Seconds 3; Shot "61-new-$i" }
-          OpenSettings
-          $opt = $null
-          foreach ($hw in [Hand]::Tops([uint32]$script:proc.Id)) {
-            try {
-              $cond = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, (U 'Ver as novidades desta vers\u00e3o'))
-              foreach ($el in $AE::FromHandle($hw).FindAll($Deep, $cond)) { if (-not $opt) { $opt = $el } }
-            } catch { }
-          }
-          Note "new install: the option is on the page of Settings: $([bool]$opt)"
-          if ($opt) {
-            try { $opt.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch { Note "scroll: $_" }
-            Start-Sleep -Seconds 1
-            Shot '62-the-option'
-            $r = $opt.Current.BoundingRectangle
-            [Win]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
-            Start-Sleep -Seconds 2
-            Shot '63-asked-for'
-          }
-          Quit
+          $clip = 'before the walkthrough'
           Fresh 'pt-BR' $true
           Launch ''
-          Start-Sleep -Seconds 12
-
-          # Carried by the empty middle of the open card's header, for real.
-          function Hold {
-            $r = IslandRect
-            if (-not $r) { Note 'no island' | Out-Host; return $null }
-            [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2))
-            Start-Sleep -Seconds 2
-            $c = FindButton 'Fechar'
-            if (-not $c) { Note 'no Fechar on the open card' | Out-Host; return $null }
-            $x = [int]($c[0] - 295); $y = [int]$c[1]
-            Note "header at $x,$y" | Out-Host
-            [Win]::Down($x, $y)
-            [Hand]::Glide($x, $y, $x - 14, $y + 6, 8)
-            Start-Sleep -Milliseconds 900
-            return @(($x - 14), ($y + 6))
-          }
-          function State-Now([string]$tag) {
-            Spots $tag
-            foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) { $d = [Win]::Describe($h); if ($d -like '*Coucou*' -or $d -like '*eplica*' -or $d -like '*side*') { Note "  $d" } }
-          }
-          function Drop-On-Top {
-            $p = Hold
-            if (-not $p) { return $false }
-            [Hand]::Glide($p[0], $p[1], 600, 300, 25)
-            [Hand]::Glide(600, 300, 512, 4, 25)
-            Start-Sleep -Milliseconds 400
+          Start-Sleep -Seconds 20
+          Quit
+          [Win]::MinimizeConsoles(); Away
+          Forget
+          Launch ''
+          $null = Wait-Look 'Me mostra' 30
+          Start-Sleep -Seconds 9
+          Set-Clipboard -Value $clip
+          $before = Get-Content (Join-Path $cfg 'settings.json') -Raw
+          Shot '10-card'
+          if (Press 'Me mostra' 10) {
+            Away
+            $n = 11
+            foreach ($step in 'jarvis-notice', 'jarvis-day', 'client-stage', 'ring-phrases', 'jarvis-panel', 'voice-text', 'files', 'loose-mascots', 'emoji', 'write', 'buttons', 'side', 'sides', 'escape') {
+              $null = Watch "$n-$step" (U 'Pr\u00f3xima') 75
+              $null = Press (U 'Pr\u00f3xima'); Away
+              Start-Sleep -Milliseconds 700
+              $n++
+            }
+            Note "clipboard after the scenes: $(Get-Clipboard)"
+            Start-Sleep -Seconds 3
+            Shot '25-yours'
+            [Win]::Down(512, 14)
+            [Win]::Glide(512, 14, 700, 300)
+            [Win]::Glide(700, 300, 1015, 330)
+            Start-Sleep -Milliseconds 500
             [Win]::Up()
-            Start-Sleep -Seconds 2
-            return $true
-          }
-          # The map: "All" on it, then one display taken off by its picture.
-          if (Drop-On-Top) {
-            Shot '70-map'
-            [Win]::Click(592, 90)
-            Start-Sleep -Milliseconds 700
-            Shot '71-map-all'
-            Start-Sleep -Seconds 1
-            State-Now 'after All on the map'
-          }
-          Away; Start-Sleep -Seconds 6
-          Shot '72-on-both'
-          # The right click: "Only on this display".
-          [Win]::SetCursorPos(512, 16) | Out-Null
-          Start-Sleep -Milliseconds 900
-          [Hand]::Right()
-          Start-Sleep -Milliseconds 900
-          Shot '73-menu'
-          [Win]::Click(575, 115)
-          Start-Sleep -Seconds 1
-          Away; Start-Sleep -Seconds 6
-          Shot '74-only-here'
-          State-Now 'after Only on this display'
-          # The other display put back by its picture on the map.
-          if (Drop-On-Top) {
-            Shot '75-map'
-            [Win]::Click(505, 90)
-            Start-Sleep -Milliseconds 700
-            Shot '76-map-picture'
-            Away; Start-Sleep -Seconds 6
-            Shot '77-back-on-both'
-            State-Now 'after the picture of the other display'
+            Start-Sleep -Milliseconds 1200
+            Shot '26-yours-done'
+            Start-Sleep -Milliseconds 1200
+            Shot '27-yours-done'
+            $null = Press 'Concluir'; Away
+            Start-Sleep -Seconds 3
+            Shot '28-kept'
+            Spots 'after finishing'
+            $now = Get-Content (Join-Path $cfg 'settings.json') -Raw
+            $a = $before | ConvertFrom-Json; $b = $now | ConvertFrom-Json
+            foreach ($p in $b.PSObject.Properties.Name) {
+              $x = $a.$p | ConvertTo-Json -Compress -Depth 9; $y = $b.$p | ConvertTo-Json -Compress -Depth 9
+              if ($x -ne $y) { Note "setting changed: $p | $x -> $y" }
+            }
           }
           Quit
           Copy-Item (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') $shots -ErrorAction SilentlyContinue
+          Select-String -Path (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') -Pattern 'tour' -ErrorAction SilentlyContinue | ForEach-Object { Note "log: $($_.Line)" }
           Get-ChildItem $shots | Format-Table Name, Length
           $global:LASTEXITCODE = 0
 

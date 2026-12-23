@@ -12,23 +12,31 @@
 // Nothing it does is stored: the island moves on a surface Rust makes of its
 // window, and goes back to where it was at the end. What is stored is a place
 // the user put it themselves, and only the last word on that counts.
+//
+// The other things a version brought are told the same way, before it:
+// scenes on the island's own cards, played by src/tour/player.ts, which is
+// only loaded when there is one to play. This one turns the pages.
 
 import { METRICS, RULES_PC, dropPosition, isDock, isFree, parseDock, type Point, type Rect } from "../core/anchor";
 import type { AttachedDisplay } from "../core/bridge";
 import { Bridge } from "../core/bridge";
 import {
-  CAPTION, TOP, WAITS_FOR_NEXT, beatsOf, doneWords, lengthOf, makeStage, pathAt, pointOf, secondsOf, startOf, stepsFor, wordsOf,
-  type Beat, type DeskDisplay, type Stage, type Step,
+  CAPTION, TOP, WAITS_FOR_NEXT, beatsOf, doneWords, lengthOf, makeStage, pathAt, pointOf, secondsOf, startOf, wordsOf,
+  type Beat, type DeskDisplay, type Stage,
 } from "../core/dragTour";
+import { NEARLY, SCENES, isScene, linesOf, tourSteps, type TourStep } from "../core/fullTour";
 import { t } from "../core/i18n";
+import { Jarvis } from "../core/jarvisStore";
 import { Sound } from "../core/sound";
 import { State } from "../core/state";
+import { WhatsNew } from "../core/whatsNew";
 import type { CaptionButton, CaptionState } from "../aside/caption";
+import type { SceneIsland, TourPlayer } from "../tour/player";
 import type { TourLight, TourStage } from "./tourStage";
 
 /** What the walkthrough asks of the island. Points are in physical pixels, the
  *  one space every display shares. */
-export interface TourIsland {
+export interface TourIsland extends SceneIsland {
   tour: DragTour | null;
   readonly tourMayStart: boolean;
   /** Whether the island can be taken from one display to the next in one go. */
@@ -42,7 +50,6 @@ export interface TourIsland {
   leaveStage(): void;
   /** Every frame it is on the stage: nothing folds it away or opens it. */
   tourKeep(look: Point | null): void;
-  tourPlace(key: string, position: string): Promise<void>;
   tourPress(at: Point): void;
   tourMove(at: Point, key: string): void;
   tourOption(down: boolean): void;
@@ -50,9 +57,6 @@ export interface TourIsland {
   tourEscape(): Promise<void>;
   /** Everything back at once, with no flight. */
   tourGiveUp(): void;
-  readonly tourSpot: { key: string; position: string };
-  /** On the stage and at rest. */
-  readonly tourIsStill: boolean;
   /** On its way somewhere: nothing can be asked of it yet. */
   readonly tourIsFlying: boolean;
   /** In a real hand. */
@@ -86,11 +90,12 @@ const REACH = 0.12;
 /** Walked away from: not left standing over the screen all day. */
 const IDLE = 90;
 const IDLE_PAUSED = 180;
+/** How many times a scene is played before it owns up to not coming out whole. */
+const TRIES = 3;
 
 export class DragTour {
   phase: Phase = "placing";
-  step: Step;
-  readonly steps: Step[];
+  step: TourStep;
   /** The island is on the stage, and its window with it. */
   holdsStage = true;
 
@@ -126,6 +131,11 @@ export class DragTour {
   /** They put it somewhere themselves, and nothing has moved it since. */
   private kept = false;
 
+  private readonly player: TourPlayer | null;
+  /** Which go at this scene it is, and whether the last one failed too. */
+  private tries = 1;
+  private fell = false;
+
   private constructor(
     private readonly island: TourIsland,
     private readonly displays: AttachedDisplay[],
@@ -133,10 +143,15 @@ export class DragTour {
     /** Where it was, which it goes back to. */
     private readonly origin: string,
     private readonly stage: Stage,
+    readonly steps: readonly TourStep[],
+    scenes: typeof TourPlayer | null,
   ) {
-    this.steps = stepsFor(island.tourCrosses ? displays.length : 1);
-    this.step = this.steps[0]!;
+    this.step = steps[0]!;
     this.pointer = this.at("rest");
+    const { frame: f, work } = stage.home;
+    this.player = scenes && new scenes(island, {
+      key: home.key, w: f.w, h: f.h, work: { ...work, x: work.x - f.x, y: work.y - f.y }, captionTop: stage.captionTop - f.y,
+    }, () => this.tell());
   }
 
   /** Begins on the display the island is on. Does nothing while a card has
@@ -144,11 +159,27 @@ export class DragTour {
   static async start(island: TourIsland): Promise<boolean> {
     if (island.tour || !island.tourMayStart) return false;
     const displays = await island.tourDisplays();
-    if (!displays?.length || island.tour || !island.tourMayStart) return false;
+    if (!displays?.length) return false;
+    let steps = tourSteps(WhatsNew.stories, {
+      displays: island.tourCrosses ? displays.length : 1,
+      hasJarvis: Jarvis.enabled, hasRing: State.settings.appRing.enabled,
+    });
+    let scenes: typeof TourPlayer | null = null;
+    if (steps.some(isScene)) {
+      try {
+        scenes = (await import("../tour/player")).TourPlayer;
+      } catch (err) {
+        void Bridge.log(`tour: its scenes did not load: ${String(err)}`);
+        steps = steps.filter((step) => !isScene(step));
+      }
+    }
+    if (!steps.length || island.tour || !island.tourMayStart) return false;
     const origin = island.tourSpot.position;
+    Sound.hushed = true;
     const key = await island.takeStage();
-    if (key == null) return false;
     const home = displays.find((d) => d.key === key);
+    if (key == null || !home) Sound.hushed = false;
+    if (key == null) return false;
     if (!home) {
       island.leaveStage();
       return false;
@@ -160,16 +191,31 @@ export class DragTour {
       return { frame: on(d.physical, 1 / home.scale), work: on(d.work, unit), unit };
     };
     const stage = makeStage(desk(home), displays.filter((d) => d !== home).map(desk));
-    const tour = new DragTour(island, displays, home, origin, stage);
+    const tour = new DragTour(island, displays, home, origin, stage, steps, scenes);
     island.tour = tour;
     tour.go(tour.step);
     requestAnimationFrame(tour.tick);
     return true;
   }
 
+  /** All of the step has been seen: it waits for the user. */
+  private get waits(): boolean {
+    return this.phase === "shown" || this.phase === "waiting" || this.phase === "done";
+  }
+
   /** Whether a real press may take the island: not while it is being shown around. */
   get takes(): boolean {
-    return this.phase === "shown" || this.phase === "waiting" || this.phase === "done";
+    return this.waits && !this.inScene;
+  }
+
+  /** A scene is on, and what is on the island is made up. */
+  get inScene(): boolean {
+    return this.player != null && this.player.state !== "off";
+  }
+
+  /** What it draws beside the island, on the surface. */
+  get sceneDrawn(): Rect | null {
+    return this.player?.drawn ?? null;
   }
 
   // ── The buttons ────────────────────────────────────────────────────────────
@@ -188,22 +234,26 @@ export class DragTour {
       if (back) this.go(back);
     } else if (this.phase === "playing" || this.phase === "placing") {
       this.paused = !this.paused;
+      if (this.inScene) this.player!.hold(this.paused);
       this.tell(this.paused ? this.fraction : null);
     } else if (this.phase === "shown") this.go(this.step);
     // From the end it is the whole of it again.
     else if (this.phase === "done") this.go(this.steps[0]!);
   }
 
-  private go(step: Step) {
+  private go(step: TourStep, tries = 1) {
     if (!this.holdsStage) {
       void this.again(step);
       return;
     }
+    this.player?.leave();
     this.step = step;
+    this.tries = tries;
+    this.fell = false;
     this.phase = "placing";
     this.paused = false;
     this.says = false;
-    this.beats = beatsOf(step);
+    this.beats = isScene(step) ? [] : beatsOf(step);
     this.beat = 0;
     this.begun = false;
     this.pressing = false;
@@ -219,7 +269,7 @@ export class DragTour {
   }
 
   /** From the end, once the island has its own window back. */
-  private async again(step: Step) {
+  private async again(step: TourStep) {
     if (!this.island.tourMayStart) return;
     this.phase = "placing";
     const key = await this.island.takeStage();
@@ -243,6 +293,7 @@ export class DragTour {
     this.placed = false;
     this.stillFor = 0;
     this.pressing = false;
+    this.player?.leave();
     this.island.tourCaption(null, null);
     this.island.tourStage.fade();
     this.island.tourLight.set(false);
@@ -264,6 +315,8 @@ export class DragTour {
     island.tourCaption(null, null);
     island.tourStage.fade();
     island.tourLight.set(false);
+    this.player?.end();
+    Sound.hushed = false;
     island.tour = null;
     if (!this.kept) this.putBack();
     if (givenUp) island.tourGiveUp();
@@ -340,6 +393,7 @@ export class DragTour {
     const { island } = this;
     this.stillFor = island.tourIsStill ? this.stillFor + dt : 0;
     const shows = this.phase === "playing" || this.phase === "placing";
+    this.player?.frame(dt, this.paused);
     if (this.holdsStage) island.tourKeep(shows ? this.physical(this.pointer) : null);
     if (shows && !this.paused) {
       this.idleFor = 0;
@@ -384,6 +438,19 @@ export class DragTour {
       this.placed = false;
       return;
     }
+    if (isScene(this.step)) {
+      const { frame } = this.stage.home;
+      this.phase = "playing";
+      this.player!.enter(this.step, { x: this.pointer.x - frame.x, y: this.pointer.y - frame.y });
+      this.tell();
+      return;
+    }
+    if (this.player?.up) {
+      // Folded over the last scene: what is on it is the user's again.
+      this.player.end();
+      this.stillFor = 0;
+      return;
+    }
     if (this.step === "yours") {
       this.phase = "waiting";
       island.tourLight.set(true);
@@ -399,7 +466,7 @@ export class DragTour {
   }
 
   private startPosition(): string {
-    if (startOf(this.step) === "top") return TOP;
+    if (isScene(this.step) || startOf(this.step) === "top") return TOP;
     const spot = this.island.tourSpot;
     if (spot.key === this.home.key && parseDock(spot.position)?.side === "right") return spot.position;
     const { frame, work } = this.stage.home;
@@ -409,16 +476,37 @@ export class DragTour {
                         { x: work.x - frame.x, y: work.y - frame.y, w: work.w, h: work.h }, METRICS, RULES_PC);
   }
 
+  /** The player tells the scene, and this follows its hand. */
+  private perform(player: TourPlayer) {
+    const { frame } = this.stage.home;
+    this.pointer = { x: player.at.x + frame.x, y: player.at.y + frame.y };
+    this.pressing = player.pressed;
+    this.fraction = player.fraction;
+    if (player.state === "playing") return;
+    this.fell = player.state === "missing";
+    if (this.fell) void Bridge.log(`tour: ${this.step}, go ${this.tries}: ${player.missed}`);
+    if (this.fell && this.tries < TRIES) this.go(this.step, this.tries + 1);
+    else this.shown();
+  }
+
+  private shown() {
+    this.phase = "shown";
+    this.since = 0;
+    this.pressing = false;
+    this.fraction = 1;
+    this.island.tourStage.pointerVisible(false);
+    this.island.tourStage.key(null);
+    this.tell();
+  }
+
   private play(dt: number) {
+    if (this.inScene) {
+      this.perform(this.player!);
+      return;
+    }
     const b = this.beats[this.beat];
     if (!b) {
-      this.phase = "shown";
-      this.since = 0;
-      this.pressing = false;
-      this.fraction = 1;
-      this.island.tourStage.pointerVisible(false);
-      this.island.tourStage.key(null);
-      this.tell();
+      this.shown();
       return;
     }
     if (!this.begun) {
@@ -464,7 +552,7 @@ export class DragTour {
 
   private share(beat: number, more: number): number {
     const before = this.beats.slice(0, beat).reduce((sum, x) => sum + x.seconds, 0);
-    return Math.min(1, (before + more) / lengthOf(this.step));
+    return isScene(this.step) ? 0 : Math.min(1, (before + more) / lengthOf(this.step));
   }
 
   /** The island is where the user put it. Its window is its own again as it
@@ -503,8 +591,11 @@ export class DragTour {
       return;
     }
     if (this.stillFor <= 0.1) return;
-    if (this.isAt(this.origin)) this.close();
-    else this.placed = false;
+    if (!this.isAt(this.origin)) this.placed = false;
+    else if (this.player?.up) {
+      this.player.end();
+      this.stillFor = 0;
+    } else this.close();
   }
 
   // ── The desk ───────────────────────────────────────────────────────────────
@@ -529,26 +620,42 @@ export class DragTour {
 
   // ── The words ──────────────────────────────────────────────────────────────
 
+  private words(): { title: string; text: string } {
+    if (!isScene(this.step)) {
+      const { title, text, later } = wordsOf(this.step);
+      return { title, text: this.says && later ? later : text };
+    }
+    const { title, lines } = linesOf(this.step, State.settings.appRing.middleButton);
+    return {
+      title,
+      text: this.fell && this.phase === "shown" ? t("This step didn't come up whole. Click the arrow to see it again.")
+        : lines[this.inScene ? this.player!.line : 0] ?? "",
+    };
+  }
+
   /** Tells the words where the step has got to. `held`: the bar stops there;
    *  with nothing, it goes on to the end of the beat under way. */
   private tell(held: number | null = null) {
     const { frame } = this.stage.home;
     const w = Math.min(CAPTION.w, frame.w - 40);
     const i = this.steps.indexOf(this.step);
-    const words = this.phase === "done" ? doneWords() : wordsOf(this.step);
+    const words = this.phase === "done" ? doneWords() : this.words();
+    const scene = isScene(this.step) && this.phase === "playing" && !this.paused ? SCENES[this.step] : null;
     const b = this.phase === "playing" && this.begun && !this.paused ? this.beats[this.beat] : undefined;
     const state: CaptionState = {
       title: words.title,
-      text: this.says && words.later ? words.later : words.text,
+      text: words.text,
       steps: this.steps.length,
       index: i,
-      to: held ?? (b ? this.share(this.beat, b.seconds) : this.fraction),
-      ms: held == null && b ? Math.round((this.duration - this.elapsed) * 1000) : 0,
+      // A scene isn't over before all of it has been seen, however long that takes.
+      to: held ?? (scene ? NEARLY : b ? this.share(this.beat, b.seconds) : this.fraction),
+      ms: held != null ? 0 : scene ? Math.round(Math.max(0, NEARLY - this.player!.fraction) * scene.seconds * 1000)
+        : b ? Math.round((this.duration - this.elapsed) * 1000) : 0,
       first: i === 0,
       last: i === this.steps.length - 1,
       hold: this.phase === "shown" || this.phase === "done" ? "again"
         : this.step === "yours" ? null : this.paused ? "play" : "pause",
-      calls: this.takes,
+      calls: this.waits,
       lit: this.island.tourLight.lit,
       labels: {
         back: t("Back"), pause: t("Pause"), play: t("Continue"), again: t("Watch again"),

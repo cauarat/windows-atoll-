@@ -19,6 +19,7 @@ import { Agenda } from "./island/agenda";
 import { Hydration } from "./core/hydrationStore";
 import { Updates } from "./core/updates";
 import { WhatsNew } from "./core/whatsNew";
+import { Guard } from "./core/tourGuard";
 import { Jarvis } from "./core/jarvisStore";
 import { resolve, setLanguage } from "./core/i18n";
 
@@ -146,29 +147,30 @@ async function main() {
 
   // A meeting is about to start: open on the Agenda with it marked. The sound
   // plays even when the island will not open, so the heads-up is never silent.
-  Agenda.onDue = () => {
+  // This and the next two wait while the walkthrough shows a made-up day.
+  Agenda.onDue = () => Guard.later(() => {
     Sound.play("approval");
     island.alert("agenda");
-  };
+  });
   // `?seed-agenda` in a plain browser fills the tab with meetings around now.
   if (!IS_TAURI && new URLSearchParams(location.search).has("seed-agenda")) Agenda.seedForPreview();
   else Agenda.settingsChanged();
 
   // Time for water: open on the reminder. The store has already held it back
   // for a focus timer or an approval, and `alert` waits out the greeting.
-  Hydration.onDue = () => {
+  Hydration.onDue = () => Guard.later(() => {
     Sound.play("blip");
     island.alert("sip");
-  };
+  });
   Hydration.load();
 
   // A new version is out: open on the card that offers it, once per version.
   // Rust's hourly check is what finds it; this only listens.
   Updates.current = boot?.version ?? "";
-  Updates.onOffered = () => {
+  Updates.onOffered = () => Guard.later(() => {
     Sound.play("proud");
     island.alert("update");
-  };
+  });
   void Updates.load();
 
   // What this version brought, to be offered once and shown whenever asked for.

@@ -13,7 +13,10 @@ use tauri::{AppHandle, Emitter};
 const TABLE: &str = include_str!("../../../shared/whats-new.json");
 
 /// The stories this app knows how to tell — `STORIES` in core/whatsNewRules.ts.
-const KNOWN: [&str; 1] = ["drag"];
+const KNOWN: [&str; 12] = [
+    "jarvis-notice", "jarvis-day", "client-stage", "ring-phrases", "jarvis-panel", "voice-text", "files",
+    "loose-mascots", "emoji", "write", "buttons", "drag",
+];
 
 /// The version whose news is shown. `NOTCHY_NEWS_VERSION` pretends to be
 /// another, as on the Mac: the way to look at one with nothing to show.

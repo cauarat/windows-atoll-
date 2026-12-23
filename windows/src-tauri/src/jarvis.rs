@@ -19,9 +19,9 @@ const POST_TIMEOUT: Duration = Duration::from_secs(60);
 const GET_TIMEOUT: Duration = Duration::from_secs(25);
 
 /// The questions the notices are made of, and nothing else of Jarvis's.
-const READS: [&str; 7] = [
+const READS: [&str; 8] = [
     "/api/graph", "/api/novos", "/api/erros", "/api/mascaras", "/api/acompanhamentos", "/api/assinatura",
-    "/api/automacoes",
+    "/api/automacoes", "/api/rastreio",
 ];
 /// What a button on a card, or the switch in Settings, may ask him to do.
 const WRITES: [&str; 3] = ["/api/tool", "/api/abrir_ficha", "/api/automacoes"];

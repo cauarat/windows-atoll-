@@ -41,7 +41,8 @@ final class WhatsNew: ObservableObject {
     /// Answered, either way, or never needed. It takes nothing away from the
     /// menu bar or Settings.
     func settle() {
-        UserDefaults.standard.set(version, forKey: Self.key)
+        UserDefaults.standard.set(
+            WhatsNewRules.settled(version, WhatsNewRules.stories(of: version, in: table)), forKey: Self.key)
         awaiting = false
     }
 }

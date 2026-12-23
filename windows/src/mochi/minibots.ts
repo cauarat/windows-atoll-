@@ -39,7 +39,7 @@ const live = new Map<HTMLCanvasElement, MiniBot>();
 export function createMiniBot(
   task: AgentTask,
   bodySize: number,
-  opts: { dancing?: () => boolean; water?: () => number | null } = {},
+  opts: { dancing?: () => boolean; water?: () => number | null; eyeTrim?: number } = {},
 ): HTMLElement {
   const slot = document.createElement("span");
   slot.className = "mini";
@@ -57,6 +57,7 @@ export function createMiniBot(
 
   const engine = new BotEngine();
   engine.isMini = true;
+  engine.eyeTrim = opts.eyeTrim ?? 1;
   // Asleep when the pill is not in use and has nothing to say, faded when its
   // service cannot be reached (core/pillPresence.ts) — from the first frame,
   // and again every tick, so every place a mini mascot is drawn sleeps together.

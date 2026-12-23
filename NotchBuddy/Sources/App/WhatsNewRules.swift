@@ -24,10 +24,25 @@ enum WhatsNewRules {
         json.flatMap { try? JSONDecoder().decode([String: [String]].self, from: $0) } ?? [:]
     }
 
+    /// An answer, as it is kept: the version, and what it had to show by then.
+    static func settled(_ version: String, _ stories: [Story]) -> String {
+        "\(version) \(stories.map(\.rawValue).joined(separator: ","))"
+    }
+
+    /// What was already answered for `version`. Before the list was kept with
+    /// it, the version alone was, and `drag` was all there was to answer.
+    static func answered(_ version: String, settled: String?) -> [String] {
+        let parts = (settled ?? "").split(separator: " ", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard parts.first == version else { return [] }
+        return parts.count < 2 ? [Story.drag.rawValue] : parts[1].split(separator: ",").map(String.init)
+    }
+
     /// Whether Notchy brings the card himself on this launch: once for each
-    /// version with something to show. `settled` is the last version answered,
-    /// or met on a first launch, when all of it is new anyway.
+    /// version with something to show, and again if that version has come to
+    /// show more. `settled` is the last answer, or what a first launch met,
+    /// when all of it is new anyway.
     static func offers(_ version: String, settled: String?, in table: [String: [String]]) -> Bool {
-        settled != version && !stories(of: version, in: table).isEmpty
+        let known = answered(version, settled: settled)
+        return stories(of: version, in: table).contains { !known.contains($0.rawValue) }
     }
 }

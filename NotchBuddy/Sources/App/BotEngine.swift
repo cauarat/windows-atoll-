@@ -169,6 +169,10 @@ final class BotEngine: ObservableObject {
     @MainActor static weak var onIsland: BotEngine?
 
     var isMini: Bool = false
+    /// Takes a mini's eyes back down where he is not that small. The 1.9 they
+    /// are drawn at is for the bar's 12 points, and on the docked tab, three
+    /// times that, they were most of his face (`IslandTabLayout.eyeTrim`).
+    var eyeTrim: CGFloat = 1
     var bodyColor: CGColor? = nil    // override for mini bots
     /// Who this Mochi is: what it wears and what kind of eyes it has.
     ///
@@ -1638,7 +1642,7 @@ final class BotEngine: ObservableObject {
             // Sunglasses at 1.9× would merge into one blob on a 12 pt pill.
             // A socketed body's pupils have to fill their eyeballs; everything
             // else keeps the eyes its chosen kind comes with.
-            let eyeMult: CGFloat = (isMini ? (lens == nil ? 1.9 : 1.3) : 1.0)
+            let eyeMult: CGFloat = (isMini ? (lens == nil ? 1.9 : 1.3) : 1.0) * eyeTrim
                                  * (lens == nil ? (shapeGeometry?.eyeScale ?? 1) : 1)
             let ew = R * MochiConst.eyeW * es * eyeMult
             let eh = R * MochiConst.eyeH * es * eyeMult
@@ -1763,7 +1767,7 @@ final class BotEngine: ObservableObject {
             guard own else {
                 // The expression, exactly as a bare Mochi draws it — a little
                 // smaller behind a pair of glasses, so it stays inside the lens.
-                let eyeMult: CGFloat = (isMini ? 1.9 : 1.0) * (shapeGeometry?.eyeScale ?? 1)
+                let eyeMult: CGFloat = (isMini ? 1.9 : 1.0) * eyeTrim * (shapeGeometry?.eyeScale ?? 1)
                                      * (f.outfit.eyesAreWorn ? 0.8 : 1)
                 var eyeCtx = ctx
                 eyeCtx.translateBy(x: slot.x, y: slot.y)
@@ -1783,7 +1787,7 @@ final class BotEngine: ObservableObject {
             // but less than their 1.9: the artwork is wider than a pill to
             // begin with, and a pair of baubles at that size meets in the
             // middle. The same 1.5 the TypeScript engine uses.
-            let mini: CGFloat = isMini ? 1.5 : 1
+            let mini: CGFloat = (isMini ? 1.5 : 1) * eyeTrim
             let gx = es * mini * (wide ? 1.16 : 1)
             let gy = es * mini * (wide ? 1.12 : 1) * max(open, 0.1)
             func placed(_ base: GraphicsContext) -> GraphicsContext {
@@ -2387,8 +2391,9 @@ final class BotEngine: ObservableObject {
         let cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2
         // `es` thickens the lens but must not stretch the span, or a surprised
         // bot's visor detaches from its eyes.
-        let ew = R * MochiConst.eyeW * (isMini ? 1.3 : 1.0)
-        let eh = R * MochiConst.eyeH * es * (isMini ? 1.3 : 1.0)
+        let mini: CGFloat = (isMini ? 1.3 : 1.0) * eyeTrim
+        let ew = R * MochiConst.eyeW * mini
+        let eh = R * MochiConst.eyeH * es * mini
 
         var lensCtx = ctx
         lensCtx.translateBy(x: cx, y: cy)

@@ -11,6 +11,7 @@
 // start, so play hears it again — the Now Playing card's behaviour.
 
 import { Bridge, type MessageSource } from "../core/bridge";
+import { Sound } from "../core/sound";
 import { State } from "../core/state";
 
 let audio: HTMLAudioElement | null = null;
@@ -134,6 +135,7 @@ async function start(id: string, source: MessageSource, at: (total: number) => n
   const blobUrl = URL.createObjectURL(new Blob([bytes]));
   element.src = blobUrl;
   element.preload = "auto";
+  element.muted = Sound.hushed;
   try {
     await new Promise<void>((resolve, reject) => {
       element.addEventListener("loadedmetadata", () => resolve(), { once: true });

@@ -257,6 +257,8 @@ struct MiniBotCanvasView: View {
     var waterLevel: Double? = nil
     /// Stops the ticker, for a mascot that is mounted but not on screen.
     var paused: Bool = false
+    /// How much of a mini's big eyes he keeps (`BotEngine.eyeTrim`).
+    var eyeTrim: CGFloat = 1
     @StateObject private var engine: BotEngine
 
     /// What the mascot was last dressed for, so its colour is mixed when its
@@ -268,14 +270,17 @@ struct MiniBotCanvasView: View {
     }
     @State private var worn = Worn()
 
-    init(task: AgentTask, isDancing: Bool = false, waterLevel: Double? = nil, paused: Bool = false) {
+    init(task: AgentTask, isDancing: Bool = false, waterLevel: Double? = nil, paused: Bool = false,
+         eyeTrim: CGFloat = 1) {
         self.task = task
         self.isDancing = isDancing
         self.waterLevel = waterLevel
         self.paused = paused
+        self.eyeTrim = eyeTrim
         _engine = StateObject(wrappedValue: {
             let e = BotEngine()
             e.isMini = true
+            e.eyeTrim = eyeTrim
             e.bodyColor = cgColorFromHex(task.color)
             return e
         }())

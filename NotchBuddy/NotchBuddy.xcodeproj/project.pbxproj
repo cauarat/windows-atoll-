@@ -92,6 +92,7 @@
 		5C6D0BC8C546718CAA82BF90 /* MusicController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F142FB3952B5F0639383047 /* MusicController.swift */; };
 		5E2FCF2FA40E8F03009B9C44 /* MessageComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBC51F9E87E10FCF976E0D4A /* MessageComposer.swift */; };
 		5E39027815414E6A1F556114 /* SettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68784EB429BFA2E74455D929 /* SettingsSection.swift */; };
+		5E8892662E183019505C0B95 /* JarvisBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80D784D90678769C37C47654 /* JarvisBoard.swift */; };
 		5F099834D9B8A3AF8AE31B68 /* AgentsPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6B79E0E1BF724CCE4136B86 /* AgentsPanelView.swift */; };
 		5FB4D2AAAE621EB12C212EED /* AppRingThumbnails.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDCF0589D231EB628A62C1FA /* AppRingThumbnails.swift */; };
 		60E361FFE84C387E5E3ED1AA /* SoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BE21C2B315D37AA70ED45E9 /* SoundEngine.swift */; };
@@ -350,6 +351,7 @@
 		7E749F0697A98F2C663247E4 /* MediaRemoteAdapter.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MediaRemoteAdapter.framework; path = Frameworks/MediaRemoteAdapter.framework; sourceTree = "<group>"; };
 		7EBA623B9FE5F3EFF553A5DC /* AppRingData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingData.swift; sourceTree = "<group>"; };
 		7FB70DEAEFC5F33A90FB2A4E /* ClaudeAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeAccount.swift; sourceTree = "<group>"; };
+		80D784D90678769C37C47654 /* JarvisBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JarvisBoard.swift; sourceTree = "<group>"; };
 		80E4EFEBF1F1DAF690F6DD74 /* PhoneLinkSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLinkSettings.swift; sourceTree = "<group>"; };
 		82753AF51A93CFE0709F3B75 /* JarvisLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JarvisLook.swift; sourceTree = "<group>"; };
 		8327DAA7A60F889442810401 /* RadialAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadialAction.swift; sourceTree = "<group>"; };
@@ -611,6 +613,7 @@
 				8D3CE3617E9D336DDBA10F7A /* IslandTypes.swift */,
 				FA02B08886939FF6FE0475DD /* IslandViewContent.swift */,
 				D710BD7834228045869D0184 /* IslandWindowController.swift */,
+				80D784D90678769C37C47654 /* JarvisBoard.swift */,
 				E632BACFED0BAC30458DFBAA /* JarvisClient.swift */,
 				BD3768FAC1B49419F3411675 /* JarvisHeadset.swift */,
 				5BA23990E2CC9002B7919C1D /* JarvisInboxView.swift */,
@@ -1033,6 +1036,7 @@
 				3F19756A396F125EC711247F /* IslandTypes.swift in Sources */,
 				065FCE817315454DE3F85F25 /* IslandViewContent.swift in Sources */,
 				091EC3B2F1060D7EE1317E4E /* IslandWindowController.swift in Sources */,
+				5E8892662E183019505C0B95 /* JarvisBoard.swift in Sources */,
 				B6451887D163653743B1232A /* JarvisClient.swift in Sources */,
 				8367BA2C0F64A006EE86FB98 /* JarvisHeadset.swift in Sources */,
 				057A5C06B20D9CFB3977E14B /* JarvisInboxView.swift in Sources */,

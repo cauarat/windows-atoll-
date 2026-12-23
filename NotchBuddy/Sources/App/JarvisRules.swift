@@ -201,6 +201,9 @@ struct JarvisCase: Equatable, Sendable {
     var trackingStuck: Bool
     /// What the map calls it: the client's own dot, and its copy on Standby.
     var nodes: [String] = []
+    /// This stay on Standby: since when, and Jarvis's name for it.
+    var standbySince: Date?
+    var standbyID = ""
 }
 
 struct JarvisMeeting: Equatable, Sendable {
@@ -224,6 +227,7 @@ struct JarvisArrival: Equatable, Sendable {
     var id = ""
 
     var key: String { "\(id.isEmpty ? caseID : id)|\(stage)|\(at?.timeIntervalSince1970 ?? 0)" }
+    var noticeID: String { "\(JarvisKind.arrival.rawValue)|\(key)" }
 }
 
 struct JarvisFault: Equatable, Sendable {
@@ -235,6 +239,12 @@ struct JarvisFault: Equatable, Sendable {
     var client: String
     var last: Double
     var seen: Bool
+    /// Everyone it is about, the first of them in `client`.
+    var clients: [String] = []
+    var times = 1
+    var phase = ""
+    /// What the tool was given, as written.
+    var arguments = ""
 }
 
 struct JarvisMask: Equatable, Sendable {
@@ -254,6 +264,8 @@ struct JarvisReading: Equatable, Sendable {
     var arrivals: [JarvisArrival]?
     var faults: [JarvisFault]?
     var masks: [JarvisMask]?
+    var comments: [JarvisComment]?
+    var tracks: [JarvisTrack]?
     /// Case ids with today's follow-up marked.
     var contacted: Set<String>?
 
@@ -306,7 +318,7 @@ enum JarvisParse {
                                     brand: failing.first ?? text(main["sistema"]))
             }
             let name = text(n["titulo"]).isEmpty ? text(n["title"]) : text(n["titulo"])
-            let tracking = n["rastreio"] as? Obj
+            let tracking = n["rastreio"] as? Obj, standby = n["standby"] as? Obj
             return JarvisCase(id: id, name: name, stage: text(place["type"]),
                               hex: text(place["color"]).isEmpty ? JarvisStage.gray : text(place["color"]),
                               codes: ids.map { text($0["id"]) }.filter { !$0.isEmpty },
@@ -314,10 +326,11 @@ enum JarvisParse {
                               profile: profile.isEmpty ? nil : profile, toletus: toletus.isEmpty ? nil : toletus,
                               toletusCode: toletusRecord.map { text($0["id"]) }.flatMap { $0.isEmpty ? nil : $0 },
                               owners: owners, audit: audit,
-                              returnsAt: JarvisTime.date(text((n["standby"] as? Obj)?["retorno_previsto"]), calendar),
+                              returnsAt: JarvisTime.date(text(standby?["retorno_previsto"]), calendar),
                               tracking: tracking.map { text($0["estado"]) },
                               trackingStuck: tracking?["travado"] as? Bool ?? false,
-                              nodes: dots[id] ?? [])
+                              nodes: dots[id] ?? [], standbySince: JarvisTime.date(text(standby?["desde"]), calendar),
+                              standbyID: text(standby?["periodo_id"]))
         }
         let byNode = Dictionary(nodes.map { (text($0["id"]), text($0["painel_id"])) }, uniquingKeysWith: { a, _ in a })
         let meetings = list(root["agenda"]).compactMap { a -> JarvisMeeting? in
@@ -350,11 +363,15 @@ enum JarvisParse {
         let root = object(data)
         guard root["itens"] is [Any] else { return nil }
         return list(root["itens"]).map { e in
-            let client = texts(e["clientes"]).first ?? text((e["args"] as? Obj)?["cliente"])
+            let given = e["args"] as? Obj ?? [:], clients = texts(e["clientes"])
+            let client = clients.first ?? text(given["cliente"])
+            let written = given.isEmpty ? nil : try? JSONSerialization.data(withJSONObject: given, options: [.sortedKeys, .withoutEscapingSlashes])
             return JarvisFault(id: text(e["id"]), origin: text(e["origem"]), tool: text(e["ferramenta"]), code: text(e["codigo"]),
                                message: text(e["mensagem"]), client: client,
                                last: (e["ultima"] as? NSNumber ?? e["em"] as? NSNumber)?.doubleValue ?? 0,
-                               seen: e["visto"] as? Bool ?? false)
+                               seen: e["visto"] as? Bool ?? false, clients: clients,
+                               times: max(1, (e["vezes"] as? NSNumber)?.intValue ?? 1), phase: text(e["fase"]),
+                               arguments: written.map { String(decoding: $0, as: UTF8.self) } ?? "")
         }
     }
 
@@ -363,6 +380,33 @@ enum JarvisParse {
         guard root["mascaras"] is [Any] else { return nil }
         return list(root["mascaras"]).map { JarvisMask(client: text($0["cliente"]), at: JarvisTime.date(text($0["criado_em"]), calendar)) }
             .filter { !$0.client.isEmpty }
+    }
+
+    /// The comments still waiting for the panel, out of the tool that lists them.
+    static func comments(_ data: Data, calendar: Calendar) -> [JarvisComment]? {
+        guard let card = object(data)["card"] as? Obj, card["itens"] is [Any] else { return nil }
+        return list(card["itens"]).map { c in
+            JarvisComment(id: text(c["id"]), client: text(c["cliente"]), text: text(c["texto"]), reason: text(c["motivo"]),
+                          at: moment(c["em"], calendar))
+        }.filter { !$0.id.isEmpty }
+    }
+
+    static func tracks(_ data: Data, calendar: Calendar) -> [JarvisTrack]? {
+        let root = object(data)
+        // He answers an empty list when he could not look, and says so beside it.
+        guard root["itens"] is [Any], text(root["erro"]).isEmpty else { return nil }
+        return list(root["itens"]).map { t in
+            let split = t["divergencia"] as? Obj
+            return JarvisTrack(client: text(t["cliente"]), name: text(t["titulo"]), state: text(t["estado"]), at: moment(t["em"], calendar),
+                               carrier: text(t["nomeada"]), field: text(split?["campo"]),
+                               sources: list(split?["fontes"]).map { .init(name: text($0["fonte"]), says: text($0["diz"])) })
+        }.filter { !$0.client.isEmpty }
+    }
+
+    /// Some of his lists write the hour as text and some as seconds.
+    private static func moment(_ v: Any?, _ calendar: Calendar) -> Date? {
+        if let seconds = v as? NSNumber { return Date(timeIntervalSince1970: seconds.doubleValue) }
+        return JarvisTime.date(text(v), calendar)
     }
 
     /// Case ids marked as followed up today, on the day itself or through a later date.
@@ -405,7 +449,7 @@ struct JarvisNotice: Codable, Equatable, Identifiable, Sendable {
     var at: Date?
 }
 
-/// Everything of Jarvis's still waiting for him, newest first: a notice comes in
+/// What Jarvis told and his panel does not list, newest first: a notice comes in
 /// when it is told, or silently when it could not be, and leaves when he acts on
 /// it or takes it off. Taking it off changes nothing in Jarvis.
 enum JarvisInbox {
@@ -416,14 +460,6 @@ enum JarvisInbox {
         let stamped = new.map { n in var n = n; n.at = n.at ?? now; return n }
         let kept = list.filter { old in !stamped.contains { replaces($0, old) } }
         return Array((stamped + kept).prefix(most))
-    }
-
-    /// A mask approved or thrown away in Jarvis himself is not waiting any more.
-    /// Nil is Jarvis not saying, which settles nothing.
-    static func settled(_ list: [JarvisNotice], masks: [JarvisMask]?) -> [JarvisNotice] {
-        guard let masks else { return list }
-        let waiting = Set(masks.map(\.noticeID))
-        return list.filter { $0.kind != .mask || waiting.contains($0.id) }
     }
 
     /// Whether `new` says what `old` said, only later: one client, one matter,
