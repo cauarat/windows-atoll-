@@ -228,6 +228,10 @@ struct JarvisRulesTests {
         check("the notice of a mask is found by its draft", news(maskReading, &maskSeen).map(\.id) == [draft.noticeID])
         check("the list survives being saved", (try? JSONDecoder().decode([JarvisNotice].self, from: JSONEncoder().encode(list))) == list)
 
+        check("a card asks Jarvis for its client", JarvisRules.asked(JarvisRules.page(for: item(.audit, "a"))) == ["cliente": "1"])
+        check("the Standby card asks for its list", JarvisRules.asked(JarvisRules.page(for: item(.standby, "a", client: ""))) == ["aba": "standby"])
+        check("nothing in particular asks for the page alone", JarvisRules.asked("").isEmpty)
+
         func quiet(_ s: JarvisSettings, now: Date, moving n: Int = 1) -> JarvisRules.News {
             var r = JarvisReading(cases: (1...n).map { one("\($0)") }), seen = JarvisSeen()
             seen.standbyDay = JarvisTime.day(now, cal)

@@ -874,6 +874,12 @@ enum JarvisRules {
         return who.map { "cliente=\($0)" } ?? ([.task, .session].contains(n.kind) ? "aba=erros" : "")
     }
 
+    /// The same place, as Jarvis is asked for it: `cliente=X` is `{"cliente": "X"}`.
+    static func asked(_ page: String) -> [String: String] {
+        let parts = page.split(separator: "=", maxSplits: 1).map(String.init)
+        return parts.count == 2 ? [parts[0]: parts[1]] : [:]
+    }
+
     static func overdue(_ r: JarvisReading, _ s: JarvisSettings, me: String, now: Date, calendar: Calendar) -> [JarvisCase] {
         let today = calendar.startOfDay(for: now)
         return r.cases.filter { c in

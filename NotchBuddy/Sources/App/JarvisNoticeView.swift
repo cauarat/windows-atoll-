@@ -51,7 +51,8 @@ struct JarvisCard {
             mood = .error
             reasons = n.reasons
             rows = [[Action(title: L("Ask Sales"), look: .primary) { store.openJarvis() },
-                     Action(title: L("Audit again")) { store.audit() }]]
+                     Action(title: L("Audit again")) { store.audit() },
+                     Action(title: L("Open in Jarvis")) { store.openJarvis() }]]
         case .stage:
             body = L("Left \(n.detail)."); mood = .idle
             rows = [[Action(title: L("Open profile"), look: .primary) { store.openProfile() },

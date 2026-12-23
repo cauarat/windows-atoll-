@@ -1326,6 +1326,8 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Only mine": { "es": "Solo los míos", "pt-BR": "Só os meus" },
   "Only today": { "es": "Solo hoy", "pt-BR": "Só hoje" },
   "Open Jarvis": { "es": "Abrir Jarvis", "pt-BR": "Abrir o Jarvis" },
+  "Open in Jarvis": { "es": "Abrir en Jarvis", "pt-BR": "Abrir no Jarvis" },
+  "Opening Jarvis": { "es": "Abriendo Jarvis", "pt-BR": "Abrindo o Jarvis" },
   "Open Toletus profile": { "es": "Abrir perfil de Toletus", "pt-BR": "Abrir perfil Toletus" },
   "Open profile": { "es": "Abrir ficha", "pt-BR": "Abrir ficha" },
   "Open tab": { "es": "Abrir pestaña", "pt-BR": "Abrir aba" },
