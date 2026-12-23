@@ -1,37 +1,25 @@
 # Changelog
 
-## 0.1.44 — December 22, 2026
+## 0.1.44 — December 23, 2026
 
-Jarvis comes to Notchy. If you run Jarvis on your computer, what he finds shows up as a card with the buttons to deal with it, and he has a face of his own: a gray Mochi with a headset, his radar turning in it.
-
-- **Notices with buttons.** A new client, an audit with its exact reasons, a change of stage, minutes and recordings, a mask waiting for approval, an overdue Standby, tracking, an expired session, a task that failed. Whatever changes something asks for a second click first.
-- **A card that waits for you.** Open a profile in the browser and the card stays where it was until you close it, ready for the next step.
-- **His button on the island** opens the list of everything still waiting, and the day's summary, whenever you want it.
-- **A summary in the morning and another at the end of the day**, at 8:30 and 17:30 or the times you choose.
-- **On an Ato message**, the client's stage beside the name.
-- **Settings → Jarvis** says what to tell and until when, which clients and stages, on which days and hours, how long a card stays, and how he dresses. Until January 6 he is in his Christmas look.
-- **Every saved phrase on the radial menu.** Rest on the Clipboard and all of your Memory's phrases fan out, not only the first eight. Fifteen or so always stand round the ring at once, and often more than twenty; past that, scroll, or walk on with the arrow keys, for the rest. On the Mac, Windows and Linux.
-- **"I'm back! I learned a trick."** After an update Notchy offers to show you what is new, on himself: he goes to the side, across to the other display, splits in two and comes back, while a caption says what the hand is doing. Then it is your turn. He asks once. Watch it again whenever you like from Settings → General → Updates, or from the icon in the menu bar or by the clock.
-- **On Windows, a Notchy on every display by hand.** Hold Alt while you carry the island and it splits in two, as ⌥ does on the Mac. Press Esc with it still in your hand and it goes back to where it was.
-- **The map of your displays on Windows and Linux too**, just after you put the island down, and the same choices on a right click.
-- **On Windows and Linux, phrases have names too.** Each saved phrase on the radial menu is now a pill with a nickname of up to two words, or its initials when it has none, as on the Mac. Give it one where you write the phrase, in the Memory list; drag a phrase there to change the order, which the ring follows; and click the Clipboard icon to open the Clipboard Manager on that list.
-
-And every voice message can be heard and read, whoever sends it and whatever computer you are on.
+Hear a voice message and read what it says without leaving what you are doing. And from now on, after an update, Notchy shows you what is new himself.
 
 - **A player and the words, always.** An audio from Ato or Mattermost opens a card with play, back and forward, a bar to drag, and what was said written underneath. When the service sends no transcript, your computer writes it. Lately an audio from Ato could arrive as a line of text with a file name, and nothing to play.
 - **It tells you what is going on.** "Transcribing…" while it writes, "Nothing is said in this audio" when nobody speaks, and **Try again** if it did not work. The player stays there throughout, and the card waits for the words before it folds, so there is time to read them.
 - **One bar to answer with.** The paperclip, the microphone and the send arrow sit in the bar itself, with a row of emoji under it. The arrow at its end opens all of them, with a search. Answering a message or writing to somebody first, in Ato or in Mattermost, it is the same card.
 - **A click on the name opens the conversation**, in Mattermost, Ato or WhatsApp.
 - **A PDF, a spreadsheet or any other file shows as a row** with its name, type and size, and how many more came with it. A click copies it.
+- **Every saved phrase on the radial menu.** Rest on the Clipboard and all of your Memory's phrases fan out, not only the first eight. Fifteen or so always stand round the ring at once, and often more than twenty; past that, scroll, or walk on with the arrow keys, for the rest.
+- **Phrases have names.** Each one on the radial menu is now a pill with a nickname of up to two words, or its initials when it has none. Give it one where you write the phrase, in the Memory list; drag a phrase there to change the order, which the ring follows; and click the Clipboard icon to open the Clipboard Manager on that list.
+- **Take Notchy anywhere, on every display.** Hold Alt while you carry the island and it splits in two, one for each display. Press Esc with it still in your hand and it goes back to where it was. A small map of your displays comes up just after you put it down, and a right click on the island offers the same choices.
+- **Loose mascots.** On the radial menu they stand on their own, with no square behind them, and a little bigger. On the side tab their eyes are smaller, so you see more of each face.
+- **"I'm back! I learned new tricks."** After an update Notchy offers to show you everything it brought, one step for each thing, on the island itself and with made-up people. A caption says what is happening, and each step waits for you to press Next. Pause it, go back, or skip the rest. He offers once. Watch it again whenever you like from Settings → General → Updates, or from the icon by the clock.
 
 **In more detail**
 
-- **What is said stays on your computer.** The audio is never sent anywhere to be written down. The Mac uses macOS's own speech recognition. Windows and Linux fetch a speech model once, 190 MB, soon after Ato or Mattermost connects, and need no connection for it after that.
-- **Jarvis is off until you switch him on**, in Settings → Jarvis, and while he is off nothing is asked of him. Notchy talks only to the Jarvis on the same computer.
-- **He never sends a message for you.** A message he prepares is yours to copy.
-- **On the Mac, Windows and Linux.**
-- **The walkthrough gives everything back.** Skip it at any point and Notchy returns to the display and the place he had. The mouse does not get in its way: a demonstration plays to the end, and the Next button pulses once you have seen all of it.
-- **On Linux** the island is carried within one display, so the walkthrough leaves out crossing to another and splitting in two.
+- **What is said stays on your computer.** The audio is never sent anywhere to be written down. Notchy fetches a speech model once, 190 MB, soon after Ato or Mattermost connects, and needs no connection for it after that.
+- **The walkthrough makes no sound, sends nothing and gives everything back.** Skip it at any point and Notchy returns to the display and the place he had, with your clipboard and your settings as they were. A message that arrives meanwhile waits, and comes up when it is over.
+- **With one display**, it leaves out crossing to another and splitting in two.
 
 ## 0.1.43 — December 22, 2026
 
