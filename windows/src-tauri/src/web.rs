@@ -1253,7 +1253,7 @@ pub fn bring_up(win: &tauri::WebviewWindow) {
 /// `NOTCHY_SMOKE_VIEW=webchat` (or `site`, or `whatsapp`) in a debug build:
 /// once the island is up and its greeting is over, it is asked to open that
 /// view, as if its control had been pressed — for the CI run that screenshots
-/// a real runner.
+/// a real runner. `voice` has a voice message arrive instead.
 #[cfg(debug_assertions)]
 pub fn smoke(app: &AppHandle) {
     let Some(view) = std::env::var("NOTCHY_SMOKE_VIEW")
@@ -1279,6 +1279,10 @@ pub fn smoke(app: &AppHandle) {
         // loads its page.
         if view == "whatsapp" {
             crate::whatsapp::show_login(&app);
+            return;
+        }
+        if view == "voice" {
+            crate::ato::smoke_voice(&app);
             return;
         }
         let _ = app.emit_to(island::WINDOW_LABEL, "smoke-open-view", view);

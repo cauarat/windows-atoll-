@@ -87,6 +87,13 @@ for (const name of ["coucou-voice", "coucou-voice-basic"]) {
   check("silence has no words", nothing.kind === "noSpeech", `${nothing.kind}, ${nothing.took}`);
   const noise = hear(hiss, "pt");
   check("noise has no words", noise.kind === "noSpeech", `${noise.kind}, ${noise.took}`);
+  if (process.platform === "linux") {
+    // Only what every desktop with a webview has.
+    const asks = spawnSync("ldd", [path], { encoding: "utf8" }).stdout ?? "";
+    const odd = asks.split("\n").map((line) => line.trim().split(" ")[0])
+      .filter((lib) => lib && !/^(linux-vdso|lib(stdc\+\+|gcc_s|m|c|dl|pthread|rt)\.so|\/lib)/.test(lib));
+    check("asks for no library of its own", asks.includes("libc.so") && odd.length === 0, odd.join(", "));
+  }
   if (process.platform === "win32") {
     // A clean PC has neither: the program would not even start there.
     const asks = readFileSync(path).toString("latin1").match(/(MSVCP|VCRUNTIME)\d+[\w]*\.dll/gi) ?? [];

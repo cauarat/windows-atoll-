@@ -53,6 +53,9 @@ jobs:
             windows-smoke-${{ hashFiles('windows/Cargo.lock') }}-
             windows-smoke-
 
+      - name: Voice engine
+        uses: ./.github/actions/voice
+
       # A debug build, because the hook that opens a view on its own
       # (NOTCHY_SMOKE_VIEW) only exists in one; with the front end built in,
       # not served by Vite. The relay is built first because tauri.conf.json
@@ -544,6 +547,22 @@ jobs:
           Shot '11-whatsapp-login'
           Quit
           Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+          # A voice message, as one arrives from Ato without a transcript: the
+          # card opens on its own with the player, and the words come under it
+          # once the engine has them. The first one waits for the speech model.
+          Launch 'voice'
+          Start-Sleep -Seconds 14
+          Shot '11b-voice-arrived'
+          $log = Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log'
+          for ($i = 0; $i -lt 90; $i++) {
+            if (Select-String -Path $log -Pattern 'voice: \d+ s of audio|voice: .*(gave up|stopped|not here|no speech model)' -Quiet -ErrorAction SilentlyContinue) { break }
+            Start-Sleep -Seconds 2
+          }
+          Start-Sleep -Seconds 2
+          Shot '11c-voice-written-down'
+          Note "voice lines: $((Select-String -Path $log -Pattern 'voice:' -ErrorAction SilentlyContinue | ForEach-Object { $_.Line }) -join ' | ')"
+          Quit
 
           # Now Playing, the way the Mac's is reached: in season the Christmas
           # music starts with the greeting, and the Now Playing disc then opens

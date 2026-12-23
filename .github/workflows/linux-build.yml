@@ -59,7 +59,8 @@ jobs:
 
       # webkit2gtk, gtk-layer-shell and appindicator to build against; patchelf
       # and the GStreamer plugins for the AppImage, which carries its own
-      # GStreamer so the sounds play (WAV needs wavparse, in -good).
+      # GStreamer so the sounds play (WAV needs wavparse, in -good). cmake and
+      # libclang are for the voice engine (windows/voice).
       - name: Install system libraries
         working-directory: .
         run: |
@@ -67,7 +68,8 @@ jobs:
           sudo apt-get install -y \
             libwebkit2gtk-4.1-dev libgtk-layer-shell-dev libayatana-appindicator3-dev \
             librsvg2-dev libssl-dev libdbus-1-dev patchelf \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio \
+            cmake libclang-dev
 
       - uses: actions/setup-node@v7
         with:
@@ -143,6 +145,12 @@ jobs:
             echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$SIGNING_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
+      # Before the tests, so both they and the packages find it. A release
+      # skips this and builds it from source under `npm run pack`.
+      - name: Voice engine (CI only)
+        if: inputs.ci
+        uses: ./.github/actions/voice
+
       # The app bundles target/release/coucou-hook as a resource, and its build
       # script refuses to run until that file exists. --locked: a Cargo.lock
       # that no longer matches Cargo.toml fails here instead of being quietly
@@ -172,6 +180,27 @@ jobs:
           sha256sum Notchy-Linux-* > SHA256SUMS
           ls -la
           cat SHA256SUMS
+
+      # From the package and not from the build folder: an engine that is left
+      # out, empty or not executable still gives an app that starts, and only
+      # stops writing down voice messages on somebody's machine.
+      - name: The packages carry a voice engine that runs
+        working-directory: windows/release
+        run: |
+          mkdir -p "$RUNNER_TEMP/deb"
+          dpkg-deb -x Notchy-Linux-*.deb "$RUNNER_TEMP/deb"
+          app=$(ls "$PWD"/Notchy-Linux-*-x86_64.AppImage)
+          chmod +x "$app"
+          (cd "$RUNNER_TEMP" && "$app" --appimage-extract 'usr/lib/*/coucou-voice*' > /dev/null)
+          for root in "$RUNNER_TEMP/deb" "$RUNNER_TEMP/squashfs-root"; do
+            for name in coucou-voice coucou-voice-basic; do
+              engine=$(find "$root" -name "$name" -type f -perm -u+x)
+              [ -n "$engine" ] || { echo "::error::no $name in $root"; find "$root" -name 'coucou*' -ls; exit 1; }
+              cp "$engine" "../target/release/$name"
+            done
+            echo "$root"
+            node ../scripts/check-voice.mjs
+          done
 
       # A manual run only: start the AppImage on a virtual display, wait, and
       # keep a picture of the screen and what it printed. It fails if the app

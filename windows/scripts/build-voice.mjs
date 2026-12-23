@@ -3,6 +3,7 @@
 //
 //   node scripts/build-voice.mjs              build, or stop with the reason
 //   node scripts/build-voice.mjs --optional   warn instead of stopping
+//   node scripts/build-voice.mjs --test       run its unit tests after building it
 //   NOTCHY_VOICE=skip                         leave it out, on purpose
 //
 // It is built twice. The engine only runs at a useful speed with the AVX2
@@ -29,6 +30,7 @@ const built = join(crate, "target", "built");
 const release = join(root, "target", "release");
 const exe = process.platform === "win32" ? ".exe" : "";
 const optional = process.argv.includes("--optional");
+const test = process.argv.includes("--test");
 
 /** An engine that is really there. Under this it is a placeholder (build.rs). */
 const REAL = 500_000;
@@ -62,12 +64,11 @@ function isReal(file) {
   return existsSync(file) && statSync(file).size > REAL;
 }
 
-function build({ name, dir, env }, jobs) {
-  const target = join(crate, "target", dir);
+function cargo(what, { name, dir, env }, jobs) {
   return new Promise((done, fail) => {
     const child = spawn(
       "cargo",
-      ["build", "--release", "--locked", "--target-dir", target],
+      [what, "--release", "--locked", "--target-dir", join(crate, "target", dir)],
       {
         cwd: crate,
         stdio: ["ignore", "inherit", "inherit"],
@@ -86,11 +87,18 @@ function build({ name, dir, env }, jobs) {
     );
     child.on("error", fail);
     child.on("exit", (code) => {
-      if (code !== 0) return fail(new Error(`${name}: cargo stopped with ${code}`));
-      copyFileSync(join(target, "release", `coucou-voice${exe}`), join(built, `${name}${exe}`));
+      if (code !== 0) return fail(new Error(`${name}: cargo ${what} stopped with ${code}`));
       done();
     });
   });
+}
+
+async function build(variant, jobs) {
+  await cargo("build", variant, jobs);
+  copyFileSync(
+    join(crate, "target", variant.dir, "release", `coucou-voice${exe}`),
+    join(built, `${variant.name}${exe}`),
+  );
 }
 
 async function main() {
@@ -107,6 +115,8 @@ async function main() {
   if (!fresh) {
     const jobs = Math.max(1, Math.ceil(availableParallelism() / variants.length));
     await Promise.all(variants.map((variant) => build(variant, jobs)));
+    // Before the stamp: an engine that fails its tests is not one to keep.
+    if (test) await cargo("test", variants[0], availableParallelism());
     writeFileSync(stampFile, wanted);
   }
 

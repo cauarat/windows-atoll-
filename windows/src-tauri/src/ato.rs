@@ -1236,6 +1236,43 @@ pub async fn voice_note_bytes(storage_file_id: String) -> Result<Vec<u8>, String
     Ok(bytes)
 }
 
+/// `NOTCHY_SMOKE_VIEW=voice` in a debug build: a voice message arrives as one
+/// does from Ato, without a transcript, so the CI run can watch a real Windows
+/// play it and write it down. The clip is put where a fetched one is kept.
+#[cfg(debug_assertions)]
+pub fn smoke_voice(app: &AppHandle) {
+    let clip = include_bytes!("../../voice/samples/jfk.mp3").to_vec();
+    if let Ok(mut clips) = CLIPS.lock() {
+        clips.insert(0, ("smoke-voice".into(), clip));
+    }
+    messages::emit_message(
+        app,
+        messages::MessageEvent {
+            id: "ato:smoke-voice".into(),
+            source: messages::ATO,
+            kind: "directMessage",
+            sender: "Marina Costa".into(),
+            channel: Some("Financeiro".into()),
+            conversation_id: Some("smoke".into()),
+            body: voice_message(),
+            timestamp_ms: now_millis(),
+            link: None,
+            audio: Some(crate::message_proto::AtoAudio {
+                attachment_id: "smoke-voice".into(),
+                storage_file_id: "smoke-voice".into(),
+                file_name: "voice.mp3".into(),
+                content_type: "audio/mpeg".into(),
+                duration_seconds: None,
+                transcript_status: "none",
+                transcript: None,
+            }),
+            photo: None,
+            text: None,
+            files: Vec::new(),
+        },
+    );
+}
+
 /// Any file on a customer's message, whole — what Copy hands on. Not kept
 /// here: the copy writes it to disk, and that is what is reused.
 /// `AtoClient.fileData` on the Mac.
