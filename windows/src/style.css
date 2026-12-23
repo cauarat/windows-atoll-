@@ -4374,12 +4374,20 @@ button.jv-day-row:hover .jv-day-text {
   color: var(--dim-3);
 }
 
-/* A voice message from a service that does not transcribe: its file's name,
-   quiet, on one line — VoiceNoteRow's `.none where source != .ato`. */
-.vn-transcript.vn-named {
-  color: var(--dim-3);
-  overflow: hidden;
+/* "Try again", after "Couldn't transcribe it just now." */
+.vn-again {
+  padding: 0;
+  margin-left: 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-style: normal;
+  font-weight: 600;
+  color: #c9cdd4;
+  text-decoration: underline;
+  cursor: pointer;
 }
+.vn-again:hover { color: var(--ink); }
 
 /* One line, cut in the middle: the start gives way to an ellipsis and the
    end — where a file's name says what it is — stays. */

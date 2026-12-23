@@ -25,6 +25,7 @@ export interface RingTriggers {
   refused: string | null;
 }
 import type { AgendaSnapshot } from "./agendaRules";
+import type { Heard } from "./voiceQueue";
 import type { ReplicaLayout, RestingState } from "./replica";
 
 export const IS_TAURI =
@@ -498,6 +499,16 @@ export const Bridge = {
    */
   mattermostVoiceNote: (fileId: string) =>
     callOrThrow<ArrayBuffer>("mattermost_voice_note", { fileId }),
+  /**
+   * What is said in a voice message, written down on this machine: 16-bit
+   * sound, one channel, 16 kHz, in and the words out. The sound goes as the
+   * request's body, since minutes of it as a list of numbers would take
+   * longer to pass on than to listen to.
+   */
+  writeDownVoice: async (sound: Uint8Array, language: string): Promise<Heard> => {
+    if (!IS_TAURI) return { kind: "unavailable" };
+    return invoke<Heard>("write_down_voice", sound, { headers: { "x-language": language } });
+  },
   /**
    * When you last read each of these conversations in the console — asked
    * every so often while something from Ato is waiting, because nothing on

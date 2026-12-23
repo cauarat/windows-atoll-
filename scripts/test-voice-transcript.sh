@@ -26,3 +26,7 @@ if [ -z "${NODE_MAJOR:-}" ] || [ "$NODE_MAJOR" -lt 22 ]; then
     exit 1
 fi
 TABLE="$TEST_DIR/swift-voice-transcript.tsv" node --no-warnings --experimental-strip-types tests/voice-transcript-parity.ts
+
+# From the message arriving to what stands under its player, with services and
+# engines that fail in every way they can.
+node --no-warnings --experimental-strip-types --import ./tests/extensionless.mjs tests/voice-queue.ts

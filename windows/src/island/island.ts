@@ -2116,7 +2116,7 @@ export class Island {
   }
 
   /** The body's half. Zero with the preference off, except for a voice
-   *  message, whose player always takes its own row, and a photo. */
+   *  message, always shown whole under its player, and a photo. */
   private bodyOverflowOf(message: InboxMessage | null): number {
     const full = State.settings.messageFullBody;
     const hidden = State.settings.hideCharacters;
@@ -2145,13 +2145,15 @@ export class Island {
       const picture = photoDisplaySize(photo.pixelWidth, photo.pixelHeight, width).h;
       value = picture + words - MESSAGE_BODY_TWO_LINES;
     } else if (voice) {
-      // The player always takes its own row above the two lines; the
-      // transcript scrolls in those, and grows past them only when the
-      // preference lets the card grow.
-      const words = full && message?.body
-        ? Math.max(MESSAGE_BODY_TWO_LINES,
-                   measureBodyHeight(message.body, messageBodyWidth(hidden) - VOICE_SCROLLER_ROOM))
-        : MESSAGE_BODY_TWO_LINES;
+      // The player always takes its own row above the two lines, and the card
+      // grows for all that was said whatever the preference says. Measured in
+      // the column the card really has, less what the transcript keeps clear
+      // of its scrollbar: any wider and a long one comes out a line short,
+      // and scrolls for no reason.
+      const words = Math.max(
+        MESSAGE_BODY_TWO_LINES,
+        measureBodyHeight(message?.body ?? "", photoColumnWidth(hidden) - VOICE_SCROLLER_ROOM),
+      );
       value = VOICE_PLAYER_HEIGHT + VOICE_GAP + words - MESSAGE_BODY_TWO_LINES;
     } else if (media === "files") {
       // The files row takes the two lines' place, and what was written with

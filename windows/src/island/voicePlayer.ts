@@ -51,7 +51,7 @@ export function length(): number {
  * The clip's bytes, from the service it came from: Ato's storage, or the file
  * on a Mattermost post — `VoiceNoteRow.data(for:)` on the Mac.
  */
-function fetchClip(id: string, source: MessageSource): Promise<ArrayBuffer> {
+export function fetchClip(id: string, source: MessageSource): Promise<ArrayBuffer> {
   if (source === "mattermost") return Bridge.mattermostVoiceNote(id);
   return Bridge.atoVoiceNote(id);
 }

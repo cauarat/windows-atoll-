@@ -23,6 +23,7 @@ import * as EmojiLibrary from "../island/emojiLibrary";
 import * as ReplyAttachments from "../island/replyAttachments";
 import * as VoiceNote from "../island/voiceNote";
 import * as VoicePlayer from "../island/voicePlayer";
+import * as VoiceText from "../island/voiceText";
 import { skipIcon } from "./nowplaying";
 import { sizeLabel } from "../core/attachments";
 import { Bridge } from "../core/bridge";
@@ -31,7 +32,8 @@ import {
   VOICE_PLAYER_HEIGHT, emojiTrayHeight, messageCardHeight, photoColumnWidth, photoDisplaySize,
 } from "../core/layout";
 import { fileDetail, fileDisplayName, fileSymbol, messageMedia, type FileSymbol } from "../core/messageMedia";
-import type { MessageSource } from "../core/bridge";
+import type { AtoAudio, MessageSource } from "../core/bridge";
+import { transcriptLine } from "../core/voiceTranscript";
 import * as InboxPhoto from "../island/inboxPhoto";
 import * as MessageCopy from "../island/messageCopy";
 import { t } from "../core/i18n";
@@ -173,6 +175,13 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     class: "vn glow-ink", style: `display:none;gap:${VOICE_GAP}px`,
   }, voicePlayer, transcript);
 
+  /** The way back from a transcript that could not be written. */
+  const voiceAgain = h("button", { class: "vn-again", text: t("Try again") });
+  voiceAgain.addEventListener("click", () => {
+    const message = current();
+    if (message) VoiceText.retry(message);
+  });
+
   /** The clip on the card, by its storage id. */
   let voiceId: string | null = null;
   /** Where the clip comes from: Ato's storage, or a file on a Mattermost post. */
@@ -247,6 +256,28 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     voiceTotal.textContent = total > 0 ? clock(total) : "–:––";
   }
 
+  /** What the box under the player says at the moment, so it is only redrawn
+   *  when that changes: a redraw takes a selection, and the scroll, with it. */
+  let transcriptShown = "";
+
+  /** Always something to read: the words, that they are coming, that there
+   *  are none, or a way to ask again. */
+  function paintTranscript(audio: AtoAudio) {
+    const line = transcriptLine(audio.transcriptStatus);
+    const said =
+      line === "words" ? audio.transcript ?? ""
+      : line === "noSpeech" ? t("Nothing is said in this audio")
+      : line === "retry" ? t("Couldn't transcribe it just now.")
+      : t("Transcribing…");
+    const shown = `${audio.attachmentId}|${line}|${said}`;
+    if (shown === transcriptShown) return;
+    transcriptShown = shown;
+    transcript.classList.toggle("quiet", line !== "words");
+    transcript.replaceChildren(said);
+    if (line === "retry") transcript.append(" ", voiceAgain);
+    transcript.scrollTop = 0;
+  }
+
   function syncVoice(message: InboxMessage, problem: string | null, room: number): boolean {
     const audio = message.audio;
     if (!audio || problem) {
@@ -260,13 +291,12 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     voiceSource = message.source;
     voiceDuration = audio.durationSeconds ?? 0;
 
-    const whole = State.settings.messageFullBody;
-    // Two lines of transcript at rest; as much as the island allows when the
-    // card may grow, past which it scrolls.
+    // All of what was said, whatever the preference says about long messages:
+    // the card grows for it as far as the island allows, past which it
+    // scrolls under the player.
     voice.style.flex = "0 0 auto";
-    voice.style.maxHeight = whole ? `${room}px` : "";
-    transcript.style.flex = whole ? "0 1 auto" : "0 0 auto";
-    transcript.style.height = whole ? "" : `${MESSAGE_BODY_TWO_LINES}px`;
+    voice.style.maxHeight = `${room}px`;
+    transcript.style.flex = "0 1 auto";
     transcript.style.minHeight = `${MESSAGE_BODY_TWO_LINES}px`;
 
     const isPlaying = VoicePlayer.playing(voiceId);
@@ -291,22 +321,8 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     voiceLabel.classList.toggle("bad", broken);
     voiceLabel.textContent = broken ? t("Couldn't load the audio") : t("Voice message");
 
-    // A service that does not transcribe — Mattermost — says which file it
-    // is instead, so the space under the player is not a blank that looks
-    // broken.
-    const named = audio.transcriptStatus === "none" && message.source !== "ato";
-    transcript.classList.toggle("quiet", audio.transcriptStatus !== "ready" && !named);
-    transcript.classList.toggle("vn-named", named);
     copyable(voiceTimes);
-    if (named) {
-      transcript.replaceChildren(middleEllipsis(audio.fileName || t("Voice message"), "vn-file"));
-    } else {
-      transcript.textContent =
-        audio.transcriptStatus === "ready" ? audio.transcript ?? ""
-        : audio.transcriptStatus === "pending" ? t("Transcribing…")
-        : audio.transcriptStatus === "failed" ? t("No transcript for this one")
-        : "";
-    }
+    paintTranscript(audio);
     paintVoiceClock();
     return true;
   }
