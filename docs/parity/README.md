@@ -90,6 +90,7 @@ The owner's own assistant, a local server on each computer (`http://127.0.0.1:84
 To see the cards without a Jarvis: `NOTCHY_SEED_JARVIS=<scene>` on the Mac, `dev/jarvis-preview.html` or `/?seed-jarvis=<scene>` in `npm run dev`. The scenes are the same, word for word.
 
 - **Platform-forced:** the requests go through Rust (`jarvis.rs`), because a page's own carry an `Origin` and Jarvis takes only a request without one as the machine's own. It knows the few addresses the feature needs and refuses any other.
+- **Still to bring to Windows:** the "Open in Jarvis" button on the card of a failed audit, and asking Jarvis to put his own window in front (`POST /api/mostrar`, on the Mac in `JarvisStore.openJarvis`). Until then every such button there opens his page as an address in the default browser.
 - **The engine's own, and small:** his wink is drawn whole, and the ink of his eyes is one shade.
 - **His colours are the Mac's**, cat-ear pink and the arc of a sleeping eye included, where the other characters on Windows still keep their own values.
 - **The resting island's cue does not count his notices**, on either side: it is for the timer and the water.

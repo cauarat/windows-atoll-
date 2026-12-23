@@ -597,13 +597,29 @@ final class JarvisStore: ObservableObject {
 
     /// The Jarvis page, already at what the card is about: the client's sheet,
     /// or the list it speaks of.
+    ///
+    /// He puts his own window in front, folded away or closed: it lives in a
+    /// browser of his, which is not always the Mac's default one. One from
+    /// before that question, or one who is away, opens as an address.
     func openJarvis(at list: String = "") {
         let page = refreshCurrent().map(JarvisRules.page) ?? list
+        let client = client, body = Self.json(JarvisRules.asked(page))
+        let ticket = begin(work: L("Opening Jarvis"), unless: current == nil)
+        Task { [weak self] in
+            let data = try? await client.post("/api/mostrar", body)
+            let o = data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+            guard let self else { return }
+            if o["ok"] as? Bool != true { self.openAddress(at: page) }
+            guard self.work == ticket, self.day == nil else { return }
+            self.finish()
+        }
+    }
+
+    private func openAddress(at page: String) {
         var address = URLComponents(url: base, resolvingAgainstBaseURL: true)
         if address?.path.isEmpty == true { address?.path = "/" }
         if !page.isEmpty { address?.fragment = page }
         NSWorkspace.shared.open(address?.url ?? base)
-        if day == nil { finish() }
     }
 
     private func open(_ address: String?) -> Bool {
