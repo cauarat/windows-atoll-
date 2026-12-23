@@ -51,6 +51,11 @@ targets:
         group: Mochi (from the Mac)
       - path: ../NotchBuddy/Sources/App/EyeShape.swift
         group: Mochi (from the Mac)
+      # The engine draws Jarvis's headset, so it does not compile without them. Nobody wears it on the phone.
+      - path: ../NotchBuddy/Sources/App/JarvisHeadset.swift
+        group: Mochi (from the Mac)
+      - path: ../NotchBuddy/Sources/App/JarvisLook.swift
+        group: Mochi (from the Mac)
       - path: ../NotchBuddy/Sources/App/MochiCharacter.swift
         group: Mochi (from the Mac)
       - path: ../NotchBuddy/Sources/App/MochiDress.swift
@@ -144,6 +149,11 @@ targets:
       - path: ../NotchBuddy/Sources/App/BotEngine.swift
         group: Mochi (from the Mac)
       - path: ../NotchBuddy/Sources/App/EyeShape.swift
+        group: Mochi (from the Mac)
+      # The engine draws Jarvis's headset, so it does not compile without them. Nobody wears it on the phone.
+      - path: ../NotchBuddy/Sources/App/JarvisHeadset.swift
+        group: Mochi (from the Mac)
+      - path: ../NotchBuddy/Sources/App/JarvisLook.swift
         group: Mochi (from the Mac)
       - path: ../NotchBuddy/Sources/App/MochiCharacter.swift
         group: Mochi (from the Mac)

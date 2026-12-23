@@ -432,16 +432,6 @@ struct JarvisHeadset {
 /// its `draw` at the three depths it has: behind the body, under a hat, and in
 /// front of all of it.
 extension BotEngine {
-    /// Dress as Jarvis. Cheap enough to be pushed every frame.
-    func wear(_ look: JarvisLook) {
-        guard jarvis != look else { return }
-        jarvis = look
-        // In sRGB, unlike `cgColorFromHex`, whose generic RGB shows his gray
-        // lighter than the one that was approved.
-        bodyColor = NSColor(Color(hex: look.tone)).usingColorSpace(.sRGB)?.cgColor
-        character = look.character
-    }
-
     /// Move his radar by one frame.
     func turnRadar(_ dt: Double) {
         switch state {

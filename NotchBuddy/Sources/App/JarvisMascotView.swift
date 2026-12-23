@@ -146,3 +146,16 @@ struct JarvisStillView: View {
         .accessibilityHidden(true)
     }
 }
+
+extension BotEngine {
+    /// Dress as Jarvis. Cheap enough to be pushed every frame. Here and not with
+    /// his headset, which the iPhone app compiles too and has no `NSColor`.
+    func wear(_ look: JarvisLook) {
+        guard jarvis != look else { return }
+        jarvis = look
+        // In sRGB, unlike `cgColorFromHex`, whose generic RGB shows his gray
+        // lighter than the one that was approved.
+        bodyColor = NSColor(Color(hex: look.tone)).usingColorSpace(.sRGB)?.cgColor
+        character = look.character
+    }
+}
