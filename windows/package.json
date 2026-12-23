@@ -1,7 +1,7 @@
 {
   "name": "coucou-windows",
   "private": true,
-  "version": "0.1.39",
+  "version": "0.1.44",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,8 +9,8 @@
     "preview": "vite preview",
     "icons": "node scripts/gen-icons.mjs",
     "tauri": "tauri",
-    "predev": "cargo build --release -p coucou-hook",
-    "prebuild": "cargo build --release -p coucou-hook",
+    "predev": "cargo build --release -p coucou-hook && node scripts/build-voice.mjs --optional",
+    "prebuild": "cargo build --release -p coucou-hook && node scripts/build-voice.mjs",
     "pack": "tauri build && node scripts/pack.mjs"
   },
   "devDependencies": {

@@ -167,6 +167,9 @@ struct IslandSnow {
     /// The depth being drawn. Follows `depth(openFor:)` up, and eases down.
     private(set) var depth = IslandSnow.restDepth
     private(set) var openFor = 0.0
+    /// How much of the bank there is, 0…1: a tab's foot starts as a dusting
+    /// and fills in. A floor that was always there leaves it at 1.
+    var cover = 1.0
     /// Nothing is moving: no flake in the air, no column out of place, the
     /// depth where it should be.
     private(set) var isSettled = true
@@ -204,7 +207,7 @@ struct IslandSnow {
                        pointer: (x: Double, above: Double)?) {
         // Depth: up with the clock, down on a curve.
         openFor = expanded ? openFor + dt : 0
-        let goal = expanded ? IslandSnow.depth(openFor: openFor) : IslandSnow.restDepth
+        let goal = (expanded ? IslandSnow.depth(openFor: openFor) : IslandSnow.restDepth) * cover
         if goal < depth {
             depth += (goal - depth) * (1 - exp(-dt / IslandSnow.closeTime))
             if depth - goal < IslandSnow.epsilon { depth = goal }
@@ -329,6 +332,273 @@ struct IslandSnow {
 
     /// A fixed sequence rather than the system's: the two platforms have to
     /// throw the same flakes for the parity test to mean anything.
+    private mutating func random() -> Double {
+        seed = seed &* 1_664_525 &+ 1_013_904_223
+        return Double(seed) / 4_294_967_296
+    }
+}
+
+// MARK: - The foot of a docked tab
+
+extension IslandSnow {
+    /// A bank only partly there to begin with, rather than thinning down to it.
+    init(cover: Double) {
+        self.init()
+        self.cover = cover
+        depth = Self.restDepth * cover
+    }
+
+    /// A falling flake came down at column `i`: the bank there is a touch deeper.
+    mutating func land(at i: Int) {
+        for k in -2...2 where offsets.indices.contains(i + k) {
+            offsets[i + k] += 0.12 * (1 - Double(abs(k)) / 3)
+        }
+    }
+
+    /// Thrown flakes stay inside a tab `width` wide.
+    mutating func keepFlakes(within width: Double) {
+        for i in flakes.indices {
+            let limit = width / 2 - flakes[i].size
+            guard abs(flakes[i].x) > limit else { continue }
+            flakes[i].x = flakes[i].x < 0 ? -limit : limit
+            flakes[i].vx *= -0.12
+        }
+    }
+}
+
+/// Snow blowing into a docked tab and gathering at its foot.
+///
+/// The one place on a tab where snow would really lie: its floor, above the
+/// bottom shoulder. It comes in from the bezel's side on a wind `angle` off
+/// the vertical, rides the air rather than a line, meets the tab's open side,
+/// loses the wind there and sinks to the floor, where it is added to the bank.
+///
+/// Tab-local points: `x` from the bezel, `y` down from the top tip. A tab on
+/// the right is the same snow drawn mirrored. Foundation only, like the bank,
+/// and stepped by the clock it is handed.
+struct IslandSnowFoot {
+    static let angle = 20.0
+    static let slant = tan(angle * Double.pi / 180)
+    /// Seconds for the bank to fill in from its first dusting.
+    static let growTime = 14.0
+    /// How long a landed flake can still be told from the bank.
+    static let restTime = 1.1
+    /// Flakes for each tab's width of floor and slanted height.
+    static let density = 26.0
+    /// How many flake drawings there are to pick from.
+    static let kinds = 6
+
+    struct Flake {
+        var x, y, vx, vy: Double
+        /// 0 far, 1 near: near ones are bigger, quicker and brighter.
+        var near: Double
+        var fall: Double
+        var radius: Double
+        /// Seconds for the air to turn it: it follows the wind, late.
+        var lag: Double
+        var amp, phase, rate: Double
+        var back: Double
+        /// Seconds since it met the side; nil while the wind still has it.
+        var spent: Double?
+        var turn, spin: Double
+        var kind: Int
+        var age: Double
+    }
+
+    /// One lying on the bank, on its way to being part of it.
+    struct Resting {
+        var x, radius, turn: Double
+        var kind: Int
+        var left: Double
+    }
+
+    let width, ear, corner: Double
+    private(set) var height: Double
+    private(set) var bank = IslandSnow()
+    private(set) var falling: [Flake] = []
+    private(set) var resting: [Resting] = []
+    private(set) var time = 0.0
+    /// Told apart only by the tests.
+    private(set) var met = 0
+    private(set) var landed = 0
+    private var seed: UInt32 = 7
+
+    init(width: Double, height: Double, ear: Double, corner: Double) {
+        self.width = width
+        self.height = height
+        self.ear = ear
+        self.corner = corner
+        bank = IslandSnow(cover: grown)
+        falling = (0..<count).map { _ in air(fromTop: false) }
+    }
+
+    /// The bank filled in and nothing in the air, for Reduce Motion.
+    static func still(width: Double, height: Double, ear: Double, corner: Double) -> IslandSnowFoot {
+        var foot = IslandSnowFoot(width: width, height: height, ear: ear, corner: corner)
+        foot.falling = []
+        foot.time = growTime
+        foot.bank = IslandSnow(cover: foot.grown)
+        return foot
+    }
+
+    /// The floor: the body's bottom edge, above the bottom shoulder.
+    var floor: Double { height - ear }
+    private var count: Int { Int((Self.density * (width + floor * Self.slant) / width).rounded()) }
+
+    static func clamp(_ x: Double, _ lo: Double = 0, _ hi: Double = 1) -> Double { min(hi, max(lo, x)) }
+    static func smooth(_ a: Double, _ b: Double, _ x: Double) -> Double {
+        let t = clamp((x - a) / (b - a))
+        return t * t * (3 - 2 * t)
+    }
+
+    // MARK: The tab
+
+    /// The open side at `y`: straight, and rounding in under the top.
+    func wall(at y: Double) -> Double {
+        let up = ear + corner - y
+        return up <= 0 ? width : width - corner + max(0, corner * corner - up * up).squareRoot()
+    }
+
+    /// The tab's own edge under `x`: its floor, curving up into the open side.
+    func ground(at x: Double) -> Double {
+        let into = x - (width - corner)
+        return into <= 0 ? floor : floor - corner + max(0, corner * corner - into * into).squareRoot()
+    }
+
+    var grown: Double { 0.18 + 0.82 * Self.smooth(0, Self.growTime, time) }
+
+    /// Deeper against the two sides, and leaning the way the wind blows.
+    private func drift(_ x: Double) -> Double {
+        2.2 * Self.smooth(width - 18, width, x)
+            + 0.64 * (1 - Self.smooth(0, 10, x))
+            + 3.2 * Self.smooth(0, width, x)
+    }
+
+    private func column(at x: Double) -> Int {
+        max(0, min(IslandSnow.columns - 1, IslandSnow.column(at: x - width / 2)))
+    }
+
+    /// The top of the snow at `x`.
+    func surface(_ x: Double) -> Double { floor - bank.height(column(at: x)) - drift(x) * grown }
+
+    /// What a flake coming down at `x` lands on.
+    func bed(at x: Double) -> Double { min(surface(Self.clamp(x, 0, width)), ground(at: x)) }
+
+    // MARK: The air
+
+    private var gust: Double { 1 + 0.3 * sin(time * 0.53) + 0.18 * sin(time * 1.21 + 1.4) }
+
+    /// Moves neighbours together, so no two draw one line but all share a wind.
+    private func swirl(_ x: Double, _ y: Double) -> Double {
+        sin(y * 0.041 - time * 0.62 + 1.6 * sin(x * 0.05 + time * 0.21))
+    }
+
+    private mutating func air(fromTop: Bool) -> Flake {
+        let reach = floor * Self.slant * 1.15
+        let right = width - corner - ear * Self.slant - 2
+        while true {
+            let near = pow(random(), 1.8)   // mostly small and far, a few near
+            let y = fromTop ? -4 - random() * 30 : random() * floor
+            let fall = 13 + 13 * near + 4 * random()
+            let x = -reach + random() * (right + reach) + max(0, y) * Self.slant
+            let flake = Flake(
+                x: x, y: y, vx: fall * Self.slant, vy: fall, near: near, fall: fall,
+                radius: 0.7 + near,
+                lag: 0.22 + 0.3 * (1 - near) * random() + 0.12 * near,
+                amp: 3 + 4.5 * random(), phase: random() * 6.28, rate: 1.3 + 1.5 * random(),
+                back: 5 + 6 * random(), spent: nil,
+                turn: random() * 6.28, spin: (random() - 0.5) * 1.6,
+                kind: min(Self.kinds - 1, Int(random() * Double(Self.kinds))),
+                age: fromTop ? 0 : 1)
+            if fromTop || (x <= wall(at: y) - flake.radius - 1 && y <= floor - 14) { return flake }
+        }
+    }
+
+    private mutating func blow(_ i: Int, dt: Double) {
+        var f = falling[i]
+        f.age += dt
+        f.phase += f.rate * dt
+        f.turn += f.spin * dt
+        // It rocks like a small leaf: slips sideways, and sinks slower at
+        // each end of the swing.
+        let rock = cos(f.phase) * f.amp * (f.spent == nil ? 0.8 : 1.15)
+        let gap = wall(at: f.y) - f.radius - f.x
+        var wx: Double, wy = f.fall * (1 + 0.2 * cos(2 * f.phase))
+        if let spent = f.spent {
+            // It has met the side: that wind is gone, and only the soft
+            // backwash off it is left.
+            let since = spent + dt, wash = exp(-since / 1.5)
+            f.spent = since
+            wx = -f.back * wash
+                + (rock + 1.6 * swirl(f.x, f.y)) * (1 - 0.8 * wash) * Self.smooth(-1, 7, gap)
+            wy *= 1 - 0.4 * exp(-since / 0.5)
+        } else {
+            // The wind piles up against the side, so it eases off before it.
+            let ease = 0.35 + 0.65 * Self.smooth(0, 11, gap)
+            wx = f.fall * Self.slant * gust * ease + (rock + 2.6 * swirl(f.x, f.y)) * ease
+            wy *= 0.8 + 0.2 * ease
+        }
+        let k = 1 - exp(-dt / f.lag)
+        f.vx += (wx - f.vx) * k
+        f.vy += (wy - f.vy) * k
+        f.x += f.vx * dt
+        f.y += f.vy * dt
+        if f.y <= ear {
+            f.x = min(f.x, width - corner - f.radius)
+        } else {
+            let limit = wall(at: f.y) - f.radius
+            if f.x > limit {
+                f.x = limit
+                f.vx = min(0, f.vx)
+                if f.spent == nil { f.spent = 0; met += 1 }
+            }
+        }
+        falling[i] = f
+    }
+
+    // MARK: One step
+
+    /// Advance by `dt` seconds. `pointer` is where it is, `x` from the bezel
+    /// and `above` the floor; nil when it is not near.
+    mutating func step(dt: Double, pointer: (x: Double, above: Double)?) {
+        time += dt
+        bank.cover = grown
+        bank.step(dt: dt, width: width, expanded: false, pointer: pointer)
+        bank.keepFlakes(within: width)
+        for i in resting.indices { resting[i].left -= dt / Self.restTime }
+        resting.removeAll { $0.left <= 0 }
+        for i in falling.indices {
+            blow(i, dt: dt)
+            let f = falling[i]
+            guard f.y >= bed(at: f.x) else { continue }
+            landed += 1
+            resting.append(Resting(x: f.x, radius: f.radius, turn: f.turn, kind: f.kind, left: 1))
+            bank.land(at: column(at: f.x))
+            falling[i] = air(fromTop: true)
+        }
+    }
+
+    /// The tab grew or lost a slot: the foot stays as it is, and the air above
+    /// it is made taller or shorter.
+    mutating func resize(height new: Double) {
+        guard new != height else { return }
+        let by = new - height
+        height = new
+        for i in falling.indices {
+            falling[i].y += by
+            if falling[i].y > ear {
+                falling[i].x = min(falling[i].x, wall(at: falling[i].y) - falling[i].radius)
+            }
+        }
+        while falling.count > count { falling.removeLast() }
+        while falling.count < count { falling.append(air(fromTop: true)) }
+    }
+
+    /// How much of a flake shows: it fades in, and brightens on its way down.
+    func alpha(_ f: Flake) -> Double {
+        Self.clamp(f.age / 0.6) * (0.6 + 0.4 * f.near) * (0.6 + 0.4 * Self.smooth(0, floor, f.y))
+    }
+
     private mutating func random() -> Double {
         seed = seed &* 1_664_525 &+ 1_013_904_223
         return Double(seed) / 4_294_967_296

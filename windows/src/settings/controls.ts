@@ -672,7 +672,7 @@ export interface FieldOptions {
   /** Every keystroke; onChange runs on Enter and on leaving the field. */
   onInput?: (v: string) => void;
   /** HTML input type for a plain field. Default "text". */
-  type?: "text" | "url" | "email";
+  type?: "text" | "url" | "email" | "date";
   /** Monospaced text (model ids, URLs). */
   mono?: boolean;
   maxLength?: number;

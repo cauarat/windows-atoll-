@@ -10,42 +10,93 @@ import SwiftUI
 struct IslandEdgeRingView: View {
     @ObservedObject var state: AppState
     let islandSize: CGSize
+    #if !APPSTORE
+    /// Read only to redraw: Jarvis's disc comes and goes with his switch.
+    @ObservedObject private var jarvis = JarvisStore.shared
+    #endif
     /// Read only to redraw: the Agenda's disc comes and goes with this switch,
     /// and `drawnEdgeButtons` reads it from Defaults, which publishes nothing.
     @AppStorage(AgendaSettings.enabledKey) private var agendaEnabled = false
 
     var body: some View {
         let _ = agendaEnabled
-        let buttons = IslandEdgeLayout.visible(state.drawnEdgeButtons,
-                                               expanded: state.mode == .expanded)
+        // Always there, hidden while the island rests. Taken in and out with
+        // the mode, as they were, each button was put straight down where
+        // the open card's edge would end up — out in the air beside a card
+        // still growing toward it — and on the close it played its exit
+        // where the edge had been. Kept in the tree, each one is placed from
+        // the island's size at every frame of its spring (`IslandRingRide`):
+        // it rides its edge out and back, and shows only as that edge
+        // reaches it.
+        let open = state.mode == .expanded
         // Each on its own side, unless that side faces a bezel — the same
         // placement the controller's click-through reads, so what is drawn is
         // what can be clicked.
-        let placed = state.islandPlacement.placed(buttons, islandSize: islandSize)
-        let centers = IslandEdgeLayout.centers(placed, islandWidth: islandSize.width,
-                                               islandHeight: islandSize.height)
-        let items = zip(placed, centers).map { RingItem(id: $0.id, action: $0.button.action, center: $1) }
+        let placed = state.islandPlacement.placed(state.drawnEdgeButtons, islandSize: islandSize)
+        let items = placed.map { p in
+            let row = placed.filter { $0.placement == p.placement }
+            return RingItem(id: p.id, action: p.button.action, placement: p.placement,
+                            index: row.firstIndex { $0.id == p.id } ?? 0, count: row.count)
+        }
         ZStack(alignment: .topLeading) {
             ForEach(items) { item in
                 IslandEdgeButtonView(action: item.action, state: state)
-                    .position(x: item.center.x, y: item.center.y)
-                    // Just behind the shape, so the ring unfurls from the
-                    // island rather than arriving with it.
-                    .transition(.scale(scale: 0.3).combined(with: .opacity))
+                    .modifier(IslandRingRide(placement: item.placement, index: item.index,
+                                             count: item.count, width: islandSize.width,
+                                             height: islandSize.height, progress: open ? 1 : 0))
             }
         }
         .frame(width: islandSize.width, height: islandSize.height, alignment: .topLeading)
-        .allowsHitTesting(state.isEnabled)
+        .allowsHitTesting(state.isEnabled && open)
         // Was the opening spring in both directions, so the buttons left on a
         // different curve from the edge they are hung off.
-        .animation(IslandMotion.forGrowing(state.mode == .expanded), value: state.mode)
+        .animation(IslandMotion.modeChange(shrinking: state.mode != .expanded, travel: 0,
+                                           onTab: state.islandPlacement.form == .tab),
+                   value: state.mode)
     }
 }
 
 private struct RingItem: Identifiable {
     let id: String
     let action: String
-    let center: CGPoint
+    let placement: IslandEdgePlacement
+    let index: Int
+    let count: Int
+}
+
+/// One button hung off the island at this instant of its spring.
+///
+/// Animatable in the island's size and in how far open it is, so the button's
+/// place and how much of it shows are worked out at every frame from the edge
+/// as it is then, not from where it is going.
+private struct IslandRingRide: ViewModifier, Animatable {
+    let placement: IslandEdgePlacement
+    let index: Int
+    let count: Int
+    var width: CGFloat
+    var height: CGFloat
+    var progress: CGFloat
+
+    nonisolated var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { .init(.init(width, height), progress) }
+        set {
+            width = newValue.first.first
+            height = newValue.first.second
+            progress = newValue.second
+        }
+    }
+
+    func body(content: Content) -> some View {
+        let c = IslandEdgeLayout.center(placement: placement, index: index, count: count,
+                                        islandWidth: width, islandHeight: height)
+        let shown = IslandEdgeLayout.reveal(placement: placement, center: c,
+                                            islandWidth: width, islandHeight: height,
+                                            progress: progress)
+        content
+            .scaleEffect(0.55 + 0.45 * shown)
+            .opacity(Double(shown))
+            .position(x: c.x, y: c.y)
+    }
 }
 
 /// One button: the disc, in a button that opens what it stands for.
@@ -153,6 +204,11 @@ struct IslandEdgeDisc: View {
             ChatSparkleIcon(width: Self.logoSide)
                 .foregroundColor(tint)
                 .background(Circle().fill(Color(hex: "#0E0F11")).frame(width: 22, height: 22))
+        } else if builtIn == .jarvis {
+            #if !APPSTORE
+            // Wider than a logo: the radar is a ring, and reads as one.
+            JarvisMark(side: 20, turns: true)
+            #endif
         } else if builtIn == .site {
             // The site has a mark of its own, so it draws that instead of a
             // symbol. No initial underneath, for the same reason the pill

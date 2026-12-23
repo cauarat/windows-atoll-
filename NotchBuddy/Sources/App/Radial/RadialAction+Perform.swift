@@ -35,7 +35,9 @@ extension RadialAction {
         case .openIsland:
             AppDelegate.shared?.islandController?.expand(to: .overview)
         case .clipboard:
-            ClipboardPanelController.shared.toggle()
+            // From the ring the manager opens on its Memory, whatever tab it
+            // was left on: the ring is the quick way to a kept phrase.
+            ClipboardPanelController.shared.open(on: .memory)
         case .timer:
             FocusTimer.shared.isActive ? FocusTimer.shared.stop() : FocusTimer.shared.startFromPicker()
         case .muteSounds:

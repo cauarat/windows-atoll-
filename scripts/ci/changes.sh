@@ -48,6 +48,8 @@ areas_of() {
 
   case "$f" in
     windows/*|.github/workflows/linux-build.yml) a="$a tauri" ;;
+    # The voice engine's steps, shared by the Windows and the Linux jobs.
+    .github/actions/voice/*) a="$a tauri" ;;
     # include_str! in src-tauri: the bridge is compiled in, the fixtures are
     # what the Rust tests compare against.
     shared/*|tests/fixtures/*) a="$a tauri" ;;
@@ -71,7 +73,8 @@ areas_of() {
   case "$f" in
     ios/*|.github/workflows/ios-build.yml) a="$a iphone" ;;
     # The sources and resources ios/project.yml takes from the Mac app.
-    NotchBuddy/Sources/App/BotEngine.swift|NotchBuddy/Sources/App/EyeShape.swift|NotchBuddy/Sources/App/Mochi*.swift) a="$a iphone" ;;
+    NotchBuddy/Sources/App/BotEngine.swift|NotchBuddy/Sources/App/EyeShape.swift|NotchBuddy/Sources/App/SendGlowMotion.swift|NotchBuddy/Sources/App/Mochi*.swift) a="$a iphone" ;;
+    NotchBuddy/Sources/App/JarvisHeadset.swift|NotchBuddy/Sources/App/JarvisLook.swift) a="$a iphone" ;;
     NotchBuddy/Sources/App/IslandTypes.swift|NotchBuddy/Sources/App/IslandScreenGeometry.swift) a="$a iphone" ;;
     NotchBuddy/Sources/App/HomeContent.swift|NotchBuddy/Sources/App/MessageSource.swift) a="$a iphone" ;;
     NotchBuddy/Sources/App/ChatSparkleIcon.swift|NotchBuddy/Sources/App/ChatMarkdown*.swift|NotchBuddy/Sources/App/SafeWebURL.swift) a="$a iphone" ;;

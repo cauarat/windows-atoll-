@@ -37,6 +37,13 @@ export const APP_RING = {
   fanItemSize: 44,
   fanItemGap: 12,
   fanArcMax: 9,
+  /** The least left between two phrases of the Clipboard's fan for both to stand round the ring. */
+  fanClearance: 4,
+  /** A phrase on the Clipboard's fan is a pill with its nickname or initials, as wide as the longest one needs within these bounds. */
+  phrasePillHeight: 30,
+  phrasePillMinWidth: 52,
+  phrasePillMaxWidth: 104,
+  phrasePillPadding: 26,
 
   // Timing (seconds)
   /** A press released this fast without aiming leaves the ring open for a click. */
@@ -153,6 +160,8 @@ export interface AppRingSettings {
   showOtherApps: boolean;
   showTrash: boolean;
   showNotchy: boolean;
+  /** The Clipboard Manager as a slot of its own, beside Notchy. */
+  showClipboard: boolean;
   showMascots: boolean;
   /** Each open app's window count on its icon, and its windows fanned out when the pointer rests on it. */
   showWindows: boolean;
@@ -181,6 +190,7 @@ export const APP_RING_DEFAULTS = {
   showDockFolders: true,
   showTrash: true,
   showNotchy: true,
+  showClipboard: true,
   showMascots: true,
   showWindows: true,
   look: "auto" as AppRingLook,
@@ -200,6 +210,7 @@ export const APP_RING_SETTINGS: AppRingSettings = {
   showOtherApps: APP_RING_DEFAULTS.showOtherApps,
   showTrash: APP_RING_DEFAULTS.showTrash,
   showNotchy: APP_RING_DEFAULTS.showNotchy,
+  showClipboard: APP_RING_DEFAULTS.showClipboard,
   showMascots: APP_RING_DEFAULTS.showMascots,
   showWindows: APP_RING_DEFAULTS.showWindows,
   pinned: [],

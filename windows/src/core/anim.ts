@@ -93,6 +93,16 @@ export const OPEN_RESPONSE = 0.34;
 export const OPEN_DAMPING = 0.78;
 /** Close motion, in ms. Mirrors IslandMotion.closeDurationMs. */
 export const CLOSE_MS = 220;
+/**
+ * Folding a card back into a docked tab: a critically damped spring rather
+ * than the close curve, slower because no notch hides the end of it. Mirrors
+ * IslandMotion.tabClose.
+ */
+export const TAB_CLOSE_RESPONSE = 0.46;
+export const TAB_CLOSE_DAMPING = 1.0;
+/** The tab's column fades back in once the card has nearly folded. Mirrors IslandMotion.tabContentDelay / tabContentFadeIn. */
+export const TAB_CONTENT_DELAY_MS = 220;
+export const TAB_CONTENT_FADE_MS = 220;
 /** How much of a close's speed survives into the spring when it is reversed. */
 const REVERSAL_MOMENTUM = 0.5;
 

@@ -252,6 +252,7 @@ struct SettingsView: View {
         case "radial":       AppRingSettingsView(state: state)
         #if !APPSTORE
         case "aiagents":     AgentsSettingsView(state: state)
+        case "jarvis":       JarvisSettingsView(state: state)
         #endif
         case "chat":         chatSection
         case "integrations": integrationsSection
@@ -460,6 +461,11 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Text("Notchy \(updater.currentVersion)")
+                    // Gone, not greyed, with a version that has nothing to show.
+                    if WhatsNew.shared.has {
+                        Button("See what's new in this version") { AppDelegate.shared?.showWhatsNew() }
+                            .disabled(!state.isEnabled)
+                    }
                     Spacer()
                     // A version already waiting is the one thing worth
                     // offering here — the same click as the notch card's.

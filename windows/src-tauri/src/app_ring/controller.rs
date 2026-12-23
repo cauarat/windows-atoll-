@@ -40,6 +40,7 @@ use super::geometry::{Point, Rect};
 use super::gesture::{Input, Source};
 use super::items::{self, Composition, Group, Item, Kind, Mascot, Pin, Titles};
 use super::navigator::Key;
+use super::phrases::{self, Phrase};
 use super::prefs::{RingPin, RingSettings};
 use super::actions;
 use super::apps;
@@ -456,6 +457,7 @@ impl Machine {
             Kind::Folder => vec![entry("open", "Open"), entry("remove", "Remove from Ring")],
             Kind::Trash => vec![entry("open", "Open")],
             Kind::Notchy => vec![entry("settings", "Radial menu settings…")],
+            Kind::Clipboard => vec![entry("open", "Open"), entry("settings", "Radial menu settings…")],
             Kind::Mascot => vec![entry("open", "Open"), entry("remove", "Remove from Ring")],
             Kind::More => Vec::new(),
         }
@@ -544,6 +546,7 @@ impl Machine {
                             initials: Some(person.initials.clone()),
                             accent: person.accent.clone(),
                             window: None,
+                            phrase: None,
                         },
                         keeps_open: false,
                         run: FanRun::Mascot { action: entry.action.raw().to_string(), person: Some(person.id.clone()) },
@@ -576,6 +579,7 @@ impl Machine {
                 initials: None,
                 accent: None,
                 window: None,
+                phrase: None,
             },
             keeps_open: entry.action.keeps_open(),
             run: FanRun::Mascot { action: entry.action.raw().to_string(), person: None },
@@ -706,7 +710,11 @@ impl Host for Machine {
         self.read_prefs();
         let lang = self.language();
         let home = apps::home(&lang);
-        let titles = Titles { trash: i18n::t(&lang, "Trash"), notchy: "Notchy".to_string() };
+        let titles = Titles {
+            trash: i18n::t(&lang, "Trash"),
+            notchy: "Notchy".to_string(),
+            clipboard: i18n::t(&lang, "Clipboard"),
+        };
         // The pills that are switched on, in the order the island lists them.
         let mascots: Vec<Mascot> = self
             .pills
@@ -743,7 +751,8 @@ impl Host for Machine {
             }
             Kind::Trash => apps::bin_icon(),
             Kind::Notchy => apps::own_icon(),
-            Kind::Mascot | Kind::More => None,
+            // Drawn by the page on a tile of its own, as the mascots are.
+            Kind::Clipboard | Kind::Mascot | Kind::More => None,
         }
     }
 
@@ -784,11 +793,27 @@ impl Host for Machine {
                     initials: None,
                     accent: None,
                     window: None,
+                    phrase: None,
                 },
                 keeps_open: false,
                 run: FanRun::Action(name.to_string()),
             })
             .collect()
+    }
+
+    fn clipboard_fan(&mut self) -> Vec<FanButton> {
+        let Some(shared) = self.app.try_state::<crate::Shared>() else { return Vec::new() };
+        let memory: Vec<Phrase> = shared
+            .clipboard
+            .memory()
+            .iter()
+            .map(|p| Phrase {
+                id: p.id.clone(),
+                title: crate::clipboard::memory::title(&p.text).to_string(),
+                badge: p.badge(),
+            })
+            .collect();
+        phrases::fan(&memory)
     }
 
     fn mascot_fan_count(&mut self, pill: &str) -> usize {
@@ -898,6 +923,11 @@ impl Host for Machine {
         match choice {
             Choice::Open(item) => match item.kind {
                 Kind::Trash => apps::open_bin(),
+                // The island owns the Clipboard Manager's window, as it owns
+                // the Notchy slot's actions.
+                Kind::Clipboard => {
+                    let _ = self.app.emit_to(crate::island::WINDOW_LABEL, "ring-do", serde_json::json!({ "action": "clipboard" }));
+                }
                 _ => apps::activate(item.app_id.as_deref().unwrap_or(&item.id), item.path.as_deref()),
             },
             Choice::Window { window, .. } => apps::raise_window(window.handle),
@@ -911,6 +941,11 @@ impl Host for Machine {
                     "ring-do",
                     serde_json::json!({ "pill": pill, "mascot": action, "person": person }),
                 );
+            }
+            Choice::Phrase(id) => {
+                if let Some(shared) = self.app.try_state::<crate::Shared>() {
+                    shared.clipboard.copy_phrase(&id);
+                }
             }
             Choice::Hide(item) => apps::minimize(item.app_id.as_deref().unwrap_or(&item.id)),
             Choice::Quit(item) => apps::quit(item.app_id.as_deref().unwrap_or(&item.id)),

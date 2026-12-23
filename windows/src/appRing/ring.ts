@@ -8,7 +8,7 @@
 
 import "./appRing.css";
 import { APP_RING } from "../core/appRing/catalog";
-import { AppRingGeometry, type Vec } from "../core/appRing/geometry";
+import { AppRingGeometry, type Size, type Vec } from "../core/appRing/geometry";
 import type {
   RingFan, RingFanItem, RingPatch, RingPills, RingSlot, RingSnapshot,
 } from "../core/appRing/protocol";
@@ -19,6 +19,11 @@ import { State, type AgentTask } from "../core/state";
 import { createMiniBot, pruneMiniBots, syncMiniBotStates, tickMiniBots } from "../mochi/minibots";
 import { h } from "../views/dom";
 import { ringGlyph } from "./glyphs";
+import { RADIAL_ACTION_ICON } from "../core/appRing/actions";
+import { EDGE_ACTIONS } from "../core/edgeRing";
+
+/** The Clipboard's own colour, as the island's edge button wears it. */
+const CLIPBOARD_TINT = EDGE_ACTIONS.find((a) => a.id === "clipboard")?.color ?? "#8AB4F8";
 
 /** The part of what the island publishes that is drawn; the rest is the controller's. */
 type DrawnPills = Pick<RingPills, "pills" | "atoConnection">;
@@ -40,6 +45,12 @@ interface FanEl {
   shown: Spring;
   scale: Spring;
 }
+
+const FAN_ITEM: Size = { width: APP_RING.fanItemSize, height: APP_RING.fanItemSize };
+
+/** The box a button takes on its fan: a phrase's pill, or the disc every other one is. */
+const fanSize = (item: RingFanItem): Size =>
+  item.phrase ? { width: item.phrase.width, height: APP_RING.phrasePillHeight } : FAN_ITEM;
 
 const px = (n: number) => `${n}px`;
 const aimSpring = (v: number) => new Spring(v, APP_RING.aimResponse, APP_RING.aimDamping);
@@ -76,8 +87,8 @@ export class AppRingView {
   private closeLeft = 0;
   /** What the fan was last built for, so its items grow once and not on every patch. */
   private fanSlot: number | null = null;
-  /** Where the fan last stood, kept so it can fold back into the ring after it is gone. */
-  private fanWas: { slot: number; count: number } | null = null;
+  /** Where the fan's buttons stand, kept after it is gone so they can fold back into the ring. */
+  private fanAt: Vec[] | null = null;
   /** The marker and the glow slide from slot to slot on the aim spring, and fade in and out. */
   private readonly markerAt = { x: aimSpring(0), y: aimSpring(0), o: aimSpring(0), slot: null as number | null };
   private readonly glowAt = { x: aimSpring(0), y: aimSpring(0), o: aimSpring(0), slot: null as number | null };
@@ -140,7 +151,7 @@ export class AppRingView {
     this.snapshot = snapshot;
     this.closing = false;
     this.fanSlot = null;
-    this.fanWas = null;
+    this.fanAt = null;
     this.markerAt.slot = null;
     this.markerAt.o.set(0);
     this.glowAt.slot = null;
@@ -242,7 +253,7 @@ export class AppRingView {
     this.snapshot = null;
     this.closing = false;
     this.fanSlot = null;
-    this.fanWas = null;
+    this.fanAt = null;
     this.rows.clear();
     this.centre.replaceChildren();
     this.column.replaceChildren();
@@ -298,6 +309,8 @@ export class AppRingView {
         slot.el.dataset.pill = item.pill;
         slot.el.append(this.buildTile(item.pill));
         this.paintTile(slot.el, item.pill);
+      } else if (item.kind === "clipboard") {
+        slot.el.append(this.buildSymbolTile(RADIAL_ACTION_ICON.clipboard, CLIPBOARD_TINT));
       } else if (item.kind === "more") {
         slot.el.append(h("div", { class: "ring-more", text: item.title }));
       } else if (item.icon) {
@@ -335,6 +348,17 @@ export class AppRingView {
     return h("div", { class: "ring-tile" }, h("div", { class: "ring-tile-glow" }), shaded, badge);
   }
 
+  /**
+   * One of Notchy's own tools, the Clipboard: its symbol on the mascots' dark
+   * tile, in the colour the island's edge button gives it (AppRingSymbolTile).
+   */
+  private buildSymbolTile(symbol: string, tint: string): HTMLElement {
+    const tile = h("div", { class: "ring-tile ring-symbol-tile" }, h("div", { class: "ring-tile-glow" }), ringGlyph(symbol, 18));
+    tile.style.setProperty("--pill", tint);
+    tile.dataset.presence = "awake";
+    return tile;
+  }
+
   /** The tile's colour and its "disconnected" mark, from what the pill is now. */
   private paintTile(slotEl: HTMLElement, pillId: string) {
     const tile = slotEl.querySelector<HTMLElement>(".ring-tile");
@@ -346,7 +370,8 @@ export class AppRingView {
 
   private fanKey(item: RingFanItem): string {
     const w = item.window ? `|${item.window.minimized}|${item.window.preview ?? ""}` : "";
-    return `${item.id}|${item.symbol ?? ""}|${item.icon ?? ""}|${item.initials ?? ""}|${item.available}${w}`;
+    const p = item.phrase ? `|${item.phrase.width}|${item.phrase.label}` : "";
+    return `${item.id}|${item.symbol ?? ""}|${item.icon ?? ""}|${item.initials ?? ""}|${item.available}${w}${p}`;
   }
 
   /** The icon of the app whose windows the fan holds: what a window's card wears. */
@@ -364,7 +389,7 @@ export class AppRingView {
     this.syncColumn(listed ? fan : null);
     if (fan && !listed) {
       this.fanPool(fan.items.length);
-      this.fanWas = { slot: fan.slot, count: fan.items.length };
+      this.fanAt = this.fanSpots(fan);
     }
     this.fan.forEach((f, k) => {
       const item = fan && !listed && k < fan.items.length ? fan.items[k] : null;
@@ -385,11 +410,27 @@ export class AppRingView {
       if (key !== f.key) {
         f.key = key;
         f.el.replaceChildren(this.buildFanItem(item));
+        const size = fanSize(item);
+        f.el.style.width = px(size.width);
+        f.el.style.height = px(size.height);
       }
       f.el.classList.toggle("unavailable", !item.available);
       f.el.classList.toggle("focused", fan!.target === k);
       f.el.setAttribute("aria-label", item.translatable ? t(item.title) : item.title);
     });
+  }
+
+  /** Where a fan's buttons go: by their sizes when there are pills, a plain arc of discs otherwise. */
+  private fanSpots(fan: RingFan): Vec[] {
+    const anchor = this.geometry.angleOfSlot(fan.slot);
+    return fan.items.some((i) => i.phrase)
+      ? this.geometry.fanSpots(anchor, fan.items.map(fanSize))
+      : this.geometry.fanArc(anchor, fan.items.length, FAN_ITEM);
+  }
+
+  /** The open fan is the Clipboard's phrases. */
+  get showsPhrases(): boolean {
+    return this.snapshot?.fan?.items.some((i) => i.phrase) ?? false;
   }
 
   /**
@@ -464,6 +505,7 @@ export class AppRingView {
   }
 
   private buildFanItem(item: RingFanItem): HTMLElement {
+    if (item.phrase) return h("div", { class: "ring-phrase" }, h("span", { text: item.phrase.label }));
     if (item.initials != null || (item.icon && item.accent)) {
       // A face: the picture when there is one, the initials on the service's colour otherwise.
       const face = h("div", { class: "ring-face" });
@@ -667,11 +709,8 @@ export class AppRingView {
     this.place(this.glow, this.glowAt, glow);
     this.place(this.marker, this.markerAt, null);
 
-    const live = s.fan && !s.fan.layout ? { slot: s.fan.slot, count: s.fan.items.length } : null;
-    const fan = s.fan ? live : this.fanWas;
-    if (fan) {
-      const size = { width: APP_RING.fanItemSize, height: APP_RING.fanItemSize };
-      const spots = g.fanArc(g.angleOfSlot(fan.slot), fan.count, size);
+    const spots = s.fan?.layout ? null : this.fanAt;
+    if (spots) {
       let showing = false;
       this.fan.forEach((f, k) => {
         if (k >= spots.length || !f.key) return;
@@ -690,7 +729,7 @@ export class AppRingView {
         f.el.style.opacity = String(clamp01(f.shown.value));
         f.el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) scale(${grow * f.scale.value})`;
       });
-      if (!s.fan && !showing) this.fanWas = null;
+      if (!s.fan && !showing) this.fanAt = null;
     }
   }
 

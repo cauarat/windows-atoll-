@@ -201,7 +201,7 @@ function desktopShortcutRow(): HTMLElement {
 // ── On the ring ──────────────────────────────────────────────────────────────
 
 function contentGroup(): HTMLElement {
-  const toggle = (text: string, key: "showDock" | "showOtherApps" | "showTrash" | "showNotchy" | "showMascots") =>
+  const toggle = (text: string, key: "showDock" | "showOtherApps" | "showTrash" | "showNotchy" | "showClipboard" | "showMascots") =>
     checkbox(text, ring()[key], (on) => {
       ring()[key] = on;
       changed();
@@ -212,6 +212,7 @@ function contentGroup(): HTMLElement {
     triggers.mouse ? toggle(t("Other open apps"), "showOtherApps") : null,
     toggle(t("Trash"), "showTrash"),
     toggle("Notchy", "showNotchy"),
+    toggle(t("Clipboard"), "showClipboard"),
     toggle(t("Mascots"), "showMascots"),
   );
   return groupBox(t("On the ring"), stack(12, grid, pinsSection(), hiddenSection()));

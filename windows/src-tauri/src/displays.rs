@@ -330,6 +330,76 @@ pub fn after_drop(
     }
 }
 
+/// The displays with a Notchy on them while one is carried off `origin`: where
+/// a duplicate cannot be put down, as there is never more than one on a
+/// display. Following the pointer there is only ever the one in the hand,
+/// however many displays it may go to.
+pub fn occupied(
+    keys: &[String],
+    mode: Mode,
+    selection: &BTreeSet<String>,
+    origin: Option<&str>,
+) -> BTreeSet<String> {
+    let mut had = BTreeSet::new();
+    if mode != Mode::Cursor {
+        had.extend(allowed(keys, mode, selection).into_iter().map(|i| keys[i].clone()));
+    }
+    had.extend(keys.iter().filter(|k| origin == Some(k.as_str())).cloned());
+    had
+}
+
+/// The choice after a duplicate was put down on `target`: the displays that had
+/// one, and that one. A display that already has one takes no other, so nothing
+/// changes. Every attached display is "every display"; chosen displays that are
+/// not attached are kept.
+pub fn duplicating(
+    mode: Mode,
+    selection: &BTreeSet<String>,
+    keys: &[String],
+    origin: Option<&str>,
+    target: &str,
+) -> (Mode, BTreeSet<String>) {
+    let mut now = occupied(keys, mode, selection, origin);
+    if !keys.iter().any(|k| k == target) || now.contains(target) {
+        return (mode, selection.clone());
+    }
+    now.insert(target.to_string());
+    let next = if keys.iter().all(|k| now.contains(k)) { Mode::All } else { Mode::Custom };
+    if mode == Mode::Custom {
+        now.extend(selection.iter().filter(|e| !keys.iter().any(|k| matches(e, k))).cloned());
+    }
+    (next, now)
+}
+
+/// The choice after ticking or unticking `key` on the island's own menu.
+///
+/// It starts from what is ticked now, so unticking one display out of "every
+/// display" leaves the others. The last display cannot be unticked: Mochi
+/// always has somewhere to be. Every attached display ticked is "every
+/// display". Chosen displays that are not attached are kept.
+pub fn toggling(
+    mode: Mode,
+    selection: &BTreeSet<String>,
+    keys: &[String],
+    key: &str,
+) -> (Mode, BTreeSet<String>) {
+    let mut ticked: BTreeSet<String> =
+        allowed(keys, mode, selection).into_iter().map(|i| keys[i].clone()).collect();
+    if ticked.contains(key) {
+        if ticked.len() <= 1 {
+            return (mode, selection.clone());
+        }
+        ticked.remove(key);
+    } else {
+        ticked.insert(key.to_string());
+    }
+    let next = if keys.iter().all(|k| ticked.contains(k)) { Mode::All } else { Mode::Custom };
+    if mode == Mode::Custom {
+        ticked.extend(selection.iter().filter(|e| !keys.iter().any(|k| matches(e, k))).cloned());
+    }
+    (next, ticked)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,6 +510,40 @@ mod tests {
             }
         }
         none_wrong(&wrong, table.len(), "drops differ");
+    }
+
+    #[test]
+    fn every_tick_changes_the_choice_the_way_swift_does() {
+        let (_, keys) = attached();
+        let table = rows("toggle");
+        assert!(!table.is_empty());
+        let mut wrong = Vec::new();
+        for r in &table {
+            let (m, s) = toggling(mode(r[1]), &set(r[2]), &keys, r[3]);
+            let got = format!("{} {}", m.name(), list(s));
+            if got != format!("{} {}", r[4], r[5]) {
+                wrong.push(format!("{r:?}: got {got}"));
+            }
+        }
+        none_wrong(&wrong, table.len(), "ticks differ");
+    }
+
+    #[test]
+    fn every_duplicate_changes_the_choice_the_way_swift_does() {
+        let (_, keys) = attached();
+        let table = rows("duplicate");
+        assert!(!table.is_empty());
+        let mut wrong = Vec::new();
+        for r in &table {
+            let origin = if r[3] == "-" { None } else { Some(r[3]) };
+            let had = occupied(&keys, mode(r[1]), &set(r[2]), origin);
+            let (m, s) = duplicating(mode(r[1]), &set(r[2]), &keys, origin, r[4]);
+            let got = format!("{} {} {}", list(had), m.name(), list(s));
+            if got != format!("{} {} {}", r[5], r[6], r[7]) {
+                wrong.push(format!("{r:?}: got {got}"));
+            }
+        }
+        none_wrong(&wrong, table.len(), "duplicates differ");
     }
 
     // ── The named cases, as IslandDisplaysTests.swift words them ─────────────

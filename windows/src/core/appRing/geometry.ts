@@ -170,8 +170,90 @@ export class AppRingGeometry {
     return bestGap <= pitch * 0.75 ? best : null;
   }
 
-  /** Half the side of the square the ring draws in: the ring, a fan, the magnified icons and their shadows. */
-  get reach(): number { return this.outer + APP_RING.fanGap + 52 + 34; }
+  /**
+   * Centres for a fan whose items are not all the same size — the Clipboard's
+   * phrase pills. They stand on one circle, so the row reads as one curve, and
+   * neighbours keep the same gap: side by side where the arc runs across,
+   * stacked where it runs down.
+   */
+  fanSpots(anchor: number, sizes: readonly Size[]): Vec[] {
+    const { angles, radius } = this.fanLayout(anchor, sizes);
+    return angles.map((a) => offset(a, radius));
+  }
+
+  /** Which of those items a pointer means, by angle, once it is past the ring. */
+  fanSpotHover(fromCenter: Vec, anchor: number, sizes: readonly Size[]): number | null {
+    if (sizes.length === 0 || lengthOf(fromCenter) <= this.outer) return null;
+    const { angles, radius } = this.fanLayout(anchor, sizes);
+    const a = angleOf(fromCenter);
+    let best: number | null = null;
+    let bestGap = Infinity;
+    angles.forEach((ak, k) => {
+      const gap = angularGap(a, ak);
+      if (gap < bestGap - 1e-9) {
+        best = k;
+        bestGap = gap;
+      }
+    });
+    if (best == null) return null;
+    const k: number = best;
+    // Half way to the farther neighbour, and a little past the ends.
+    const left = k > 0 ? angularGap(angles[k], angles[k - 1]) : 0;
+    const right = k + 1 < angles.length ? angularGap(angles[k], angles[k + 1]) : 0;
+    const own = Math.max(sizes[k].width, sizes[k].height) / radius;
+    return bestGap <= Math.max(left, right, own) * 0.75 ? k : null;
+  }
+
+  /**
+   * The items' angles, and the one radius they all stand on: far enough out
+   * that the item reaching furthest in still clears the ring by `fanGap`.
+   * Spacing depends on where along the ring the run lies, so a few passes let
+   * it settle.
+   */
+  fanLayout(anchor: number, sizes: readonly Size[]): { angles: number[]; radius: number } {
+    if (sizes.length === 0) return { angles: [], radius: this.outer + APP_RING.fanGap };
+    let angles = sizes.map(() => anchor);
+    let radius = this.outer + APP_RING.fanGap;
+    for (let pass = 0; pass < 6; pass++) {
+      radius = this.outer + APP_RING.fanGap + Math.max(...sizes.map((s, k) => inward(s, angles[k])));
+      const rel = [0];
+      for (let k = 1; k < sizes.length; k++) {
+        const chord = spacing(sizes[k - 1], sizes[k], (angles[k - 1] + angles[k]) / 2);
+        rel.push(rel[k - 1] + 2 * Math.asin(Math.min(chord / (2 * radius), 1)));
+      }
+      const mid = (rel[0] + rel[rel.length - 1]) / 2;
+      angles = rel.map((r) => anchor + r - mid);
+    }
+    return { angles, radius };
+  }
+
+  /**
+   * How many of these items, from the first, stand round the ring at once
+   * before the run comes back round and meets itself.
+   */
+  fanCapacity(anchor: number, sizes: readonly Size[]): number {
+    let fits = 0;
+    while (fits < sizes.length) {
+      const run = sizes.slice(0, fits + 1);
+      if (!standApart(run, this.fanSpots(anchor, run))) break;
+      fits += 1;
+    }
+    return fits;
+  }
+
+  /** The same for a fan of equal items (`fanArc`): a full turn of them. */
+  fanArcCapacity(item: Size): number {
+    return Math.floor(2 * Math.PI * (this.fanRadius(item) / (item.width + APP_RING.fanItemGap)));
+  }
+
+  /**
+   * Half the side of the square the ring draws in: the ring, a fan of window
+   * tiles or of phrase pills, the magnified icons and their shadows.
+   */
+  get reach(): number {
+    return this.outer + APP_RING.fanGap
+      + Math.max(52 + 34, APP_RING.phrasePillMaxWidth * APP_RING.fanAnchorScale + 14);
+  }
 
   /**
    * How far from its centre the ring needs the screen to go on: the band, and
@@ -180,6 +262,31 @@ export class AppRingGeometry {
    * the screen.
    */
   get placementRadius(): number {
-    return this.outer + APP_RING.fanGap + APP_RING.fanItemSize * APP_RING.fanAnchorScale;
+    return this.outer + APP_RING.fanGap
+      + Math.max(APP_RING.fanItemSize, APP_RING.phrasePillMaxWidth) * APP_RING.fanAnchorScale;
   }
+}
+
+function standApart(sizes: readonly Size[], spots: readonly Vec[]): boolean {
+  return sizes.every((a, i) => sizes.slice(0, i).every((b, j) => {
+    const across = Math.abs(spots[i].dx - spots[j].dx) - (a.width + b.width) / 2;
+    const down = Math.abs(spots[i].dy - spots[j].dy) - (a.height + b.height) / 2;
+    return Math.max(across, down) >= APP_RING.fanClearance;
+  }));
+}
+
+/** How far an upright box reaches back toward the centre from its own. */
+function inward(size: Size, angle: number): number {
+  return size.width / 2 * Math.abs(Math.sin(angle)) + size.height / 2 * Math.abs(Math.cos(angle));
+}
+
+/**
+ * How far apart two neighbours' centres go along the arc at `angle` for
+ * `fanItemGap` to stand between them across or down, whichever parts them first.
+ */
+function spacing(a: Size, b: Size, angle: number): number {
+  const across = (a.width + b.width) / 2 + APP_RING.fanItemGap;
+  const down = (a.height + b.height) / 2 + APP_RING.fanItemGap;
+  const c = Math.abs(Math.cos(angle)), s = Math.abs(Math.sin(angle));
+  return Math.min(c > 1e-6 ? across / c : Infinity, s > 1e-6 ? down / s : Infinity);
 }

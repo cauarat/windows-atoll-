@@ -1,14 +1,14 @@
-ring.1	tier=8 radius=112.000 inner=78.000 outer=146.000 reach=254.000 placement=219.920
-ring.6	tier=8 radius=112.000 inner=78.000 outer=146.000 reach=254.000 placement=219.920
-ring.8	tier=8 radius=112.000 inner=78.000 outer=146.000 reach=254.000 placement=219.920
-ring.9	tier=12 radius=118.411 inner=84.411 outer=152.411 reach=260.411 placement=226.331
-ring.12	tier=12 radius=118.411 inner=84.411 outer=152.411 reach=260.411 placement=226.331
-ring.13	tier=16 radius=157.882 inner=123.882 outer=191.882 reach=299.882 placement=265.802
-ring.15	tier=16 radius=157.882 inner=123.882 outer=191.882 reach=299.882 placement=265.802
-ring.16	tier=16 radius=157.882 inner=123.882 outer=191.882 reach=299.882 placement=265.802
-ring.20	tier=20 radius=197.352 inner=163.352 outer=231.352 reach=339.352 placement=305.272
-ring.24	tier=24 radius=236.823 inner=202.823 outer=270.823 reach=378.823 placement=344.743
-ring.30	tier=24 radius=236.823 inner=202.823 outer=270.823 reach=378.823 placement=344.743
+ring.1	tier=8 radius=112.000 inner=78.000 outer=146.000 reach=304.720 placement=290.720
+ring.6	tier=8 radius=112.000 inner=78.000 outer=146.000 reach=304.720 placement=290.720
+ring.8	tier=8 radius=112.000 inner=78.000 outer=146.000 reach=304.720 placement=290.720
+ring.9	tier=12 radius=118.411 inner=84.411 outer=152.411 reach=311.131 placement=297.131
+ring.12	tier=12 radius=118.411 inner=84.411 outer=152.411 reach=311.131 placement=297.131
+ring.13	tier=16 radius=157.882 inner=123.882 outer=191.882 reach=350.602 placement=336.602
+ring.15	tier=16 radius=157.882 inner=123.882 outer=191.882 reach=350.602 placement=336.602
+ring.16	tier=16 radius=157.882 inner=123.882 outer=191.882 reach=350.602 placement=336.602
+ring.20	tier=20 radius=197.352 inner=163.352 outer=231.352 reach=390.072 placement=376.072
+ring.24	tier=24 radius=236.823 inner=202.823 outer=270.823 reach=429.543 placement=415.543
+ring.30	tier=24 radius=236.823 inner=202.823 outer=270.823 reach=429.543 placement=415.543
 slot.16.0	angle=0.000 x=0.000 y=-157.882
 slot.16.1	angle=22.500 x=60.419 y=-145.864
 slot.16.2	angle=45.000 x=111.639 y=-111.639
@@ -50,6 +50,48 @@ fan.16.14.3	x=-166.794 y=-166.794
 fan.16.14.4	x=-122.888 y=-201.342
 fan.16.14.5	x=-72.089 y=-224.596
 fan.16.14.6	x=-17.246 y=-235.250
+pills.16.2.0	angle=-0.889 x=-4.012 y=-258.434
+pills.16.2.1	angle=16.177 x=72.010 y=-248.231
+pills.16.2.2	angle=37.064 x=155.778 y=-206.246
+pills.16.2.3	angle=50.576 x=199.655 y=-164.140
+pills.16.2.4	angle=61.819 x=227.827 y=-122.062
+pills.16.2.5	angle=71.966 x=245.767 y=-80.016
+pills.16.2.6	angle=81.547 x=255.657 y=-37.994
+pills.16.2.7	angle=90.889 x=258.434 y=4.012
+pillhover.16.2.out	none
+pillhover.16.2.in	none
+pillhover.16.2.up	none
+pills.16.13.0	angle=253.418 x=-247.654 y=73.744
+pills.16.13.1	angle=264.505 x=-257.213 y=24.745
+pills.16.13.2	angle=273.829 x=-257.823 y=-17.255
+pills.16.13.3	angle=283.257 x=-251.514 y=-59.256
+pills.16.13.4	angle=293.071 x=-237.734 y=-101.258
+pills.16.13.5	angle=303.670 x=-215.051 y=-143.261
+pills.16.13.6	angle=315.805 x=-180.132 y=-185.265
+pills.16.13.7	angle=331.582 x=-122.973 y=-227.263
+pillhover.16.13.out	2
+pillhover.16.13.in	none
+pillhover.16.13.up	7
+capacity.8.52.000	22,22,22
+capacity.8.78.000	21,22,21
+capacity.8.104.000	22,22,21
+arccapacity.8	21
+capacity.12.52.000	23,23,23
+capacity.12.78.000	22,23,22
+capacity.12.104.000	18,23,15
+arccapacity.12	22
+capacity.16.52.000	27,27,27
+capacity.16.78.000	26,27,26
+capacity.16.104.000	22,27,26
+arccapacity.16	26
+capacity.20.52.000	32,32,32
+capacity.20.78.000	31,31,31
+capacity.20.104.000	30,31,30
+arccapacity.20	30
+capacity.24.52.000	36,36,36
+capacity.24.78.000	35,35,35
+capacity.24.104.000	28,35,30
+arccapacity.24	35
 clamp.10.000,10.000	203.882,203.882
 clamp.720.000,450.000	720.000,450.000
 clamp.1430.000,890.000	1236.118,696.118

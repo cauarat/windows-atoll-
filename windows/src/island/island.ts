@@ -1,25 +1,30 @@
 // The island: DOM shell, sizing animation, Mochi placement, mouse handling.
 // Mirrors IslandRootView.swift + IslandWindowController.swift.
 
-import { CLOSE_MS, OPEN_DAMPING, OPEN_RESPONSE, Spring, Tracked, clamp } from "../core/anim";
+import { CLOSE_MS, OPEN_DAMPING, OPEN_RESPONSE, Spring, TAB_CLOSE_DAMPING, TAB_CLOSE_RESPONSE, TAB_CONTENT_DELAY_MS, TAB_CONTENT_FADE_MS, Tracked, clamp } from "../core/anim";
 import {
   DEFAULT_POSITION, METRICS, RULES_PC, anchorFor, dropPosition, form as formOf, islandOrigin,
   islandX, islandY, panelOrigin, radiusCss, restingRect, zoneAt, zones as dropZones,
-  type DropZone, type Form, type IslandAnchor, type Rect, type Size,
+  type Bezel, type DropZone, type Form, type IslandAnchor, type Point, type Rect, type Size,
   squareEdge,
 } from "../core/anchor";
+import { CarryTwin } from "../core/carryTwin";
 import { position as displayPosition } from "../core/displays";
 import { asleepFor, drawModeFor, foldFor, refoldNeeded, type Fold } from "../core/fold";
 import { Gesture, HoverGate, THRESHOLD, handleZone, headerZone } from "../core/grab";
 import { FocusTimer, TIMER_COLOR } from "../core/timer";
 import { Hydration } from "../core/hydrationStore";
 import { Updates } from "../core/updates";
+import { WhatsNew } from "../core/whatsNew";
+import { Jarvis } from "../core/jarvisStore";
+import { JarvisLooks } from "../core/jarvisLooks";
 import {
-  Bridge, IS_TAURI, onDragDrop, type CarryStart, type Dropped, type ScreenInfo,
+  Bridge, IS_TAURI, onDragDrop, type AsideKind, type AttachedDisplay, type CarryStart, type Dropped, type ScreenInfo,
 } from "../core/bridge";
 import {
-  EXPANDED_CORNER, EXPANDED_W, MESSAGE_BODY_TWO_LINES, messageBodyWidth,
+  EXPANDED_CORNER, EXPANDED_W, MESSAGE_BODY_TWO_LINES, emojiTrayHeight, messageBodyWidth,
   VOICE_GAP, VOICE_PLAYER_HEIGHT, VOICE_SCROLLER_ROOM, PHOTO_CAPTION_GAP, photoColumnWidth, photoDisplaySize,
+  FILE_ROW_HEIGHT, writingOverflow,
   DOCK_STRIP_W, NOTCH_W, PANEL_H, PANEL_W, TAB_W,
   ROUNDED_CORNER, VIEW_LAYOUTS, WAKE_STRIP_H, WAKE_STRIP_W,
   botGlowColor, botGlowOpacity, botPosition, chatPromptHeight,
@@ -31,20 +36,23 @@ import { PageHost } from "./pageHost";
 import { Sound } from "../core/sound";
 import { opensTarget, opensTargetAt, type PillClick } from "../core/pillOpen";
 import {
-  CLAUDE_CODE_PILL, INTEGRATION_AGENTS, NOTIFICATIONS_PILL, State, sourceForPill, type AgentTask } from "../core/state";
+  CLAUDE_CODE_PILL, INTEGRATION_AGENTS, NOTIFICATIONS_PILL, State, sourceForPill, type AgentTask, type InboxMessage } from "../core/state";
 import * as ReplyAttachments from "./replyAttachments";
 import { BotEngine, hexToRGB } from "../mochi/engine";
 import { Greeting, GREETING_COLLAPSE_MS } from "../mochi/greeting";
 import { createMiniBot, pruneMiniBots, syncMiniBotStates, tickMiniBots } from "../mochi/minibots";
+import { jarvisMoves, jarvisSlot, pruneJarvis, tickJarvis } from "../mochi/jarvisLive";
+import { jarvisMark } from "../mochi/jarvisMark";
 import { UploadCanvas } from "../upload/canvas";
 import { USC, UploadSeq } from "../upload/sequence";
 import { buildHeader, buildViews, type ViewActions, type ViewHost } from "../views/views";
 import { buildCompactSip } from "../views/hydration";
+import { jarvisExtraHeight } from "../views/jarvis";
 import { h, svg, clear, measureBodyHeight } from "../views/dom";
 import { ICONS } from "../views/icons";
 import { PILL_LOGOS, siteGlyph } from "../views/logos";
 import {
-  BEZEL_EAR, DISC, MAX_CHARACTERS, dragY, drawnIndex, dropIndex, handleArc, hasCue, islandOutlineD, outlinePath,
+  BEZEL_EAR, CORNER_RADIUS, DISC, EAR_RADIUS, MAX_CHARACTERS, dragY, drawnIndex, dropIndex, handleArc, hasCue, islandOutlineD, outlinePath,
   pickerOrigin, pickerSize,
   movableRange, pinnedID, removable, reordered, slotAt, slotCenter, slotKey, slotsFor, tabHeight as tabHeightFor,
   type Drag, type Slot,
@@ -53,18 +61,30 @@ import { RING_MARKS, buildDisc, buildSlots } from "./tabSlots";
 import { builtInTask, tabCanPin, tabHasMascot } from "../core/tabPins";
 import { ATO_PILL, AtoDriver, atoFestiveFrom, atoStateFor, drawAtoInBotFrame, reactionFrom } from "../ato/view";
 import type { RestingState } from "../core/replica";
+import { type Blob, homeward } from "../core/mitosis";
+import { reducedMotion } from "../core/motion";
 import {
   DIAMETER as RING_D, blocked as ringBlocked, drawn as ringDrawn, edgeAction, placed as ringPlaced,
-  placedCentres, placedChromeBounds, visible as ringVisible,
+  placedCentres, placedChromeBounds, reveal as ringReveal, visible as ringVisible,
   type EdgeButton, type PlacedEdgeButton, EDGE_ACTIONS } from "../core/edgeRing";
 import { IslandStateMachine } from "./fsm";
+import { SendGlow, SendGlowLayer, type Place as GlowPlace } from "./sendGlow";
+import { browserDisplays, screenOf } from "./browserDesk";
+import { DragTour, type TourIsland } from "./dragTour";
+import { TourLight, TourStage } from "./tourStage";
+import type { CaptionButton, CaptionState } from "../aside/caption";
+import { Asides } from "./asides";
+import { DisplayPicker } from "./displayPicker";
+import { TwinLayer, blobOf, flightFrame, rectOf } from "./twin";
 import { BAND as SNOW_BAND, SnowLayer } from "./snowLayer";
 import { ChristmasMusic, mediaCommand } from "./christmasMusic";
 import type { RingDo } from "../core/appRing/protocol";
 import { NowPlayingControls } from "../views/nowplaying";
 import { Composer } from "./composer";
 import { holdsCard, writesOnCard } from "../core/compose";
+import { transcriptLine } from "../core/voiceTranscript";
 import * as VoiceNote from "./voiceNote";
+import { messageMedia } from "../core/messageMedia";
 import { isFestiveSeason } from "../mochi/character";
 import { t } from "../core/i18n";
 import { GREETING_KEYS, dayPeriod, greetingName } from "../core/greetingName";
@@ -85,6 +105,43 @@ const VIEW_FADE_OUT_MS = 160;
  * enough that aiming for it still feels immediate.
  */
 const WAKE_DWELL_MS = 220;
+/**
+ * The same, for a bar put down out in the open: it lies in the middle of
+ * somebody's screen, or on the way from one display to the next, and a pointer
+ * crossing it is not asking for it. `IslandWindowController.freeHoverDelay`.
+ */
+const FREE_HOVER_DELAY_MS = 180;
+/** After the card's own fold, before the walkthrough takes the island. */
+const TOUR_AFTER_CARD_MS = 450;
+/** The card of what a version brought is held this long at least, seconds: it is an invitation, read before it is answered. */
+const NEWS_HOLD_S = 15;
+/**
+ * How long after the island followed the pointer to another display a hover is
+ * the island arriving under it rather than the pointer coming to the island.
+ */
+const HOP_SETTLE_MS = 250;
+/**
+ * How long a card takes to grow out of a docked tab, or fold back into one:
+ * the tab's spring, near enough settled. `IslandMotion.tabMorphDuration`.
+ */
+const TAB_MORPH_MS = 600;
+/** A closing card's contents fade in this, held to the bezel they fold into. `IslandMotion.contentFadeOut`, and a little over. */
+const CONTENT_FADE_OUT_MS = 160;
+const CONTENT_HOLD_MS = CONTENT_FADE_OUT_MS + 60;
+/** The tab's column on its way out as a card opens over it. */
+const TAB_CONTENT_LEAVE_MS = 100;
+/** Under this much of a shoulder the outline is the plain rectangle's. */
+const SHOULDER_GONE = 0.02;
+/** How far past a side strip the hand may stray before the carried tab lies back down. */
+const DOCK_STICK = 24;
+/** The jolt of a neck snapping, or of two halves becoming one: wider, then taller, then still. */
+const KICK_MS = 600;
+const KICK: Keyframe[] = [[0, 1, 1], [0.3, 1.07, 0.92], [0.44, 0.95, 1.08], [0.66, 1.02, 0.98], [1, 1, 1]]
+  .map(([offset, x, y]) => ({ offset, transform: `scale(${x}, ${y})`, easing: "ease-in-out" }));
+/** A duplicate is put down first, and then both halves feel it. */
+const COPIED_KICK_MS = 160;
+/** The map of the displays, after a drop. */
+const MAP_AFTER_DROP_MS = 250;
 
 /**
  * How long after a landing a leave is not taken at its word. The window
@@ -165,6 +222,42 @@ interface Carry {
   form: Form;
   /** The glide is over and Rust has been asked for the window back. */
   settling: boolean;
+  /** Every display's key, the main one first. */
+  keys: string[];
+  /** Where it was picked up: what a copy leaves behind, and Escape goes back to. */
+  home: { screen: ScreenInfo; position: string } | null;
+  /** Alt splits it in two — core/carryTwin.ts. */
+  twin: CarryTwin;
+  alt: boolean;
+  /** On its way back there: from where, to where, and whether a half stands there to join. */
+  homeward: { from: Blob; to: Rect; joins: boolean } | null;
+  /** Moved by the walkthrough's hand, not by the person's (island/dragTour.ts). */
+  demo: boolean;
+  /** At rest on the walkthrough's surface: drawn as the resting island it is. */
+  parked: boolean;
+}
+
+/** Where the island would land: what its outline there is drawn from — `IslandLandingMark`. */
+interface LandingMark {
+  rect: Rect;
+  tab: boolean;
+  bezel: Bezel | null;
+  /** The same for every spot along one strip, and different for each place. */
+  place: string;
+}
+
+/**
+ * A card's contents while the shape around them is on its way: the size they
+ * keep, so they are not laid out again at every size the fold passes through.
+ * `foldSize` and `tabMorph` in IslandRootView.
+ */
+interface CardFold {
+  /** The size of the card that is closing; the open one's own while it grows. */
+  size: Size | null;
+  /** On a docked tab they shrink and grow with the card, whole. */
+  tab: boolean;
+  /** `performance.now()` when the motion is over. */
+  until: number;
 }
 
 /** A lift asked for and not answered yet — `requestLift`. */
@@ -196,7 +289,7 @@ function intersect(a: Rect, b: Rect): Rect {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-export class Island {
+export class Island implements TourIsland {
   readonly fsm = new IslandStateMachine();
 
   private root: HTMLElement;
@@ -238,17 +331,30 @@ export class Island {
   private countdown!: HTMLElement;
   /** Snow on the island's floor, in season. */
   private snow = new SnowLayer();
+  /** What a sent message lights: the black, and around it. */
+  private glow = new SendGlowLayer();
+  /** The walkthrough's pointer, key and paper, and its white light on the island. */
+  readonly tourStage = new TourStage();
+  readonly tourLight = new TourLight();
   private wakeStrip!: HTMLElement;
   private ringEl!: HTMLElement;
   /** Where a carried island can be let go of to land somewhere exact: under the island. */
   private zonesEl!: HTMLElement;
-  /** The silhouette of where it would land, in the lit zone. */
-  private landingEl!: HTMLElement;
+  /** The outline of where it would land. */
+  private landingEl!: SVGSVGElement;
+  private landingPath!: SVGPathElement;
+  private mark: LandingMark | null = null;
+  /** The half that is not in the hand, and what is said about it. */
+  private twinLayer = new TwinLayer();
+  /** No window is given back before the jolt is over. */
+  private kickUntil = 0;
   /** The arc under a docked tab that pulls it along its edge, and the band that catches the press. */
   private handleEl!: HTMLElement;
   private handlePath!: SVGPathElement;
   /** The buttons currently on the border, in the order `State.edgeButtons` gave. */
   private ring: { el: HTMLElement; button: EdgeButton }[] = [];
+  /** Where each disc is drawn, as the open island last worked it out: a card folding keeps it. */
+  private ringPlaces: PlacedEdgeButton[] | null = null;
   /** What the ring was built from, so it is only rebuilt when it changes. */
   private ringKey = "";
   /** Mirrored from the settings so the frame loop never reaches into State. */
@@ -328,6 +434,21 @@ export class Island {
   private width = new Tracked(NOTCH_W);
   private height = new Tracked(0);
   private radius = new Tracked(ROUNDED_CORNER);
+  /** How much of the docked tab's outline there is: 0 a rectangle, 1 its shoulders grown in. */
+  private shoulder = new Tracked(0);
+  /** How far off its bezel it has been lifted: the two corners on it round with this. */
+  private lifted = new Tracked(0);
+  /** How far open the island is, which is how much of its ring shows. */
+  private ringOpen = new Tracked(0);
+  /** Until then the island moves on the docked tab's own spring, both ways. */
+  private tabMotionUntil = 0;
+  private cardFold: CardFold | null = null;
+  /** `placeCard` has written on the contents, and has to take it off again. */
+  private cardPlaced = false;
+  /** The tab's column is fading out under an opening card until then; 0 when it is not. */
+  private tabLeavingUntil = 0;
+  /** When the island last followed the pointer to another display. */
+  private hoppedAt = -Infinity;
   private botCx = new Spring(46);
   private botCy = new Spring(16);
   private botSize = new Spring(10);
@@ -388,6 +509,8 @@ export class Island {
    */
   private wasHovering = false;
   private homeCollapseAt: number | null = null;
+  /** The voice message whose words the open card was last waiting for. */
+  private awaitedWords: string | null = null;
   /**
    * A card that arrived while the greeting was still playing.
    *
@@ -430,10 +553,38 @@ export class Island {
     this.watchPointer();
     this.engine.onDizzy = () => this.handleDizzy();
     this.greeting.onComplete = () => this.fsm.greetComplete();
+    // A voice message still being written down has nothing to read yet, and its
+    // card does not fold on that. See `watchForWords`.
+    this.fsm.awaitsWords = () => this.messageAwaitingWords() !== null;
     State.subscribe(() => {
+      this.watchForWords();
       this.dirty = true;
       this.ensureRunning();
     });
+  }
+
+  /**
+   * The message on the open card whose words are still being written, if that
+   * is what the card shows. `messageAwaitingWords` in IslandWindowController.
+   */
+  private messageAwaitingWords(): string | null {
+    if (State.mode !== "expanded" || State.view !== "message") return null;
+    const message = State.activeMessage;
+    if (!message?.audio) return null;
+    return transcriptLine(message.audio.transcriptStatus) === "writing" ? message.id : null;
+  }
+
+  /**
+   * The words of the voice message on the card arrived, or it turned out there
+   * are none: the card's time to be read starts here.
+   */
+  private watchForWords() {
+    const before = this.awaitedWords;
+    this.awaitedWords = this.messageAwaitingWords();
+    if (before === null || this.awaitedWords !== null) return;
+    if (State.mode !== "expanded" || State.view !== "message") return;
+    if (State.activeMessage?.id !== before || !this.fsm.wordsCame()) return;
+    this.homeCollapseAt = performance.now() + this.fsm.holdDurationMs;
   }
 
   // ── DOM ─────────────────────────────────────────────────────────────────────
@@ -526,9 +677,10 @@ export class Island {
         }
         State.notify();
       },
-      noteDraft: (words) => this.noteDraft(words),
+      noteDraft: (words, choosing) => this.noteDraft(words, choosing),
       awaitPointer: () => this.waitForPointerAgain(),
       blip: () => Sound.play("blip"),
+      startTour: () => this.acceptTour(),
     };
 
     this.wakeStrip = h("div", { id: "wake-strip" });
@@ -561,6 +713,8 @@ export class Island {
     this.clipEl = h(
       "div",
       { id: "island-clip" },
+      // A docked tab's snow, under whatever the tab holds.
+      this.snow.foot,
       this.greetingCanvas,
       this.uploadCanvas.el,
       this.contentEl,
@@ -570,6 +724,9 @@ export class Island {
     this.islandEl = h(
       "div",
       { id: "island" },
+      // The light of a sent message, straight on the black.
+      this.glow.wash,
+      this.tourLight.wash,
       // The snow on the floor: first, so everything else draws over it, and
       // outside the clip, with a clip of its own, so it can run out onto the
       // ears a bar grows against the bottom of the screen (`applyGeometry`).
@@ -598,8 +755,11 @@ export class Island {
 
     // The zones a carry lights up — IslandDropZonesView. Under the island,
     // which is carried over them, and drawn only for the length of a carry.
-    this.landingEl = h("div", { id: "drop-landing" });
-    this.zonesEl = h("div", { id: "drop-zones" }, this.landingEl);
+    this.zonesEl = h("div", { id: "drop-zones" });
+    this.landingEl = document.createElementNS(SVG_NS, "svg");
+    this.landingEl.id = "drop-landing";
+    this.landingPath = document.createElementNS(SVG_NS, "path");
+    this.landingEl.append(this.landingPath);
 
     // A docked tab's handle: a quarter arc from the bezel under the tab round
     // to its inner corner — IslandDockHandle. The band it sits in catches the
@@ -615,8 +775,14 @@ export class Island {
     this.tabSlotsEl = h("div", { id: "tab-slots" });
     this.pickerEl = h("div", { id: "tab-picker" });
 
-    this.root.append(this.wakeStrip, this.zonesEl, this.ringEl, this.handleEl, this.islandEl,
-                     this.tabSlotsEl, this.pickerEl);
+    SendGlow.onReact = (sent) => {
+      this.engine.react(sent);
+      this.ensureRunning();
+    };
+
+    this.root.append(this.wakeStrip, this.zonesEl, this.landingEl, this.twinLayer.el, this.glow.halo,
+                     this.tourLight.halo, this.ringEl, this.handleEl, this.islandEl, this.tabSlotsEl, this.pickerEl,
+                     this.twinLayer.over, this.tourStage.el);
     // Before the first paint: boot() has not answered yet, so this is the
     // default until applySettings() says otherwise a moment later.
     this.applyPosition(this.position);
@@ -721,6 +887,19 @@ export class Island {
       this.dirty = true;
       this.ensureRunning();
     });
+    // A notice said something else, or was answered: the card is as tall as its
+    // words, so it is sized again with them. Whether it still holds the island
+    // is told at once, since closing it is the next thing asked.
+    Jarvis.subscribe(() => {
+      this.fsm.heldOpen = this.holdsOpen();
+      if (State.mode === "expanded" && State.view === "jarvis" && !this.carry) {
+        const { h } = this.targetSize();
+        if (h !== this.jarvisHeight) this.animateGeometry(h < this.jarvisHeight);
+        this.jarvisHeight = h;
+      }
+      this.dirty = true;
+      this.ensureRunning();
+    });
     let pulse = Hydration.pulse;
     let celebrating = Hydration.celebrating;
     Hydration.subscribe(() => {
@@ -732,6 +911,9 @@ export class Island {
       this.ensureRunning();
     });
   }
+
+  /** How tall the Jarvis card was last asked to be. */
+  private jarvisHeight = 0;
 
   /** Starts the island if it has not been yet, and plays the launch greeting. */
   launch() {
@@ -749,6 +931,10 @@ export class Island {
     if (Hydration.enabled && Hydration.awaiting) return "sip";
     // So is a new version nobody has said Later to — `defaultView()` on the Mac.
     if (Updates.awaitsAnswer) return "update";
+    // And what the last one brought, until it is seen or said "Not now" to.
+    if (WhatsNew.awaiting) return "news";
+    // And a card of Jarvis's nobody has closed.
+    if (Jarvis.awaits) return "jarvis";
     return State.defaultView();
   }
 
@@ -757,6 +943,11 @@ export class Island {
   private setMode(mode: IslandMode) {
     const prev = State.mode;
     if (mode === prev) return;
+    // The card as it stands, for its contents to keep while they go. A screen
+    // has its page taken off first, and the greeting and the drop are drawn on
+    // canvases of their own.
+    const closing = prev === "expanded" && State.view !== "greeting" && !isScreen(State.view)
+      && !this.uploadActive ? this.targetSize() : null;
     State.mode = mode;
     // Nothing keeps a page behind a folded island. Every screen, not only the
     // site: a folded island still saying `webchat` would go on holding itself
@@ -766,10 +957,15 @@ export class Island {
       State.view = State.defaultView();
     }
     this.syncSnow();
-    if (mode === "expanded") Sound.play("open");
+    if (mode === "expanded") {
+      Sound.play("open");
+      this.picker.hide();
+    }
     if (prev === "expanded") {
       Sound.play("close");
+      SendGlow.cardClosed();
       State.isPinned = false;
+      State.replyEmojisOpen = false;
       // The words go with the card they were on.
       this.draftHeld = false;
       void Bridge.focusWindow(false);
@@ -779,6 +975,7 @@ export class Island {
       this.pages.hideAll();
       // "Logged", "back in 30 min": said, and over once the card has folded.
       Hydration.clearPrompt();
+      Jarvis.islandFolded();
       // A card that folded before the pointer reached it is not waiting for it
       // any more: the resting tab's own hover takes over.
       this.hoverGate.folded();
@@ -796,8 +993,42 @@ export class Island {
       UploadSeq.deactivate();
     }
     this.updateWindowCollapsed();
+    const now = performance.now();
+    const onTab = this.form() === "tab" && !this.carry;
+    this.tabMotionUntil = onTab ? now + TAB_MORPH_MS : 0;
+    if (closing) {
+      this.cardFold = { size: closing, tab: onTab, until: now + (onTab ? TAB_MORPH_MS : CONTENT_HOLD_MS) };
+    } else if (mode === "expanded") {
+      this.cardFold = onTab && State.view !== "greeting"
+        ? { size: null, tab: true, until: now + TAB_MORPH_MS } : null;
+    } else if (prev === "expanded") {
+      this.cardFold = null;
+    }
     this.animateGeometry(modeOrder(mode) < modeOrder(prev));
+    // Back from a card, the tab's column waits until the card is most of the
+    // way to being a tab again — in at once, its buttons sat on a wide black
+    // card (IslandRootView's `foldingCard` transition). And as one opens it
+    // goes first, rather than being there and then not.
+    this.islandEl.classList.toggle("into-tab", onTab && prev === "expanded" && mode === "compact");
+    if (onTab && prev === "expanded" && mode === "compact") this.fadeInTabSlots();
+    else if (onTab && prev === "compact" && mode === "expanded") this.fadeOutTabSlots(now);
     State.notify();
+  }
+
+  private fadeOutTabSlots(now: number) {
+    this.tabLeavingUntil = now + TAB_CONTENT_LEAVE_MS;
+    this.tabSlotsEl.style.transition = `opacity ${TAB_CONTENT_LEAVE_MS}ms ease-out`;
+    this.tabSlotsEl.style.opacity = "0";
+  }
+
+  private fadeInTabSlots() {
+    this.tabLeavingUntil = 0;
+    const el = this.tabSlotsEl;
+    el.style.transition = "none";
+    el.style.opacity = "0";
+    void el.offsetWidth;
+    el.style.transition = `opacity ${TAB_CONTENT_FADE_MS}ms ease-out ${TAB_CONTENT_DELAY_MS}ms`;
+    el.style.opacity = "1";
   }
 
   /** True while the drop sequence owns the island body. */
@@ -830,6 +1061,7 @@ export class Island {
       return;
     }
     this.stopSequenceIfLeaving(view);
+    if (view !== State.view) State.replyEmojisOpen = false;
     State.view = view;
     if (State.mode !== "expanded") this.setMode("expanded");
     else this.animateGeometry(false);
@@ -860,6 +1092,7 @@ export class Island {
     // not its table height: a long one shrinking back to the overview would
     // otherwise animate as though it were growing.
     const before = this.targetSize().h;
+    if (view !== State.view) State.replyEmojisOpen = false;
     State.view = view;
     // Before the motion starts, so a page leaving is off the card before the
     // card moves.
@@ -899,6 +1132,10 @@ export class Island {
       || State.replyAttachments.length > 0
       || State.recordingSince !== null
       || VoicePlayer.busy()
+      // A message on its way, and the moment it is seen to have gone or not.
+      || SendGlow.holdsCard() || SendGlow.holdsHome()
+      // A Jarvis card he pinned, or one still waiting for its answer.
+      || (State.mode === "expanded" && State.view === "jarvis" && Jarvis.holdsIsland)
       || this.viewHoldsIslandOpen;
   }
 
@@ -1025,6 +1262,8 @@ export class Island {
       this.closeScreen();
       return;
     }
+    // The X is the one way out of a pinned Jarvis card.
+    if (State.view === "jarvis") Jarvis.close();
     this.collapse();
   }
 
@@ -1050,6 +1289,7 @@ export class Island {
     // Whatever list was open is finished with. Without this, the next message
     // to arrive would be answered back into a stale one.
     State.closeMessageList();
+    SendGlow.release();
     State.isPinned = false;
     this.fsm.pinned = false;
     // Drive the state machine rather than the mode: setting the mode behind its
@@ -1090,13 +1330,36 @@ export class Island {
     this.fsm.pinned = State.isPinned;
     // The user's setting, read fresh: a card is held for as long as the field
     // in Settings says, not for whatever the machine was last told.
-    this.fsm.notificationHoldDelay = State.settings.autoCloseInterval;
+    // Jarvis's notices have a hold of their own, in their own tab, and an
+    // invitation is not read in four seconds.
+    this.fsm.notificationHoldDelay = view === "jarvis" ? Jarvis.holdSeconds
+      : view === "news" ? Math.max(State.settings.autoCloseInterval, NEWS_HOLD_S)
+      : State.settings.autoCloseInterval;
     this.fsm.forceHome();
     this.expand(view);
     // expand() clears the countdown; re-arm it to mirror the FSM's hold.
     if (this.fsm.holdRunning) {
       this.homeCollapseAt = performance.now() + this.fsm.holdDurationMs;
     }
+  }
+
+  /**
+   * "See what's new in this version", from Settings or from the icon by the
+   * clock: the card again, whatever was answered to it before —
+   * `AppDelegate.showWhatsNew`. Not over a walkthrough already running.
+   */
+  showNews() {
+    if (!WhatsNew.has || !State.settings.enabled || this.tour) return;
+    if (this.viewHoldsIslandOpen) this.closeScreen();
+    Sound.play("proud");
+    this.alert("news");
+  }
+
+  /** "Show me": the card folds, and the walkthrough starts on the island at rest. */
+  private acceptTour() {
+    WhatsNew.settle();
+    this.collapse();
+    window.setTimeout(() => this.startTour(), TOUR_AFTER_CARD_MS);
   }
 
   /**
@@ -1287,7 +1550,12 @@ export class Island {
    * against a side — and while it is carried, whichever it would land as.
    */
   private form(): Form {
-    return this.carry ? this.carry.form : formOf(this.anchorGeom);
+    return this.held ? this.held.form : formOf(this.anchorGeom);
+  }
+
+  /** The island off its spot: in a hand, or on its way out of one. Not at rest on the walkthrough's surface. */
+  private get held(): Carry | null {
+    return this.carry && !this.carry.parked ? this.carry : null;
   }
 
   /**
@@ -1324,6 +1592,10 @@ export class Island {
    */
   private origin(w: number, h: number): { x: number; y: number } {
     const c = this.carry;
+    if (c?.parked) {
+      const at = panelOrigin(this.position, { w: c.screen.width, h: c.screen.height }, c.work, METRICS, RULES_PC);
+      return { x: at.x + islandX(this.anchorGeom, w), y: at.y + islandY(this.anchorGeom, h) };
+    }
     if (c) return { x: c.pointer.x + this.carryX.value - w / 2, y: c.pointer.y + this.carryY.value - h / 2 };
     const dock = this.anchorGeom.dock;
     if (dock && this.windowFold !== "panel") {
@@ -1348,7 +1620,9 @@ export class Island {
    * dock is a fraction of.
    */
   setScreen(info: ScreenInfo) {
-    this.screenKey = info.key ?? "";
+    const key = info.key ?? "";
+    const hopped = this.screenKey !== "" && key !== this.screenKey && !this.carry;
+    this.screenKey = key;
     this.area = { w: info.workWidth, h: info.workHeight };
     this.screenSize = { w: info.width, h: info.height };
     this.screenWork = workOf(info);
@@ -1356,14 +1630,64 @@ export class Island {
     // pixel, which is the whole point of keeping it as a fraction — and another
     // display can keep a spot of its own.
     this.applyPosition(this.livePosition());
+    if (hopped && State.mode !== "expanded") this.arrive();
     // Another display can mean another scale, and a page is placed in pixels.
     this.pages.refresh();
   }
 
+  /**
+   * On another display it is simply there, as the copy it takes the place of
+   * was: whatever was still folding or turning is over, and the pointer it
+   * followed has not asked for it. The two together were the island opening
+   * and closing as the pointer went from one display to the next —
+   * `AppState.placementSnap` on the Mac.
+   */
+  private arrive() {
+    const { w, h, r } = this.targetSize();
+    this.aimedH = h;
+    this.cardFold = null;
+    this.tabMotionUntil = 0;
+    this.tabLeavingUntil = 0;
+    this.islandEl.classList.remove("into-tab");
+    this.tabSlotsEl.style.transition = "none";
+    this.tabSlotsEl.style.opacity = "1";
+    this.width.jump(w);
+    this.height.jump(h);
+    this.radius.jump(r);
+    this.shoulder.jump(this.shoulderTarget());
+    this.lifted.jump(0);
+    this.ringOpen.jump(0);
+    const p = botPosition(this.drawMode(), State.view, h, State.uploadProgress,
+                          State.settings.homeContent, State.homeShowsPlayer, this.form(),
+                          this.tabMochiSlot());
+    this.botCx.set(p.cx);
+    this.botCy.set(p.cy);
+    this.botSize.set(p.diameter / 0.6);
+    this.clearWakeDwell();
+    this.wasHovering = false;
+    this.wasInIsland = false;
+    this.hoppedAt = performance.now();
+    this.dirty = true;
+    this.applyGeometry();
+    this.ensureRunning();
+  }
+
+  /** The island came to the pointer, not the pointer to it: shut until it has left once. */
+  private hushAfterHop() {
+    if (performance.now() - this.hoppedAt >= HOP_SETTLE_MS) return;
+    this.hoppedAt = -Infinity;
+    this.hoverGate.afterDrop();
+  }
+
   /** Where the island sits on its display: that display's own spot, or the default. */
   private livePosition(): string {
+    // On the walkthrough's surface it rests where that put it, which is stored nowhere.
+    if (this.stageSpot?.key === this.screenKey) return this.stageSpot.position;
     return displayPosition(this.screenKey, State.settings.displayPositions ?? {}, State.settings.position);
   }
+
+  /** The height the island was last sent to. */
+  private aimedH = 0;
 
   /**
    * Aims every animated dimension at the current target. Called again whenever
@@ -1373,17 +1697,78 @@ export class Island {
    */
   private animateGeometry(shrinking: boolean) {
     const { w, h, r } = this.targetSize();
+    this.aimedH = h;
     const now = performance.now();
-    if (shrinking) {
-      this.width.curveTowards(w, CLOSE_MS, now);
-      this.height.curveTowards(h, CLOSE_MS, now);
-      this.radius.curveTowards(r, CLOSE_MS, now);
-    } else {
-      this.width.springTo(w, OPEN_RESPONSE, OPEN_DAMPING, now);
-      this.height.springTo(h, OPEN_RESPONSE, OPEN_DAMPING, now);
-      this.radius.springTo(r, OPEN_RESPONSE, OPEN_DAMPING, now);
-    }
+    // Out of a docked tab and back into one is its own slower, critically
+    // damped spring, the same both ways: no notch hides the end of it
+    // (IslandMotion.modeChange).
+    const onTab = now < this.tabMotionUntil && !this.held && this.form() === "tab";
+    const drive = (t: Tracked, v: number) => {
+      if (onTab) t.springTo(v, TAB_CLOSE_RESPONSE, TAB_CLOSE_DAMPING, now);
+      else if (shrinking) t.curveTowards(v, CLOSE_MS, now);
+      else t.springTo(v, OPEN_RESPONSE, OPEN_DAMPING, now);
+    };
+    drive(this.width, w);
+    drive(this.height, h);
+    drive(this.radius, r);
+    // What goes with the shape goes on its spring: one motion, not four that
+    // happen to start together.
+    const inHand = this.held != null && this.held.phase !== "landing";
+    drive(this.shoulder, this.shoulderTarget());
+    drive(this.lifted, inHand ? 1 : 0);
+    drive(this.ringOpen, State.mode === "expanded" && !this.carry ? 1 : 0);
     this.ensureRunning();
+  }
+
+  /** The tab's shoulders are a resting docked tab's, and one gliding into its spot grows them on the way. */
+  private shoulderTarget(): number {
+    return this.anchorGeom.dock != null && this.drawMode() === "compact"
+      && (!this.held || this.held.phase === "landing") ? 1 : 0;
+  }
+
+  /**
+   * A card's contents while the shape is on its way open or shut.
+   *
+   * On a docked tab they are scaled with the card, always exactly as wide as
+   * it, so nothing is cut, nothing spills past its edge and nothing arrives
+   * before the rest. Against a bezel, which hides the end of the fold, they
+   * keep their size and their hold on it and fade. `IslandFoldScale`.
+   */
+  private placeCard(w: number, hh: number) {
+    let fold = this.cardFold;
+    if (fold && performance.now() >= fold.until) {
+      fold = this.cardFold = null;
+      this.dirty = true;
+    }
+    const st = this.contentEl.style;
+    if (!fold) {
+      if (!this.cardPlaced) return;
+      this.cardPlaced = false;
+      for (const k of ["left", "top", "right", "bottom", "width", "height", "transform", "transition"]) {
+        st.removeProperty(k);
+      }
+      return;
+    }
+    this.cardPlaced = true;
+    const full = fold.size ?? this.targetSize();
+    st.right = "auto";
+    st.bottom = "auto";
+    st.width = `${full.w}px`;
+    st.height = `${full.h}px`;
+    st.left = `${(w - full.w) / 2}px`;
+    if (fold.tab) {
+      const s = full.w > 0 ? clamp(w / full.w, 0, 1) : 1;
+      const k = clamp((s - 0.12) / 0.38, 0, 1);
+      st.top = `${(hh - full.h) / 2}px`;
+      st.transform = `scale(${s})`;
+      st.transition = "none";
+      st.opacity = String(k * k * (3 - 2 * k));
+    } else {
+      // Held to the edge it folds into.
+      st.top = this.anchorGeom.edge === "bottom" && !this.anchorGeom.dock ? `${hh - full.h}px` : "0";
+      st.transition = `opacity ${CONTENT_FADE_OUT_MS}ms ease-out`;
+      st.opacity = "0";
+    }
   }
 
   private applyGeometry() {
@@ -1401,34 +1786,52 @@ export class Island {
     this.islandEl.style.left = `${rect.x}px`;
     this.islandEl.style.top = `${rect.y}px`;
     this.islandEl.style.transform = "none";
-    // In the hand it is out in the open, rounded the whole way round; it takes
-    // the corners of the spot it lands on the moment it is let go.
-    this.islandEl.style.borderRadius = this.carry && this.carry.phase !== "landing"
-      ? `${r}px`
-      : radiusCss(this.anchorGeom, r);
+    // In the hand it is out in the open, rounded the whole way round: the two
+    // corners on the bezel round as it comes off it, and square again as it
+    // lands (`IslandShape.lift`).
+    const lifted = clamp(this.lifted.value, 0, 1);
+    this.islandEl.style.borderRadius = radiusCss(this.anchorGeom, r, r * lifted);
     // Resting as a docked tab it is OpenBot's dock — `IslandShape` with its
     // shoulders grown in: concave ears into the bezel, convex corners into the
     // inner side — as a clip over the rectangle, which the strip, a carried
     // bar and an open card keep.
     const dock = this.anchorGeom.dock;
-    const shouldered = dock != null && this.tabResting();
+    // They come and go with the card's own spring, so the tab opens out of its
+    // outline and folds back into it rather than changing shape in one frame.
+    const s = clamp(this.shoulder.value, 0, 1);
+    const shouldered = dock != null && s > SHOULDER_GONE;
     this.islandEl.style.clipPath = shouldered
-      ? `path("${outlinePath(w, hh, dock.side === "right")}")`
+      ? `path("${outlinePath(w, hh, dock.side === "right", EAR_RADIUS * s, r + (CORNER_RADIUS - r) * s)}")`
       : "";
+    // The foot's snow lies on the shoulder's floor, wherever that has got to.
+    this.snow.setFootDrop(EAR_RADIUS * (1 - s));
     // Against any other bezel the island keeps its whole rectangle and grows
     // two ears outside it (`IslandShape.ears`: style.css's `[data-ears]`, the
     // prototype's own). The hidden strip has no room for them and a carried
     // bar is out in the open.
     const square = squareEdge(this.anchorGeom);
-    const eared = square != null && !shouldered && this.drawMode() !== "hidden" && !this.carry;
+    const eared = square != null && !shouldered && this.drawMode() !== "hidden" && !this.held;
     if (eared) this.islandEl.dataset.ears = square;
     else delete this.islandEl.dataset.ears;
     // Against the bottom bezel the floor runs out onto the ears, so the snow
     // reaches the edge of the screen as the black does: the bank is an ear
     // wider each side, clipped to the island's own outline, ears included.
+    // The light has the island's silhouette, ears and all, and spills out of
+    // it wherever the window has the room: not out of one that is the bar.
+    const pad = shouldered ? 0 : BEZEL_EAR;
+    const place: GlowPlace = {
+      w, h: hh, x: rect.x, y: rect.y, pad, clipped: shouldered,
+      outline: shouldered
+        ? outlinePath(w, hh, dock.side === "right", EAR_RADIUS * s, r + (CORNER_RADIUS - r) * s)
+        : islandOutlineD(this.held ? null : square, w, hh, r, eared, pad, pad),
+      spill: this.collapsed || this.carry ? 0 : State.mode === "expanded" ? 34 : 16,
+    };
+    this.glow.place(place);
+    this.tourLight.place(place);
     const reach = eared && square === "bottom" ? BEZEL_EAR : 0;
     this.snow.resize(w, hh, reach,
-      shouldered ? "" : islandOutlineD(square, w, hh, r, eared, reach, SNOW_BAND - hh));
+      shouldered ? "" : islandOutlineD(this.held ? null : square, w, hh, r, eared, reach, SNOW_BAND - hh));
+    this.placeCard(w, hh);
     // These follow the island as it resizes, so they belong here rather than in
     // the state-driven DOM sync. Standing up as a tab, the column of slots goes
     // under Mochi (core/tab.ts) and the cue — the clock or the glass — takes
@@ -1436,8 +1839,11 @@ export class Island {
     const resting = restingLayout(w, hh);
     const cueAt = resting.isVertical ? this.tabSlots().findIndex((slot) => slot.kind === "cue") : -1;
     const c = cueAt >= 0 ? slotCenter(cueAt) : resting.contentCenter;
-    this.tabSlotsEl.style.left = `${rect.x}px`;
-    this.tabSlotsEl.style.top = `${rect.y}px`;
+    // On its bezel, and at the middle of a card growing out of the tab or
+    // folding into it, which is where the tab was and will be.
+    const between = this.cardFold != null || this.tabLeavingUntil > 0;
+    this.tabSlotsEl.style.left = `${dock?.side === "right" ? rect.x + w - TAB_W : rect.x}px`;
+    this.tabSlotsEl.style.top = `${rect.y + (between ? (hh - tabHeightFor(this.tabSlotCount())) / 2 : 0)}px`;
     this.miniGrid.style.left = `${c.x - 14.5}px`;
     this.miniGrid.style.top = `${c.y - 14.5}px`;
     this.miniGrid.style.transform = resting.miniGridScale < 1 ? `scale(${resting.miniGridScale})` : "";
@@ -1468,7 +1874,8 @@ export class Island {
 
     // In the hand the window is the carry's surface, which lets everything
     // through whatever it is told: nothing to hit-test until it has landed.
-    if (this.carry) return;
+    // The walkthrough's takes the mouse over the island, wherever that is.
+    if (this.carry && !this.carry.demo) return;
     const want = this.clickRect();
     const p = this.pushedRect;
     // `y` belongs in this comparison: moving the island to another edge changes
@@ -1613,42 +2020,56 @@ export class Island {
    * re-places the discs it already has rather than making them again.
    */
   private syncRing() {
-    const buttons = ringVisible(ringDrawn(State.edgeButtons, State.settings.agendaEnabled), State.mode === "expanded");
+    // Always there, and hidden while the island rests: taken in and out with
+    // the mode, each disc was put straight down where the open card's edge
+    // would end up, out in the air beside a card still growing toward it.
+    const buttons = ringDrawn(State.edgeButtons, State.settings.agendaEnabled, Jarvis.enabled);
     // The site's disc is named after its address, so that is part of what the
     // ring is built from.
     const key = buttons.map((b) => `${b.side}:${b.action}`).join("|")
       + (buttons.some((b) => b.action === "site") ? `|${State.settings.siteUrl}` : "");
     if (key !== this.ringKey) {
       this.ringKey = key;
+      this.ringPlaces = null;
       clear(this.ringEl);
       this.ring = buttons.map((button) => {
         const el = this.buildRingButton(button);
         this.ringEl.append(el);
         return { el, button };
       });
-      // Just behind the shape, so the ring unfurls from the island rather than
-      // arriving with it.
-      requestAnimationFrame(() => {
-        for (const { el } of this.ring) el.classList.add("on");
-      });
     }
     this.placeRing();
   }
 
   private placeRing() {
-    if (this.ring.length === 0) return;
+    const open = State.mode === "expanded" && !this.carry;
+    const p = clamp(this.ringOpen.value, 0, 1);
+    const shown = this.ring.length > 0 && (open || p > 0.001);
+    this.ringEl.style.display = shown ? "" : "none";
+    this.ringEl.classList.toggle("on", open);
+    if (!shown) return;
     const rect = this.islandRect();
     // Which side each disc goes on is decided by where the island is headed,
     // not where the spring has got to: a card growing past a bezel must not
-    // send its discs round the island and back mid-flight.
-    const target = this.targetSize();
-    const placed = this.ringPlacement(this.ring.map((b) => b.button), target.w, target.h);
+    // send its discs round the island and back mid-flight. A card folding
+    // keeps the sides it had.
+    if (open || !this.ringPlaces) {
+      const target = this.targetSize();
+      this.ringPlaces = this.ringPlacement(this.ring.map((b) => b.button), target.w, target.h);
+    }
+    const placed = this.ringPlaces;
     const centres = placedCentres(placed, rect.w, rect.h);
-    placed.forEach(({ button }, i) => {
+    placed.forEach(({ button, placement }, i) => {
       const slot = this.ring.find((b) => b.button === button);
       if (!slot) return;
-      slot.el.style.left = `${rect.x + centres[i].x - RING_D / 2}px`;
-      slot.el.style.top = `${rect.y + centres[i].y - RING_D / 2}px`;
+      // Each one rides the edge it hangs from, out and back, and shows only
+      // as that edge reaches it — `IslandRingRide`.
+      const c = centres[i];
+      const there = ringReveal(placement, c, rect.w, rect.h, p);
+      slot.el.style.left = `${rect.x + c.x - RING_D / 2}px`;
+      slot.el.style.top = `${rect.y + c.y - RING_D / 2}px`;
+      slot.el.style.opacity = String(there);
+      slot.el.style.transform = `scale(${0.55 + 0.45 * there})`;
     });
   }
 
@@ -1685,7 +2106,7 @@ export class Island {
    */
   private placeHandle(rect: { x: number; y: number; w: number; h: number }) {
     const dock = this.anchorGeom.dock;
-    const shown = dock != null && !this.carry && State.mode === "compact" && State.settings.enabled
+    const shown = dock != null && !this.held && State.mode === "compact" && State.settings.enabled
       && formOf(this.anchorGeom) === "tab";
     this.handleEl.classList.toggle("on", shown);
     if (!dock) return;
@@ -1720,7 +2141,10 @@ export class Island {
     // disc is the tile — in the disc's tint. It is named by where it goes.
     const logo = PILL_LOGOS[button.action];
     const site = button.action === "site" && !task;
-    const mark = site
+    // Jarvis's is the radar of his own site, turning, in the light he has on.
+    const mark = button.action === "jarvis"
+      ? jarvisMark(20, true, () => JarvisLooks.worn().light)
+      : site
       ? siteGlyph(RING_D)
       : logo
         ? logo(16)
@@ -1771,6 +2195,10 @@ export class Island {
       case "agenda":
         this.setView("agenda");
         return;
+      case "jarvis":
+        Jarvis.openByHand();
+        this.setView("jarvis");
+        return;
       case "chat":
         // The built-in chat, or ChatGPT's own page when that is what the user
         // asked for — the choice the header's chat tab makes.
@@ -1799,30 +2227,41 @@ export class Island {
   private bodyOverflowMemo: { key: string; value: number } | null = null;
 
   /**
-   * How much taller than its two reserved lines the message on screen needs
-   * the card to be — the twin of `AppState.messageBodyOverflow`.
+   * How much taller than its three rows the message on screen needs the card
+   * to be: the body past its two reserved lines, and the emoji tray under the
+   * reply bar — the twin of `AppState.messageBodyOverflow`.
    *
-   * Zero with the preference off, which is what keeps the geometry identical
-   * to the card that ships. Every consumer of `islandSize` is handed the same
-   * number: the window rect and Mochi's placement are worked out separately,
-   * and they have to agree or he floats outside the card.
+   * Every consumer of `islandSize` is handed the same number: the window rect
+   * and Mochi's placement are worked out separately, and they have to agree or
+   * he floats outside the card.
    */
   private bodyOverflow(): number {
     // The direct card's body is what is being typed, measured by that card
     // as it is typed rather than from a message that arrived.
-    if (State.view === "direct") return Composer.draftOverflow;
-    const full = State.settings.messageFullBody;
+    if (State.view === "direct") return writingOverflow(Composer.draftOverflow, State.replyEmojisOpen);
+    if (State.view === "jarvis") return jarvisExtraHeight();
     const message = State.view === "message"
       ? State.activeMessage
       : State.view === "overview" ? State.homeMessage : null;
+    return this.bodyOverflowOf(message)
+      + emojiTrayHeight(message?.conversationId != null, State.replyEmojisOpen);
+  }
+
+  /** The body's half. Zero with the preference off, except for a voice
+   *  message, always shown whole under its player, and a photo. */
+  private bodyOverflowOf(message: InboxMessage | null): number {
+    const full = State.settings.messageFullBody;
     const hidden = State.settings.hideCharacters;
     const voice = message?.audio != null;
     const photo = message?.photo ?? null;
+    const media = message ? messageMedia(message) : "";
+    const caption = message?.text ?? null;
     // The body is in the key because a voice message keeps its id while its
     // transcript arrives and grows it; the photo, because one can be put on a
-    // message after it arrived.
+    // message after it arrived; the media, because a server that left the
+    // files out of the post adds them later.
     const key = `${message?.id ?? "-"}|${message?.body.length ?? 0}|${voice}|${photo?.fileId ?? ""}`
-      + `|${full}|${hidden}`;
+      + `|${media}|${caption?.length ?? 0}|${full}|${hidden}`;
     if (this.bodyOverflowMemo?.key === key) return this.bodyOverflowMemo.value;
     let value: number;
     if (photo && !voice) {
@@ -1838,14 +2277,26 @@ export class Island {
       const picture = photoDisplaySize(photo.pixelWidth, photo.pixelHeight, width).h;
       value = picture + words - MESSAGE_BODY_TWO_LINES;
     } else if (voice) {
-      // The player always takes its own row above the two lines; the
-      // transcript scrolls in those, and grows past them only when the
-      // preference lets the card grow.
-      const words = full && message?.body
-        ? Math.max(MESSAGE_BODY_TWO_LINES,
-                   measureBodyHeight(message.body, messageBodyWidth(hidden) - VOICE_SCROLLER_ROOM))
-        : MESSAGE_BODY_TWO_LINES;
+      // The player always takes its own row above the two lines, and the card
+      // grows for all that was said whatever the preference says. Measured in
+      // the column the card really has, less what the transcript keeps clear
+      // of its scrollbar: any wider and a long one comes out a line short,
+      // and scrolls for no reason.
+      const words = Math.max(
+        MESSAGE_BODY_TWO_LINES,
+        measureBodyHeight(message?.body ?? "", photoColumnWidth(hidden) - VOICE_SCROLLER_ROOM),
+      );
       value = VOICE_PLAYER_HEIGHT + VOICE_GAP + words - MESSAGE_BODY_TWO_LINES;
+    } else if (media === "files") {
+      // The files row takes the two lines' place, and what was written with
+      // the files goes under it: two lines at rest, all of it when the card
+      // may grow — `MessageBodyMetrics.overflow`'s `files`.
+      let words = 0;
+      if (caption) {
+        const tall = measureBodyHeight(caption, photoColumnWidth(hidden));
+        words = VOICE_GAP + (full ? tall : Math.min(tall, MESSAGE_BODY_TWO_LINES));
+      }
+      value = FILE_ROW_HEIGHT + words - MESSAGE_BODY_TWO_LINES;
     } else {
       const body = full ? message?.body : null;
       const tall = body ? measureBodyHeight(body, messageBodyWidth(hidden)) : 0;
@@ -1873,7 +2324,7 @@ export class Island {
     // The ring is part of the island as far as the mouse is concerned: a disc
     // outside this rect would be drawn over a window that lets clicks through,
     // and leaving the island to reach one would fold it away mid-reach.
-    const buttons = ringVisible(ringDrawn(State.edgeButtons, State.settings.agendaEnabled), State.mode === "expanded");
+    const buttons = ringVisible(ringDrawn(State.edgeButtons, State.settings.agendaEnabled, Jarvis.enabled), State.mode === "expanded");
     const chrome = placedChromeBounds(this.ringPlacement(buttons, w, h), w, h);
     return { x: x + chrome.x, y: y + chrome.y, w: chrome.w, h: chrome.h };
   }
@@ -2035,7 +2486,8 @@ export class Island {
           this.positionWakeStrip();
           this.applyGeometry();
         });
-      }, 420);
+        // A message's light goes out first: around a bar there is no window for it.
+      }, Math.max(this.form() === "tab" ? TAB_MORPH_MS + 40 : 420, SendGlow.left + 40));
       return;
     }
     if (this.collapseTimer != null) {
@@ -2066,7 +2518,8 @@ export class Island {
   /** `AppState.tabSlots`: Mochi, the cue, the other characters, what is pinned, the "+". */
   private tabSlots(): Slot[] {
     const s = State.settings;
-    const known = (s.tabPinned ?? []).filter((id) => tabCanPin(id) && (id !== "agenda" || s.agendaEnabled));
+    const known = (s.tabPinned ?? []).filter((id) => tabCanPin(id)
+      && (id !== "agenda" || s.agendaEnabled) && (id !== "jarvis" || Jarvis.enabled));
     const cue = FocusTimer.isActive || (Hydration.enabled && Hydration.awaiting);
     return slotsFor(known, this.tabCharacterIds(), cue, s.tabHidden ?? [], s.tabOrder ?? []);
   }
@@ -2113,7 +2566,7 @@ export class Island {
 
   /** Resting as a docked tab: drawn as the compact tab, and not in the hand. */
   private tabResting(): boolean {
-    return this.anchorGeom.dock != null && this.drawMode() === "compact" && !this.carry;
+    return this.anchorGeom.dock != null && this.drawMode() === "compact" && !this.held;
   }
 
   /** A character chosen for the tab is another pill's, in Mochi's slot; Mochi steps aside. */
@@ -2143,6 +2596,7 @@ export class Island {
         this.tabSlotsEl.replaceChildren(...buildSlots(slots, wearer, (id) => this.tabTask(id), State.tasks,
           mascots, () => Hydration.level));
         pruneMiniBots();
+        pruneJarvis();
       }
     }
     this.paintTabHover();
@@ -2362,7 +2816,7 @@ export class Island {
         // The ones that only switch the view, and the pills, need the island
         // up first; the rest open panels of their own (`pressRingButton`).
         if (!edgeAction(slot.id) || slot.id === "timer" || slot.id === "hydration"
-            || slot.id === "agenda" || slot.id === "chat") {
+            || slot.id === "agenda" || slot.id === "chat" || slot.id === "jarvis") {
           this.openFromTab(null);
         }
         this.pressRingButton(slot.id);
@@ -2413,11 +2867,12 @@ export class Island {
   /**
    * What is written on the card for writing to somebody. Words hold it, and pin
    * it against an Escape meant for another card; taken back to nothing, it goes
-   * back to waiting for the pointer, as it did when it opened.
+   * back to waiting for the pointer, as it did when it opened. Looking through
+   * the emoji is writing too, before there is a word of it.
    */
-  private noteDraft(words: string) {
+  private noteDraft(words: string, choosing = false) {
     const had = this.draftHeld;
-    this.draftHeld = words.length > 0;
+    this.draftHeld = words.length > 0 || choosing;
     State.isPinned = this.draftHeld;
     this.fsm.pinned = this.draftHeld;
     this.fsm.heldOpen = this.holdsOpen();
@@ -2443,7 +2898,8 @@ export class Island {
 
   /** The rows, in the order the ring's "Add a button" menu offers them. */
   private pickerActions() {
-    return EDGE_ACTIONS.filter((a) => tabCanPin(a.id) && (a.id !== "agenda" || State.settings.agendaEnabled));
+    return EDGE_ACTIONS.filter((a) => tabCanPin(a.id)
+      && (a.id !== "agenda" || State.settings.agendaEnabled) && (a.id !== "jarvis" || Jarvis.enabled));
   }
 
   private pickerPills() {
@@ -2474,7 +2930,8 @@ export class Island {
         mark, h("span", { class: "tp-name", text: name }), tick);
     };
     const row = (action: string, name: string) =>
-      shell(name, pinned.has(action), buildDisc(action, State.tasks),
+      // Jarvis is himself on the tab, so he is here.
+      shell(name, pinned.has(action), action === "jarvis" ? jarvisSlot(16) : buildDisc(action, State.tasks),
             () => this.togglePinned(action));
     const away = new Set(State.settings.tabHidden ?? []);
     const rows: HTMLElement[] = [h("div", { class: "tp-head", text: t("On the tab") })];
@@ -2488,6 +2945,7 @@ export class Island {
     rows.push(h("div", { class: "tp-divider" }));
     for (const p of this.pickerPills()) rows.push(row(p.id, t(p.name)));
     this.pickerEl.replaceChildren(...rows);
+    pruneJarvis();
   }
 
   /**
@@ -2587,7 +3045,9 @@ export class Island {
 
   /** Whether a press at `x`, `y` — window coords — can pick the island up: `canGrab`. */
   private canGrab(x: number, y: number, on: "island" | "handle"): boolean {
-    if (!State.settings.enabled || this.fsm.state === "coucou" || this.carry || this.lifting) return false;
+    if (!State.settings.enabled || this.fsm.state === "coucou" || this.lifting) return false;
+    // On the walkthrough's surface: once it has shown all it was showing.
+    if (this.carry) return this.carry.demo && this.carry.parked && (on === "island" || this.form() === "tab");
     // The handle is only there while the tab rests.
     if (on === "handle") return State.mode !== "expanded" && formOf(this.anchorGeom) === "tab";
     if (State.mode !== "expanded") return true;
@@ -2606,17 +3066,21 @@ export class Island {
   /** A press: perhaps the click it always was, perhaps the start of a carry. */
   private press(e: PointerEvent, on: "island" | "handle") {
     if (e.button !== 0) return;
+    if (this.picker.spendsPress()) return;
+    // Being shown around: a click on it says nothing, and cuts nothing short.
+    if (this.carry?.demo && !this.tour?.takes) return;
     Sound.resume();
     State.lastActivity = performance.now();
+    this.clearWakeDwell();
     // Not opened here: which of the two this was is only known once it moves
     // or comes back up. The Mac has always opened on mouse-up.
-    if (on === "island" && State.mode !== "expanded") this.pendingClick = true;
+    if (on === "island" && State.mode !== "expanded" && !this.carry) this.pendingClick = true;
     // A button on a resting tab is moved by dragging it, not carried: every
     // slot but the "+" is arranged by hand, and the tab is carried by its
     // handle, its shoulders or the "+". One button alone has nowhere to go,
     // so it carries.
     this.tabPress = null;
-    const movable = on === "island" ? this.movableSlot(e.clientX, e.clientY) : null;
+    const movable = on === "island" && !this.carry ? this.movableSlot(e.clientX, e.clientY) : null;
     if (movable != null || this.canGrab(e.clientX, e.clientY, on)) {
       if (movable != null) this.tabPress = { slot: movable, x: e.screenX, y: e.screenY };
       else this.gesture.press({ x: e.screenX, y: e.screenY });
@@ -2677,7 +3141,10 @@ export class Island {
    * size to be carried, so it never has to hide.
    */
   private requestLift(x: number, y: number) {
-    if (this.lifting || this.carry) return;
+    // Taken off the walkthrough's surface, where it was at rest.
+    const staged = this.carry?.demo ? this.carry : null;
+    if (this.lifting || (this.carry && !staged)) return;
+    this.picker.hide();
     const lifting: Lifting = { released: false, cancelled: false, dropped: null };
     this.lifting = lifting;
     // What the lift needs of the window the island is leaving, before it goes.
@@ -2685,9 +3152,11 @@ export class Island {
     const from = { x: rect.x + rect.w / 2 - x, y: rect.y + rect.h / 2 - y };
     // A card shrinks into the bar under the hand, and so does a tab. A resting
     // bar is carried by wherever it was held, so it does not jump.
-    const underHand = State.mode === "expanded" || formOf(this.anchorGeom) === "tab";
+    const underHand = State.mode === "expanded" || this.form() === "tab";
     const offset = underHand ? { x: 0, y: 0 } : from;
-    document.documentElement.dataset.carrying = "lifting";
+    // Its window is a surface already: nothing is about to jump.
+    if (staged) this.tour?.handTook();
+    else document.documentElement.dataset.carrying = "lifting";
     // One frame with the island hidden, so the last one drawn in the old window
     // shows nothing where the window is about to be.
     requestAnimationFrame(() => void (async () => {
@@ -2716,7 +3185,9 @@ export class Island {
    * hand — `lift` on the Mac. `from` is where its centre was from the pointer,
    * `offset` where it will be carried.
    */
-  private lift(start: CarryStart, offset: { x: number; y: number }, from: { x: number; y: number }) {
+  private lift(
+    start: CarryStart, offset: { x: number; y: number }, from: { x: number; y: number }, demo = false,
+  ) {
     // The press that would have opened the island on mouse-up is spent: it
     // turned into this instead.
     this.pendingClick = false;
@@ -2725,10 +3196,8 @@ export class Island {
     this.botHovering = false;
     this.homeCollapseAt = null;
     const fromHidden = State.mode === "hidden";
-    this.carry = {
-      phase: "carrying", offset, pointer: start.pointer, screen: start.screen,
-      work: workOf(start.screen), zones: [], hot: null, form: "bar", settling: false,
-    };
+    this.endTwin();
+    this.carry = this.newCarry(start, offset, demo);
     // From where it was under the hand to where it is carried, on the spring
     // the card shrinks on.
     this.carryX.configure(OPEN_RESPONSE, OPEN_DAMPING);
@@ -2755,8 +3224,26 @@ export class Island {
     if (!fromHidden && !this.silentNextReveal) Sound.play("peek");
     this.emote("happy");
     this.onSurface(start.screen);
+    // Alt went down before the island was in the hand: this is where it counts.
+    if (this.altDown && !demo) this.setAlt(this.carry, true);
     this.carryTo(start.pointer.x, start.pointer.y);
+    // The tab's column and its snow are a resting tab's.
+    this.dirty = true;
     this.applyGeometry();
+  }
+
+  private newCarry(start: CarryStart, offset: { x: number; y: number }, demo: boolean): Carry {
+    // Picked up on the display the surface covers, or nobody can say where from.
+    const home = start.from === start.screen.key ? { screen: start.screen, position: this.position } : null;
+    // The walkthrough shows one Notchy, whatever displays the user keeps it on.
+    const mode = demo ? "cursor" : State.settings.displayMode;
+    const selection = new Set(demo ? [] : State.settings.displaySelection ?? []);
+    return {
+      phase: "carrying", offset, pointer: start.pointer, screen: start.screen,
+      work: workOf(start.screen), zones: [], hot: null, form: "bar", settling: false,
+      keys: start.keys, home, alt: false, homeward: null, demo, parked: false,
+      twin: new CarryTwin(start.keys, home ? start.from : null, mode, selection, reducedMotion),
+    };
   }
 
   /**
@@ -2778,18 +3265,31 @@ export class Island {
     c.work = workOf(screen);
     c.zones = dropZones({ w: screen.width, h: screen.height }, c.work, METRICS, RULES_PC);
     c.hot = null;
-    this.buildZones();
+    const home = this.homeRect(c);
+    if (home) this.twinLayer.moveHome(home);
+    if (c.phase === "carrying" && !c.parked) this.buildZones();
     this.ensureRunning();
   }
 
   /** Every move of a carry: the island goes with the pointer, and the zone under it lights up. */
   private carryTo(x: number, y: number) {
     const c = this.carry;
-    if (!c || c.phase !== "carrying") return;
+    if (!c || c.phase !== "carrying" || c.parked) return;
     c.pointer = { x, y };
     // Mochi's eyes, which the hover would have kept current.
     State.mouse = { x, y };
-    const hot = zoneAt({ x, y }, c.zones);
+    // Split in two over a display that has one: nowhere to put it down there,
+    // so no zones, and it lies back down in the hand.
+    const lands = c.twin.lands(c.screen.key);
+    let hot = lands ? zoneAt({ x, y }, c.zones) : null;
+    // A hand on the edge of a side strip went in and out of it, and the island
+    // stood up and lay down with every pixel: standing, it stays up a little
+    // past the strip it is over.
+    if (lands && c.form === "tab" && hot?.kind.type !== "dock") {
+      hot = c.zones.find((z) => z.kind.type === "dock"
+        && x >= z.rect.x - DOCK_STICK && x <= z.rect.x + z.rect.w + DOCK_STICK
+        && y >= z.rect.y - DOCK_STICK && y <= z.rect.y + z.rect.h + DOCK_STICK) ?? hot;
+    }
     // Over a side, the carried bar stands up as the tab it would dock as — or
     // lies back down. Same spring, so it reads as one thing turning.
     const next: Form = hot?.kind.type === "dock" ? "tab" : "bar";
@@ -2814,7 +3314,7 @@ export class Island {
       return;
     }
     const c = this.carry;
-    if (!c || c.phase !== "carrying") return;
+    if (!c || c.phase !== "carrying" || c.demo) return;
     if (IS_TAURI) {
       void Bridge.endIslandDrag(this.pageCursor ? { x, y } : null).then((d) => {
         if (d) this.land(d);
@@ -2837,10 +3337,15 @@ export class Island {
     const c = this.carry;
     if (!c || c.phase === "landing") return;
     // The poll's button can put it down before the page heard the pointer-up.
-    this.gesture.cancel();
+    if (!c.demo) this.gesture.cancel();
     this.pendingClick = false;
     c.phase = "landing";
     this.hideZones();
+    if (d.home) {
+      this.flyHome(c, d);
+      if (!c.demo) this.tour?.returned();
+      return;
+    }
     // Just put down, it stays shut under the hand that put it there until that
     // hand has left it once.
     this.hoverGate.afterDrop();
@@ -2848,10 +3353,23 @@ export class Island {
     // The display it came down on, and its spot there: corners, form, where
     // the window goes. Taken from the drop itself: the settings Rust has just
     // saved are on their way too, and need not arrive first.
-    State.settings.displayPositions = { ...State.settings.displayPositions, [d.screen.key]: d.position };
+    // The walkthrough's are stored nowhere: they last as long as it does.
+    if (!c.demo) {
+      State.settings.displayPositions = { ...State.settings.displayPositions, [d.screen.key]: d.position };
+    }
+    if (this.tour?.holdsStage) this.stageSpot = { key: d.screen.key, position: d.position };
     this.setScreen(d.screen);
     c.form = formOf(this.anchorGeom);
     this.animateGeometry(false);
+    if (d.copied) {
+      this.kickUntil = performance.now() + COPIED_KICK_MS + KICK_MS;
+      window.setTimeout(() => this.kick(), COPIED_KICK_MS);
+    }
+    if (!c.demo) {
+      this.tour?.dropped(d.screen.key, d.position, d.copied);
+      // Once it has settled, which displays it is on: one click each.
+      window.setTimeout(() => void this.offerMap(d.screen.key), MAP_AFTER_DROP_MS);
+    }
     if (!d.glide) {
       this.settleCarry();
       return;
@@ -2866,18 +3384,168 @@ export class Island {
     this.ensureRunning();
   }
 
+  // ── Two at once: Alt, and going back ────────────────────────────────────────
+  //
+  // Alt with the island in the hand splits it in two — core/carryTwin.ts says
+  // what may land where, core/mitosis.ts how the halves part and join, and
+  // island/twin.ts draws them. Escape, or a copy let go where there is one
+  // already, flies back to where it was picked up and nothing is stored.
+
+  /** Alt, as Rust's poll last read it: it can go down before the island is in the hand. */
+  private altDown = false;
+
+  /** Alt went down or came up during a carry. */
+  carryAlt(alt: boolean) {
+    this.altDown = alt;
+    const c = this.carry;
+    if (!c || c.demo || c.phase !== "carrying") return;
+    this.setAlt(c, alt);
+    this.carryTo(c.pointer.x, c.pointer.y);
+  }
+
+  private setAlt(c: Carry, alt: boolean) {
+    c.alt = alt;
+    const was = c.twin.alt(alt, performance.now());
+    if (was === "joined") void Bridge.splitIslandDrag(false, null);
+    if (was !== "split" || !c.home) return;
+    Sound.play("pop");
+    void Bridge.splitIslandDrag(true, c.home.position);
+    const rect = this.homeRect(c);
+    if (!rect) return;
+    const { screen, position } = c.home;
+    const work = workOf(screen);
+    const box = (r: Rect) => ({ x: r.x, y: r.y, width: r.w, height: r.h });
+    this.twinLayer.begin({
+      rect,
+      anchor: anchorFor(position, work.w, work.h),
+      layout: {
+        key: screen.key, position, live: false, work: box(work), rest: box(this.restingAt(screen, position)),
+        screen: { width: screen.width, height: screen.height },
+      },
+    }, this.resting());
+    this.restingSent = "";
+    this.publishResting();
+    this.ensureRunning();
+  }
+
+  /** Escape, from this page's own keyboard: Rust reads the key where the page cannot. */
+  private cancelCarry() {
+    const c = this.carry;
+    if (!c || c.demo || c.phase !== "carrying") return;
+    if (IS_TAURI) void Bridge.cancelIslandDrag().then((d) => { if (d) this.land(d); });
+    else if (c.home) this.land({ position: c.home.position, screen: c.home.screen, glide: true, home: true, copied: false });
+  }
+
+  /** The island at rest at `position` on `screen`, in that display's own logical px. */
+  private restingAt(screen: ScreenInfo, position: string): Rect {
+    const spot = restingRect(position, { w: screen.width, h: screen.height }, workOf(screen), METRICS, RULES_PC);
+    const { w, h } = islandSize("compact", "overview", 0, "automatic", 0, false, false, 0, undefined,
+                                formOf(anchorFor(position, screen.workWidth, screen.workHeight)), this.tabSlotCount());
+    return { x: spot.x + (spot.w - w) / 2, y: spot.y + (spot.h - h) / 2, w, h };
+  }
+
+  /** Where it was picked up, on whichever display the surface covers by now. */
+  private homeRect(c: Carry): Rect | null {
+    if (!c.home) return null;
+    const { screen: s, position } = c.home;
+    const r = this.restingAt(s, position);
+    if (s.key === c.screen.key) return r;
+    const k = s.scale / c.screen.scale;
+    return { x: (s.x + r.x) * k - c.screen.x, y: (s.y + r.y) * k - c.screen.y, w: r.w * k, h: r.h * k };
+  }
+
+  /** What is in the hand flies back to where it was picked up — `goHome` on the Mac. */
+  private flyHome(c: Carry, d: Dropped) {
+    const now = performance.now();
+    this.hideMark();
+    if (d.screen.key !== c.screen.key) this.onSurface(d.screen);
+    // Back where it was, it stays shut under the hand until that has left it.
+    this.hoverGate.afterDrop();
+    const from = blobOf(this.islandRect());
+    const to = this.homeRect(c) ?? this.restingAt(d.screen, d.position);
+    c.homeward = { from, to, joins: c.twin.isSplit };
+    c.form = formOf(this.anchorGeom);
+    this.animateGeometry(false);
+    c.twin.goHome(now);
+    this.ensureRunning();
+  }
+
+  /**
+   * A frame of a carry that is not only following the pointer: the flight home
+   * moves the island itself, and both halves feel the neck snap and the join.
+   */
+  private carryFrame(c: Carry, now: number) {
+    if (c.homeward) {
+      const { from, to } = c.homeward;
+      const r = rectOf(homeward(c.twin.progress(now) ?? 1, from, blobOf(to)).half);
+      this.width.jump(r.w);
+      this.height.jump(r.h);
+      this.carryX.set(r.x + r.w / 2 - c.pointer.x);
+      this.carryY.set(r.y + r.h / 2 - c.pointer.y);
+    }
+    for (const event of c.twin.tick(now)) if (event === "kick") this.kick();
+    if (c.homeward && !c.twin.flight) {
+      c.homeward = null;
+      this.endTwin();
+      this.kick();
+    }
+  }
+
+  /** The other half, the neck, and what is said about them. After the island has been placed. */
+  private drawTwin(c: Carry, now: number) {
+    const hand = this.islandRect();
+    const over = c.screen.key;
+    const f = c.twin.flight;
+    if (f) {
+      const home = c.homeward?.to ?? this.homeRect(c);
+      if (home) {
+        const frame = flightFrame(f, c.twin.progress(now) ?? 1, c.homeward?.from ?? blobOf(hand), blobOf(home));
+        this.twinLayer.fly(f, frame, hand, c.homeward?.joins ?? false);
+      }
+    } else if (c.twin.isSplit && c.home?.screen.key === over) this.twinLayer.stand();
+    else this.twinLayer.hide();
+    const carrying = c.phase === "carrying" && !c.parked;
+    const can = carrying && c.twin.isSplit && c.twin.lands(over);
+    this.twinLayer.mark(can, can, carrying ? c.twin.hint(over, c.alt, this.tour?.holdsStage ?? false) : null, hand, c.screen);
+    this.root.classList.toggle("stray", carrying && c.twin.stray(over));
+  }
+
+  private endTwin() {
+    this.twinLayer.end();
+    this.root.classList.remove("stray");
+  }
+
+  private kick() {
+    if (reducedMotion()) return;
+    this.kickUntil = performance.now() + KICK_MS;
+    this.islandEl.animate(KICK, { duration: KICK_MS });
+    // The tab's column is its own element: it jolts about the island's middle.
+    const r = this.islandRect();
+    this.tabSlotsEl.style.transformOrigin =
+      `${r.x + r.w / 2 - this.tabSlotsEl.offsetLeft}px ${r.y + r.h / 2 - this.tabSlotsEl.offsetTop}px`;
+    this.tabSlotsEl.animate(KICK, { duration: KICK_MS });
+    this.twinLayer.jolt(KICK, KICK_MS);
+    this.ensureRunning();
+  }
+
   /** The glide is over: the window becomes the island's again, at its new spot. */
   private settleCarry() {
     const c = this.carry;
     if (!c || c.settling) return;
     c.settling = true;
+    // The walkthrough goes on: the window stays a surface.
+    if (this.tour?.holdsStage) {
+      this.backOnStage(c);
+      return;
+    }
     const fold = this.fold();
     const collapsed = fold !== "panel";
     // Landed somewhere the hand is not: it has left already. Collapsed, no
     // frame of the poll is there to say so as it does on the Mac — only the
     // page's own events, which a window the pointer never enters never has.
+    // The walkthrough's pointer was nobody's: the page knows where the real one is.
     const r = this.islandRect();
-    const under = c.pointer.x >= r.x - ENTER_MARGIN && c.pointer.x <= r.x + r.w + ENTER_MARGIN
+    const under = c.demo ? this.islandEl.matches(":hover") : c.pointer.x >= r.x - ENTER_MARGIN && c.pointer.x <= r.x + r.w + ENTER_MARGIN
       && c.pointer.y >= r.y - ENTER_MARGIN && c.pointer.y <= r.y + r.h + ENTER_MARGIN;
     if (!under) this.hoverGate.hovering(false);
     const done = () => {
@@ -2905,15 +3573,27 @@ export class Island {
    */
   abandonCarry() {
     if (this.lifting) this.lifting.cancelled = true;
+    // The walkthrough with it, which asks for this again as it goes.
+    const tour = this.tour;
+    if (tour?.holdsStage) {
+      tour.abort();
+      return;
+    }
+    const staged = this.carry?.demo || this.stageSpot != null;
+    this.stageSpot = null;
+    this.demoPress = null;
     if (!this.carry) return;
     this.gesture.cancel();
     this.dropCarry();
+    if (staged && this.stageHome) this.setScreen(this.stageHome);
   }
 
   /** Drawn in its own window again, whatever ended the carry. */
   private dropCarry() {
     this.carry = null;
     this.hideZones();
+    this.hideMark();
+    this.endTwin();
     delete document.documentElement.dataset.carrying;
     // Rust hit-tests a rect it was last given before the carry: give it the
     // one that is true now.
@@ -2937,14 +3617,17 @@ export class Island {
       el.style.top = `${z.rect.y}px`;
       el.style.width = `${z.rect.w}px`;
       el.style.height = `${z.rect.h}px`;
-      this.zonesEl.insertBefore(el, this.landingEl);
+      this.zonesEl.append(el);
     }
     // Faded in as the Mac fades its panel in, and gone at once when let go.
     requestAnimationFrame(() => {
-      if (this.carry?.phase === "carrying") this.zonesEl.classList.add("on");
+      this.zonesLit = this.carry?.phase === "carrying" && !this.carry.parked;
+      if (this.zonesLit) this.syncZones();
     });
     this.syncZones();
   }
+
+  private zonesLit = false;
 
   /** The lit zone, and where the island would land in it. */
   private syncZones() {
@@ -2952,30 +3635,74 @@ export class Island {
     if (!c) return;
     const boxes = this.zonesEl.querySelectorAll<HTMLElement>(".drop-zone");
     c.zones.forEach((z, i) => boxes[i]?.classList.toggle("hot", z === c.hot));
+    this.zonesEl.classList.toggle("on", this.zonesLit && c.twin.lands(c.screen.key));
+    this.aimMark(c);
+  }
+
+  /**
+   * The outline of where the island would land. It is there from the moment the
+   * pointer comes to a place, and never travels from one to the next; along a
+   * side it follows the hand.
+   */
+  private aimMark(c: Carry) {
     const hot = c.hot;
     if (!hot) {
-      this.landingEl.classList.remove("on");
+      this.hideMark();
       return;
     }
-    let land = hot.landing;
-    // A side lands where the pointer is along it, not at its middle.
-    if (hot.kind.type === "dock" && c.work.h > 0) {
+    const tab = hot.kind.type === "dock";
+    let rect = hot.landing;
+    if (tab && c.work.h > 0) {
+      // A side lands where the pointer is along it, not at its middle.
       const half = METRICS.tabH / 2;
       const cy = Math.min(Math.max(c.pointer.y, c.work.y + half), c.work.y + c.work.h - half);
-      land = { ...land, y: cy - half };
+      const tall = tabHeightFor(this.tabSlotCount());
+      rect = { ...rect, y: cy - tall / 2, h: tall };
     }
+    const bezel: Bezel | null = hot.kind.type === "dock" ? hot.kind.side
+      : squareEdge(anchorFor(hot.kind.name, c.work.w, c.work.h));
+    const place = tab ? String(bezel) : `${rect.x},${rect.y}`;
     const st = this.landingEl.style;
-    st.left = `${land.x}px`;
-    st.top = `${land.y}px`;
-    st.width = `${land.w}px`;
-    st.height = `${land.h}px`;
-    st.borderRadius = `${Math.min(10, land.w / 2, land.h / 2)}px`;
+    if (this.mark?.place !== place) {
+      st.transition = "none";
+      this.landingEl.classList.remove("on");
+      this.landingPath.setAttribute("d", tab
+        ? outlinePath(rect.w, rect.h, bezel === "right")
+        : islandOutlineD(bezel, rect.w, rect.h, ROUNDED_CORNER, true));
+    }
+    this.mark = { rect, tab, bezel, place };
+    st.left = `${rect.x}px`;
+    st.top = `${rect.y}px`;
+    if (st.transition) {
+      this.landingEl.getBoundingClientRect();
+      st.transition = "";
+    }
     this.landingEl.classList.add("on");
   }
 
-  private hideZones() {
-    this.zonesEl.classList.remove("on");
+  /**
+   * It thins out as the island closes on it, and is gone before the two touch:
+   * there is only ever one island to look at. The spring that lands the island
+   * takes it the rest of the way.
+   */
+  private drawMark() {
+    const m = this.mark;
+    if (!m) return;
+    const r = this.islandRect();
+    const away = Math.hypot(r.x + r.w / 2 - m.rect.x - m.rect.w / 2, r.y + r.h / 2 - m.rect.y - m.rect.h / 2)
+      + 0.25 * Math.abs(r.w - m.rect.w);
+    const k = clamp((away - 8) / 60, 0, 1);
+    this.landingPath.style.opacity = String(0.55 * k * k * (3 - 2 * k));
+  }
+
+  private hideMark() {
+    this.mark = null;
     this.landingEl.classList.remove("on");
+  }
+
+  private hideZones() {
+    this.zonesLit = false;
+    this.zonesEl.classList.remove("on");
     for (const el of [...this.zonesEl.querySelectorAll(".drop-zone")]) el.remove();
   }
 
@@ -2984,25 +3711,395 @@ export class Island {
    * make a surface, and the page is one already: its viewport is the display.
    */
   private browserSurface(x: number, y: number): CarryStart {
-    const screen: ScreenInfo = {
-      key: this.screenKey, x: 0, y: 0, width: window.innerWidth, height: window.innerHeight,
-      scale: window.devicePixelRatio || 1, workX: 0, workY: 0,
-      workWidth: window.innerWidth, workHeight: window.innerHeight,
-    };
-    return { screen, pointer: { x, y } };
+    const displays = browserDisplays(this.deskKey());
+    const on = displays.find((d) => d.key === this.screenKey) ?? displays[0]!;
+    return { screen: screenOf(on), pointer: { x, y }, from: on.key, keys: displays.map((d) => d.key) };
   }
+
+  /** The first display of a browser's desk is the page as it began. */
+  private deskKey(): string {
+    return this.browserKey ??= this.screenKey;
+  }
+
+  private browserKey: string | null = null;
 
   /** Where a browser's carry lands, by the rule Rust stores it with. */
   private browserDrop(x: number, y: number): Dropped {
-    const c = this.carry;
-    const screen = c ? c.screen : this.browserSurface(x, y).screen;
-    const offset = c?.offset ?? { x: 0, y: 0 };
-    const position = dropPosition(
-      { x, y }, { x: x + offset.x, y: y + offset.y },
-      { w: screen.width, h: screen.height }, workOf(screen), METRICS, RULES_PC,
+    const c = this.carry!;
+    const home = { glide: true, home: true, copied: false };
+    if (!c.twin.lands(c.screen.key) && c.home) return { ...c.home, ...home };
+    const position = this.spotUnder(c, x, y);
+    State.settings.displayPositions = { ...State.settings.displayPositions, [c.screen.key]: position };
+    return { position, screen: c.screen, glide: true, home: false, copied: c.twin.isSplit };
+  }
+
+  /** Where the island lands, let go with the pointer at `x`, `y`: `finish_carry`'s own rule. */
+  private spotUnder(c: Carry, x: number, y: number): string {
+    return dropPosition(
+      { x, y }, { x: x + c.offset.x, y: y + c.offset.y },
+      { w: c.screen.width, h: c.screen.height }, c.work, METRICS, RULES_PC,
     );
-    State.settings.displayPositions = { ...State.settings.displayPositions, [this.screenKey]: position };
-    return { position, screen, glide: true };
+  }
+
+  // ── On the walkthrough's surface ────────────────────────────────────────────
+  //
+  // `DragTour` (island/dragTour.ts) moves the island by what follows, on the
+  // surface a carry has, which it keeps from its first step to its last. In
+  // between it is at rest there (`Carry.parked`), drawn as it is in its own
+  // window. Points are in physical pixels: the one space every display shares.
+  // IslandWindowController's own "The walkthrough".
+
+  tour: DragTour | null = null;
+  /** Where the island rests on it, which is stored nowhere. */
+  private stageSpot: { key: string; position: string } | null = null;
+  /** The display its window goes back to. */
+  private stageHome: ScreenInfo | null = null;
+  /** Where the pointer nobody holds went down. */
+  private demoPress: Point | null = null;
+  /** The surface is on its way over another display. */
+  private crossing: Promise<void> | null = null;
+
+  startTour() {
+    void DragTour.start(this);
+  }
+
+  /** Not while it is saying hello, in a hand, or held open by something half-written. */
+  get tourMayStart(): boolean {
+    return State.settings.enabled && this.fsm.state !== "coucou" && !this.carry && !this.lifting
+      && !this.holdsOpen() && !(State.mode === "expanded" && isScreen(State.view)) && !UploadSeq.isActive;
+  }
+
+  /** Wayland has no surface over a second output to go on to. */
+  get tourCrosses(): boolean {
+    return !IS_TAURI || !this.pageCursor;
+  }
+
+  tourDisplays(): Promise<AttachedDisplay[] | null> {
+    return IS_TAURI ? Bridge.displays() : Promise.resolve(browserDisplays(this.deskKey()));
+  }
+
+  async takeStage(): Promise<string | null> {
+    if (State.mode === "expanded") this.collapse();
+    else if (State.mode === "hidden") this.reveal({ silent: true });
+    const lifting: Lifting = { released: false, cancelled: false, dropped: null };
+    this.lifting = lifting;
+    document.documentElement.dataset.carrying = "lifting";
+    // One frame with the island hidden, as `requestLift` has it.
+    await new Promise((done) => requestAnimationFrame(done));
+    const start = lifting.cancelled ? null : await this.askForStage(true);
+    if (this.lifting === lifting) this.lifting = null;
+    if (!start || lifting.cancelled) {
+      if (start && IS_TAURI) void Bridge.abandonIslandDrag();
+      delete document.documentElement.dataset.carrying;
+      this.updateWindowCollapsed();
+      return null;
+    }
+    this.park(start);
+    return start.screen.key;
+  }
+
+  private askForStage(alone: boolean): Promise<CarryStart | null> {
+    return IS_TAURI ? Bridge.stageIsland(alone) : Promise.resolve(this.browserSurface(0, 0));
+  }
+
+  /** At rest on the surface, exactly where it rested in its own window. */
+  private park(start: CarryStart) {
+    const { screen } = start;
+    if (this.stageSpot?.key !== screen.key) this.stageSpot = { key: screen.key, position: this.position };
+    this.stageHome = screen;
+    this.endTwin();
+    const c: Carry = { ...this.newCarry(start, { x: 0, y: 0 }, true), parked: true };
+    this.carry = c;
+    document.documentElement.dataset.carrying = "1";
+    this.setScreen(screen);
+    c.home = { screen, position: this.position };
+    this.positionWakeStrip();
+    this.clearWakeDwell();
+    this.cancelBotHover();
+    this.botHovering = false;
+    this.homeCollapseAt = null;
+    this.wasInIsland = false;
+    this.wasHovering = false;
+    this.fsm.mouseLeft();
+    this.fsm.cancelTimers();
+    this.pushedRect = { x: -1, y: -1, w: -1, h: -1 };
+    this.animateGeometry(false);
+    this.dirty = true;
+    this.applyGeometry();
+    this.ensureRunning();
+  }
+
+  /** A landing is over, and the walkthrough goes on: at rest where it came down. */
+  private backOnStage(c: Carry) {
+    if (c.demo) {
+      c.settling = false;
+      c.homeward = null;
+      c.phase = "carrying";
+      c.parked = true;
+      c.offset = { x: 0, y: 0 };
+      this.carryX.set(0);
+      this.carryY.set(0);
+      if (!c.twin.isSplit) {
+        // One again: whatever comes next begins from here.
+        const fresh = this.newCarry(
+          { screen: c.screen, pointer: c.pointer, from: c.screen.key, keys: c.keys }, c.offset, true);
+        c.twin = fresh.twin;
+        c.home = fresh.home;
+        c.alt = false;
+      }
+      this.animateGeometry(false);
+      this.dirty = true;
+      this.applyGeometry();
+      return;
+    }
+    // A real hand put it down: Rust makes the surface again around where it is
+    // now. Once they have it as they want it, what they see is what they have.
+    void this.askForStage(this.tour?.phase !== "done").then((start) => {
+      if (this.carry !== c) return;
+      if (start && this.tour?.holdsStage) this.park(start);
+      else this.tour?.abort();
+    });
+  }
+
+  leaveStage() {
+    this.stageSpot = null;
+    this.demoPress = null;
+    const c = this.carry;
+    if (!c?.demo) return;
+    c.phase = "landing";
+    c.settling = false;
+    this.applyPosition(this.livePosition());
+    this.hoverGate.afterDrop();
+    this.settleCarry();
+  }
+
+  tourGiveUp() {
+    if (IS_TAURI) void Bridge.abandonIslandDrag();
+    this.abandonCarry();
+  }
+
+  private localTo(screen: ScreenInfo, p: Point): Point {
+    return { x: p.x / screen.scale - screen.x, y: p.y / screen.scale - screen.y };
+  }
+
+  tourKeep(look: Point | null) {
+    const c = this.carry;
+    if (!c?.demo) return;
+    // Nothing folds it away, and a card that opens itself waits (`alert`).
+    this.fsm.cancelTimers();
+    if (State.mode === "hidden") this.reveal({ silent: true });
+    else if (State.mode === "expanded") this.collapse();
+    if (look) State.mouse = this.localTo(c.screen, look);
+    this.ensureRunning();
+  }
+
+  tourPress(at: Point) {
+    this.demoPress = at;
+  }
+
+  tourMove(at: Point, key: string) {
+    const c = this.carry;
+    if (!c?.demo || c.phase !== "carrying") return;
+    const p = this.localTo(c.screen, at);
+    if (c.parked) {
+      const down = this.demoPress;
+      if (!down || Math.hypot(at.x - down.x, at.y - down.y) < THRESHOLD * c.screen.scale) return;
+      const rect = this.islandRect(), press = this.localTo(c.screen, down);
+      const from = { x: rect.x + rect.w / 2 - press.x, y: rect.y + rect.h / 2 - press.y };
+      this.lift({ screen: c.screen, pointer: p, from: c.screen.key, keys: c.keys },
+                this.form() === "tab" ? { x: 0, y: 0 } : from, from, true);
+      return;
+    }
+    if (key !== c.screen.key && !this.crossing) void this.crossTo(key);
+    this.carryTo(p.x, p.y);
+  }
+
+  /** The surface goes on to another display, and the island with it, where it is. */
+  private crossTo(key: string): Promise<void> {
+    return this.crossing ??= (async () => {
+      const desk = IS_TAURI ? null : browserDisplays(this.deskKey()).find((d) => d.key === key);
+      const screen = IS_TAURI ? await Bridge.stageIslandOn(key) : desk ? screenOf(desk) : null;
+      if (screen && this.carry?.demo) this.onSurface(screen);
+    })().finally(() => {
+      this.crossing = null;
+    });
+  }
+
+  tourOption(down: boolean) {
+    const c = this.carry;
+    if (c?.demo && c.phase === "carrying" && !c.parked && down !== c.alt) this.setAlt(c, down);
+  }
+
+  async tourRelease(): Promise<void> {
+    this.demoPress = null;
+    await this.crossing;
+    const c = this.carry;
+    if (!c?.demo || c.phase !== "carrying" || c.parked) return;
+    if (!c.twin.lands(c.screen.key)) {
+      await this.tourEscape();
+      return;
+    }
+    this.land({
+      position: this.spotUnder(c, c.pointer.x, c.pointer.y), screen: c.screen,
+      glide: true, home: false, copied: c.twin.isSplit,
+    });
+  }
+
+  async tourEscape(): Promise<void> {
+    this.demoPress = null;
+    await this.crossing;
+    const c = this.carry;
+    if (!c?.demo || c.phase !== "carrying" || c.parked || !c.home) return;
+    await this.joinTwin(c);
+    if (c.screen.key !== c.home.screen.key) await this.crossTo(c.home.screen.key);
+    if (this.carry === c) this.land({ ...c.home, glide: true, home: true, copied: false });
+  }
+
+  private async joinTwin(c: Carry) {
+    if (c.twin.isSplit && IS_TAURI) await Bridge.splitIslandDrag(false, null);
+  }
+
+  async tourPlace(key: string, position: string): Promise<void> {
+    await this.crossing;
+    const c = this.carry;
+    if (!c?.demo || c.phase !== "carrying") return;
+    if (c.parked && !c.twin.isSplit && c.screen.key === key && this.position === position) return;
+    this.demoPress = null;
+    // From where it is, in the hand or at rest, with the hand gone.
+    const r = this.islandRect();
+    c.pointer = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+    c.offset = { x: 0, y: 0 };
+    this.carryX.set(0);
+    this.carryY.set(0);
+    c.form = this.form();
+    c.parked = false;
+    c.phase = "landing";
+    c.settling = false;
+    this.hideZones();
+    if (c.screen.key !== key) await this.crossTo(key);
+    if (this.carry !== c) return;
+    if (c.screen.key !== key) {
+      this.tour?.abort();
+      return;
+    }
+    // Two of it: the one that comes back joins the one that stayed.
+    const to = c.twin.isSplit && c.home?.screen.key === key ? c.home.position : position;
+    void this.joinTwin(c);
+    c.home = { screen: c.screen, position: to };
+    this.stageSpot = { key, position: to };
+    this.setScreen(c.screen);
+    this.flyHome(c, { position: to, screen: c.screen, glide: true, home: true, copied: false });
+  }
+
+  get tourSpot(): { key: string; position: string } {
+    return { key: this.carry?.screen.key ?? this.screenKey, position: this.stageSpot?.position ?? this.position };
+  }
+
+  get tourIsStill(): boolean {
+    const c = this.carry;
+    return c != null && c.demo && c.parked && !this.lifting && !this.crossing && !c.twin.flight
+      && !this.width.animating && !this.height.animating && performance.now() >= this.kickUntil;
+  }
+
+  get tourIsFlying(): boolean {
+    return this.lifting != null || this.crossing != null || (this.carry?.demo === true && this.carry.phase === "landing");
+  }
+
+  get tourIsCarrying(): boolean {
+    return this.carry != null && !this.carry.demo;
+  }
+
+  get tourIsTab(): boolean {
+    return this.form() === "tab";
+  }
+
+  get tourIsTwinned(): boolean {
+    return this.carry?.demo === true && this.carry.twin.isSplit;
+  }
+
+  get tourBody(): Rect {
+    const r = this.islandRect();
+    const s = this.carry?.screen;
+    if (!s) return r;
+    return { x: (s.x + r.x) * s.scale, y: (s.y + r.y) * s.scale, w: r.w * s.scale, h: r.h * s.scale };
+  }
+
+  tourHop() {
+    this.engine.react(true);
+    this.ensureRunning();
+  }
+
+  tourDraw(dt: number, at: Point, pressed: boolean) {
+    const s = this.carry?.screen ?? this.stageHome;
+    if (!s) return;
+    this.tourStage.frame(dt, this.localTo(s, at), pressed,
+                         this.held ? { rect: this.islandRect(), isTab: this.form() === "tab" } : null, s.width);
+  }
+
+  tourPaper() {
+    const r = this.islandRect();
+    this.tourStage.confetti({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  }
+
+  /** Low on the display it takes place on, and staying there while the surface is somewhere else. */
+  tourCaption(at: { key: string; rect: Rect } | null, state: CaptionState | null) {
+    if (at && state) this.asides.show("tour", at.key, at.rect, state);
+    else this.asides.hide("tour");
+  }
+
+  // ── Which displays ──────────────────────────────────────────────────────────
+  //
+  // The map beside an island that has just been put down, and the menu of a
+  // right click: island/displayPicker.ts.
+
+  /** What stands beside the island, whatever it is, answers here. */
+  private readonly asides = new Asides((kind, name) => this.asidePressed(kind, name));
+
+  readonly picker: DisplayPicker = new DisplayPicker(this.asides, {
+    displays: () => this.tourDisplays(),
+    restOn: (d, position) => this.restingAt(screenOf(d), position),
+    mapFits: () => State.settings.enabled && State.mode !== "expanded" && !this.carry && !this.lifting && !this.tour,
+    choose: ({ mode, selection }) => {
+      State.settings = { ...State.settings, displayMode: mode, displaySelection: [...selection] };
+      void Bridge.saveSettings(State.settings);
+      this.applySettings();
+    },
+    moreOptions: () => {
+      // The displays are in Island > Behavior: its own tab, under its own name
+      // (settings/panes/island.ts).
+      try { localStorage.setItem("islandTab", "behavior"); } catch { /* private mode */ }
+      void Bridge.openSettingsWindow("island");
+    },
+    hearsElsewhere: () => !IS_TAURI || !this.pageCursor,
+  });
+
+  /** The glide goes on a little longer than that some of the time: then as soon as it is over. */
+  private async offerMap(key: string) {
+    for (const until = performance.now() + 2000; this.carry?.phase === "landing" && performance.now() < until;) {
+      await new Promise((done) => window.setTimeout(done, 50));
+    }
+    if (this.screenKey === key) await this.picker.showMap(key);
+  }
+
+  asidePressed(kind: AsideKind, name: string) {
+    if (kind === "tour") this.tour?.press(name as CaptionButton);
+    else this.picker.press(kind, name);
+  }
+
+  /** A right click anywhere the island can be picked up by offers the displays it can be on. */
+  private rightClick(x: number, y: number): boolean {
+    if (this.tour) return false;
+    if (this.tabRightClick(x, y)) return true;
+    if (this.gesture.isActive || this.carry || !this.canGrab(x, y, "island")) return false;
+    this.clearWakeDwell();
+    this.cancelBotHover();
+    // From the island in its window to the island on its display.
+    const r = this.islandRect(), a = this.anchorGeom;
+    const o = panelOrigin(this.position, this.screenSize, this.screenWork, METRICS, RULES_PC);
+    void this.picker.showMenu(this.screenKey, {
+      x: o.x + islandX(a, r.w) + x - r.x, y: o.y + islandY(a, r.h) + y - r.y,
+    });
+    return true;
   }
 
   /**
@@ -3025,7 +4122,8 @@ export class Island {
     // Not collapsed means the poll is awake and owns this; it reads the cursor
     // against the island's real shape, which inside the panel is most of what
     // this element is not. In the hand, nothing is a hover.
-    if (!this.collapsed || this.carry) return;
+    if (!this.collapsed || this.carry || this.gesture.isActive || this.picker.menuIsUp) return;
+    this.hushAfterHop();
     // Just put down under this pointer: shut until it has left once.
     if (!this.hoverGate.hovering(true)) return;
     Sound.resume();
@@ -3042,7 +4140,10 @@ export class Island {
     // At the top the island is in a dead corner of the screen, so a touch of it
     // is a request. At the bottom it lies across the route to the clock and the
     // tray, so down there the pointer has to mean it.
-    if (this.anchorGeom.edge === "top") {
+    // Put down out in the open it is neither: a moment, so crossing it is not
+    // asking for it.
+    const free = this.anchorGeom.hug == null;
+    if (this.anchorGeom.edge === "top" && !free) {
       this.fsm.mouseEntered();
       return;
     }
@@ -3050,14 +4151,20 @@ export class Island {
     // re-arming on every move would turn "rest the pointer here" into "stop
     // dead here", which is not what the strip has always asked for.
     if (this.wakeDwell != null) return;
+    this.openAfter(free ? FREE_HOVER_DELAY_MS : WAKE_DWELL_MS, () => this.collapsed);
+  }
+
+  /** Opens once the pointer has stayed `ms`; `clearWakeDwell` is it leaving first. */
+  private openAfter(ms: number, still: () => boolean) {
+    this.clearWakeDwell();
     this.wakeDwell = window.setTimeout(() => {
       this.wakeDwell = null;
       if (State.settings.enabled
           && !asleepFor(State.settings.standby, State.settings.alwaysVisible)
-          && this.collapsed && State.mode !== "expanded") {
+          && still() && State.mode !== "expanded" && !this.carry && !this.lifting) {
         this.fsm.mouseEntered();
       }
-    }, WAKE_DWELL_MS);
+    }, ms);
   }
 
   /** The window was handed back from a carry a moment ago: `LANDING_SETTLE_MS`. */
@@ -3113,7 +4220,7 @@ export class Island {
     // over a slot — an open card has text fields in it, and a right-click
     // there is somebody reaching for Paste.
     this.islandEl.addEventListener("contextmenu", (e) => {
-      if (this.tabRightClick(e.clientX, e.clientY)) e.preventDefault();
+      if (this.rightClick(e.clientX, e.clientY)) e.preventDefault();
     });
     // On the window, not the island: a carry ends wherever the hand stopped,
     // and by then the pointer is usually nowhere near where it started.
@@ -3135,7 +4242,8 @@ export class Island {
         // A screen first: it holds the island open, so `collapse` would
         // refuse it, and Escape is one of the ways the user takes it away.
         // While the page itself has the keyboard, Rust sends "page-escape".
-        if (this.pickerOpen) this.setPickerOpen(false);
+        if (this.held) this.cancelCarry();
+        else if (this.pickerOpen) this.setPickerOpen(false);
         else if (this.viewHoldsIslandOpen) this.closeScreen();
         else if (State.mode === "expanded" && !State.isPinned) this.collapse();
       }
@@ -3146,7 +4254,12 @@ export class Island {
 
     // Outside Tauri (plain browser) drive the cursor from DOM events so the
     // island can be inspected with `npm run dev`.
-    if (!IS_TAURI) this.followPageCursor();
+    if (!IS_TAURI) {
+      this.followPageCursor();
+      for (const [name, down] of [["keydown", true], ["keyup", false]] as const) {
+        window.addEventListener(name, (e) => { if (e.key === "Alt") this.carryAlt(down); });
+      }
+    }
   }
 
   /**
@@ -3172,12 +4285,12 @@ export class Island {
     // only where the island goes: from Rust's poll on Windows, from the page's
     // own events on Linux.
     if (this.carry) {
-      if (this.carry.phase === "carrying") this.carryTo(x, y);
+      if (!this.carry.demo && this.carry.phase === "carrying") this.carryTo(x, y);
       return;
     }
     // Lifting: the pointer may already be on the surface the window is
     // becoming, measured against an island that is not drawn there yet.
-    if (this.lifting) return;
+    if (this.lifting || this.picker.menuIsUp) return;
     State.mouse = { x, y };
     const rect = this.islandRect();
     State.mouseInIsland = { x: x - rect.x, y: y - rect.y };
@@ -3210,6 +4323,7 @@ export class Island {
     // that hand has left it once (`HoverGate`).
     // The "+" card is the tab's: on it is on the island.
     const inPicker = this.pointerInPicker(x, y);
+    if (inIsland && !this.wasHovering && State.mode !== "expanded" && !this.collapsed) this.hushAfterHop();
     // A button being dragged along the tab keeps the hand on it however far
     // the pointer strays; letting go is what can end the hover.
     const hovering = this.hoverGate.hovering(
@@ -3225,11 +4339,15 @@ export class Island {
         // stays up under the pointer; leaving re-arms the fold.
         if (State.mode === "hidden") this.fsm.reveal();
         this.fsm.cancelTimers();
+      } else if (this.anchorGeom.hug == null && State.mode !== "expanded") {
+        // Out in the open, crossing it is not asking for it.
+        this.openAfter(FREE_HOVER_DELAY_MS, () => this.wasHovering);
       } else {
         this.fsm.mouseEntered();
       }
     }
     if (!hovering && this.wasHovering) {
+      this.clearWakeDwell();
       // Leaving no longer starts a countdown worth drawing — the island is on
       // its way out within the grace period.
       this.homeCollapseAt = null;
@@ -3355,16 +4473,24 @@ export class Island {
     this.width.step(dt, nowMs);
     this.height.step(dt, nowMs);
     this.radius.step(dt, nowMs);
+    this.shoulder.step(dt, nowMs);
+    this.lifted.step(dt, nowMs);
+    this.ringOpen.step(dt, nowMs);
     // In the hand the island goes where the pointer puts it; landing, it
     // springs from where it was let go into its spot.
     const carry = this.carry;
-    if (carry) {
+    if (carry && !carry.parked) {
       this.carryX.step(dt);
       this.carryY.step(dt);
+      this.carryFrame(carry, nowMs);
     }
     this.applyGeometry();
-    if (carry?.phase === "landing" && this.carryX.settled && this.carryY.settled
-        && !this.width.animating && !this.height.animating) {
+    if (carry) {
+      this.drawTwin(carry, nowMs);
+      this.drawMark();
+    }
+    if (carry?.phase === "landing" && !carry.homeward && this.carryX.settled && this.carryY.settled
+        && !this.width.animating && !this.height.animating && nowMs >= this.kickUntil && !this.crossing) {
       this.settleCarry();
     }
 
@@ -3376,6 +4502,10 @@ export class Island {
       this.dirty = true;
     }
 
+    if (this.tabLeavingUntil > 0 && nowMs >= this.tabLeavingUntil) {
+      this.tabLeavingUntil = 0;
+      this.dirty = true;
+    }
     if (this.dirty) {
       this.dirty = false;
       this.syncDom();
@@ -3423,6 +4553,7 @@ export class Island {
     this.viewsEl.classList.toggle("hidden-by-upload", uploadActive);
 
     tickMiniBots(dt);
+    tickJarvis(dt, State.mouse);
     this.views.get(State.view)?.tick?.(nowMs);
     if (UploadSeq.isActive) this.stepSequence();
     this.updateCountdown(nowMs);
@@ -3449,7 +4580,9 @@ export class Island {
     // empty bar, which is the bug above. A visible Mochi has to be drawn, so
     // showing it and parking the loop are not both available.
     const settling =
-      this.width.animating || this.height.animating || this.radius.animating;
+      this.width.animating || this.height.animating || this.radius.animating
+      || this.shoulder.animating || this.lifted.animating || this.ringOpen.animating
+      || this.cardFold != null || this.tabLeavingUntil > 0;
     // A page goes over its card once the island is still — and is moved, or
     // taken off, if the island goes anywhere while it is up.
     this.pages.frame(this.islandRect(), settling);
@@ -3458,7 +4591,7 @@ export class Island {
       : settling ||
         !this.botCx.settled || !this.botCy.settled || !this.botSize.settled ||
         greetingActive || this.engine.busy || UploadSeq.isActive || this.pages.pending ||
-        rowFading || (row != null && row.busy));
+        rowFading || (row != null && row.busy) || jarvisMoves());
 
     if (busy) {
       requestAnimationFrame(this.frame);
@@ -3479,6 +4612,13 @@ export class Island {
     this.botCx.target = p.cx;
     this.botCy.target = p.cy;
     this.botSize.target = p.diameter / 0.6;
+    // On a docked tab he goes with the card on its spring, out and back,
+    // rather than bouncing in on his own after it.
+    const onTab = this.anchorGeom.dock != null && !this.held;
+    for (const spring of [this.botCx, this.botCy, this.botSize]) {
+      if (onTab) spring.configure(TAB_CLOSE_RESPONSE, TAB_CLOSE_DAMPING);
+      else spring.configure(0.5, 0.72);
+    }
     // Dragged down a docked tab he rides under the pointer, like any other
     // button in hand, and without his spring: at half a second it would
     // leave him a column behind the hand.
@@ -3763,7 +4903,28 @@ export class Island {
       && (import.meta.env.DEV || isFestiveSeason()));
     this.snow.setExpanded(State.mode === "expanded");
     this.snow.setVisible(State.mode !== "hidden");
+    // A resting docked tab's snow is at its foot; anything else has a floor.
+    const dock = this.anchorGeom.dock;
+    this.snow.setFoot(dock && this.tabResting()
+      ? { slots: this.tabSlotCount(), mirrored: dock.side === "right" } : null);
   }
+
+  /** The light of a sent message, on whatever is showing it. */
+  private syncGlow() {
+    const lit = SendGlow.notice != null;
+    // The cards let it through, and their rows are read on the colour.
+    this.islandEl.classList.toggle("glow-lit", lit);
+    this.islandEl.classList.toggle("glow-covered", lit && !SendGlow.fading);
+    this.glow.show(SendGlow.glow);
+    const holds = SendGlow.holdsCard() || SendGlow.holdsHome();
+    // It was all that held the card, and the pointer is already gone: nothing
+    // else would start the timer that folds it.
+    if (this.glowHeld && !holds && State.mode === "expanded" && !this.wasInIsland) this.fsm.mouseLeft();
+    this.glowHeld = holds;
+  }
+
+  /** Whether a message being sent was holding the island at the last sync. */
+  private glowHeld = false;
 
   // ── DOM sync ────────────────────────────────────────────────────────────────
 
@@ -3774,20 +4935,28 @@ export class Island {
     // A file staged or taken off, a recording started or over: none of them is
     // a field gaining or losing the caret, which was all that used to say so.
     this.fsm.heldOpen = this.holdsOpen();
+    this.syncGlow();
 
     const contentShown = expanded && !greetingActive;
-    this.contentEl.style.opacity = contentShown ? "1" : "0";
+    // On its way open or shut, `placeCard` has the opacity.
+    if (!this.cardFold) this.contentEl.style.opacity = contentShown ? "1" : "0";
     this.contentEl.style.pointerEvents = contentShown ? "auto" : "none";
     // Out of sight, its looping animations stop (style.css, `#content.resting`).
-    this.contentEl.classList.toggle("resting", !contentShown);
+    this.contentEl.classList.toggle("resting", !contentShown && !this.cardFold);
     this.greetingCanvas.style.display = greetingActive ? "block" : "none";
 
     this.header.sync();
+    // The ten again, wherever they are seen next.
+    if (this.lastSyncedView != null && this.lastSyncedView !== State.view) State.replyEmojisOpen = false;
     for (const [name, view] of this.views) {
       const on = name === State.view;
       view.el.classList.toggle("on", on);
       if (on) view.sync();
     }
+    // What is on a card can ask for more room while it stays up: the emoji
+    // opened, a file staged, a draft on its third line. Nothing navigated, so
+    // nothing else has sent the island to its new height.
+    if (expanded && !this.carry && this.targetSize().h !== this.aimedH) this.animateGeometry(false);
 
     // The chat is opened by clicking the chat tab, so taking the keyboard when
     // it appears is answering a request. Nothing else may.
@@ -3853,7 +5022,7 @@ export class Island {
     // were placed at the bar's content centre instead, which on a tab is a
     // glass adrift under the "+" (`compactContent` says the same for the
     // resting copies).
-    const tab = compact && this.anchorGeom.dock != null && !this.carry;
+    const tab = compact && this.anchorGeom.dock != null && !this.held;
     const cued = !tab || hasCue(this.tabSlots());
     const sipping = compact && cued && !counting && Hydration.enabled && Hydration.awaiting;
     this.compactSip.sync(sipping);
@@ -3881,7 +5050,15 @@ export class Island {
     // windows from the slot count, and is told again when it changes —
     // something pinned, a cue come or gone. Not while a card is open, which
     // the fold brings back in step.
-    this.syncTabSlots(tab ? this.tabSlots() : []);
+    // One under an opening card is faded out first (`fadeOutTabSlots`).
+    if (tab || this.tabLeavingUntil === 0) {
+      this.syncTabSlots(tab ? this.tabSlots() : []);
+      if (!tab) {
+        this.tabSlotsEl.style.transition = "none";
+        this.tabSlotsEl.style.opacity = "1";
+      }
+    }
+    this.syncSnow();
     const slots = this.tabSlotCount();
     if (slots !== this.lastTabSlots) {
       this.lastTabSlots = slots;
@@ -3912,13 +5089,22 @@ export class Island {
    */
   private publishResting() {
     const displays = State.settings.displayMode;
-    if (displays !== "all" && displays !== "custom") {
+    if (displays !== "all" && displays !== "custom" && !this.carry?.twin.isSplit) {
       this.restingSent = "";
       return;
     }
+    const resting = this.resting();
+    const sent = JSON.stringify(resting);
+    if (sent === this.restingSent) return;
+    this.restingSent = sent;
+    void Bridge.restingState(resting);
+    this.twinLayer.setResting(resting);
+  }
+
+  private resting(): RestingState {
     const owner = State.characterOwnerId;
     const ato = State.tasks.find((t) => t.id === ATO_PILL)?.state ?? "idle";
-    const resting: RestingState = {
+    return {
       mode: State.mode,
       botState: State.displayState,
       owner,
@@ -3947,11 +5133,8 @@ export class Island {
       tabWearer: State.settings.tabCharacter === "automatic" ? null : State.settings.tabCharacter,
       tabMascots: State.settings.tabMascots ?? [],
       tabWater: Hydration.level,
+      glow: SendGlow.glow,
     };
-    const sent = JSON.stringify(resting);
-    if (sent === this.restingSent) return;
-    this.restingSent = sent;
-    void Bridge.restingState(resting);
   }
 
   /** What the copies were last sent, so they hear of a change only. */
@@ -3982,7 +5165,7 @@ export class Island {
     if ("action" in what) {
       switch (what.action) {
         case "openIsland": this.openFromTab("overview"); return;
-        case "clipboard": void Bridge.toggleClipboardWindow(); return;
+        case "clipboard": void Bridge.openClipboardMemory(); return;
         case "timer":
           if (FocusTimer.isActive) FocusTimer.stop();
           else {
@@ -4131,6 +5314,7 @@ export class Island {
     this.christmasWasOn = christmasOn;
     // The display's own spot, or the one every display starts from.
     this.applyPosition(this.livePosition());
+    this.picker.changed();
     State.notify();
   }
 
@@ -4164,6 +5348,7 @@ export class Island {
     this.clearWakeDwell();
     this.positionWakeStrip();
     this.applyGeometry();
+    this.dirty = true;
   }
 
   get panelSize() {

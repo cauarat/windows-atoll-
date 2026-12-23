@@ -18,7 +18,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 APP=${APP:-/Applications/Notchy.app}
 OUT=${OUT:-$ROOT/design/captures/parity/settings}
-SECTIONS=${SECTIONS:-"general activepills island radial aiagents chat integrations characters hydration"}
+SECTIONS=${SECTIONS:-"general activepills island radial aiagents chat integrations jarvis characters hydration"}
 SCHEMES=${SCHEMES:-"light dark"}
 ISLAND_TABS=${ISLAND_TABS:-"layout content activity behavior"}
 BUNDLE=$(defaults read "$APP/Contents/Info" CFBundleIdentifier)

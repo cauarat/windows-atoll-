@@ -313,6 +313,9 @@ final class MessageComposer: ObservableObject {
         isSending = true
         sendProblem = nil
         do {
+            #if DEBUG
+            if try await SendGlowRehearsal.answers(recipient.id) { isSending = false; return true }
+            #endif
             try await directory.send(to: recipient, text: text, attachments: attachments)
             isSending = false
             remember(recipient)

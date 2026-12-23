@@ -92,6 +92,9 @@ export default defineConfig({
     // may frame them is said here too. Checked by web.rs's
     // no_page_of_coucous_can_be_framed.
     headers: { "Content-Security-Policy": "frame-ancestors 'self'" },
+    // The emoji live in shared/, outside this folder, because the Mac reads
+    // the same files. A build needs no leave to; only the dev server asks.
+    fs: { allow: [__dirname, resolve(__dirname, "../shared")] },
   },
   envPrefix: ["VITE_", "TAURI_ENV_"],
   build: {
@@ -107,6 +110,8 @@ export default defineConfig({
         onboarding: resolve(__dirname, "onboarding.html"),
         // The island resting on the displays it is not on (src-tauri/src/replicas.rs).
         replica: resolve(__dirname, "replica.html"),
+        // The little window beside the island (src-tauri/src/aside.rs).
+        aside: resolve(__dirname, "aside.html"),
         // The app ring, the "Radial menu" (src-tauri/src/app_ring/controller.rs).
         appRing: resolve(__dirname, "app-ring.html"),
       },

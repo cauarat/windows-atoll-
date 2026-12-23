@@ -28,6 +28,7 @@ struct IslandViewContent: View {
         case .hydration: HydrationView(state: state)
         case .sip:       HydrationSipView(state: state)
         case .accessibility: AccessibilityCardView(state: state)
+        case .news:      WhatsNewCardView(state: state)
         case .media:     EmptyView()  // geometry only — the player is the Now Playing section
         case .messages:  MessagesListView(state: state)
         case .compose:   MessageComposeView(state: state)
@@ -38,6 +39,7 @@ struct IslandViewContent: View {
         case .webchat:   WebChatIslandView(state: state)
         case .agenda:    AgendaView(state: state)
         case .update:    UpdateCardView(state: state)
+        case .jarvis:    JarvisNoticeView(state: state)
         #endif
 
         }
@@ -1029,7 +1031,7 @@ struct PromptView: View {
                         .onSubmit { sendMessage() }
 
                     Button(action: sendMessage) {
-                        Image(systemName: "arrow.up")
+                        Image(systemName: "arrow.right")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(Color(hex: "#0B0C0E"))
                     }
@@ -1060,7 +1062,7 @@ struct PromptView: View {
         // is the one thing 0.12 s of grace must not take away.
         .onChange(of: text) { _, _ in syncHold() }
         .onDisappear { state.chatInProgress = false }
-        .onChange(of: state.view) { _, view in
+        .onChange(of: state.view, initial: true) { _, view in
             if view == .prompt {
                 state.fetchModelsIfNeeded(for: state.chatProvider)
             }
@@ -1517,9 +1519,9 @@ struct IntegrationCardView: View {
     private var statusLabel: String {
         #if !APPSTORE
         if let source = MessageSource.allCases.first(where: { $0.pillID == task.id }) {
-            guard isConfigured else { return "Not signed in" }
+            guard isConfigured else { return L("Not signed in") }
             let waiting = MessageInbox.shared.unreadCount(for: source)
-            return waiting > 0 ? "\(waiting) waiting" : "Connected"
+            return waiting > 0 ? L("\(waiting) waiting") : L("Connected")
         }
         if task.id == "integration_music" {
             if appState.musicAutomationDenied { return "Automation not allowed" }
@@ -2003,24 +2005,7 @@ struct CardBackground<Content: View>: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(hex: IslandConst.cardHex))
-                .overlay(
-                    RadialGradient(
-                        gradient: Gradient(stops: [
-                            .init(color: washColor, location: 0),
-                            .init(color: .clear, location: 0.7)
-                        ]),
-                        center: UnitPoint(x: 0.5, y: 1.3),
-                        startRadius: 0,
-                        endRadius: 280
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 20))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color.white.opacity(0.035), lineWidth: 1)
-                )
+            CardFill(washColor: washColor)
 
             if let content = content {
                 content()
@@ -2037,25 +2022,43 @@ extension CardBackground where Content == EmptyView {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(hex: IslandConst.cardHex))
-                .overlay(
-                    RadialGradient(
-                        gradient: Gradient(stops: [
-                            .init(color: washColor, location: 0),
-                            .init(color: .clear, location: 0.7)
-                        ]),
-                        center: UnitPoint(x: 0.5, y: 1.3),
-                        startRadius: 0,
-                        endRadius: 280
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 20))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color.white.opacity(0.035), lineWidth: 1)
-                )
+            CardFill(washColor: washColor)
         }
+    }
+}
+
+/// The card's black and its colour. While a message lights the island
+/// (`SendGlow`) the black lets it through — it is the island's own black, so
+/// nothing shows but the light — and the card's colour steps aside for it.
+private struct CardFill: View {
+    let washColor: Color
+    @ObservedObject private var glow = SendGlow.shared
+
+    var body: some View {
+        let lit: Bool = glow.notice != nil
+        let covered: Bool = lit && !glow.fading
+        RoundedRectangle(cornerRadius: 20)
+            .fill(Color(hex: IslandConst.cardHex))
+            .opacity(lit ? 0 : 1)
+            .animation(nil, value: lit)
+            .overlay(
+                RadialGradient(
+                    gradient: Gradient(stops: [
+                        .init(color: washColor, location: 0),
+                        .init(color: .clear, location: 0.7)
+                    ]),
+                    center: UnitPoint(x: 0.5, y: 1.3),
+                    startRadius: 0,
+                    endRadius: 280
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 20))
+                .opacity(covered ? 0 : 1)
+                .animation(.easeInOut(duration: covered ? 0.35 : SendGlowMotion.fade), value: covered)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 20)
+                    .stroke(Color.white.opacity(0.035), lineWidth: 1)
+            )
     }
 }
 
@@ -2262,25 +2265,37 @@ struct MessageBody: View {
     let text: String
     let isFailure: Bool
     let full: Bool
-    /// A voice message: its player takes the first of the two lines and the
-    /// transcript the rest. Nil for everything else, which draws as it did.
+    /// A voice message: its player, and what was said under it. Nil for
+    /// everything else, which draws as it did.
     var audio: InboxAudio? = nil
+    /// Tries the transcript again — what the button beside "couldn't" does.
+    var onRetryTranscript: (() -> Void)? = nil
     var source: MessageSource = .ato
     /// A photo: drawn above what was written with it, at the size the card
     /// was grown for. Nil for everything else.
     var photo: InboxPhoto? = nil
+    /// Every file on the message. Drawn as a row of its own — a PDF's name,
+    /// its size — when there is no voice message or photo to draw instead.
+    var files: [InboxFile] = []
+    /// What the sender wrote beside the files, if anything — under the row.
+    var caption: String? = nil
     /// Only what the photo's width depends on — the Mochi gutter.
     var hideCharacters: Bool = false
-    /// Copies the message — what a click on its words, its photo or its
-    /// voice message does, the same as Copy beside Open. Nil when there is
-    /// nothing to copy, or while the body is saying what went wrong.
+    /// Copies the message — what a click on its photo, its voice message or
+    /// its files' row does. Nil when there is nothing to copy, or while the body is saying
+    /// what went wrong. Not the words: those are selected like text anywhere,
+    /// so any part of them can be copied.
     var onCopy: (() -> Void)? = nil
-    /// Where copying this message stands — drawn at the right of what was
-    /// clicked: the words, the photo, or the voice message's transcript.
+    /// Where copying this message stands — drawn at the right of the words,
+    /// the photo, or the voice message's transcript.
     var copyStatus: CopyStatus? = nil
     /// Whether a GIF on it plays: only while this card is what the island is
     /// showing.
     var animates: Bool = false
+
+    private var media: MessageMedia {
+        MessageMedia.of(audio: audio, photo: photo, files: files)
+    }
 
     private var line: some View {
         Text(text)
@@ -2288,7 +2303,7 @@ struct MessageBody: View {
             .foregroundColor(Color(hex: isFailure ? "#FF8D97" : "#9398A1"))
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .copiesOnClick(onCopy)
+            .textSelection(.enabled)
     }
 
     var body: some View {
@@ -2301,8 +2316,38 @@ struct MessageBody: View {
             // card is as tall as the photo, so the photo stays and the
             // failure is said over its foot.
             photoNote(photo)
+        } else if media == .files, !isFailure {
+            filesNote
         } else {
             plain.copyStatus(copyStatus, beside: isFailure ? nil : text, lift: 2)
+        }
+    }
+
+    /// The files, as a row you can see and click — what used to be the one
+    /// line "📎 Sent a file" — and what was written with them under it, two
+    /// lines at rest. Exactly the heights `MessageBodyMetrics.overflow` grew
+    /// the card by.
+    @ViewBuilder
+    private var filesNote: some View {
+        VStack(alignment: .leading, spacing: MessageBodyMetrics.voiceGap) {
+            InboxFileRow(files: files, onCopy: onCopy)
+                .copyStatus(copyStatus, inset: 4)
+            if let caption, !caption.isEmpty {
+                let words = Text(caption)
+                    .font(.system(size: 12))
+                    .foregroundColor(Color(hex: "#9398A1"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                if full {
+                    ScrollView(.vertical, showsIndicators: true) { words }
+                        .frame(minHeight: MessageBodyMetrics.lineHeight,
+                               maxHeight: .infinity,
+                               alignment: .topLeading)
+                } else {
+                    words.lineLimit(2)
+                }
+            }
         }
     }
 
@@ -2324,14 +2369,14 @@ struct MessageBody: View {
                     .foregroundColor(Color(hex: "#9398A1"))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    .copiesOnClick(onCopy)
+                    .textSelection(.enabled)
                 if full {
                     // No taller than the caption itself: stretching to fill
                     // the card would push the rows above it up against the
                     // header. It only scrolls when the card has hit its cap.
                     let tall = MessageBodyMetrics.height(
                         caption, width: MessageBodyMetrics.photoWidth(hideCharacters: hideCharacters))
-                    ScrollView(.vertical, showsIndicators: true) { words.selectableUnless(onCopy != nil) }
+                    ScrollView(.vertical, showsIndicators: true) { words }
                         .frame(minHeight: MessageBodyMetrics.lineHeight,
                                maxHeight: tall,
                                alignment: .topLeading)
@@ -2342,57 +2387,63 @@ struct MessageBody: View {
         }
     }
 
-    /// The player, held still, and what was said under it in a box that
-    /// scrolls — so a long transcript is read by scrolling rather than by
-    /// pushing the player and the reply bar off the card. Two lines of it at
-    /// rest; as much as the island allows when the card may grow.
+    /// The player, held still, and what was said under it — all of it: the
+    /// card grows with the words. Past the tallest the island gets, they
+    /// scroll under the player rather than pushing it and the reply bar off
+    /// the card.
     @ViewBuilder
     private func voiceNote(_ audio: InboxAudio) -> some View {
         VStack(alignment: .leading, spacing: MessageBodyMetrics.voiceGap) {
             VoiceNoteRow(audio: audio, source: source, onCopy: onCopy)
-            let words = ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical, showsIndicators: true) {
                 transcript(audio)
                     // Clear of the scroller, which draws over the right edge.
-                    .padding(.trailing, 12)
+                    .padding(.trailing, MessageBodyMetrics.transcriptInset)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .copiesOnClick(onCopy)
             }
             .scrollIndicators(.visible)
-            if full {
-                words.frame(minHeight: MessageBodyMetrics.twoLines,
-                            maxHeight: .infinity,
-                            alignment: .topLeading)
-                    .copyStatus(copyStatus, beside: audio.transcript.text, lift: 2)
-            } else {
-                words.frame(height: MessageBodyMetrics.twoLines, alignment: .topLeading)
-                    .copyStatus(copyStatus, beside: audio.transcript.text, lift: 2)
-            }
+            .frame(minHeight: MessageBodyMetrics.twoLines, maxHeight: .infinity, alignment: .topLeading)
+            .copyStatus(copyStatus, beside: audio.transcript.text, lift: 2)
         }
     }
 
+    /// Over `Line`, which has no case for nothing: there is always something
+    /// to read under the player.
     @ViewBuilder
     private func transcript(_ audio: InboxAudio) -> some View {
-        switch audio.transcript {
-        case .ready(let words):
-            Text(words)
+        switch audio.transcript.line {
+        case .words:
+            Text(audio.transcript.text ?? "")
                 .font(.system(size: 12))
                 .foregroundColor(Color(hex: "#9398A1"))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .selectableUnless(onCopy != nil)
-        case .pending:
-            Text("Transcribing…")
-                .font(.system(size: 12).italic())
-                .foregroundColor(Color(hex: "#6B7079"))
-                .lineLimit(1)
-        case .failed:
-            Text("No transcript for this one")
-                .font(.system(size: 12).italic())
-                .foregroundColor(Color(hex: "#6B7079"))
-                .lineLimit(1)
-        case .none, .skipped:
-            EmptyView()
+                .textSelection(.enabled)
+        case .writing:
+            quiet("Transcribing…")
+        case .noSpeech:
+            quiet("Nothing is said in this audio")
+        case .retry:
+            HStack(spacing: 5) {
+                quiet("Couldn't transcribe it just now.")
+                Button { onRetryTranscript?() } label: {
+                    Text("Try again")
+                        .font(.system(size: 12, weight: .semibold))
+                        .underline()
+                        .foregroundColor(Color(hex: "#C9CDD4"))
+                        .lineLimit(1)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
+    }
+
+    private func quiet(_ words: LocalizedStringKey) -> some View {
+        Text(words)
+            .font(.system(size: 12).italic())
+            .foregroundColor(Color(hex: "#6B7079"))
+            .lineLimit(1)
     }
 
     @ViewBuilder
@@ -2429,14 +2480,18 @@ struct MessageBody: View {
 ///
 /// Three rows inside the same 160 as every other non-chat view, so each one
 /// refuses to be squeezed — letting the body shrink instead clips its second
-/// line in half. The one thing that makes the card taller than 160 is being
-/// told to show the whole message; the rows still refuse to be squeezed, and
-/// `islandSize` has already made room for the one that grew.
+/// line in half. What makes the card taller than 160 is the emoji under the
+/// reply (`IslandView.emojiTrayHeight`) and being told to show the whole
+/// message; the rows still refuse to be squeezed, and `islandSize` has already
+/// made room for the one that grew.
 struct MessageView: View {
     @ObservedObject var state: AppState
     @ObservedObject private var inbox = MessageInbox.shared
-    @ObservedObject private var recorder = VoiceRecorder.shared
     @ObservedObject private var copier = MessageCopier.shared
+    #if !APPSTORE
+    @ObservedObject private var jarvis = JarvisStore.shared
+    #endif
+    @ObservedObject private var glow = SendGlow.shared
 
     @State private var text: String = ""
     @State private var sending = false
@@ -2444,7 +2499,7 @@ struct MessageView: View {
     /// The message the field was last cleared for, so a re-render while someone
     /// is typing does not wipe what they wrote.
     @State private var shownID: String?
-    @FocusState private var focused: Bool
+    @FocusState private var focused: ReplyFocus?
 
     /// Arriving puts the newest unread in front of you; one picked out of a
     /// list holds the card until it is answered. `inbox.active` is the single
@@ -2461,22 +2516,32 @@ struct MessageView: View {
 
             if let message {
                 VStack(alignment: .leading, spacing: 6) {
-                    whoRow(message)
-                    bodyRow(message)
+                    whoRow(message).modifier(SendGlowInk())
+                    bodyRow(message).modifier(SendGlowInk())
                     // Only present once something is staged, so a text-only
                     // reply is the three-row card it has always been.
                     if !state.replyAttachments.isEmpty {
                         ReplyAttachmentsRow(state: state)
                     }
-                    replyRow(message)
+                    MessageReplySection(state: state, message: message, text: $text, sending: sending,
+                                        showing: state.mode == .expanded && state.view == .message,
+                                        focused: $focused) { send(message) }
                 }
                 .padding(.leading, IslandConst.lead(116, flush: 16, hidden: state.hideCharacters))
                 .padding(.trailing, 16)
+                .padding(.vertical, IslandView.replyCardMargin(canReply: message.conversationID != nil))
                 .onAppear { resetIfNew(message) }
                 .onChange(of: message.id) { _, _ in resetIfNew(message) }
+                .onDisappear {
+                    state.isReplying = false
+                    // Nothing should still be recording or playing once the card that
+                    // owned it is gone.
+                    VoiceRecorder.shared.cancel()
+                    AttachmentPlayer.shared.stop()
+                }
             } else {
-                Text(inbox.listSource.map { "Nothing from \($0.displayName) yet." }
-                     ?? "Nothing waiting.")
+                Text(inbox.listSource.map { L("Nothing from \($0.displayName) yet.") }
+                     ?? L("Nothing waiting."))
                     .font(.system(size: 13))
                     .foregroundColor(Color(hex: "#8E939C"))
                     .padding(.leading, IslandConst.lead(116, flush: 16, hidden: state.hideCharacters))
@@ -2488,20 +2553,16 @@ struct MessageView: View {
 
     private func whoRow(_ message: InboxMessage) -> some View {
         HStack(spacing: 7) {
-            Circle()
-                .fill(Color(hex: message.source.accentHex))
-                .frame(width: 8, height: 8)
-            Text(message.sender.isEmpty ? message.source.displayName : message.sender)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(Color(hex: "#F5F6F8"))
-                .lineLimit(1)
-            Text(origin(message))
-                .font(.system(size: 12))
-                .foregroundColor(Color(hex: "#8E939C"))
-                .lineLimit(1)
+            #if !APPSTORE
+            // Somebody Jarvis knows: the stage of their contract, in place of
+            // where the message came from.
+            MessageOriginButton(message: message, stage: jarvis.stage(for: message)) { open(message) }
+            #else
+            MessageOriginButton(message: message) { open(message) }
+            #endif
             Spacer(minLength: 6)
             Text(others > 0
-                 ? "\(others) more waiting · \(message.timeAgo())"
+                 ? L("\(others) more waiting · \(message.timeAgo())")
                  : message.timeAgo())
                 .font(.system(size: 11))
                 .foregroundColor(Color(hex: "#6B7079"))
@@ -2514,149 +2575,60 @@ struct MessageView: View {
         // 160 there is no room for one, and what went wrong matters more than
         // re-reading the message you were answering. A copy that failed says
         // so in the same place, for the same reason.
-        let problem = failure ?? copier.failure(for: message.id)
+        // Not under the red either: it is said as the light goes out.
+        let problem = glow.covering(message.id) == nil
+            ? failure ?? copier.failure(for: message.id) : nil
         return MessageBody(text: problem ?? message.body,
                            isFailure: problem != nil,
                            full: state.messageFullBody,
                            audio: message.audio,
+                           onRetryTranscript: { VoiceTranscripts.shared.retry(message) },
                            source: message.source,
                            photo: message.photo,
+                           files: message.files,
+                           caption: message.text,
                            hideCharacters: state.hideCharacters,
                            onCopy: copier.clickToCopy(message, unless: problem),
                            copyStatus: problem == nil ? copier.status(for: message.id) : nil,
                            animates: state.mode == .expanded && state.view == .message)
     }
 
-    private func replyRow(_ message: InboxMessage) -> some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                // Nothing for a source that cannot carry a file: a button that
-                // always fails is worse than no button.
-                if canAttach(message) {
-                    AttachButton(state: state)
-                }
-
-                // While recording, the field is what steps aside: nothing is
-                // staged yet, so the card is still its plain height and there
-                // is no row to grow into.
-                if recorder.isRecording {
-                    RecordingStrip(state: state)
-                } else {
-                    TextField(placeholder(message), text: $text)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12))
-                        .focused($focused)
-                        .disabled(sending || message.conversationID == nil)
-                        .onSubmit { send(message) }
-                }
-
-                // Beside the arrow that sends it, and gone for a source that
-                // could not carry the clip anyway.
-                if canAttach(message) {
-                    VoiceRecordButton(state: state)
-                }
-
-                Button { send(message) } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Color(hex: "#0B0C0E"))
-                }
-                .buttonStyle(SendButtonStyle())
-                .disabled(!canSend || sending)
-                .opacity(sending ? 0.4 : 1)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Color.white.opacity(focused ? 0.12 : 0.07))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            // A file hovering over an open reply says so here, rather than by
-            // morphing the character into a bin and taking the card away.
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Color(hex: "#22C55E"),
-                                  lineWidth: state.replyDragOver ? 1.5 : 0)
-            )
-            // Focus is by click, never automatic: taking it on arrival would
-            // pull the cursor out of whatever someone is typing in, for a
-            // message they did not ask for. Asking for the keyboard first, in
-            // the same turn, is what makes the click actually land.
-            .simultaneousGesture(TapGesture().onEnded {
-                NotificationCenter.default.post(name: .islandWantsKeyboard, object: nil)
-                focused = true
-            })
-
-            if message.copyContent != nil {
-                CopyMessageButton(message: message)
-            }
-            if message.link != nil {
-                SecondaryButton("Open") { open(message) }
-            }
-        }
-        // The island closes on its own timer, which knows nothing about a
-        // half-written sentence. The cursor being in the field is what holds it.
-        .onChange(of: focused) { _, isFocused in
-            state.isReplying = isFocused
-            state.isPinned = isFocused
-        }
-        .onDisappear {
-            state.isReplying = false
-            // Nothing should still be recording or playing once the card that
-            // owned it is gone.
-            VoiceRecorder.shared.cancel()
-            AttachmentPlayer.shared.stop()
-        }
-    }
-
     // MARK: Behaviour
-
-    // Both are drawn from a `String`, which SwiftUI shows verbatim: without
-    // `L` they stayed in English on a card that is otherwise translated.
-    private func origin(_ message: InboxMessage) -> String {
-        if let channel = message.channel, !channel.isEmpty { return L("in \(channel)") }
-        return L("\(message.source.displayName) · direct")
-    }
-
-    private func placeholder(_ message: InboxMessage) -> String {
-        if message.conversationID == nil { return L("No reply channel") }
-        if sending { return L("Sending…") }
-        let who = message.sender.isEmpty ? message.source.displayName : message.sender
-        return L("Reply to \(who)…")
-    }
-
-    /// Whether this message's source can carry files at all.
-    private func canAttach(_ message: InboxMessage) -> Bool {
-        message.conversationID != nil && message.source.supportsAttachments
-    }
-
-    /// A reply needs words or files, not necessarily both — sending a
-    /// screenshot with nothing to say is a perfectly ordinary thing to do.
-    private var canSend: Bool {
-        !text.trimmed.isEmpty || !state.replyAttachments.isEmpty
-    }
 
     private func resetIfNew(_ message: InboxMessage) {
         guard shownID != message.id else { return }
         shownID = message.id
         text = ""
         failure = nil
+        sending = false
         // Files staged for the last sender must not ride along to the next
         // one, and neither must half a sentence spoken at them.
         VoiceRecorder.shared.cancel()
         ReplyAttachmentStore.clear(state: state)
+        state.replyEmojisOpen = false
     }
 
     private func send(_ message: InboxMessage) {
         let body = text.trimmed
         let attachments = state.replyAttachments
         guard !body.isEmpty || !attachments.isEmpty, !sending else { return }
+        let who = message.senderName
+        let wasFocused = focused != nil
         sending = true
         failure = nil
+        glow.begin(message.id, closes: true)
+        // Answering marks it read, which would take it off the card before
+        // anybody had seen that it went.
+        inbox.keepOnCard(message)
 
         Task { @MainActor in
             do {
                 try await inbox.reply(to: message, text: body, attachments: attachments)
+                glow.sent(message.id, to: who, closes: true)
                 text = ""
-                ReplyAttachmentStore.clear(state: state)
+                let ours = await glow.held(message.id)
                 sending = false
+                guard ours, state.view == .message else { return }
                 dismiss()
             } catch {
                 // What was typed stays. Losing someone's sentence because the
@@ -2664,12 +2636,19 @@ struct MessageView: View {
                 // client's error is a LocalizedError, so this is the real reason.
                 sending = false
                 failure = error.localizedDescription
+                inbox.letCardGo()
+                glow.failed(message.id, to: who)
+                // The field gave the cursor up while it was sending. Back in
+                // it, Return tries again.
+                if wasFocused, state.mode == .expanded, state.view == .message {
+                    DispatchQueue.main.async { focused = .reply }
+                }
             }
         }
     }
 
     private func open(_ message: InboxMessage) {
-        if let link = message.link { NSWorkspace.shared.open(link) }
+        MessageConversation.open(message)
         inbox.markRead(message.id)
         dismiss()
     }
@@ -2685,22 +2664,30 @@ struct MessageView: View {
         // through would hand on to whatever else is unread, which for someone
         // working through Ato means a Mattermost card out of nowhere.
         if let source = inbox.listSource {
-            focused = false
+            focused = nil
             state.isReplying = false
             state.isPinned = false
             if inbox.unread(from: source).isEmpty {
                 inbox.closeList()
+                glow.release()
                 NotificationCenter.default.post(name: .islandCollapse, object: nil)
             } else {
+                glow.handOn()
+                inbox.letCardGo()
                 state.view = .messages
             }
             return
         }
 
-        guard inbox.unread.isEmpty else { return }  // the next card is already on screen
-        focused = false
+        guard inbox.unread.isEmpty else {   // the next card comes up in this one's place
+            glow.handOn()
+            inbox.letCardGo()
+            return
+        }
+        focused = nil
         state.isReplying = false
         state.isPinned = false
+        glow.release()
         NotificationCenter.default.post(name: .islandCollapse, object: nil)
     }
 }
@@ -2750,7 +2737,7 @@ struct MessagesListView: View {
                     let problem = inbox.listShowsAll
                         ? MessageSource.allCases.compactMap(\.connectionProblem).first
                         : source?.connectionProblem
-                    Text(problem ?? "Nothing waiting.")
+                    Text(problem ?? L("Nothing waiting."))
                         .font(.system(size: 13))
                         .foregroundColor(Color(hex: problem == nil ? "#8E939C" : "#FF8D97"))
                         .lineLimit(2)
@@ -2803,7 +2790,7 @@ struct MessagesListView: View {
             Circle()
                 .fill(Color(hex: source?.accentHex ?? "#6B7079"))
                 .frame(width: 7, height: 7)
-            Text(source?.displayName ?? (inbox.listShowsAll ? "Notifications" : "Messages"))
+            Text(source?.displayName ?? (inbox.listShowsAll ? L("Notifications") : L("Messages")))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Color(hex: "#F5F6F8"))
                 .lineLimit(1)
@@ -2846,8 +2833,8 @@ struct MessageRow: View {
     private var accent: Color { Color(hex: message.source.accentHex) }
 
     private var origin: String {
-        if let channel = message.channel, !channel.isEmpty { return "in \(channel)" }
-        return "\(message.source.displayName) · direct"
+        if let channel = message.channel, !channel.isEmpty { return L("in \(channel)") }
+        return L("\(message.source.displayName) · direct")
     }
 
     var body: some View {
@@ -2909,12 +2896,33 @@ struct IconButtonStyle: ButtonStyle {
 }
 
 struct SendButtonStyle: ButtonStyle {
+    var look: SendButtonLook = .arrow
+    /// Whether there is something to send: the plane is only blue then.
+    var ready = true
+    /// Under the pointer.
+    var lit = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .frame(width: 28, height: 28)
-            .background(Color(hex: "#F5F6F8"))
+            .frame(width: look.side, height: look.side)
+            .background(disc)
             .clipShape(Circle())
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .scaleEffect(configuration.isPressed ? (look == .arrow ? 0.94 : 0.93) : 1)
+    }
+
+    @ViewBuilder
+    private var disc: some View {
+        switch look {
+        case .arrow:
+            Color(hex: "#F5F6F8")
+        case .plane:
+            if ready {
+                LinearGradient(colors: [Color(hex: "#2B9BFF"), Color(hex: "#0A78F0")],
+                               startPoint: .top, endPoint: .bottom)
+            } else {
+                Color.white.opacity(lit ? 0.18 : 0.11)
+            }
+        }
     }
 }
 

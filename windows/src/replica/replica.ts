@@ -18,8 +18,11 @@
 import { CLOSE_MS, OPEN_DAMPING, OPEN_RESPONSE, Spring, Tracked, clamp } from "../core/anim";
 import { radiusCss } from "../core/anchor";
 import { DEFAULT_TAB_SLOTS, ROUNDED_CORNER, botPosition, restingLayout, type BotPlacement } from "../core/layout";
-import { outlinePath, slotCenter, type Slot } from "../core/tab";
+import { BEZEL_EAR, islandOutlineD, outlinePath, slotCenter, type Slot } from "../core/tab";
+import { BAND as SNOW_BAND, SnowLayer } from "../island/snowLayer";
 import { buildSlots } from "../island/tabSlots";
+import { SendGlowLayer } from "../island/sendGlow";
+import { isFestiveSeason } from "../mochi/character";
 import {
   compactContent, replicaOrigin, replicaTarget, showsMochi,
   type CompactContent, type ReplicaLayout, type ReplicaTarget, type RestingState, type RestingTask,
@@ -27,6 +30,7 @@ import {
 import { State, type AgentTask } from "../core/state";
 import { TIMER_COLOR, timerClock } from "../core/timer";
 import { BotEngine, hexToRGB } from "../mochi/engine";
+import { pruneJarvis, tickJarvis } from "../mochi/jarvisLive";
 import { createMiniBot, pruneMiniBots, syncMiniBotStates, tickMiniBots } from "../mochi/minibots";
 import { ATO_PILL, AtoDriver, atoFestiveFrom, drawAtoInBotFrame, reactionFrom } from "../ato/view";
 import { buildCompactCue } from "../views/glass";
@@ -53,6 +57,10 @@ export class Replica {
   private readonly miniGrid: HTMLElement;
   private readonly compactTimer: HTMLElement;
   private readonly cue = buildCompactCue();
+  /** The snow the live island wears: a tab's at its foot, a bar's on its floor. */
+  private readonly snow = new SnowLayer();
+  /** A message sent from the live island lights this one too. No halo: the window is the footprint. */
+  private readonly glow = new SendGlowLayer();
 
   private layout: ReplicaLayout | null = null;
   private resting: RestingState | null = null;
@@ -81,12 +89,20 @@ export class Replica {
   private running = false;
   private lastFrame = 0;
 
-  /** `onShown` tells Rust whether the window has anything to show. */
-  constructor(root: HTMLElement, private readonly onShown: (shown: boolean) => void) {
+  /**
+   * `onShown` tells Rust whether the window has anything to show. `guest`: drawn
+   * on the island's own page, by the half that parts from it (island/twin.ts) —
+   * the page keeps its own faces and moves every one of them itself.
+   */
+  constructor(
+    root: HTMLElement, private readonly onShown: (shown: boolean) => void,
+    private readonly guest = false,
+  ) {
     this.botCanvas = h("canvas", { id: "bot-canvas" });
     this.miniGrid = h("div", { id: "mini-grid" });
     this.compactTimer = h("div", { id: "compact-timer" });
     this.islandEl = h("div", { id: "island" },
+      this.glow.wash, this.snow.el, h("div", { id: "island-clip" }, this.snow.foot, this.snow.fall),
       this.botCanvas, this.miniGrid, this.compactTimer, this.cue.el);
     this.tabSlotsEl = h("div", { id: "tab-slots" });
     root.append(this.islandEl, this.tabSlotsEl);
@@ -104,6 +120,7 @@ export class Replica {
     this.engine.setState(resting.botState, true);
     this.syncFaces();
     this.retarget(false);
+    this.glow.show(resting.glow ?? null);
     this.paint(0);
     this.wake();
   }
@@ -120,6 +137,13 @@ export class Replica {
     this.wake();
   }
 
+  /** Nothing to draw until the next `boot`, and nothing running meanwhile. */
+  rest() {
+    this.layout = null;
+    this.mochi = false;
+    this.content = null;
+  }
+
   /** The live island changed. A change of mode is animated, as the Mac's is. */
   setResting(resting: RestingState) {
     if (!this.layout) return;
@@ -127,6 +151,7 @@ export class Replica {
     this.engine.setState(resting.botState);
     this.syncFaces();
     this.retarget(true);
+    this.glow.show(resting.glow ?? null);
     this.wake();
   }
 
@@ -184,7 +209,18 @@ export class Replica {
       this.botCy.target = this.bot.cy;
       this.botSize.target = size;
     }
+    this.syncSnow();
     this.syncShown();
+  }
+
+  /** `IslandReplicaView`'s: in season, with the setting on, on whatever is drawn. */
+  private syncSnow() {
+    const t = this.target;
+    if (!t) return;
+    this.snow.setEnabled(State.settings.islandSnow && (import.meta.env.DEV || isFestiveSeason()));
+    this.snow.setVisible(t.mode !== "hidden" && t.w > 0.5 && t.h > 0.5);
+    this.snow.setFoot(t.form === "tab" && t.mode === "compact"
+      ? { slots: this.resting?.tabSlots.length || DEFAULT_TAB_SLOTS, mirrored: t.square === "right" } : null);
   }
 
   /**
@@ -204,12 +240,14 @@ export class Replica {
   private syncFaces() {
     const resting = this.resting;
     if (!resting) return;
-    State.messageStatus = resting.atoConnection
-      ? { ato: { state: resting.atoConnection, detail: null } }
-      : {};
-    // Who is asleep, as the island worked it out: the mini mascots here ask
-    // `State.presenceOf` every tick, as the island's do.
-    State.pillPresence = resting.presence ?? {};
+    if (!this.guest) {
+      State.messageStatus = resting.atoConnection
+        ? { ato: { state: resting.atoConnection, detail: null } }
+        : {};
+      // Who is asleep, as the island worked it out: the mini mascots here ask
+      // `State.presenceOf` every tick, as the island's do.
+      State.pillPresence = resting.presence ?? {};
+    }
     const others = resting.others.slice(0, 4).map(asTask);
     // The resolution too: a copy moved onto a display of another scale.
     const key = `${others.map((t) => t.id).join("|")}@${window.devicePixelRatio || 1}`;
@@ -218,7 +256,7 @@ export class Replica {
       this.miniGrid.replaceChildren(...others.map((t) => createMiniBot(t, 13)));
       pruneMiniBots();
     }
-    syncMiniBotStates(others);
+    if (!this.guest) syncMiniBotStates(others);
   }
 
   private paint(dt: number) {
@@ -236,14 +274,25 @@ export class Replica {
     el.style.width = `${w}px`;
     el.style.height = `${hh}px`;
     // Never more than half a side: a hidden tab is a strip 4 wide (island.ts).
-    el.style.borderRadius = radiusCss(t.anchor, Math.min(ROUNDED_CORNER, w / 2, hh / 2));
+    const r = Math.min(ROUNDED_CORNER, w / 2, hh / 2);
+    el.style.borderRadius = radiusCss(t.anchor, r);
     // Resting as a docked tab it is OpenBot's dock, as the live island draws
     // it: the shouldered outline as a clip, and the column beside it. A bar
     // against any other bezel grows the ears instead; the hidden strip neither.
     const tab = t.form === "tab" && t.mode === "compact";
     el.style.clipPath = tab ? `path("${outlinePath(w, hh, t.square === "right")}")` : "";
-    if (t.square != null && !tab && t.mode !== "hidden") el.dataset.ears = t.square;
+    const eared = t.square != null && !tab && t.mode !== "hidden";
+    if (eared) el.dataset.ears = t.square!;
     else delete el.dataset.ears;
+    const pad = tab ? 0 : BEZEL_EAR;
+    this.glow.place({
+      w, h: hh, x, y, pad, clipped: tab, spill: 0,
+      outline: tab ? "" : islandOutlineD(t.square, w, hh, r, eared, pad, pad),
+    });
+    // Clipped to the outline it lies in, ears included, as the live island's is.
+    const reach = eared && t.square === "bottom" ? BEZEL_EAR : 0;
+    this.snow.resize(w, hh, reach,
+      tab ? "" : islandOutlineD(t.square, w, hh, r, eared, reach, SNOW_BAND - hh));
     this.tabSlotsEl.style.left = `${x}px`;
     this.tabSlotsEl.style.top = `${y}px`;
     this.tabWater = resting.tabWater;
@@ -261,7 +310,10 @@ export class Replica {
     this.miniGrid.style.left = `${c.x - 14.5}px`;
     this.miniGrid.style.top = `${c.y - 14.5}px`;
     this.miniGrid.style.transform = rest.miniGridScale < 1 ? `scale(${rest.miniGridScale})` : "";
-    if (content === "grid" || tab) tickMiniBots(dt);
+    if (!this.guest) {
+      if (content === "grid" || tab) tickMiniBots(dt);
+      if (tab) tickJarvis(dt);
+    }
 
     const timer = content === "timer" ? resting.timer : null;
     this.compactTimer.style.opacity = timer ? "1" : "0";
@@ -322,6 +374,7 @@ export class Replica {
     this.tabSlotsEl.replaceChildren(...buildSlots(slots.map(toSlot), wearer, taskFor, [],
       new Set(mascots), () => this.tabWater));
     pruneMiniBots();
+    pruneJarvis();
   }
 
   /**

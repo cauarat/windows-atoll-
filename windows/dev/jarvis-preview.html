@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Notchy — Jarvis's notices</title>
+    <style>
+      html, body { overflow: auto !important; height: auto !important;
+                  width: auto !important; position: static !important; }
+      body { margin: 0; background: #24303c; font: 12px system-ui; color: #ddd; }
+      .cols { display: flex; flex-wrap: wrap; gap: 14px 20px; padding: 12px 16px 40px; align-items: flex-start; }
+      .col { flex: 0 0 640px; }
+      .label { color: #9fb0c0; margin: 0 0 4px; }
+      .label b { color: #5acbe2; font-weight: 500; }
+      .stage { position: relative; width: 640px; background: #000; border-radius: 22px; }
+      /* 8 px of island, then the 34 px tab header the real island draws above every view. */
+      .stage > .inner { position: absolute; inset: 42px 10px 10px; }
+    </style>
+  </head>
+  <body>
+    <div class="cols" id="cols"></div>
+    <script type="module" src="./jarvis-preview.ts"></script>
+  </body>
+</html>

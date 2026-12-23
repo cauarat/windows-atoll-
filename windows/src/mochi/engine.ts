@@ -5,6 +5,7 @@
 // arc angles produce a different shape.
 
 import { Ease, lerp, type EaseFn } from "../core/anim";
+import { FADE_S, HOLD_S, HOP_DELAY_S, HOP_S, hop, type Hop } from "../core/sendGlow";
 import { Sound } from "../core/sound";
 import type { BotEmoteName, BotStateName } from "../core/layout";
 
@@ -15,6 +16,10 @@ import {
   drawFestive, festiveBody, mochiPaint,
   type FestiveBody, type FestivePaint, type FestivePrim,
 } from "./festive";
+import {
+  drawJarvisBehind, drawJarvisFront, drawJarvisScreen, drawJarvisUnderHat,
+} from "./jarvisHeadset";
+import { JarvisRadar, type JarvisLook } from "./jarvisLook";
 import {
   MOCHI_SHAPE_TABLE, shapeOutline, furHash, furTile, anchorRadius,
   type MochiShapeGeometry,
@@ -272,6 +277,15 @@ export class BotEngine {
   festiveStill = false;
 
   /**
+   * Jarvis's own parts, over the Mochi he is made from (jarvisHeadset.ts). Null
+   * for everyone else, and then every line that mentions it draws as it always
+   * has. Set through `wear` (jarvisMascot.ts).
+   */
+  jarvis: JarvisLook | null = null;
+  /** Turned by whoever draws the frame, so it stands still whenever the picture does. */
+  readonly jarvisRadar = new JarvisRadar();
+
+  /**
    * Mochi as a glass: how full, 0…1, or null for the Mochi everyone knows.
    *
    * The hydration cards set this and nothing else does. While it is a number
@@ -296,7 +310,7 @@ export class BotEngine {
   private readonly furSeed = Math.floor(Math.random() * 0xffffffff) >>> 0;
 
   /** The table for this Mochi's body, or null for classic. */
-  private get geo(): MochiShapeGeometry | null {
+  get geo(): MochiShapeGeometry | null {
     const s = this.character.shape;
     return s ? MOCHI_SHAPE_TABLE[s] ?? null : null;
   }
@@ -579,6 +593,63 @@ export class BotEngine {
         setTimeout(() => Sound.play("annoyed"), 60);
         break;
     }
+  }
+
+  /**
+   * A message went, or did not: one hop either way, glad or sorry
+   * (core/sendGlow.ts), and the face lasts as long as the light.
+   */
+  react(sent: boolean) {
+    this.interruptGreet();
+    const t = now();
+    const face = sent ? 1.9 : HOLD_S + FADE_S * 0.6;
+    this.eyeOverride = sent ? "happy" : "line";
+    this.eyeOverrideUntil = t + face;
+    // A blink would open his eyes half way through.
+    this.nextBlink = Math.max(this.nextBlink, t + face + 0.4);
+    if (sent) {
+      this.anim("blush", [
+        [0.75, 120, Ease.out], [0.75, (face - 0.42) * 1000, Ease.lin], [0, 300, Ease.inOut],
+      ]);
+    }
+    // Less motion asked for: the face alone says it.
+    if (prefersStill()) return;
+    // The curve is an offset, so the key it runs on is exactly 1 long.
+    const along = (prop: PropKey, rest: number, offset: (at: Hop) => number) => this.anim(prop, [
+      [rest, HOP_DELAY_S * 1000, Ease.inOut],
+      [rest + 1, HOP_S * 1000, (p) => offset(hop(p * HOP_S))],
+    ]);
+    along("oy", 0, (at) => at.y);
+    along("sx", 1, (at) => at.sx - 1);
+    along("sy", 1, (at) => at.sy - 1);
+    along("tilt", this.tgTilt, (at) => at.tilt);
+    setTimeout(() => (sent ? this.burst() : this.drip()), sent ? 300 : 420);
+  }
+
+  /** Seven sparks, fanned over his head from the top of the hop. */
+  private burst() {
+    for (let i = 0; i < 7; i++) {
+      const angle = -Math.PI * (0.06 + (0.88 * i) / 6);
+      const far = i % 2 === 0 ? 1.5 : 1.9;
+      this.particles.push({
+        type: "spark",
+        x: Math.cos(angle) * 0.5,
+        y: -0.25 + Math.sin(angle) * 0.4,
+        vx: Math.cos(angle) * far,
+        vy: Math.sin(angle) * far * 0.85,
+        age: -(i % 3) * 0.03,
+        life: 0.6,
+        rot: i,
+        size: i % 2 === 0 ? 0.2 : 0.3,
+      });
+    }
+  }
+
+  /** One drop, down the side of his face. */
+  private drip() {
+    this.particles.push({
+      type: "sweat", x: 0.66, y: -0.5, vx: 0.06, vy: 0.55, age: 0, life: 0.75, rot: 0, size: 0.2,
+    });
   }
 
   emit(type: Particle["type"], count: number) {
@@ -864,6 +935,7 @@ export class BotEngine {
     // `drawEyes` leaves the clip on; this one saves and restores.)
     if (hat) this.drawFestiveHead(x, fest!, hat.b, rx, ry, body);
     else this.drawAccessory(x, true, R, rx, ry, body);
+    if (this.jarvis) drawJarvisBehind(this, this.jarvis, x, R, rx, ry);
     this.drawBody(x, body, R, rx, ry);
     if (fest?.texture) drawFestive(x, fest.texture, fest.paint, fest.fade, body, 0, 0, fest.k);
 
@@ -886,8 +958,11 @@ export class BotEngine {
     // Over the face, then whatever is on the head, then what hangs in front of
     // everything — a beard goes under the hat's brim, falling snow over it.
     if (fest?.extra) drawFestive(x, fest.extra.a, fest.paint, fest.fade, body, 0, 0, fest.k);
+    // Jarvis's band goes under a hat; his cups and microphone stay out of it.
+    if (this.jarvis) drawJarvisUnderHat(this, this.jarvis, x, R, rx, ry);
     if (hat) this.drawFestiveHead(x, fest!, hat.f, rx, ry, body);
     else this.drawAccessory(x, false, R, rx, ry, body);
+    if (this.jarvis) drawJarvisFront(this, this.jarvis, x, R, rx, ry);
     if (fest?.extra) drawFestive(x, fest.extra.z, fest.paint, fest.fade, body, 0, 0, fest.k);
 
     x.restore();
@@ -1256,7 +1331,7 @@ export class BotEngine {
    * choice, so these degrade rather than disappear — a crown that vanished on
    * the 12 px grid would defeat the whole feature.
    */
-  private detail(R: number): "full" | "simple" | "silhouette" {
+  detail(R: number): "full" | "simple" | "silhouette" {
     return R > 16 ? "full" : R > 11 ? "simple" : "silhouette";
   }
 
@@ -1271,7 +1346,7 @@ export class BotEngine {
    * Places an accessory's own little coordinate frame on the head, and returns
    * the alpha it should be drawn at. The caller restores.
    */
-  private anchor(
+  anchor(
     x: CanvasRenderingContext2D, a0: number, e0: number,
     rx: number, ry: number, cullAt: number, fade: number, lift: number, rotate = 0,
   ): number | null {
@@ -1336,7 +1411,9 @@ export class BotEngine {
       x.fill(ear);
       if (detail !== "silhouette") {
         const inner = new Path2D();
-        inner.addPath(ear, new DOMMatrix().translateSelf(0, R * 0.10).scaleSelf(0.52, 0.52));
+        // Where the Mac puts it, on Jarvis; the others keep the one they have here.
+        const drop = this.jarvis ? 0.0168 : 0.10;
+        inner.addPath(ear, new DOMMatrix().translateSelf(0, R * drop).scaleSelf(0.52, 0.52));
         x.fillStyle = "rgba(255,120,150,0.5)";
         x.fill(inner);
       }
@@ -1401,7 +1478,7 @@ export class BotEngine {
     const bx = detail === "silhouette" ? 0 : tipX;
     const by = detail === "silhouette" ? -R * 0.42 : tipY;
     const r = R * (detail === "silhouette" ? 0.182 : 0.135);
-    x.fillStyle = "#FF4D6D";
+    x.fillStyle = this.jarvis?.light ?? "#FF4D6D";
     x.beginPath();
     x.ellipse(bx, by, r, r, 0, 0, Math.PI * 2);
     x.fill();
@@ -1622,7 +1699,7 @@ export class BotEngine {
    * Lifted out of `drawEyes` unchanged. A visor spans both eyes, so it has to
    * see where both of them are before either is drawn.
    */
-  private eyeSlot(sd: number, rx: number, ry: number, R: number): EyeSlot | null {
+  eyeSlot(sd: number, rx: number, ry: number, R: number): EyeSlot | null {
     const g = this.geo;
 
     // A frog's eye is not a point on its head, it is a pupil in an eyeball.
@@ -1775,10 +1852,12 @@ export class BotEngine {
         paint(eye !== "glossy", (colour) => this.drawCharacterEye(x, eye, ew, eh, sd, wide, colour));
       } else {
         // The expression still happens — you watch it through the lens.
-        const glint = GLINT[dressed.eye];
+        // Jarvis's screen is a whole face plate, so they fill it.
+        const fit = this.jarvis?.eyes === "screen" ? 0.95 : 0.62;
+        const glint = this.jarvis?.light ?? GLINT[dressed.eye];
         x.fillStyle = glint;
         x.strokeStyle = glint;
-        this.drawEyeShape(x, dressed.shape, ew * 0.62, eh * 0.62, sd, glint);
+        this.drawEyeShape(x, dressed.shape, ew * fit, eh * fit, sd, glint);
       }
       x.restore();
     }
@@ -1904,6 +1983,7 @@ export class BotEngine {
     // so it slides off the edge instead of vanishing.
     const a = slots[0][1] ?? { x: -rx * 0.98, y: live[0].y, fx: 0.18, fy: live[0].fy };
     const b = slots[1][1] ?? { x: rx * 0.98, y: live[0].y, fx: 0.18, fy: live[0].fy };
+    if (this.jarvis?.eyes === "screen") return drawJarvisScreen(this, x, a, b, R, rx);
 
     const span = Math.hypot(b.x - a.x, b.y - a.y);
     const angle = Math.atan2(b.y - a.y, b.x - a.x);
@@ -1995,7 +2075,9 @@ export class BotEngine {
         x.lineWidth = w * 0.36;
         x.lineCap = "round";
         x.beginPath();
-        x.arc(0, -h * 0.08, w * 0.78, Math.PI * 0.15, Math.PI * 0.85);
+        // Jarvis sleeps with the Mac's arc, a little longer at both ends.
+        if (this.jarvis) x.arc(0, -h * 0.08, w * 0.78, Math.PI / 12, Math.PI * 11 / 12);
+        else x.arc(0, -h * 0.08, w * 0.78, Math.PI * 0.15, Math.PI * 0.85);
         x.stroke();
         break;
       case "spiral": {

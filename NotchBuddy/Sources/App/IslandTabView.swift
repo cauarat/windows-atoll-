@@ -71,8 +71,7 @@ struct IslandTabContent: View {
             MiniBotCanvasView(task: state.tabTask(for: id))
                 .frame(width: canvas, height: canvas)
         case .pinned(let action):
-            let mascot = pinnedMascot(action)
-            IslandEdgeDisc(action: action, hovering: hovering, character: mascot?.task, water: mascot?.water)
+            pinnedView(action, hovering: hovering, canvas: canvas)
         case .add:
             ZStack {
                 Circle().fill(Color.white.opacity(hovering ? 0.07 : 0))
@@ -82,6 +81,28 @@ struct IslandTabContent: View {
             }
             .animation(.easeInOut(duration: 0.15), value: hovering)
         }
+    }
+
+    /// A pinned button's disc — or Jarvis himself, who is somebody and stands
+    /// in line with the other characters, with no disc round him.
+    @ViewBuilder
+    private func pinnedView(_ action: String, hovering: Bool, canvas: CGFloat) -> some View {
+        #if !APPSTORE
+        if action == IslandEdgeAction.jarvis.rawValue {
+            JarvisTabMascot(size: canvas)
+                .frame(width: canvas, height: canvas)
+                .scaleEffect(hovering ? IslandTabLayout.hoverScale : 1)
+        } else {
+            pinnedDisc(action, hovering: hovering)
+        }
+        #else
+        pinnedDisc(action, hovering: hovering)
+        #endif
+    }
+
+    private func pinnedDisc(_ action: String, hovering: Bool) -> some View {
+        let mascot = pinnedMascot(action)
+        return IslandEdgeDisc(action: action, hovering: hovering, character: mascot?.task, water: mascot?.water)
     }
 
     /// The mascot a pinned button wears, when Settings says so for it: the
@@ -209,12 +230,25 @@ struct IslandTabPickerView: View {
         shell(key: action, on: state.tabPinned.contains(action),
               title: IslandEdgeDisc.title(for: action)) {
             // The ring's disc, in miniature: the same mark the tab will show.
-            IslandEdgeDisc(action: action)
-                .scaleEffect(16 / IslandEdgeLayout.diameter)
+            // Jarvis is himself there, so he is here.
+            pinnedMark(action)
                 .frame(width: 16, height: 16)
         } tap: {
             toggle(action)
         }
+    }
+
+    @ViewBuilder
+    private func pinnedMark(_ action: String) -> some View {
+        #if !APPSTORE
+        if action == IslandEdgeAction.jarvis.rawValue {
+            JarvisTabMascot(size: 16 / 0.6)
+        } else {
+            IslandEdgeDisc(action: action).scaleEffect(16 / IslandEdgeLayout.diameter)
+        }
+        #else
+        IslandEdgeDisc(action: action).scaleEffect(16 / IslandEdgeLayout.diameter)
+        #endif
     }
 
     /// One row: its mark, its name, and the tick that says it is on the tab.

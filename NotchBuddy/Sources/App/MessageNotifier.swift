@@ -147,8 +147,8 @@ final class MessageNotifier: NSObject {
     /// The same line the card shows under the sender, so the banner and the
     /// notch do not describe one message two ways.
     private static func origin(_ message: InboxMessage) -> String {
-        if let channel = message.channel, !channel.isEmpty { return "in \(channel)" }
-        return "\(message.source.displayName) · direct"
+        if let channel = message.channel, !channel.isEmpty { return L("in \(channel)") }
+        return L("\(message.source.displayName) · direct")
     }
 
     /// Prefixed so `withdrawAll` can never reach past Coucou's own banners, and
@@ -207,11 +207,15 @@ extension MessageNotifier: UNUserNotificationCenterDelegate {
                 do {
                     try await MessageInbox.shared.reply(to: message, text: text)
                     SoundEngine.shared.play("send")
+                    // No card to say it on: the resting island does.
+                    SendGlow.shared.sent(message.id, to: message.sender, closes: false)
                 } catch {
                     // Nothing can be typed into a banner twice, so the card is
                     // what gets the second try -- with the message still unread.
                     logMessages("reply from banner failed: \(error.localizedDescription)")
                     self.showCard()
+                    SendGlow.shared.failed(message.id, to: message.sender.isEmpty
+                        ? message.source.displayName : message.sender)
                 }
             }
 

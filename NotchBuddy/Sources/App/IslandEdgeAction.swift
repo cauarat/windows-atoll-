@@ -16,6 +16,8 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
     /// when that is what the user asked for — `AppState.chatTabView` makes
     /// the choice, so the button and the header tab can never disagree.
     case chat
+    /// Jarvis: the list of his notices still waiting.
+    case jarvis
 
     var id: String { rawValue }
 
@@ -29,6 +31,7 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
         case .hydration: return "Hydration"
         case .agenda:    return "Agenda"
         case .chat:      return "Chat"
+        case .jarvis:    return "Jarvis"
         }
     }
 
@@ -44,6 +47,8 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
         // Drawn, not a symbol: `IslandEdgeDisc` puts the header tab's own
         // sparkle bubble on this one. The name is the net under it.
         case .chat:      return "bubble.left.and.text.bubble.right.fill"
+        // Drawn too, where he exists: his radar (`JarvisMark`).
+        case .jarvis:    return "scope"
         }
     }
 
@@ -60,6 +65,7 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
         // The island's own white, as the Notifications pill wears: the chat
         // stands for no brand, whichever one is answering behind it.
         case .chat:      return "#F5F6F8"
+        case .jarvis:    return "#2FD8A5"
         }
     }
 
@@ -74,8 +80,8 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
     var tabMascot: Bool { self == .timer || self == .site || self == .hydration }
 
     /// Whether it is worth offering. An unavailable one still draws rather than
-    /// moving everything after it — except the Agenda, which is not drawn at
-    /// all while it is off (`AppState.drawnEdgeButtons`), as its header tab was.
+    /// moving everything after it — except the Agenda and Jarvis, which are not
+    /// drawn at all while they are off (`AppState.drawnEdgeButtons`).
     @MainActor
     var isAvailable: Bool {
         switch self {
@@ -93,9 +99,20 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
             #else
             return UserDefaults.standard.bool(forKey: AgendaSettings.enabledKey)
             #endif
+        case .jarvis:
+            #if APPSTORE
+            return false
+            #else
+            return JarvisStore.shared.enabled
+            #endif
         default: return true
         }
     }
+
+    /// Whether Settings lists it to be added. Jarvis is only for whoever has
+    /// him: until his switch is on, he is not in the menu.
+    @MainActor
+    var isOffered: Bool { self != .jarvis || isAvailable }
 
     @MainActor
     func perform() {
@@ -118,6 +135,11 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
             show(.hydration)
         case .agenda:
             show(.agenda)
+        case .jarvis:
+            #if !APPSTORE
+            JarvisStore.shared.openByHand()
+            show(.jarvis)
+            #endif
         case .chat:
             // Opens the way the site does — a notification's own route — so a
             // press on a resting tab brings the island up on the chat rather

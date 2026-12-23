@@ -144,6 +144,7 @@ struct AgentsPanelView: View {
 
     private func relative(_ d: Date) -> String {
         let f = RelativeDateTimeFormatter()
+        f.locale = AppLanguage.current.locale
         f.unitsStyle = .full
         return f.localizedString(for: d, relativeTo: Date())
     }

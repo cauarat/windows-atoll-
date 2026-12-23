@@ -15,7 +15,7 @@ import {
   APP_RING, APP_RING_ACCENTS, APP_RING_ACCENT_HEX, APP_RING_LOOKS, APP_RING_LOOK_TITLE,
   APP_RING_SIDE_BUTTONS, APP_RING_SIDE_BUTTON_NUMBER,
 } from "../windows/src/core/appRing/catalog.ts";
-import { AppRingGeometry, clampCenter } from "../windows/src/core/appRing/geometry.ts";
+import { AppRingGeometry, clampCenter, offset } from "../windows/src/core/appRing/geometry.ts";
 import {
   RADIAL_ACTIONS, RADIAL_ACTION_DEFAULTS, RADIAL_ACTION_ICON, RADIAL_ACTION_TITLE, sanitizedRadialActions,
 } from "../windows/src/core/appRing/actions.ts";
@@ -68,6 +68,11 @@ const deg = (v: number) => (v * 180 / Math.PI).toFixed(3);
     `fanItemSize\t${n3(APP_RING.fanItemSize)}`,
     `fanItemGap\t${n3(APP_RING.fanItemGap)}`,
     `fanArcMax\t${APP_RING.fanArcMax}`,
+    `fanClearance\t${n3(APP_RING.fanClearance)}`,
+    `phrasePillHeight\t${n3(APP_RING.phrasePillHeight)}`,
+    `phrasePillMinWidth\t${n3(APP_RING.phrasePillMinWidth)}`,
+    `phrasePillMaxWidth\t${n3(APP_RING.phrasePillMaxWidth)}`,
+    `phrasePillPadding\t${n3(APP_RING.phrasePillPadding)}`,
     `quickPress\t${n3(APP_RING.quickPress)}`,
     `doublePress\t${n3(APP_RING.doublePress)}`,
     `fanDwell\t${n3(APP_RING.fanDwell)}`,
@@ -112,6 +117,31 @@ const deg = (v: number) => (v * 180 / Math.PI).toFixed(3);
   if (sep != null) mine.push(`separator.16.3\t${deg(sep)}`);
   const item = { width: APP_RING.fanItemSize, height: APP_RING.fanItemSize };
   g.fanArc(g.angleOfSlot(14), 7, item).forEach((v, k) => mine.push(`fan.16.14.${k}\tx=${n3(v.dx)} y=${n3(v.dy)}`));
+  // The Clipboard's fan: the manager's disc, then phrase pills.
+  const pills = [item, ...Array.from({ length: 7 }, () => ({ width: 84, height: APP_RING.phrasePillHeight }))];
+  for (const anchorSlot of [2, 13]) {
+    const anchor = g.angleOfSlot(anchorSlot);
+    const { angles, radius } = g.fanLayout(anchor, pills);
+    angles.forEach((a, k) => {
+      const v = offset(a, radius);
+      mine.push(`pills.16.${anchorSlot}.${k}\tangle=${deg(a)} x=${n3(v.dx)} y=${n3(v.dy)}`);
+    });
+    for (const [label, p] of [["out", { dx: -300, dy: -40 }], ["in", { dx: -60, dy: 10 }],
+                              ["up", { dx: -120, dy: -260 }]] as const) {
+      const k = g.fanSpotHover(p, anchor, pills);
+      mine.push(`pillhover.16.${anchorSlot}.${label}\t${k ?? "none"}`);
+    }
+  }
+  // How many stand round each ring at once, wide pills and narrow.
+  for (const tier of APP_RING.tiers) {
+    const ring = new AppRingGeometry(tier);
+    for (const width of [52, 78, 104]) {
+      const many = [item, ...Array.from({ length: 60 }, () => ({ width, height: APP_RING.phrasePillHeight }))];
+      const fit = [1, tier / 2, tier - 2].map((s) => ring.fanCapacity(ring.angleOfSlot(s), many));
+      mine.push(`capacity.${tier}.${n3(width)}\t${fit.join(",")}`);
+    }
+    mine.push(`arccapacity.${tier}\t${ring.fanArcCapacity(item)}`);
+  }
   const frame = { x: 0, y: 0, width: 1440, height: 900 };
   for (const p of [{ x: 10, y: 10 }, { x: 720, y: 450 }, { x: 1430, y: 890 }]) {
     const q = clampCenter(p, g.outer, frame);

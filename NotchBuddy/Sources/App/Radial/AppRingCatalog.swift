@@ -74,6 +74,20 @@ enum AppRingCatalog {
     static let notchyActionsMin = 1
     static let notchyActionsMax = 9
 
+    // MARK: The Clipboard slot
+
+    /// Every phrase of the Clipboard Manager's Memory is on its fan, after
+    /// the button that opens the manager, as many at once as stand round the
+    /// ring (`fanCapacity`); the wheel and the arrows bring on the others.
+    /// The least left between two of them for both to count as standing.
+    static let fanClearance: CGFloat = 4
+    /// A phrase on that fan is a pill with its nickname or initials, as wide
+    /// as the longest one needs within these bounds.
+    static let phrasePillHeight: CGFloat = 30
+    static let phrasePillMinWidth: CGFloat = 52
+    static let phrasePillMaxWidth: CGFloat = 104
+    static let phrasePillPadding: CGFloat = 26
+
     // MARK: Mascots
 
     /// A mascot stands on a dark tile the size and shape of a Dock icon, so
@@ -106,6 +120,7 @@ enum AppRingCatalog {
         static let showDockFolders = true
         static let showTrash = true
         static let showNotchy = true
+        static let showClipboard = true
         static let showMascots = true
         static let showWindows = true
         static let browserTabs = true
@@ -244,6 +259,11 @@ extension AppRingCatalog {
             "fanItemSize\t\(n(fanItemSize))",
             "fanItemGap\t\(n(fanItemGap))",
             "fanArcMax\t\(fanArcMax)",
+            "fanClearance\t\(n(fanClearance))",
+            "phrasePillHeight\t\(n(phrasePillHeight))",
+            "phrasePillMinWidth\t\(n(phrasePillMinWidth))",
+            "phrasePillMaxWidth\t\(n(phrasePillMaxWidth))",
+            "phrasePillPadding\t\(n(phrasePillPadding))",
             "quickPress\t\(d(quickPress))",
             "doublePress\t\(d(doublePress))",
             "fanDwell\t\(d(fanDwell))",

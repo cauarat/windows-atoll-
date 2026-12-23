@@ -10,7 +10,7 @@ import {
   CONNECTION_COLOR, CONNECTION_LABEL, MESSAGE_SOURCES, PILL_FOR_SOURCE, State, type AgentTask,
 } from "../core/state";
 import { Bridge, type MessageSource } from "../core/bridge";
-import { t } from "../core/i18n";
+import { language, t } from "../core/i18n";
 
 /** Same shape as the Swift `timeAgo` computed properties. */
 export function timeAgo(value: unknown): string {
@@ -21,6 +21,22 @@ export function timeAgo(value: unknown): string {
   if (diff < 3600) return `${Math.floor(diff / 60)}m`;
   if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
   return `${Math.floor(diff / 86400)}d`;
+}
+
+/**
+ * How long ago a message arrived, in the island's language — the Mac's
+ * `InboxMessage.ago`. Anything inside a minute is "now", on either side of it:
+ * a server whose clock runs ahead stamps a message in the future.
+ */
+export function messageAgo(ms: number): string {
+  const s = (Date.now() - ms) / 1000;
+  if (!Number.isFinite(s)) return "";
+  if (s < 60) return t("now");
+  const say = new Intl.RelativeTimeFormat(language(), { style: "short", numeric: "always" });
+  if (s < 3600) return say.format(-Math.floor(s / 60), "minute");
+  if (s < 86_400) return say.format(-Math.floor(s / 3600), "hour");
+  if (s < 604_800) return say.format(-Math.floor(s / 86_400), "day");
+  return say.format(-Math.floor(s / 604_800), "week");
 }
 
 function header(color: string, name: string, kind: string, extra?: Node): HTMLElement {

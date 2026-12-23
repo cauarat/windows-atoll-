@@ -9,8 +9,19 @@ final class SoundEngine {
 
     var enabled: Bool = true
     var volume: Float = 0.12 {
-        didSet { players.values.forEach { $0.forEach { $0.volume = volume } } }
+        didSet {
+            nonisolated(unsafe) let all = players
+            let v = volume
+            queue.async { all.values.forEach { $0.forEach { $0.volume = v } } }
+        }
     }
+
+    /// Where the players are started. `play()` is a round trip to the audio
+    /// server — priming and starting a queue, several milliseconds — and the
+    /// island plays "open" in the very frame its spring starts, so on the main
+    /// thread that was the opening's first frame lost. Serial, so two sounds
+    /// asked in order still start in order.
+    private let queue = DispatchQueue(label: "notchy.sound", qos: .userInteractive)
 
     // Pool of 3 players per sound to allow overlapping playback
     private var players: [String: [AVAudioPlayer]] = [:]
@@ -42,9 +53,13 @@ final class SoundEngine {
         guard enabled && AppState.shared.soundEnabled && AppState.shared.isEnabled else { return }
         guard let pool = players[name] else { return }
         // Find a player that is not currently playing
-        let player = pool.first { !$0.isPlaying } ?? pool[0]
-        player.currentTime = 0
-        player.volume = volume
-        player.play()
+        nonisolated(unsafe) let free = pool
+        let v = volume
+        queue.async {
+            let player = free.first { !$0.isPlaying } ?? free[0]
+            player.currentTime = 0
+            player.volume = v
+            player.play()
+        }
     }
 }

@@ -59,6 +59,21 @@ export class IslandStateMachine {
    * on a timer is not. Mirrors `AppState.isReplying` feeding `fsm.isHeldOpen`.
    */
   heldOpen = false;
+  /**
+   * When set and it returns true, the card on screen has words on their way: a
+   * voice message being written down.
+   *
+   * A notification's hold is the time to read it, and there is nothing to read
+   * yet. So it does not run out on that: it waits for them, and `wordsCame()`
+   * then gives them the whole of it.
+   */
+  awaitsWords: (() => boolean) | null = null;
+  /**
+   * The most a card waits past its hold, seconds. A slow machine, or the first
+   * message while the speech model downloads, must not keep the island open for
+   * a minute; the words are there when it is opened again.
+   */
+  wordsPatience = 20;
 
   private alwaysVisibleFlag = false;
   /** True once `launch()` has run, so the boot state is not mistaken for a fold. */
@@ -96,6 +111,8 @@ export class IslandStateMachine {
   private homeCollapse: number | null = null;
   private greetCollapse: number | null = null;
   private notificationHold: number | null = null;
+  /** How much of `wordsPatience` the card on screen has used. */
+  private waitedForWords = 0;
 
   /**
    * True while the panel is open only because the pointer is on it, having
@@ -238,6 +255,20 @@ export class IslandStateMachine {
     this.transition("home");
   }
 
+  /**
+   * What the card was waiting for is on it: the words of a voice message, or
+   * that there are none. It is held for its whole time again, from here.
+   *
+   * Only a card that is counting down. One opened by hand, or already kept by
+   * the pointer or a reply, stays for as long as that does. Returns whether a
+   * hold was started, for the hairline that draws it.
+   */
+  wordsCame(): boolean {
+    if (this.state !== "home" || !this.holdRunning || this.heldOpen) return false;
+    this.scheduleNotificationHold();
+    return true;
+  }
+
   /// Explicit close (OK button, Escape, an alert being answered).
   forcePetit() {
     this.cancelTimers();
@@ -298,7 +329,11 @@ export class IslandStateMachine {
     // card arriving under a resting cursor then had no timer at all: it sat
     // there until the next leave edge closed it on the 0.12 s grace.
     if (this.heldOpen) return;
-    const delay = this.openAnimationDelay + this.notificationHoldDelay;
+    this.waitedForWords = 0;
+    this.armNotificationHold(this.openAnimationDelay + this.notificationHoldDelay);
+  }
+
+  private armNotificationHold(delay: number) {
     this.notificationHold = window.setTimeout(() => {
       this.notificationHold = null;
       if (this.state !== "home") return;
@@ -306,6 +341,12 @@ export class IslandStateMachine {
       // readable rather than a ceiling: with someone on the island, or
       // mid-reply, it stays until they leave and the leave grace takes over.
       if (this.pointerInside || this.heldOpen) return;
+      // Nothing to read on it yet. Looked at once a second.
+      if (this.waitedForWords < this.wordsPatience && this.awaitsWords?.()) {
+        this.waitedForWords += 1;
+        this.armNotificationHold(1);
+        return;
+      }
       this.transition("petit");
     }, delay * 1000);
   }

@@ -12,14 +12,14 @@ struct HomeMessageView: View {
     let content: HomeContent
 
     @ObservedObject private var inbox = MessageInbox.shared
-    @ObservedObject private var recorder = VoiceRecorder.shared
     @ObservedObject private var copier = MessageCopier.shared
+    @ObservedObject private var glow = SendGlow.shared
 
     @State private var text: String = ""
     @State private var sending = false
     @State private var failure: String?
     @State private var shownID: String?
-    @FocusState private var focused: Bool
+    @FocusState private var focused: ReplyFocus?
 
     private var message: InboxMessage? {
         MessageInbox.resolveHomeMessage(for: content,
@@ -32,25 +32,34 @@ struct HomeMessageView: View {
             CardBackground(wash: nil)
             if let message {
                 VStack(alignment: .leading, spacing: 6) {
-                    whoRow(message)
-                    let problem = failure ?? copier.failure(for: message.id)
+                    whoRow(message).modifier(SendGlowInk())
+                    // What went wrong is said as the red goes out, not under it.
+                    let problem = glow.covering(message.id) == nil
+                        ? failure ?? copier.failure(for: message.id) : nil
                     MessageBody(text: problem ?? message.body,
                                 isFailure: problem != nil,
                                 full: state.messageFullBody,
                                 audio: message.audio,
+                                onRetryTranscript: { VoiceTranscripts.shared.retry(message) },
                                 source: message.source,
                                 photo: message.photo,
+                                files: message.files,
+                                caption: message.text,
                                 hideCharacters: state.hideCharacters,
                                 onCopy: copier.clickToCopy(message, unless: problem),
                                 copyStatus: problem == nil ? copier.status(for: message.id) : nil,
                                 animates: state.mode == .expanded && state.view == .overview)
+                        .modifier(SendGlowInk())
                     if !state.replyAttachments.isEmpty {
                         ReplyAttachmentsRow(state: state)
                     }
-                    replyRow(message)
+                    MessageReplySection(state: state, message: message, text: $text, sending: sending,
+                                        showing: state.mode == .expanded && state.view == .overview,
+                                        focused: $focused) { send(message) }
                 }
                 .padding(.leading, IslandConst.lead(116, flush: 16, hidden: state.hideCharacters))
                 .padding(.trailing, 16)
+                .padding(.vertical, IslandView.replyCardMargin(canReply: message.conversationID != nil))
                 .onAppear { resetIfNew(message) }
                 .onChange(of: message.id) { _, _ in resetIfNew(message) }
             } else {
@@ -76,23 +85,8 @@ struct HomeMessageView: View {
     // MARK: – Rows
 
     private func whoRow(_ message: InboxMessage) -> some View {
-        HStack(spacing: 6) {
-            if message.source == .ato {
-                // Ato's own mascot, still, where the others have a dot.
-                AtoLogo(side: 10)
-            } else {
-                Circle()
-                    .fill(Color(hex: message.source.accentHex))
-                    .frame(width: 8, height: 8)
-            }
-            Text(message.sender.isEmpty ? message.source.displayName : message.sender)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(Color(hex: "#F5F6F8"))
-                .lineLimit(1)
-            Text(origin(message))
-                .font(.system(size: 12))
-                .foregroundColor(Color(hex: "#8E939C"))
-                .lineLimit(1)
+        HStack(spacing: 7) {
+            MessageOriginButton(message: message, logo: true) { MessageConversation.open(message) }
             Spacer(minLength: 6)
             Text(message.timeAgo())
                 .font(.system(size: 11))
@@ -101,77 +95,7 @@ struct HomeMessageView: View {
         }
     }
 
-    private func replyRow(_ message: InboxMessage) -> some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                // Absent for a source that cannot carry a file.
-                if canAttach(message) {
-                    AttachButton(state: state)
-                }
-
-                // While recording, the field is what steps aside: nothing is
-                // staged yet, so there is no row to grow into.
-                if recorder.isRecording {
-                    RecordingStrip(state: state)
-                } else {
-                    TextField("Reply to \(message.sender.isEmpty ? message.source.displayName : message.sender)…",
-                              text: $text)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12))
-                        .focused($focused)
-                        .disabled(sending || message.conversationID == nil)
-                        .onSubmit { send(message) }
-                }
-
-                // Beside the arrow that sends it, and gone for a source that
-                // could not carry the clip anyway.
-                if canAttach(message) {
-                    VoiceRecordButton(state: state)
-                }
-
-                Button { send(message) } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Color(hex: "#0B0C0E"))
-                }
-                .buttonStyle(SendButtonStyle())
-                .disabled(!canSend || sending)
-                .opacity(sending ? 0.4 : 1)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Color.white.opacity(focused ? 0.12 : 0.07))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Color(hex: "#22C55E"),
-                                  lineWidth: state.replyDragOver ? 1.5 : 0)
-            )
-            // Asking for the keyboard first, in the same turn, is what makes the
-            // click land: the island's panel never takes it on its own.
-            .simultaneousGesture(TapGesture().onEnded {
-                NotificationCenter.default.post(name: .islandWantsKeyboard, object: nil)
-                focused = true
-            })
-
-            if message.copyContent != nil {
-                CopyMessageButton(message: message)
-            }
-            if message.link != nil {
-                SecondaryButton("Open") { open(message) }
-            }
-        }
-        .onChange(of: focused) { _, isFocused in
-            state.isReplying = isFocused
-            state.isPinned = isFocused
-        }
-    }
-
     // MARK: – Behaviour
-
-    private func origin(_ message: InboxMessage) -> String {
-        if let channel = message.channel, !channel.isEmpty { return "in \(channel)" }
-        return "\(message.source.displayName) · direct"
-    }
 
     private func resetIfNew(_ message: InboxMessage) {
         guard shownID != message.id else { return }
@@ -183,42 +107,32 @@ struct HomeMessageView: View {
         // and neither must half a sentence spoken at them.
         VoiceRecorder.shared.cancel()
         ReplyAttachmentStore.clear(state: state)
+        state.replyEmojisOpen = false
     }
 
     private func release() {
-        focused = false
+        focused = nil
         state.isReplying = false
         state.isPinned = false
         VoiceRecorder.shared.cancel()
         AttachmentPlayer.shared.stop()
         ReplyAttachmentStore.clear(state: state)
-    }
-
-    private func open(_ message: InboxMessage) {
-        guard let link = message.link else { return }
-        NSWorkspace.shared.open(link)
+        state.replyEmojisOpen = false
     }
 
     /// Sends, and stays put. Unlike the notification card this never collapses
     /// the island afterwards — you opened Home yourself, so nothing should take
     /// it away.
-    /// Whether this message's source can carry files at all.
-    private func canAttach(_ message: InboxMessage) -> Bool {
-        message.conversationID != nil && message.source.supportsAttachments
-    }
-
-    /// Words or files; neither alone is required, but one of them is.
-    private var canSend: Bool {
-        !text.trimmed.isEmpty || !state.replyAttachments.isEmpty
-    }
-
     private func send(_ message: InboxMessage) {
         let body = text.trimmed
         let attachments = state.replyAttachments
         guard !body.isEmpty || !attachments.isEmpty,
               !sending, let conversation = message.conversationID else { return }
+        let who = message.senderName
+        let wasFocused = focused != nil
         sending = true
         failure = nil
+        glow.begin(message.id, closes: false)
         _ = conversation
         Task {
             do {
@@ -226,6 +140,7 @@ struct HomeMessageView: View {
                                                     attachments: attachments)
                 await MainActor.run {
                     sending = false
+                    glow.sent(message.id, to: who, closes: false)
                     text = ""
                     ReplyAttachmentStore.clear(state: state)
                     SoundEngine.shared.play("send")
@@ -234,6 +149,12 @@ struct HomeMessageView: View {
                 await MainActor.run {
                     sending = false
                     failure = error.localizedDescription
+                    glow.failed(message.id, to: who)
+                    // Back in the field it gave up while sending, so Return
+                    // tries again.
+                    if wasFocused, state.mode == .expanded, state.view == .overview {
+                        DispatchQueue.main.async { focused = .reply }
+                    }
                 }
             }
         }

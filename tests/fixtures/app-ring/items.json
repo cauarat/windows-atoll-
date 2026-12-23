@@ -20,7 +20,7 @@
         }
       ],
       "expect" : {
-        "endCount" : 3,
+        "endCount" : 4,
         "frontmost" : [
           "com.apple.mail"
         ],
@@ -44,8 +44,8 @@
           "com.example.Video",
           "-",
           "-",
-          "-",
           "folder:/Users/someone/Downloads",
+          "clipboard",
           "notchy",
           "trash"
         ],
@@ -58,6 +58,7 @@
           "Design",
           "Video",
           "Downloads",
+          "Clipboard",
           "Notchy",
           "Trash"
         ]
@@ -115,7 +116,7 @@
         }
       ],
       "expect" : {
-        "endCount" : 3,
+        "endCount" : 4,
         "frontmost" : [
           "com.apple.mail"
         ],
@@ -140,8 +141,8 @@
           "com.example.Video",
           "com.example.Late",
           "-",
-          "-",
           "folder:/Users/someone/Downloads",
+          "clipboard",
           "notchy",
           "trash"
         ],
@@ -155,6 +156,7 @@
           "Video",
           "Late",
           "Downloads",
+          "Clipboard",
           "Notchy",
           "Trash"
         ]
@@ -211,7 +213,7 @@
         }
       ],
       "expect" : {
-        "endCount" : 2,
+        "endCount" : 3,
         "frontmost" : [
 
         ],
@@ -230,7 +232,7 @@
           "-",
           "-",
           "-",
-          "-",
+          "clipboard",
           "notchy",
           "trash"
         ],
@@ -238,6 +240,7 @@
         "titles" : [
           "Finder",
           "Mail",
+          "Clipboard",
           "Notchy",
           "Trash"
         ]
@@ -276,7 +279,7 @@
         }
       ],
       "expect" : {
-        "endCount" : 0,
+        "endCount" : 1,
         "frontmost" : [
 
         ],
@@ -297,12 +300,13 @@
           "-",
           "-",
           "-",
-          "-"
+          "clipboard"
         ],
         "tier" : 8,
         "titles" : [
           "Finder",
-          "Sheets"
+          "Sheets",
+          "Clipboard"
         ]
       },
       "folders" : [
@@ -353,15 +357,16 @@
         }
       ],
       "expect" : {
-        "endCount" : 3,
+        "endCount" : 4,
         "frontmost" : [
 
         ],
         "hiddenApps" : [
 
         ],
-        "more" : 23,
+        "more" : 24,
         "overflow" : [
+          "com.example.app16",
           "com.example.app17",
           "com.example.app18",
           "com.example.app19",
@@ -402,8 +407,7 @@
           "com.example.app12",
           "com.example.app13",
           "com.example.app14",
-          "com.example.app15",
-          "com.example.app16"
+          "com.example.app15"
         ],
         "slots" : [
           "com.apple.finder",
@@ -425,9 +429,9 @@
           "com.example.app13",
           "com.example.app14",
           "com.example.app15",
-          "com.example.app16",
           "more",
           "folder:/Users/someone/Downloads",
+          "clipboard",
           "notchy",
           "trash"
         ],
@@ -452,9 +456,9 @@
           "App 13",
           "App 14",
           "App 15",
-          "App 16",
-          "+23",
+          "+24",
           "Downloads",
+          "Clipboard",
           "Notchy",
           "Trash"
         ]
@@ -477,7 +481,7 @@
         }
       ],
       "expect" : {
-        "endCount" : 6,
+        "endCount" : 7,
         "frontmost" : [
           "com.apple.Safari"
         ],
@@ -493,14 +497,18 @@
         "slots" : [
           "com.apple.finder",
           "com.apple.Safari",
+          "-",
+          "-",
+          "-",
           "folder:/Users/someone/Downloads",
           "mascot:integration_ato",
           "mascot:integration_mattermost",
           "mascot:integration_music",
+          "clipboard",
           "notchy",
           "trash"
         ],
-        "tier" : 8,
+        "tier" : 12,
         "titles" : [
           "Finder",
           "Safari",
@@ -508,6 +516,7 @@
           "Ato",
           "Mattermost",
           "Now Playing",
+          "Clipboard",
           "Notchy",
           "Trash"
         ]
@@ -550,7 +559,7 @@
         }
       ],
       "expect" : {
-        "endCount" : 4,
+        "endCount" : 5,
         "frontmost" : [
 
         ],
@@ -567,9 +576,9 @@
           "com.apple.finder",
           "com.apple.Safari",
           "-",
-          "-",
           "mascot:integration_ato",
           "mascot:integration_music",
+          "clipboard",
           "notchy",
           "trash"
         ],
@@ -579,6 +588,7 @@
           "Safari",
           "Ato",
           "Now Playing",
+          "Clipboard",
           "Notchy",
           "Trash"
         ]
@@ -611,15 +621,16 @@
         }
       ],
       "expect" : {
-        "endCount" : 7,
+        "endCount" : 8,
         "frontmost" : [
 
         ],
         "hiddenApps" : [
 
         ],
-        "more" : 26,
+        "more" : 27,
         "overflow" : [
+          "com.example.app13",
           "com.example.app14",
           "com.example.app15",
           "com.example.app16",
@@ -660,8 +671,7 @@
           "com.example.app9",
           "com.example.app10",
           "com.example.app11",
-          "com.example.app12",
-          "com.example.app13"
+          "com.example.app12"
         ],
         "slots" : [
           "com.apple.finder",
@@ -679,13 +689,13 @@
           "com.example.app10",
           "com.example.app11",
           "com.example.app12",
-          "com.example.app13",
           "more",
           "folder:/Users/someone/Downloads",
           "mascot:integration_whatsapp",
           "mascot:integration_ato",
           "mascot:integration_mattermost",
           "mascot:integration_music",
+          "clipboard",
           "notchy",
           "trash"
         ],
@@ -706,13 +716,13 @@
           "App 10",
           "App 11",
           "App 12",
-          "App 13",
-          "+26",
+          "+27",
           "Downloads",
           "WhatsApp",
           "Ato",
           "Mattermost",
           "Now Playing",
+          "Clipboard",
           "Notchy",
           "Trash"
         ]
@@ -762,7 +772,7 @@
         }
       ],
       "expect" : {
-        "endCount" : 2,
+        "endCount" : 3,
         "frontmost" : [
 
         ],
@@ -782,7 +792,7 @@
           "com.apple.mail",
           "com.example.Twice",
           "-",
-          "-",
+          "clipboard",
           "notchy",
           "trash"
         ],
@@ -792,6 +802,7 @@
           "Odd Tool",
           "Mail",
           "Twice",
+          "Clipboard",
           "Notchy",
           "Trash"
         ]

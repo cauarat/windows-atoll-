@@ -664,7 +664,7 @@ dependencies = [
 
 [[package]]
 name = "coucou"
-version = "0.1.39"
+version = "0.1.44"
 dependencies = [
  "arboard",
  "dbus",
@@ -677,6 +677,7 @@ dependencies = [
  "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
@@ -695,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "coucou-hook"
-version = "0.1.39"
+version = "0.1.44"
 dependencies = [
  "libc",
  "serde_json",

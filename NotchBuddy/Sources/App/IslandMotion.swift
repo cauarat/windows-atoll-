@@ -60,6 +60,71 @@ enum IslandMotion {
         let t = Double(min(1, abs(d) / fullTravel))
         return .timingCurve(0.45, 0, 0.2, 1, duration: closeDuration + 0.16 * t)
     }
+
+    // MARK: Folding back into a docked tab
+
+    /// Spring response for a card folding back into a docked tab, seconds.
+    ///
+    /// The close curve is built to tuck a card back under the bezel it came
+    /// out of, and it can be quick because the notch hides the end of it. A
+    /// tab has no notch: a 640 pt card turns into a 60 pt column out in the
+    /// open, watched the whole way. On the 0.22 s curve that read as a snap:
+    /// the card went blank, slid sideways as a black slab and then jumped
+    /// into the tab. Critically damped, so it slows into the tab and never
+    /// overshoots it, over about the time the card took to open.
+    static let tabCloseResponse: Double = 0.46
+
+    /// Shrinking into a docked tab.
+    static let tabClose: Animation = .spring(response: tabCloseResponse, dampingFraction: 1.0)
+
+    /// How long a card's contents take to fade as it folds, seconds. Short of
+    /// the fold itself, so the words are gone before the shape is small enough
+    /// to cut them, and long enough to be seen going rather than vanishing.
+    static let contentFadeOut: Double = 0.16
+
+    /// The tab's own column fades back in once the card is most of the way to
+    /// being a tab again, not while it is still a wide black card.
+    static let tabContentDelay: Double = 0.22
+    static let tabContentFadeIn: Double = 0.22
+
+    /// The fold for a card closing: the tab's spring into a docked tab, the
+    /// travel-scaled curve everywhere else.
+    static func shrink(travel d: CGFloat, intoTab: Bool) -> Animation {
+        intoTab ? tabClose : shrink(travel: d)
+    }
+
+    /// Opening out of a docked tab: the fold played forwards. On the notch's
+    /// quicker, slightly bouncy spring the card burst out of the tab faster
+    /// than it went back in, overshot, and its contents arrived full size
+    /// ahead of the shape that had to hold them. One spring both ways makes
+    /// it read as one gesture.
+    static let tabOpen: Animation = tabClose
+
+    /// The spring for a mode change: the tab's own both ways on a docked tab,
+    /// the notch's everywhere else.
+    static func modeChange(shrinking: Bool, travel d: CGFloat, onTab: Bool) -> Animation {
+        if onTab { return shrinking ? tabClose : tabOpen }
+        return shrinking ? shrink(travel: d) : open
+    }
+
+    /// How long a card takes to grow out of a tab or fold back into one, near
+    /// enough for the spring to have settled, seconds.
+    static let tabMorphDuration: Double = 0.6
+
+    // MARK: In the hand
+
+    /// Everything the island does in a hand, and on its way out of it: the bar
+    /// standing up as a tab and lying back down, the ears and shoulders it
+    /// grows as it is put down, the glide into its spot. One spring for all of
+    /// it, so the shape and what it holds arrive together, and without a
+    /// bounce, which at a bezel read as the island missing its place.
+    static let carryMorph: Animation = .spring(response: 0.43, dampingFraction: 1.0)
+
+    /// 0 up to `a`, 1 from `b`, and an S between.
+    static func smooth(_ a: CGFloat, _ b: CGFloat, _ x: CGFloat) -> CGFloat {
+        let t = min(1, max(0, (x - a) / (b - a)))
+        return t * t * (3 - 2 * t)
+    }
 }
 
 // MARK: - Animating a change on an ObservableObject

@@ -23,6 +23,16 @@ struct AppRingFanItem: Identifiable, Equatable {
     var avatar: NSImage? = nil
     /// One of an app's windows, or a browser's tabs.
     var window: AppRingWindow? = nil
+    /// A phrase from the Clipboard Manager's Memory: chosen, it is copied.
+    var phrase: MemoryPhrase? = nil
+    /// Drawn as a pill this size with `label` on it, not as a disc.
+    var pill: CGSize? = nil
+    var label: String? = nil
+
+    /// The box it takes on its fan.
+    var fanSize: CGSize {
+        pill ?? CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
+    }
 }
 
 /// What the ring panel draws. Changed only while the ring is open.
@@ -36,6 +46,8 @@ final class AppRingModel {
     var target: Int?
     var fanSlot: Int?
     var fanItems: [AppRingFanItem] = []
+    /// The open fan has phrase pills, so it is laid out by its items' sizes.
+    var fanHasPills: Bool { fanItems.contains { $0.pill != nil } }
     var fanTarget: Int?
     /// An English key, translated where drawn. Empty: no hint.
     var hint = ""
@@ -66,6 +78,8 @@ final class AppRingModel {
     var windowLayout: AppRingWindows.Column?
     /// How many cards the column beside the ring is scrolled down.
     var columnScroll = 0
+    /// How many phrases of the Clipboard's fan are scrolled past.
+    var fanScroll = 0
     /// The Dock's badge for each app that has one, by item id.
     var notifications: [String: String] = [:]
 
@@ -173,7 +187,9 @@ struct AppRingBody: View {
                 windowFan(layout, slot: f)
             } else if let f = model.fanSlot {
                 let size = CGSize(width: AppRingCatalog.fanItemSize, height: AppRingCatalog.fanItemSize)
-                let spots = g.fanArc(anchor: g.angle(ofSlot: f), count: model.fanItems.count, item: size)
+                let spots = model.fanHasPills
+                    ? g.fanSpots(anchor: g.angle(ofSlot: f), sizes: model.fanItems.map(\.fanSize))
+                    : g.fanArc(anchor: g.angle(ofSlot: f), count: model.fanItems.count, item: size)
                 ForEach(Array(model.fanItems.enumerated()), id: \.element.id) { k, fan in
                     AppRingFanView(item: fan, dark: model.dark, accent: model.accent,
                                    focused: model.fanTarget == k)
@@ -197,6 +213,8 @@ struct AppRingBody: View {
                    value: model.fanSlot)
         .animation(.spring(response: AppRingCatalog.aimResponse, dampingFraction: AppRingCatalog.aimDamping),
                    value: model.fanTarget)
+        .animation(.spring(response: AppRingCatalog.aimResponse, dampingFraction: AppRingCatalog.aimDamping),
+                   value: model.fanScroll)
     }
 
     private func point(_ v: CGVector) -> CGPoint { CGPoint(x: reach + v.dx, y: reach + v.dy) }
@@ -245,6 +263,9 @@ struct AppRingSlotView: View {
         ZStack {
             if item.kind == .mascot, let pill = AppRingMascots.pillID(ofItem: item.id) {
                 AppRingMascotTile(pillID: pill, presence: presence, live: live)
+            } else if item.kind == .clipboard {
+                AppRingSymbolTile(symbol: RadialAction.clipboard.icon,
+                                  tintHex: IslandEdgeAction.clipboard.colorHex)
             } else if item.kind == .more {
                 Circle()
                     .fill(dark ? Color.white.opacity(0.16) : Color.black.opacity(0.08))
@@ -350,6 +371,35 @@ struct AppRingMascotTile: View {
     }
 }
 
+/// One of Notchy's own tools on the ring, the Clipboard: its symbol on the
+/// mascots' dark tile, so it stands with them as one of Notchy's, and in the
+/// colour the island's edge button gives it.
+struct AppRingSymbolTile: View {
+    let symbol: String
+    let tintHex: String
+
+    var body: some View {
+        let side = AppRingCatalog.mascotTile
+        let corner = AppRingCatalog.mascotCorner
+        let tint = Color(hex: tintHex)
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(Color(hex: "#101114"))
+                .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .strokeBorder(tint.opacity(0.30), lineWidth: 1))
+                .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
+            Circle()
+                .fill(RadialGradient(colors: [tint.opacity(0.32), tint.opacity(0)],
+                                     center: .center, startRadius: 0, endRadius: side * 0.46))
+                .frame(width: side - 4, height: side - 4)
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(tint)
+        }
+        .frame(width: side, height: side)
+    }
+}
+
 /// An item in a fan.
 struct AppRingFanView: View {
     let item: AppRingFanItem
@@ -367,6 +417,21 @@ struct AppRingFanView: View {
                     .overlay(Circle().strokeBorder(focused ? accent : (dark ? Color.white.opacity(0.28) : Color.black.opacity(0.14)),
                                                    lineWidth: focused ? 2 : 1))
                     .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+            } else if let pill = item.pill {
+                // A phrase: its nickname, or its initials, on a pill.
+                Capsule()
+                    .fill(dark ? Color.white.opacity(0.14) : Color.black.opacity(0.06))
+                    .background(Capsule().fill(.ultraThinMaterial))
+                    .overlay(Capsule().strokeBorder(focused ? accent : (dark ? Color.white.opacity(0.22) : Color.black.opacity(0.12)),
+                                                    lineWidth: focused ? 2 : 1))
+                    .frame(width: pill.width, height: pill.height)
+                    .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+                Text(verbatim: item.label ?? "")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(dark ? .white : Color(hex: "#1D1D1F"))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(width: pill.width - 16)
             } else if let icon = item.icon {
                 Image(nsImage: icon)
                     .resizable()

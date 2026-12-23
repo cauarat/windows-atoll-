@@ -4,6 +4,7 @@
 
 import "./settings.css";
 import { Hydration } from "../core/hydrationStore";
+import { Jarvis } from "../core/jarvisStore";
 import { loadStore } from "./store";
 import { listenForSections, mountShell, registerPane, selectSection } from "./shell";
 import { setRingAvailable } from "./sections";
@@ -16,6 +17,7 @@ import * as chat from "./panes/chat";
 import * as integrations from "./panes/integrations";
 import * as characters from "./panes/characters";
 import * as hydration from "./panes/hydration";
+import * as jarvis from "./panes/jarvis";
 
 async function main() {
   // First, so a deep link that arrives while the window boots is kept.
@@ -25,6 +27,8 @@ async function main() {
   // Hydration keeps its own state, in localStorage, which this window shares
   // with the island. "settings": it reads and writes, and arms no reminder.
   Hydration.load("settings");
+  // And Jarvis his, the same way: only the island asks him for news.
+  Jarvis.load("settings");
   // "Answer the questions" on the island: the island asks through the store,
   // and Rust's "settings-section" brings this pane up as well. Either order
   // ends on the questions' first screen.
@@ -49,6 +53,7 @@ async function main() {
   registerPane("integrations", integrations.render);
   registerPane("characters", characters.render);
   registerPane("hydration", hydration.render);
+  registerPane("jarvis", jarvis.render);
 
   mountShell(document.getElementById("settings-root")!);
 }

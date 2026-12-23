@@ -1,7 +1,9 @@
 // Entry point: boot the bridge, wire the island, start the greeting.
 
 import "./style.css";
-import { Bridge, IS_TAURI, onEvent, type Dropped, type PageState, type ScreenInfo } from "./core/bridge";
+import {
+  Bridge, IS_TAURI, onEvent, type AsideKind, type AttachedDisplay, type Dropped, type PageState, type ScreenInfo,
+} from "./core/bridge";
 import { setPageState } from "./core/pageState";
 import { Sound } from "./core/sound";
 import { State, type Settings } from "./core/state";
@@ -16,7 +18,12 @@ import type { RingDo } from "./core/appRing/protocol";
 import { Agenda } from "./island/agenda";
 import { Hydration } from "./core/hydrationStore";
 import { Updates } from "./core/updates";
+import { WhatsNew } from "./core/whatsNew";
+import { Jarvis } from "./core/jarvisStore";
 import { resolve, setLanguage } from "./core/i18n";
+
+/** `AppDelegate.offerWhatsNew`: the hello first, then what is new. */
+const NEWS_AFTER_LAUNCH_MS = 2500;
 
 async function main() {
   const root = document.getElementById("root");
@@ -51,6 +58,8 @@ async function main() {
   // by nobody. Only "open" still reaches the island.
   await onEvent<string>("tray", (what) => {
     if (what === "open") island.alert(State.defaultView());
+    // "See what's new": from the icon by the clock, or from Settings.
+    if (what === "news") island.showNews();
   });
 
   // The close shortcut, registered by Rust so it works whichever app has the
@@ -75,10 +84,23 @@ async function main() {
   await onEvent<ScreenInfo>("carry-surface", (screen) => island.onSurface(screen));
   await onEvent<Dropped>("island-dropped", (dropped) => island.land(dropped));
   await onEvent<null>("carry-abandoned", () => island.abandonCarry());
+  await onEvent<boolean>("carry-split", (alt) => island.carryAlt(alt));
+
+  // The little window beside the island (src/aside/): what was pressed in it.
+  // One left up by a page that was reloaded belongs to nobody.
+  await onEvent<{ kind: AsideKind; name: string }>("aside-press", ({ kind, name }) => island.asidePressed(kind, name));
+  for (const kind of ["tour", "map", "menu"] as const) void Bridge.asideHide(kind);
+  await onEvent<AttachedDisplay[]>("displays-changed", (displays) => {
+    island.tour?.displaysChanged(displays);
+    island.picker.changed(displays);
+  });
 
   // The island resting on another display was clicked (src/replica/): come
-  // over and open there.
+  // over and open there. With the right button, its menu.
   await onEvent<string>("summon", (key) => island.summon(key));
+  await onEvent<{ key: string; x: number; y: number }>("island-menu", ({ key, x, y }) => {
+    if (!island.tour) void island.picker.showMenu(key, { x, y });
+  });
   // The app ring (src-tauri/src/app_ring/): what it chose that is the island's
   // to run, and its two sounds, which play here like every other.
   await onEvent<RingDo>("ring-do", (what) => island.ringDo(what));
@@ -146,6 +168,22 @@ async function main() {
   };
   void Updates.load();
 
+  // What this version brought, to be offered once and shown whenever asked for.
+  WhatsNew.load(boot?.version ?? "", boot?.news ?? []);
+
+  // Something in Jarvis asks for attention. The sound is the store's: it knows
+  // a new notice from one that only comes back.
+  Jarvis.onDue = () => island.alert("jarvis");
+  Jarvis.onCollapse = () => island.collapse();
+  Jarvis.taken = () => State.pendingApproval != null || State.isPinned || State.isComposing
+    || State.paused || !State.settings.enabled || island.viewHoldsIslandOpen;
+  // `?seed-jarvis=<scene>` in a plain browser puts a made-up one up, and asks
+  // nothing of the real one (dev/jarvis-samples.ts).
+  const scene = new URLSearchParams(location.search).get("seed-jarvis");
+  if (import.meta.env.DEV && !IS_TAURI && scene !== null) {
+    void import("../dev/jarvis-samples").then((samples) => samples.fill(scene));
+  } else Jarvis.load();
+
   // The crash notice goes out with the first greeting, whenever that is.
   let recoveredNote = boot?.recovered ?? false;
   const launch = () => {
@@ -182,9 +220,15 @@ async function main() {
   // waits for the welcome to end; everything else starts now, so the island
   // is ready under it and has simply not said anything yet.
   if (boot?.welcome) {
+    // Somebody meeting Notchy is not told what changed: all of it is new.
+    WhatsNew.settle();
     island.start();
   } else {
     launch();
+    // "I'm back! I learned a trick", after the hello — `alert` waits it out.
+    window.setTimeout(() => {
+      if (State.settings.enabled && WhatsNew.offer()) island.alert("news");
+    }, NEWS_AFTER_LAUNCH_MS);
   }
 
   // In a plain browser there is no wake strip behind the cursor: make the whole

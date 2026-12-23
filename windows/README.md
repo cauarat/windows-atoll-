@@ -156,13 +156,41 @@ Credential Manager**, never on disk and never in the interface — the island ca
 only ask whether a key exists. Same for every integration key.
 
 No telemetry. The only network requests Coucou makes are to the services you
-configure yourself.
+configure yourself, to GitHub for updates, and one more, once: the speech model
+below.
+
+## Voice messages
+
+A voice message from Ato or Mattermost shows a player and, under it, what was
+said. When the service has no transcript, this machine writes one: the page
+decodes the audio, and `coucou-voice.exe`, a program of its own beside the app,
+listens to it (whisper.cpp, on the processor). **The audio never leaves the
+computer.**
+
+The model it reads is 190 MB, so it does not travel in the installer. It is
+downloaded once from Hugging Face, a minute after Ato or Mattermost connects,
+checked against the hash in `voice/models.json`, and kept in
+`%LOCALAPPDATA%\Coucou\voice\` (`~/.local/share/coucou/voice/` on Linux). On a
+network that blocks huggingface.co, put the two files listed there in that folder
+by hand. Until it is there, the card has the player and **Try again**.
+
+It takes a couple of seconds for a short message, and about 500 MB of memory
+which it gives back as soon as the text is out. Two builds of it ship:
+`coucou-voice` for processors with AVX2 (since about 2015), and
+`coucou-voice-basic`, much slower, for the others. The app asks the processor.
 
 ## Build it yourself
 
 You need [Rust](https://rustup.rs), [Node 20+](https://nodejs.org), and the
 **MSVC build tools** (Visual Studio Build Tools with "Desktop development with
-C++"). WebView2 ships with Windows 10/11.
+C++", which brings CMake). WebView2 ships with Windows 10/11.
+
+The program that writes down voice messages (`voice/`) also needs
+[LLVM](https://releases.llvm.org) for libclang. It is built on its own before the
+app, once, and kept until something in it changes. Without LLVM,
+`npm run tauri dev` says so and carries on, and voice messages play without being
+written down; `npm run pack` stops, unless `NOTCHY_VOICE=skip` is set.
+`node scripts/check-voice.mjs` proves that what was built works.
 
 ```powershell
 cd windows
@@ -176,7 +204,8 @@ to work on the island's looks. It also serves `dev/upload-preview.html`, which
 replays the whole file-drop choreography on a loop — the one part of the UI that
 otherwise needs a real drag from Explorer to see — and `dev/nomochi-preview.html`,
 which builds every card twice, with the characters on and off, so the gutter each
-one leaves for a face can be read side by side. None of these pages ship in the app.
+one leaves for a face can be read side by side. `dev/jarvis-preview.html` puts up
+every Jarvis card, with made-up clients. None of these pages ship in the app.
 
 `npm run pack` leaves two files in `windows/release/`, the same names the release
 workflow publishes:
@@ -318,7 +347,8 @@ The same app builds for Linux: everything that differs lives in
 sudo apt install build-essential pkg-config \
   libwebkit2gtk-4.1-dev libgtk-layer-shell-dev libayatana-appindicator3-dev \
   librsvg2-dev libssl-dev libdbus-1-dev patchelf \
-  gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio
+  gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio \
+  cmake libclang-dev
 npm install
 npm run tauri dev      # live-reloading development build
 npm run pack           # AppImage, .deb and .rpm in windows/release/

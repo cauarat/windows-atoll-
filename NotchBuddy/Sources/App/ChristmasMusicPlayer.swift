@@ -5,7 +5,7 @@ import WebKit
 
 // MARK: - Christmas music
 
-/// Notchy's own Christmas music: one long YouTube compilation, played by
+/// Notchy's own Christmas music: one YouTube song on a loop, played by
 /// Notchy itself rather than by a browser.
 ///
 /// It starts with the greeting at launch during the season, and the Christmas
@@ -47,10 +47,16 @@ import WebKit
 final class ChristmasMusicPlayer: NSObject, ObservableObject {
     static let shared = ChristmasMusicPlayer()
 
-    /// "Vintage Christmas Songs 50s 60s 70s" from Silent Christmas — the link
-    /// the island's Christmas music was asked to be. Its `list=RD…` radio mix is
-    /// generated per viewer and cannot be embedded, so the one video loops.
-    static let videoID = "asv5QPt2UQM"
+    /// Frank Sinatra's "Silent Night", from his own channel: two and a half
+    /// minutes, looped.
+    ///
+    /// It was "Vintage Christmas Songs 50s 60s 70s" from Silent Christmas
+    /// (`asv5QPt2UQM`) until YouTube closed that channel in December 2026. A
+    /// video that is gone fails without a word on screen: the page only
+    /// reports `auth`, logged as `christmas: page error: auth` in media.log,
+    /// and the island stays silent. An official artist channel is the safer
+    /// home for it.
+    static let videoID = "iUnWS9R2RUo"
 
     /// How loud the music plays, in YouTube's own player, out of 100: half, so
     /// the hello is music and not a blast at whatever the Mac's volume is.

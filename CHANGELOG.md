@@ -1,6 +1,102 @@
 # Changelog
 
-## Unreleased
+## 0.1.44 — December 22, 2026
+
+Jarvis comes to Notchy. If you run Jarvis on your computer, what he finds shows up as a card with the buttons to deal with it, and he has a face of his own: a gray Mochi with a headset, his radar turning in it.
+
+- **Notices with buttons.** A new client, an audit with its exact reasons, a change of stage, minutes and recordings, a mask waiting for approval, an overdue Standby, tracking, an expired session, a task that failed. Whatever changes something asks for a second click first.
+- **A card that waits for you.** Open a profile in the browser and the card stays where it was until you close it, ready for the next step.
+- **His button on the island** opens the list of everything still waiting, and the day's summary, whenever you want it.
+- **A summary in the morning and another at the end of the day**, at 8:30 and 17:30 or the times you choose.
+- **On an Ato message**, the client's stage beside the name.
+- **Settings → Jarvis** says what to tell and until when, which clients and stages, on which days and hours, how long a card stays, and how he dresses. Until January 6 he is in his Christmas look.
+- **Every saved phrase on the radial menu.** Rest on the Clipboard and all of your Memory's phrases fan out, not only the first eight. Fifteen or so always stand round the ring at once, and often more than twenty; past that, scroll, or walk on with the arrow keys, for the rest. On the Mac, Windows and Linux.
+- **"I'm back! I learned a trick."** After an update Notchy offers to show you what is new, on himself: he goes to the side, across to the other display, splits in two and comes back, while a caption says what the hand is doing. Then it is your turn. He asks once. Watch it again whenever you like from Settings → General → Updates, or from the icon in the menu bar or by the clock.
+- **On Windows, a Notchy on every display by hand.** Hold Alt while you carry the island and it splits in two, as ⌥ does on the Mac. Press Esc with it still in your hand and it goes back to where it was.
+- **The map of your displays on Windows and Linux too**, just after you put the island down, and the same choices on a right click.
+- **On Windows and Linux, phrases have names too.** Each saved phrase on the radial menu is now a pill with a nickname of up to two words, or its initials when it has none, as on the Mac. Give it one where you write the phrase, in the Memory list; drag a phrase there to change the order, which the ring follows; and click the Clipboard icon to open the Clipboard Manager on that list.
+
+And every voice message can be heard and read, whoever sends it and whatever computer you are on.
+
+- **A player and the words, always.** An audio from Ato or Mattermost opens a card with play, back and forward, a bar to drag, and what was said written underneath. When the service sends no transcript, your computer writes it. Lately an audio from Ato could arrive as a line of text with a file name, and nothing to play.
+- **It tells you what is going on.** "Transcribing…" while it writes, "Nothing is said in this audio" when nobody speaks, and **Try again** if it did not work. The player stays there throughout, and the card waits for the words before it folds, so there is time to read them.
+- **One bar to answer with.** The paperclip, the microphone and the send arrow sit in the bar itself, with a row of emoji under it. The arrow at its end opens all of them, with a search. Answering a message or writing to somebody first, in Ato or in Mattermost, it is the same card.
+- **A click on the name opens the conversation**, in Mattermost, Ato or WhatsApp.
+- **A PDF, a spreadsheet or any other file shows as a row** with its name, type and size, and how many more came with it. A click copies it.
+
+**In more detail**
+
+- **What is said stays on your computer.** The audio is never sent anywhere to be written down. The Mac uses macOS's own speech recognition. Windows and Linux fetch a speech model once, 190 MB, soon after Ato or Mattermost connects, and need no connection for it after that.
+- **Jarvis is off until you switch him on**, in Settings → Jarvis, and while he is off nothing is asked of him. Notchy talks only to the Jarvis on the same computer.
+- **He never sends a message for you.** A message he prepares is yours to copy.
+- **On the Mac, Windows and Linux.**
+- **The walkthrough gives everything back.** Skip it at any point and Notchy returns to the display and the place he had. The mouse does not get in its way: a demonstration plays to the end, and the Next button pulses once you have seen all of it.
+- **On Linux** the island is carried within one display, so the walkthrough leaves out crossing to another and splitting in two.
+
+## 0.1.43 — December 22, 2026
+
+Send a message from Notchy and it tells you at a glance whether it went. Green for sent, red for not sent.
+
+- **Green when it goes.** The colour sweeps across the island from the arrow you pressed, at one steady pace; the arrow becomes a tick, "Sent to Ana" takes the place of your words, and Mochi hops. A card that closes after sending closes while still green, so you see it even as it folds away.
+- **Red when it does not.** The same, with a cross and "Not sent to Ana". The card stays open, your message comes back in the field ready to send again, and the reason is written under it.
+- **Everywhere you write**: the message card, Home, a direct message and a new message, on every display that has a Notchy. On the Mac, Windows and Linux.
+
+**In more detail**
+
+- **The send arrow now points right**, the way your message goes. On the Mac, Windows and Linux.
+- **It never gets in the way.** Start typing and the colour goes out at once; if another message is waiting, it takes the card as the green fades.
+- **With Reduce Motion on**, the colour appears in place instead of spreading.
+- **On Windows and Linux**, opening a card with its field ready no longer pushes the card's contents a little too high.
+
+## 0.1.42 — December 22, 2026
+
+The side tab opens and closes as one piece. Whatever the card shows grows out of the tab with it and shrinks back into it, at the same pace both ways. And in season, snow gathers at the tab's foot. On the Mac you can now choose which displays have a Notchy without opening Settings: hold ⌥ while you carry it.
+
+- **A Notchy on every display you want, by hand.** Pick the island up and hold ⌥: it splits in two there and then. One half goes back to its place, and the other is yours to put anywhere on a display that has none. Let ⌥ go and the two join again. On the Mac.
+- **A map of your displays**, just after you put the island down. It shows where Notchy sits on each one; click a display to add or remove it, or click All. A right click on the island offers the same choices. On the Mac.
+- **A smoother side tab.** Opening and closing take the same time, and nothing is left hanging outside the card on the way. The buttons around the island ride its edge both ways instead of appearing on their own.
+- **Closing looks like closing.** The card's contents stay with it as it folds, rather than leaving an empty black shape to shrink.
+- **Moving between displays no longer opens it by accident.** A pointer crossing from one screen to the other used to make an island on the border open and fold again.
+- **Carrying the island keeps its shape.** Its corners round and square again smoothly, nothing is cut off at the side, and it stays under the pointer.
+- **Snow at the foot of the side tab.** It blows in at a slant, meets the edge, falls and settles where it really would. Pass the pointer through it and it parts. It comes with the snow on the island, in Settings → Dynamic Island.
+
+**In more detail**
+
+- **An island left out in the open** waits a moment under the pointer before it opens, so you can pick it up first.
+- **Opening is lighter on the Mac.** Reading the volume, finding the music app's name and starting the opening sound no longer hold up the first frames, and the player's volume slider now follows the keyboard's volume keys.
+- **On Windows and Linux** the tab, the fold, the carry and the snow are the Mac's. Splitting the island with ⌥ and the map of displays, nicknames and reordering for saved phrases, and the Clipboard icon's click are still to come there; which displays have a Notchy is chosen in Settings.
+
+## 0.1.41 — December 21, 2026
+
+Your saved phrases come out of the Clipboard on the radial menu, each with a name you can read at a glance. And the Now Playing buttons answer every press again.
+
+- **Phrases on the radial menu.** Rest on the Clipboard and your Memory's phrases fan out beside it; pick one to copy it. On the Mac each shows a nickname of up to two words that you set in the Memory list, or its initials when it has none.
+- **Put your phrases in order** on the Mac: drag a phrase up or down in the Memory list, and the fan on the ring follows the same order.
+- **A click on the Clipboard icon opens the Clipboard Manager** on the Mac.
+- **Now Playing answers again.** On the Mac, play, pause, next, previous and the 10-second jumps sometimes did nothing, mostly after the Christmas music had played. They now reach your music app every time. The buttons are easier to hit on every system.
+- **Paste into the Clipboard Manager** with ⌘V on the Mac, and move it by its header everywhere; it opens where you left it.
+
+**In more detail**
+
+- **A press anywhere on the new-phrase card** puts the cursor in its field, on Windows and Linux as on the Mac.
+- **The Memory tab no longer shows a count**, so "History" beside it is no longer cut short.
+- **On Windows and Linux** the phrases on the ring keep their round icons for now; nicknames, reordering and the Clipboard icon's click come in the next version.
+
+## 0.1.40 — December 21, 2026
+
+The Clipboard Manager gets a Memory: write the phrases you send again and again, then copy one with a click and paste it anywhere. And the Clipboard has its own place on the radial menu.
+
+- **Memory, the manager's first tab.** New phrase, type it, Save. Click a phrase to copy it, then paste it wherever you want; hover one to edit, copy or delete it. Phrases are kept on this computer and stay after Notchy quits.
+- **The Clipboard on the radial menu**, beside Notchy: one move opens the manager. Settings → Radial menu → On the ring switches it off.
+- **Select part of a message.** Drag over the words you want and copy just those; Copy still copies it all.
+- **ChatGPT behind the chat icon** on a new install.
+- **Christmas music plays again**: Frank Sinatra's "Silent Night".
+
+**In more detail**
+
+- **What Memory keeps.** Your phrases only: copying one does not add it to the history, and Forget everything leaves them alone. Saving a phrase that is already there moves it to the top.
+- **Message cards in Portuguese and Spanish**: the reply field and the line saying where a message came from were still in English.
+- **The manager's tabs and times** now read in your language.
 
 Picking somebody on the radial menu opens their card and leaves it open for you to write.
 

@@ -14,6 +14,7 @@ import type { Mode as DisplayMode } from "./displays";
 import { defaults as ringDefaults, type EdgeButton } from "./edgeRing";
 import { characterFromStorage, type MochiCharacter } from "../mochi/character";
 import type { Language } from "./i18n";
+import { cardBody, mergeAudio } from "./voiceTranscript";
 import { APP_RING_SETTINGS, type AppRingSettings } from "./appRing/catalog";
 
 export type AgentSource = "claudeCode" | "n8n" | "agent";
@@ -678,6 +679,14 @@ class AppState {
   /** Why the last file was turned away, or null. */
   replyNotice: string | null = null;
   /**
+   * Whether the emoji tray under the reply bar is open on all of them, with
+   * its search, rather than on the ten that are always there.
+   *
+   * Here rather than in the card because the island is grown for it, and so is
+   * everything measured from the island (`bodyOverflow`).
+   */
+  replyEmojisOpen = false;
+  /**
    * The file picker is up for the reply box.
    *
    * The dialog takes focus, which blurs the input and un-pins the card; this
@@ -695,6 +704,13 @@ class AppState {
   messages: InboxMessage[] = [];
   /** Which message the pop-up is showing; null falls back to the newest. */
   activeMessageId: string | null = null;
+  /**
+   * A message being answered, kept on its card until the card has said that it
+   * went (island/sendGlow.ts). Answering marks it read — and the service may
+   * say so before the light is out — and a read message is otherwise off the
+   * card at once. `MessageInbox.answered` on the Mac.
+   */
+  answering: string | null = null;
   /**
    * The newest from each source, kept whether or not it has been read, and who
    * spoke last. `activeMessage` empties when a message is answered; Home needs
@@ -804,8 +820,9 @@ class AppState {
 
   /** What the pop-up draws: the message that arrived, or the newest one left. */
   get activeMessage(): InboxMessage | null {
-    if (this.activeMessageId != null) {
-      const found = this.messages.find((m) => m.id === this.activeMessageId);
+    const id = this.answering ?? this.activeMessageId;
+    if (id != null) {
+      const found = this.messages.find((m) => m.id === id);
       if (found) return found;
     }
     return this.messages[0] ?? null;
@@ -831,6 +848,7 @@ class AppState {
   /** Puts the card on one particular message, chosen from a list. */
   selectMessage(id: string) {
     if (!this.messages.some((m) => m.id === id)) return;
+    this.answering = null;
     this.activeMessageId = id;
     this.notify();
   }
@@ -857,6 +875,7 @@ class AppState {
 
   /** Opens the one queue over both services — the Notifications pill. */
   openAllMessageLists() {
+    this.answering = null;
     this.listSource = "all";
     this.activeMessageId = null;
     this.notify();
@@ -864,6 +883,7 @@ class AppState {
 
   /** Opens a source's list. Nothing is picked out of it yet. */
   openMessageList(source: MessageSource) {
+    this.answering = null;
     this.listSource = source;
     this.activeMessageId = null;
     this.notify();
@@ -913,16 +933,29 @@ class AppState {
    * Changes a message already held, without announcing it again — what a
    * transcript arriving after its voice message does. The object is changed
    * in place, so `lastBySource` and the list hold the new text too.
+   * `untold` is what stands for a voice message without its words yet.
    */
-  updateMessage(update: MessageUpdate): InboxMessage | null {
+  updateMessage(update: MessageUpdate, untold: string): InboxMessage | null {
     const message = this.messages.find((m) => m.id === update.id);
     if (!message) return null;
-    message.body = update.body;
-    message.audio = update.audio;
+    if (update.audio) message.audio = mergeAudio(message.audio, update.audio);
+    // A voice message stays one: an answer that leaves its audio out does not
+    // take the player away, nor the words this machine wrote under it.
+    message.body = message.audio ? cardBody(message.audio, untold) : update.body;
     // Absent from a transcript's update, which must not take a photo away —
     // nor the files.
     if (update.photo) message.photo = update.photo;
     if (update.files) message.files = update.files;
+    this.notify();
+    return message;
+  }
+
+  /** What is known now about a message's voice note — a transcript written here. */
+  setMessageAudio(id: string, audio: AtoAudio, untold: string): InboxMessage | null {
+    const message = this.messages.find((m) => m.id === id);
+    if (!message) return null;
+    message.audio = audio;
+    message.body = cardBody(audio, untold);
     this.notify();
     return message;
   }

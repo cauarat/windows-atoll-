@@ -219,6 +219,14 @@ jobs:
       - name: cargo test
         run: cargo test --workspace --locked
 
+      # The program that writes down voice messages, built by MSVC as a release
+      # builds it, and made to write one down.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Voice engine
+        uses: ./.github/actions/voice
+
   linux:
     name: Linux
     needs: changes

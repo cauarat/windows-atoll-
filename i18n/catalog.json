@@ -1128,6 +1128,25 @@
     "es": "Ocultar en esta pantalla",
     "pt-BR": "Esconder nesta tela"
   },
+  "Hold Alt to duplicate": {
+    "es": "Mantén Alt para duplicar",
+    "pt-BR": "Segure Alt para duplicar"
+  },
+  "Hold ⌥ to duplicate": { "es": "Mantén ⌥ para duplicar", "pt-BR": "Segure ⌥ para duplicar" },
+  "Already on every display": { "es": "Ya está en todas las pantallas", "pt-BR": "Já está em todas as telas" },
+  "Let go to duplicate here": { "es": "Suelta para duplicar aquí", "pt-BR": "Solte para duplicar aqui" },
+  "Take it to another display": { "es": "Llévalo a otra pantalla", "pt-BR": "Leve para outra tela" },
+  "Notchy on your displays": { "es": "Notchy en tus pantallas", "pt-BR": "Notchy nas suas telas" },
+  "this one": { "es": "esta", "pt-BR": "esta" },
+  "All": { "es": "Todas", "pt-BR": "Todas" },
+  "Notchy needs to be on at least one display": { "es": "Notchy tiene que estar en al menos una pantalla", "pt-BR": "O Notchy precisa estar em pelo menos uma tela" },
+  "Show Notchy on": { "es": "Mostrar Notchy en", "pt-BR": "Mostrar o Notchy em" },
+  "this display": { "es": "esta pantalla", "pt-BR": "esta tela" },
+  "Only on this display": { "es": "Solo en esta pantalla", "pt-BR": "Só nesta tela" },
+  "On every display": { "es": "En todas las pantallas", "pt-BR": "Em todas as telas" },
+  "1 Notchy": { "es": "1 Notchy", "pt-BR": "1 Notchy" },
+  "Connect another display to choose": { "es": "Conecta otra pantalla para elegir", "pt-BR": "Conecte outra tela para escolher" },
+  "More display options…": { "es": "Más opciones de pantallas…", "pt-BR": "Mais opções de telas…" },
   "How tall it rests and the shortcut that calls it still live under General for now.": {
     "es": "Su altura en reposo y el atajo que la llama siguen, por ahora, en General.",
     "pt-BR": "A altura em repouso e o atalho que a chama continuam, por enquanto, em Geral."
@@ -1406,6 +1425,58 @@
   "Favorites": {
     "es": "Favoritos",
     "pt-BR": "Favoritos"
+  },
+  "Memory": {
+    "es": "Memoria",
+    "pt-BR": "Memória"
+  },
+  "Nickname (optional)": {
+    "es": "Apodo (opcional)",
+    "pt-BR": "Apelido (opcional)"
+  },
+  "How it shows on the ring": {
+    "es": "Así aparece en el anillo",
+    "pt-BR": "Assim aparece no anel"
+  },
+  "Up to two words, shown on the ring. Empty, the ring shows the initials.": {
+    "es": "Hasta dos palabras, se muestra en el anillo. Vacío, el anillo muestra las iniciales.",
+    "pt-BR": "Até duas palavras, aparece no anel. Vazio, o anel mostra as iniciais."
+  },
+  "New phrase": {
+    "es": "Nueva frase",
+    "pt-BR": "Nova frase"
+  },
+  "Write the phrase you want to keep": {
+    "es": "Escribe la frase que quieres guardar",
+    "pt-BR": "Escreva a frase que quer guardar"
+  },
+  "Search memory…": {
+    "es": "Buscar en la memoria…",
+    "pt-BR": "Buscar na memória…"
+  },
+  "Phrase": {
+    "es": "Frase",
+    "pt-BR": "Frase"
+  },
+  "Phrase · %lld lines": {
+    "es": "Frase · %lld líneas",
+    "pt-BR": "Frase · %lld linhas"
+  },
+  "Edit": {
+    "es": "Editar",
+    "pt-BR": "Editar"
+  },
+  "Delete": {
+    "es": "Eliminar",
+    "pt-BR": "Apagar"
+  },
+  "Write down a phrase to keep it here, then copy it whenever you need it.": {
+    "es": "Escribe una frase para guardarla aquí y cópiala cuando la necesites.",
+    "pt-BR": "Escreva uma frase para guardá-la aqui e copie quando precisar."
+  },
+  "Click a phrase to copy it and paste it wherever you want. Drag it to change the order, which the ring follows. Phrases are kept on this computer.": {
+    "es": "Haz clic en una frase para copiarla y pégala donde quieras. Arrástrala para cambiar el orden, que el anillo sigue. Las frases se guardan en este ordenador.",
+    "pt-BR": "Clique numa frase para copiar e cole onde quiser. Arraste para mudar a ordem, que o anel segue. As frases ficam guardadas neste computador."
   },
   "Keep": {
     "es": "Guardar",
@@ -1902,6 +1973,14 @@
   "Nothing from Mattermost yet.": {
     "es": "Todavía no hay nada de Mattermost.",
     "pt-BR": "Nada do Mattermost ainda."
+  },
+  "Sent to %@": {
+    "es": "Enviado a %@",
+    "pt-BR": "Enviada para %@"
+  },
+  "Not sent to %@": {
+    "es": "No enviado a %@",
+    "pt-BR": "Não enviada para %@"
   },
   "Reply to %@…": {
     "es": "Responder a %@…",
@@ -2715,10 +2794,6 @@
     "es": "Copiado",
     "pt-BR": "Copiado"
   },
-  "Copy exactly what was sent, to paste anywhere": {
-    "es": "Copia exactamente lo que te enviaron, para pegarlo donde quieras",
-    "pt-BR": "Copia exatamente o que foi enviado, para colar onde quiser"
-  },
   "Couldn't copy the photo": {
     "es": "No se pudo copiar la foto",
     "pt-BR": "Não foi possível copiar a foto"
@@ -2739,6 +2814,80 @@
     "es": "No se pudo copiar el mensaje",
     "pt-BR": "Não foi possível copiar a mensagem"
   },
+  "// The emoji under a reply": "",
+  "See all emoji": {
+    "es": "Ver todos los emojis",
+    "pt-BR": "Ver todos os emojis"
+  },
+  "Search emoji": {
+    "es": "Buscar emoji",
+    "pt-BR": "Pesquisar emoji"
+  },
+  "Clear search": {
+    "es": "Borrar la búsqueda",
+    "pt-BR": "Limpar a pesquisa"
+  },
+  "Insert %@": {
+    "es": "Insertar %@",
+    "pt-BR": "Inserir %@"
+  },
+  "1 result": {
+    "es": "1 resultado",
+    "pt-BR": "1 resultado"
+  },
+  "%lld results": {
+    "es": "%lld resultados",
+    "pt-BR": "%lld resultados"
+  },
+  "No emoji for “%@”. Try another word.": {
+    "es": "Ningún emoji para “%@”. Prueba con otra palabra.",
+    "pt-BR": "Nenhum emoji com “%@”. Tente outra palavra."
+  },
+  "Smileys and emotion": {
+    "es": "Caras y emociones",
+    "pt-BR": "Carinhas e emoções"
+  },
+  "People and gestures": {
+    "es": "Personas y gestos",
+    "pt-BR": "Pessoas e gestos"
+  },
+  "Animals and nature": {
+    "es": "Animales y naturaleza",
+    "pt-BR": "Animais e natureza"
+  },
+  "Food and drink": {
+    "es": "Comida y bebida",
+    "pt-BR": "Comida e bebida"
+  },
+  "Travel and places": {
+    "es": "Viajes y lugares",
+    "pt-BR": "Viagens e lugares"
+  },
+  "Activities": {
+    "es": "Actividades",
+    "pt-BR": "Atividades"
+  },
+  "Objects": {
+    "es": "Objetos",
+    "pt-BR": "Objetos"
+  },
+  "Symbols": {
+    "es": "Símbolos",
+    "pt-BR": "Símbolos"
+  },
+  "Flags": {
+    "es": "Banderas",
+    "pt-BR": "Bandeiras"
+  },
+  "// Opening the conversation a message is from": "",
+  "Open the conversation in %@": {
+    "es": "Abrir la conversación en %@",
+    "pt-BR": "Abrir a conversa no %@"
+  },
+  "Open the conversation with %@ in %@": {
+    "es": "Abrir la conversación con %@ en %@",
+    "pt-BR": "Abrir a conversa com %@ no %@"
+  },
   "// Ato voice messages": "",
   "Couldn't load the audio": {
     "es": "No se pudo cargar el audio",
@@ -2748,9 +2897,13 @@
     "es": "Transcribiendo…",
     "pt-BR": "Transcrevendo…"
   },
-  "No transcript for this one": {
-    "es": "Este no tiene transcripción",
-    "pt-BR": "Este áudio não tem transcrição"
+  "Nothing is said in this audio": {
+    "es": "Nadie habla en este audio",
+    "pt-BR": "Nenhuma fala neste áudio"
+  },
+  "Couldn't transcribe it just now.": {
+    "es": "No se pudo transcribir ahora.",
+    "pt-BR": "Não deu para transcrever agora."
   },
   "// Hydration: the island card": "",
   "Hydration": {
@@ -4735,6 +4888,10 @@
     "es": "Ábrelo para permitir sus pestañas",
     "pt-BR": "Abra-o para permitir as abas"
   },
+  "Scroll for more": {
+    "es": "Desplázate para ver más",
+    "pt-BR": "Role para ver mais"
+  },
   "Minimized": {
     "es": "Minimizada",
     "pt-BR": "Minimizada"
@@ -4884,5 +5041,1174 @@
   "Replies": {
     "es": "Respuestas",
     "pt-BR": "Respostas"
+  },
+  "// Jarvis": "",
+  "1 client": {
+    "es": "1 cliente",
+    "pt-BR": "1 cliente"
+  },
+  "1 client is past the return date.": {
+    "es": "1 cliente pasó de la fecha de retorno.",
+    "pt-BR": "1 cliente passou da data de retorno."
+  },
+  "1 minute": {
+    "es": "1 minuto",
+    "pt-BR": "1 minuto"
+  },
+  "15 seconds": {
+    "es": "15 segundos",
+    "pt-BR": "15 segundos"
+  },
+  "5 seconds": {
+    "es": "5 segundos",
+    "pt-BR": "5 segundos"
+  },
+  "Always": {
+    "es": "Siempre",
+    "pt-BR": "Sempre"
+  },
+  "Approve and take to the panel": {
+    "es": "Aprobar y llevar al panel",
+    "pt-BR": "Aprovar e levar ao painel"
+  },
+  "Approving": {
+    "es": "Aprobando",
+    "pt-BR": "Aprovando"
+  },
+  "Arrived today": {
+    "es": "Llegaron hoy",
+    "pt-BR": "Chegou hoje"
+  },
+  "Ask Sales": {
+    "es": "Reclamar a Ventas",
+    "pt-BR": "Cobrar o Comercial"
+  },
+  "Audit": {
+    "es": "Auditar",
+    "pt-BR": "Auditar"
+  },
+  "Audit again": {
+    "es": "Volver a auditar",
+    "pt-BR": "Reauditar"
+  },
+  "Audit failed": {
+    "es": "Auditoría reprobada",
+    "pt-BR": "Auditoria reprovada"
+  },
+  "Audit failed, %@": {
+    "es": "Auditoría reprobada, %@",
+    "pt-BR": "Auditoria reprovada, %@"
+  },
+  "Audit passed": {
+    "es": "Auditoría aprobada",
+    "pt-BR": "Auditoria aprovada"
+  },
+  "Audit result": {
+    "es": "Resultado de la auditoría",
+    "pt-BR": "Resultado da auditoria"
+  },
+  "Auditing": {
+    "es": "Auditando",
+    "pt-BR": "Auditando"
+  },
+  "Automatic search": {
+    "es": "Búsqueda automática",
+    "pt-BR": "Busca automática"
+  },
+  "Build in web Gem": {
+    "es": "Crear en el Gem web",
+    "pt-BR": "Montar no Gem web"
+  },
+  "Client changed stage": {
+    "es": "Un cliente cambió de etapa",
+    "pt-BR": "Cliente mudou de etapa"
+  },
+  "Client replied in Ato": {
+    "es": "Un cliente respondió en Ato",
+    "pt-BR": "Cliente respondeu no Ato"
+  },
+  "Clients and stages": {
+    "es": "Clientes y etapas",
+    "pt-BR": "Clientes e etapas"
+  },
+  "Collapse": {
+    "es": "Contraer",
+    "pt-BR": "Recolher"
+  },
+  "Comment with a tag": {
+    "es": "Comentar con una etiqueta",
+    "pt-BR": "Comentar com etiqueta"
+  },
+  "Confirm": {
+    "es": "Confirmar",
+    "pt-BR": "Confirmar"
+  },
+  "Copy mask": {
+    "es": "Copiar máscara",
+    "pt-BR": "Copiar máscara"
+  },
+  "Copy text": {
+    "es": "Copiar texto",
+    "pt-BR": "Copiar texto"
+  },
+  "Create mask": {
+    "es": "Crear máscara",
+    "pt-BR": "Criar máscara"
+  },
+  "Days and hours": {
+    "es": "Días y horario",
+    "pt-BR": "Dias e horário"
+  },
+  "Discard": {
+    "es": "Descartar",
+    "pt-BR": "Descartar"
+  },
+  "Discarding": {
+    "es": "Descartando",
+    "pt-BR": "Descartando"
+  },
+  "Do not pause": {
+    "es": "No pausar",
+    "pt-BR": "Não pausar"
+  },
+  "Done.": {
+    "es": "Listo.",
+    "pt-BR": "Pronto."
+  },
+  "End of day": {
+    "es": "Fin del día",
+    "pt-BR": "Fim do dia"
+  },
+  "End of day summary": {
+    "es": "Resumen del fin del día",
+    "pt-BR": "Resumo do fim do dia"
+  },
+  "Every 15 minutes, from 8h to 20h. When it is off, a new client is only noticed when you open Jarvis. This switch changes Jarvis itself.": {
+    "es": "Cada 15 minutos, de 8h a 20h. Si está apagada, un cliente nuevo solo se detecta cuando abres Jarvis. Este interruptor cambia el propio Jarvis.",
+    "pt-BR": "A cada 15 minutos, das 8h às 20h. Desligada, cliente novo só é notado quando você abre o Jarvis. Esta chave muda o próprio Jarvis."
+  },
+  "Fill in the panel": {
+    "es": "Rellenar el panel",
+    "pt-BR": "Preencher o painel"
+  },
+  "Filling in the panel": {
+    "es": "Rellenando el panel",
+    "pt-BR": "Preenchendo o painel"
+  },
+  "First meeting": {
+    "es": "Primera reunión",
+    "pt-BR": "Primeira reunião"
+  },
+  "For 1 hour": {
+    "es": "Durante 1 hora",
+    "pt-BR": "Por 1 hora"
+  },
+  "For 7 days": {
+    "es": "Durante 7 días",
+    "pt-BR": "Por 7 dias"
+  },
+  "Mon": {
+    "es": "Lun",
+    "pt-BR": "Seg"
+  },
+  "Tue": {
+    "es": "Mar",
+    "pt-BR": "Ter"
+  },
+  "Wed": {
+    "es": "Mié",
+    "pt-BR": "Qua"
+  },
+  "Thu": {
+    "es": "Jue",
+    "pt-BR": "Qui"
+  },
+  "Fri": {
+    "es": "Vie",
+    "pt-BR": "Sex"
+  },
+  "Sat": {
+    "es": "Sáb",
+    "pt-BR": "Sáb"
+  },
+  "Sun": {
+    "es": "Dom",
+    "pt-BR": "Dom"
+  },
+  "How the notice appears": {
+    "es": "Cómo aparece el aviso",
+    "pt-BR": "Como o aviso aparece"
+  },
+  "In 2 hours": {
+    "es": "En 2 horas",
+    "pt-BR": "Em 2 horas"
+  },
+  "In 30 minutes": {
+    "es": "En 30 minutos",
+    "pt-BR": "Em 30 minutos"
+  },
+  "Invoice and carrier found.": {
+    "es": "Factura y transportista encontradas.",
+    "pt-BR": "Nota e transportadora encontradas."
+  },
+  "Jarvis": {
+    "es": "Jarvis",
+    "pt-BR": "Jarvis"
+  },
+  "Jarvis could not do this.": {
+    "es": "Jarvis no pudo hacerlo.",
+    "pt-BR": "O Jarvis não conseguiu fazer isso."
+  },
+  "Jarvis could not open this profile.": {
+    "es": "Jarvis no pudo abrir este perfil.",
+    "pt-BR": "O Jarvis não conseguiu abrir este perfil."
+  },
+  "Jarvis did not answer. Is it open?": {
+    "es": "Jarvis no respondió. ¿Está abierto?",
+    "pt-BR": "O Jarvis não respondeu. Ele está aberto?"
+  },
+  "Jarvis did not find the invoice.": {
+    "es": "Jarvis no encontró la factura.",
+    "pt-BR": "O Jarvis não encontrou a nota."
+  },
+  "Jarvis did not finish the audit.": {
+    "es": "Jarvis no terminó la auditoría.",
+    "pt-BR": "O Jarvis não terminou a auditoria."
+  },
+  "Jarvis is not answering": {
+    "es": "Jarvis no responde",
+    "pt-BR": "O Jarvis não responde"
+  },
+  "Jarvis no longer has this mask.": {
+    "es": "Jarvis ya no tiene esta máscara.",
+    "pt-BR": "O Jarvis não tem mais esta máscara."
+  },
+  "Left %@.": {
+    "es": "Salió de %@.",
+    "pt-BR": "Saiu de %@."
+  },
+  "Left for tomorrow": {
+    "es": "Queda para mañana",
+    "pt-BR": "Ficou para amanhã"
+  },
+  "Let Jarvis look for news on its own": {
+    "es": "Dejar que Jarvis busque novedades solo",
+    "pt-BR": "Deixar o Jarvis procurar novidades sozinho"
+  },
+  "Mask waiting for approval": {
+    "es": "Máscara pendiente de aprobación",
+    "pt-BR": "Máscara esperando aprovação"
+  },
+  "Masks to review": {
+    "es": "Máscaras por revisar",
+    "pt-BR": "Máscaras para revisar"
+  },
+  "Message ready": {
+    "es": "Mensaje listo",
+    "pt-BR": "Mensagem pronta"
+  },
+  "Mine and unassigned": {
+    "es": "Míos y sin responsable",
+    "pt-BR": "Meus e sem responsável"
+  },
+  "Minutes available": {
+    "es": "Acta disponible",
+    "pt-BR": "Ata disponível"
+  },
+  "Morning": {
+    "es": "Mañana",
+    "pt-BR": "Manhã"
+  },
+  "Morning summary": {
+    "es": "Resumen de la mañana",
+    "pt-BR": "Resumo da manhã"
+  },
+  "Needs you": {
+    "es": "Te necesita",
+    "pt-BR": "Precisa de você"
+  },
+  "New client arrived": {
+    "es": "Llegó un cliente nuevo",
+    "pt-BR": "Chegou cliente novo"
+  },
+  "New client in this stage.": {
+    "es": "Cliente nuevo en la etapa.",
+    "pt-BR": "Cliente novo na etapa."
+  },
+  "New clients": {
+    "es": "Clientes nuevos",
+    "pt-BR": "Clientes novos"
+  },
+  "No contact marked": {
+    "es": "Sin contacto marcado",
+    "pt-BR": "Sem contato marcado"
+  },
+  "No meeting today": {
+    "es": "Ninguna reunión hoy",
+    "pt-BR": "Nenhuma reunião hoje"
+  },
+  "No new client since yesterday": {
+    "es": "Ningún cliente nuevo desde ayer",
+    "pt-BR": "Nenhum cliente novo desde ontem"
+  },
+  "No new client today": {
+    "es": "Ningún cliente nuevo hoy",
+    "pt-BR": "Nenhum cliente novo hoje"
+  },
+  "None waiting": {
+    "es": "Ninguna en espera",
+    "pt-BR": "Nenhuma esperando"
+  },
+  "Nothing pending.": {
+    "es": "Nada pendiente.",
+    "pt-BR": "Nenhum ponto pendente."
+  },
+  "Nothing waiting": {
+    "es": "Nada en espera",
+    "pt-BR": "Nada esperando"
+  },
+  "Notices come back on their own when the pause ends.": {
+    "es": "Los avisos vuelven solos al terminar la pausa.",
+    "pt-BR": "Os avisos voltam sozinhos no fim da pausa."
+  },
+  "One moment.": {
+    "es": "Un momento.",
+    "pt-BR": "Um momento."
+  },
+  "Only mine": {
+    "es": "Solo los míos",
+    "pt-BR": "Só os meus"
+  },
+  "Only today": {
+    "es": "Solo hoy",
+    "pt-BR": "Só hoje"
+  },
+  "Open Jarvis": {
+    "es": "Abrir Jarvis",
+    "pt-BR": "Abrir o Jarvis"
+  },
+  "Open Toletus profile": {
+    "es": "Abrir perfil de Toletus",
+    "pt-BR": "Abrir perfil Toletus"
+  },
+  "Open profile": {
+    "es": "Abrir ficha",
+    "pt-BR": "Abrir ficha"
+  },
+  "Open tab": {
+    "es": "Abrir pestaña",
+    "pt-BR": "Abrir aba"
+  },
+  "Open tabs": {
+    "es": "Abrir pestañas",
+    "pt-BR": "Abrir abas"
+  },
+  "Opening the profile": {
+    "es": "Abriendo la ficha",
+    "pt-BR": "Abrindo a ficha"
+  },
+  "Opening the tab": {
+    "es": "Abriendo la pestaña",
+    "pt-BR": "Abrindo a aba"
+  },
+  "Outside these hours, the notice goes into the next summary.": {
+    "es": "Fuera de este horario, el aviso entra en el próximo resumen.",
+    "pt-BR": "Fora desse horário, o aviso entra no próximo resumo."
+  },
+  "Pause everything": {
+    "es": "Pausar todo",
+    "pt-BR": "Pausar tudo"
+  },
+  "Paused until %@": {
+    "es": "En pausa hasta %@",
+    "pt-BR": "Pausado até %@"
+  },
+  "Play a sound": {
+    "es": "Reproducir sonido",
+    "pt-BR": "Tocar som"
+  },
+  "Prepare 1st message": {
+    "es": "Preparar 1.er mensaje",
+    "pt-BR": "Preparar 1ª mensagem"
+  },
+  "Prepare WhatsApp": {
+    "es": "Preparar WhatsApp",
+    "pt-BR": "Preparar WhatsApp"
+  },
+  "Prepare email": {
+    "es": "Preparar correo",
+    "pt-BR": "Preparar e-mail"
+  },
+  "Prepare follow-up for late clients": {
+    "es": "Preparar seguimiento de clientes atrasados",
+    "pt-BR": "Preparar follow para clientes atrasados"
+  },
+  "Prepare message": {
+    "es": "Preparar mensaje",
+    "pt-BR": "Preparar mensagem"
+  },
+  "Prepare tracking": {
+    "es": "Preparar seguimiento",
+    "pt-BR": "Preparar rastreio"
+  },
+  "Profile open in the browser.": {
+    "es": "Perfil abierto en el navegador.",
+    "pt-BR": "Perfil aberto no navegador."
+  },
+  "Profile open in the browser. Checked it? Prepare the message.": {
+    "es": "Perfil abierto en el navegador. ¿Lo revisaste? Prepara el mensaje.",
+    "pt-BR": "Perfil aberto no navegador. Validou? Prepare a mensagem."
+  },
+  "Read meetings": {
+    "es": "Leer reuniones",
+    "pt-BR": "Ler reuniões"
+  },
+  "Read minutes": {
+    "es": "Leer acta",
+    "pt-BR": "Ler ata"
+  },
+  "Read the text": {
+    "es": "Leer el texto",
+    "pt-BR": "Ler o texto"
+  },
+  "Read tracking": {
+    "es": "Leer seguimiento",
+    "pt-BR": "Ler rastreio"
+  },
+  "Reading only, nothing is changed.": {
+    "es": "Revisando la ficha. Solo lectura, nada se modifica.",
+    "pt-BR": "Conferindo a ficha. Só leitura, nada é alterado."
+  },
+  "Reading the mask": {
+    "es": "Leyendo la máscara",
+    "pt-BR": "Lendo a máscara"
+  },
+  "Reading the profile": {
+    "es": "Leyendo la ficha",
+    "pt-BR": "Lendo a ficha"
+  },
+  "Receive notices from Jarvis": {
+    "es": "Recibir avisos de Jarvis",
+    "pt-BR": "Receber avisos do Jarvis"
+  },
+  "Recording and minutes ready": {
+    "es": "Grabación y acta listas",
+    "pt-BR": "Gravação e ata prontas"
+  },
+  "Redo through the API": {
+    "es": "Rehacer con la API",
+    "pt-BR": "Refazer pela API"
+  },
+  "Redoing the mask": {
+    "es": "Rehaciendo la máscara",
+    "pt-BR": "Refazendo a máscara"
+  },
+  "Remind me again if I do nothing": {
+    "es": "Recordármelo de nuevo si no hago nada",
+    "pt-BR": "Lembrar de novo se eu não agir"
+  },
+  "Restore": {
+    "es": "Restaurar",
+    "pt-BR": "Restaurar"
+  },
+  "Restoring the session": {
+    "es": "Restaurando la sesión",
+    "pt-BR": "Restaurando a sessão"
+  },
+  "See invoice": {
+    "es": "Ver factura",
+    "pt-BR": "Ver nota"
+  },
+  "See list": {
+    "es": "Ver lista",
+    "pt-BR": "Ver lista"
+  },
+  "See recording": {
+    "es": "Ver grabación",
+    "pt-BR": "Ver gravação"
+  },
+  "See what's pending": {
+    "es": "Ver pendientes",
+    "pt-BR": "Ver pendências"
+  },
+  "Send WhatsApp": {
+    "es": "Enviar WhatsApp",
+    "pt-BR": "Enviar WhatsApp"
+  },
+  "Session dropped": {
+    "es": "Sesión caída",
+    "pt-BR": "Sessão caiu"
+  },
+  "Silence stage": {
+    "es": "Silenciar etapa",
+    "pt-BR": "Silenciar etapa"
+  },
+  "Something is missing from the Toletus profile.": {
+    "es": "Falta algo en el perfil de Toletus.",
+    "pt-BR": "Falta alguma coisa no perfil do Toletus."
+  },
+  "Standby overdue": {
+    "es": "Standby atrasado",
+    "pt-BR": "Standby atrasado"
+  },
+  "Stay open when I open a profile or an invoice": {
+    "es": "Seguir abierto cuando abra un perfil o una factura",
+    "pt-BR": "Continuar aberto quando eu abrir um perfil ou uma nota"
+  },
+  "Stays open for": {
+    "es": "Permanece abierto",
+    "pt-BR": "Fica aberto por"
+  },
+  "Stays until you close it": {
+    "es": "Fijo hasta que lo cierres",
+    "pt-BR": "Fixo até você fechar"
+  },
+  "Summary of the day": {
+    "es": "Resumen del día",
+    "pt-BR": "Resumo do dia"
+  },
+  "Task failed": {
+    "es": "Tarea fallida",
+    "pt-BR": "Tarefa falhou"
+  },
+  "Tell me from": {
+    "es": "Avisar de",
+    "pt-BR": "Avisar das"
+  },
+  "The carrier was not recognized.": {
+    "es": "No se reconoció la transportista.",
+    "pt-BR": "A transportadora não foi reconhecida."
+  },
+  "The draft is ready.": {
+    "es": "El borrador está listo.",
+    "pt-BR": "O rascunho está pronto."
+  },
+  "The draft will be thrown away. Confirm?": {
+    "es": "El borrador se descartará. ¿Confirmas?",
+    "pt-BR": "O rascunho será jogado fora. Confirma?"
+  },
+  "The meeting's minutes are in Drive.": {
+    "es": "El acta de la reunión ya está en Drive.",
+    "pt-BR": "A ata da reunião já está no Drive."
+  },
+  "The message is not ready yet.": {
+    "es": "El mensaje aún no está listo.",
+    "pt-BR": "A mensagem ainda não está pronta."
+  },
+  "The recording and the minutes are ready.": {
+    "es": "La grabación y el acta ya están disponibles.",
+    "pt-BR": "A gravação e a ata já estão disponíveis."
+  },
+  "The session expired. Audits will fail.": {
+    "es": "La sesión expiró. Las auditorías van a fallar.",
+    "pt-BR": "A sessão expirou. Auditorias vão falhar."
+  },
+  "This approves it and fills in the panel. Confirm?": {
+    "es": "Se aprobará y se rellenará el panel. ¿Confirmas?",
+    "pt-BR": "Vai aprovar e preencher o painel. Confirma?"
+  },
+  "This uses the paid API, and what you edited is lost. Confirm?": {
+    "es": "Usa la API de pago y se pierde lo que editaste. ¿Confirmas?",
+    "pt-BR": "Vai usar a API paga e o que você editou some. Confirma?"
+  },
+  "Today's meeting, %@": {
+    "es": "Reunión de hoy, %@",
+    "pt-BR": "Reunião de hoje, %@"
+  },
+  "Today's meetings": {
+    "es": "Reuniones de hoy",
+    "pt-BR": "Reuniões de hoje"
+  },
+  "Today's summary": {
+    "es": "Resumen de hoy",
+    "pt-BR": "Resumo de hoje"
+  },
+  "Today, %@": {
+    "es": "Hoy, %@",
+    "pt-BR": "Hoje, %@"
+  },
+  "Tomorrow": {
+    "es": "Mañana",
+    "pt-BR": "Amanhã"
+  },
+  "Tracking ready": {
+    "es": "Seguimiento listo",
+    "pt-BR": "Rastreio pronto"
+  },
+  "Tracking ready or stuck": {
+    "es": "Seguimiento listo o trabado",
+    "pt-BR": "Rastreio pronto ou travado"
+  },
+  "Tracking stuck": {
+    "es": "Seguimiento trabado",
+    "pt-BR": "Rastreio travado"
+  },
+  "Trying again": {
+    "es": "Intentando de nuevo",
+    "pt-BR": "Tentando de novo"
+  },
+  "Until I close it": {
+    "es": "Hasta que lo cierre",
+    "pt-BR": "Até eu fechar"
+  },
+  "Until Monday": {
+    "es": "Hasta el lunes",
+    "pt-BR": "Até segunda"
+  },
+  "Until a date": {
+    "es": "Hasta una fecha",
+    "pt-BR": "Até uma data"
+  },
+  "What to tell and until when": {
+    "es": "Qué avisar y hasta cuándo",
+    "pt-BR": "O que avisar e até quando"
+  },
+  "Who is missing": {
+    "es": "Quién falta",
+    "pt-BR": "Quem falta"
+  },
+  "%lld clients": {
+    "es": "%lld clientes",
+    "pt-BR": "%lld clientes"
+  },
+  "%@ sign-in": {
+    "es": "Acceso a %@",
+    "pt-BR": "Login do %@"
+  },
+  "%lld clients are past the return date.": {
+    "es": "%lld clientes pasaron de la fecha de retorno.",
+    "pt-BR": "%lld clientes passaram da data de retorno."
+  },
+  "and %lld more": {
+    "es": "y %lld más",
+    "pt-BR": "e mais %lld"
+  },
+  "mask to review": {
+    "es": "máscara por revisar",
+    "pt-BR": "máscara para revisar"
+  },
+  "masks to review": {
+    "es": "máscaras por revisar",
+    "pt-BR": "máscaras para revisar"
+  },
+  "meeting held": {
+    "es": "reunión hecha",
+    "pt-BR": "reunião feita"
+  },
+  "meeting today": {
+    "es": "reunión hoy",
+    "pt-BR": "reunião hoje"
+  },
+  "meetings held": {
+    "es": "reuniones hechas",
+    "pt-BR": "reuniões feitas"
+  },
+  "meetings today": {
+    "es": "reuniones hoy",
+    "pt-BR": "reuniões hoje"
+  },
+  "minutes and recording": {
+    "es": "acta y grabación",
+    "pt-BR": "ata e gravação"
+  },
+  "minutes ready": {
+    "es": "acta lista",
+    "pt-BR": "ata pronta"
+  },
+  "need you": {
+    "es": "te necesitan",
+    "pt-BR": "precisam de você"
+  },
+  "needs you": {
+    "es": "te necesita",
+    "pt-BR": "precisa de você"
+  },
+  "new client": {
+    "es": "cliente nuevo",
+    "pt-BR": "cliente novo"
+  },
+  "new clients": {
+    "es": "clientes nuevos",
+    "pt-BR": "clientes novos"
+  },
+  "no minutes yet": {
+    "es": "sin acta aún",
+    "pt-BR": "sem ata ainda"
+  },
+  "since %@": {
+    "es": "desde %@",
+    "pt-BR": "desde %@"
+  },
+  "since yesterday": {
+    "es": "desde ayer",
+    "pt-BR": "desde ontem"
+  },
+  "Mascot look": {
+    "es": "Aspecto de la mascota",
+    "pt-BR": "Visual do mascote"
+  },
+  "Which look to change": {
+    "es": "Qué aspecto cambiar",
+    "pt-BR": "Qual visual mudar"
+  },
+  "Everyday": {
+    "es": "Día a día",
+    "pt-BR": "Dia a dia"
+  },
+  "Use until January 6": {
+    "es": "Usar hasta el 6 de enero",
+    "pt-BR": "Usar até 6 de janeiro"
+  },
+  "Use the Christmas look until January 6": {
+    "es": "Usar el aspecto de Navidad hasta el 6 de enero",
+    "pt-BR": "Usar o visual de Natal até 6 de janeiro"
+  },
+  "Comes back by itself when Christmas is over.": {
+    "es": "Vuelve solo cuando termina la Navidad.",
+    "pt-BR": "Volta sozinho quando o Natal termina."
+  },
+  "This is the one showing now.": {
+    "es": "Es el que se ve ahora.",
+    "pt-BR": "É o que aparece agora."
+  },
+  "Piece": {
+    "es": "Pieza",
+    "pt-BR": "Peça"
+  },
+  "Mascot piece": {
+    "es": "Pieza de la mascota",
+    "pt-BR": "Peça do mascote"
+  },
+  "Back to the default": {
+    "es": "Volver al original",
+    "pt-BR": "Voltar ao padrão"
+  },
+  "On the head": {
+    "es": "En la cabeza",
+    "pt-BR": "Na cabeça"
+  },
+  "On the chest": {
+    "es": "En el pecho",
+    "pt-BR": "No peito"
+  },
+  "Shade of gray": {
+    "es": "Tono de gris",
+    "pt-BR": "Tom de cinza"
+  },
+  "Light color": {
+    "es": "Color de la luz",
+    "pt-BR": "Cor da luz"
+  },
+  "Christmas glasses and eyes": {
+    "es": "Gafas y ojos de Navidad",
+    "pt-BR": "Óculos e olhos de Natal"
+  },
+  "Hats and ornaments": {
+    "es": "Gorros y adornos",
+    "pt-BR": "Gorros e enfeites"
+  },
+  "Christmas pattern": {
+    "es": "Estampado de Navidad",
+    "pt-BR": "Estampa de Natal"
+  },
+  "Christmas extras": {
+    "es": "Extras de Navidad",
+    "pt-BR": "Extras de Natal"
+  },
+  "%@ body": {
+    "es": "cuerpo %@",
+    "pt-BR": "corpo %@"
+  },
+  "eyes: %@": {
+    "es": "ojos: %@",
+    "pt-BR": "olhos: %@"
+  },
+  "%@ (Christmas)": {
+    "es": "%@ (Navidad)",
+    "pt-BR": "%@ (Natal)"
+  },
+  "%@ light": {
+    "es": "luz %@",
+    "pt-BR": "luz %@"
+  },
+  "Standard": {
+    "es": "Estándar",
+    "pt-BR": "Padrão"
+  },
+  "Dotted": {
+    "es": "Puntos",
+    "pt-BR": "Pontos"
+  },
+  "Big": {
+    "es": "Grandes",
+    "pt-BR": "Grandes"
+  },
+  "Visor band": {
+    "es": "Visor",
+    "pt-BR": "Visor"
+  },
+  "Face screen": {
+    "es": "Pantalla en la cara",
+    "pt-BR": "Tela no rosto"
+  },
+  "Monocle": {
+    "es": "Monóculo",
+    "pt-BR": "Monóculo"
+  },
+  "Operator headset": {
+    "es": "Auriculares de operador",
+    "pt-BR": "Fone de atendente"
+  },
+  "Christmas headset": {
+    "es": "Auriculares de Navidad",
+    "pt-BR": "Fone de Natal"
+  },
+  "Ears": {
+    "es": "Orejas",
+    "pt-BR": "Orelhas"
+  },
+  "Bow tie": {
+    "es": "Pajarita",
+    "pt-BR": "Gravata borboleta"
+  },
+  "Chest light": {
+    "es": "Luz en el pecho",
+    "pt-BR": "Luz no peito"
+  },
+  "J badge": {
+    "es": "Placa con J",
+    "pt-BR": "Crachá com J"
+  },
+  "Square": {
+    "es": "Cuadrado",
+    "pt-BR": "Quadrado"
+  },
+  "Fuzzy": {
+    "es": "Peludo",
+    "pt-BR": "Fofo"
+  },
+  "Dark gray": {
+    "es": "Gris oscuro",
+    "pt-BR": "Cinza escuro"
+  },
+  "Darker": {
+    "es": "Más oscuro",
+    "pt-BR": "Mais escuro"
+  },
+  "Bluish dark": {
+    "es": "Oscuro azulado",
+    "pt-BR": "Escuro azulado"
+  },
+  "Warm dark": {
+    "es": "Oscuro cálido",
+    "pt-BR": "Escuro quente"
+  },
+  "Cyan": {
+    "es": "Cian",
+    "pt-BR": "Ciano"
+  },
+  "Amber": {
+    "es": "Ámbar",
+    "pt-BR": "Âmbar"
+  },
+  "White": {
+    "es": "Blanca",
+    "pt-BR": "Branca"
+  },
+  "Violet": {
+    "es": "Violeta",
+    "pt-BR": "Roxa"
+  },
+  "Coral": {
+    "es": "Coral",
+    "pt-BR": "Coral"
+  },
+  "Stars": {
+    "es": "Estrellas",
+    "pt-BR": "Estrelas"
+  },
+  "Flakes": {
+    "es": "Copos",
+    "pt-BR": "Flocos"
+  },
+  "Coal": {
+    "es": "Carbón",
+    "pt-BR": "Carvão"
+  },
+  "Baubles": {
+    "es": "Bolas",
+    "pt-BR": "Bolinhas"
+  },
+  "Mint": {
+    "es": "Menta",
+    "pt-BR": "Hortelã"
+  },
+  "Bulbs": {
+    "es": "Bombillas",
+    "pt-BR": "Lâmpadas"
+  },
+  "Jolly": {
+    "es": "Alegres",
+    "pt-BR": "Alegres"
+  },
+  "Little tree glasses": {
+    "es": "Gafas de arbolito",
+    "pt-BR": "Óculos de árvore"
+  },
+  "Tree specs": {
+    "es": "Gafas árbol",
+    "pt-BR": "Óculos árvore"
+  },
+  "Wreath specs": {
+    "es": "Gafas corona",
+    "pt-BR": "Óculos guirlanda"
+  },
+  "Christmas hat": {
+    "es": "Gorro de Navidad",
+    "pt-BR": "Gorro de Natal"
+  },
+  "Antlers": {
+    "es": "Cornamenta",
+    "pt-BR": "Galhada"
+  },
+  "Beanie": {
+    "es": "Gorro de lana",
+    "pt-BR": "Touca"
+  },
+  "Star": {
+    "es": "Estrella",
+    "pt-BR": "Estrela"
+  },
+  "Earmuffs (no headset)": {
+    "es": "Orejeras (sin auriculares)",
+    "pt-BR": "Protetor (sem fone)"
+  },
+  "Snow": {
+    "es": "Nieve",
+    "pt-BR": "Neve"
+  },
+  "Ice": {
+    "es": "Hielo",
+    "pt-BR": "Gelo"
+  },
+  "Pines": {
+    "es": "Pinos",
+    "pt-BR": "Pinheiros"
+  },
+  "Beard": {
+    "es": "Barba",
+    "pt-BR": "Barba"
+  },
+  "Jingle bell": {
+    "es": "Cascabel",
+    "pt-BR": "Sino"
+  },
+  "Stage not found": {
+    "es": "Etapa no encontrada",
+    "pt-BR": "Etapa não encontrada"
+  },
+  "%lld more waiting · %@": {
+    "es": "%lld más esperando · %@",
+    "pt-BR": "mais %lld esperando · %@"
+  },
+  "Nothing from %@ yet.": {
+    "es": "Nada de %@ todavía.",
+    "pt-BR": "Nada do %@ ainda."
+  },
+  "Jarvis did not answer. The notices come back by themselves.": {
+    "es": "Jarvis no respondió. Los avisos vuelven solos.",
+    "pt-BR": "O Jarvis não respondeu. Os avisos voltam sozinhos."
+  },
+  "No notices waiting.": {
+    "es": "Ningún aviso esperando.",
+    "pt-BR": "Nenhum aviso esperando."
+  },
+  "See the day's summary": {
+    "es": "Ver resumen del día",
+    "pt-BR": "Ver resumo do dia"
+  },
+  "Clear all": {
+    "es": "Limpiar todo",
+    "pt-BR": "Limpar tudo"
+  },
+  "Takes every notice off this list. Nothing changes in Jarvis.": {
+    "es": "Quita todos los avisos de esta lista. Nada cambia en Jarvis.",
+    "pt-BR": "Tira todos os avisos desta lista. Nada muda no Jarvis."
+  },
+  "Take off the list": {
+    "es": "Quitar de la lista",
+    "pt-BR": "Tirar da lista"
+  },
+  "Notices": {
+    "es": "Avisos",
+    "pt-BR": "Avisos"
+  },
+  "audit": {
+    "es": "auditoría",
+    "pt-BR": "auditoria"
+  },
+  "stage": {
+    "es": "etapa",
+    "pt-BR": "etapa"
+  },
+  "minutes": {
+    "es": "acta",
+    "pt-BR": "ata"
+  },
+  "mask": {
+    "es": "máscara",
+    "pt-BR": "máscara"
+  },
+  "overdue": {
+    "es": "atrasados",
+    "pt-BR": "atrasados"
+  },
+  "recording": {
+    "es": "grabación",
+    "pt-BR": "gravação"
+  },
+  "sign-in": {
+    "es": "sesión",
+    "pt-BR": "sessão"
+  },
+  "task": {
+    "es": "tarea",
+    "pt-BR": "tarefa"
+  },
+  "tracking": {
+    "es": "rastreo",
+    "pt-BR": "rastreio"
+  },
+  "Entered %@.": {
+    "es": "Entró en %@.",
+    "pt-BR": "Entrou em %@."
+  },
+  "Passed, nothing pending.": {
+    "es": "Aprobada, nada pendiente.",
+    "pt-BR": "Aprovada, nada pendente."
+  },
+  "Failed: %@": {
+    "es": "Reprobada: %@",
+    "pt-BR": "Reprovada: %@"
+  },
+  "Left %@, now in %@.": {
+    "es": "Salió de %@ y pasó a %@.",
+    "pt-BR": "Saiu de %@ e foi para %@."
+  },
+  "The draft is ready, waiting for your approval.": {
+    "es": "Borrador listo, esperando tu aprobación.",
+    "pt-BR": "Rascunho pronto, esperando a sua aprovação."
+  },
+  "I'm back! I learned a trick": {
+    "es": "¡Volví! Aprendí un truco",
+    "pt-BR": "Voltei! Aprendi um truque"
+  },
+  "Now you can take me anywhere. Want to see?": {
+    "es": "Ahora me llevas a cualquier parte. ¿Quieres verlo?",
+    "pt-BR": "Agora me leva para qualquer canto. Quer ver?"
+  },
+  "what's new": {
+    "es": "novedad",
+    "pt-BR": "novidade"
+  },
+  "Show me": {
+    "es": "Muéstrame",
+    "pt-BR": "Me mostra"
+  },
+  "See what's new": {
+    "es": "Ver las novedades",
+    "pt-BR": "Ver as novidades"
+  },
+  "See what's new in this version": {
+    "es": "Ver las novedades de esta versión",
+    "pt-BR": "Ver as novidades desta versão"
+  },
+  "Skip all": {
+    "es": "Omitir todo",
+    "pt-BR": "Pular tudo"
+  },
+  "Watch again": {
+    "es": "Ver otra vez",
+    "pt-BR": "Ver de novo"
+  },
+  "Finish": {
+    "es": "Terminar",
+    "pt-BR": "Concluir"
+  },
+  "Take Notchy to the side": {
+    "es": "Lleva a Notchy a un lado",
+    "pt-BR": "Leve o Notchy para a lateral"
+  },
+  "Hold and drag. The light outline shows where it will dock.": {
+    "es": "Mantén pulsado y arrastra. El contorno claro muestra dónde va a encajar.",
+    "pt-BR": "Segure e arraste. O contorno claro mostra onde ele vai encaixar."
+  },
+  "Near the edge it turns into a tab. Let go, and it docks.": {
+    "es": "Cerca del borde se vuelve una pestaña. Suéltalo y encaja.",
+    "pt-BR": "Perto da borda ele vira uma aba. Soltou, encaixou."
+  },
+  "Switch sides, or go back to the top": {
+    "es": "Cambia de lado o vuelve arriba",
+    "pt-BR": "Troque de lado ou volte ao topo"
+  },
+  "Hold the handle under the tab and take it to the other side.": {
+    "es": "Sujétalo por el asa de debajo de la pestaña y llévalo al otro lado.",
+    "pt-BR": "Segure pela alcinha embaixo da aba e leve para o outro lado."
+  },
+  "To bring it back, just drag it to the top.": {
+    "es": "Para volver, solo arrástralo hacia arriba.",
+    "pt-BR": "Para voltar, é só arrastar para o topo."
+  },
+  "Move to the other display": {
+    "es": "Pasa a la otra pantalla",
+    "pt-BR": "Passe para a outra tela"
+  },
+  "Drag straight from one display to the other. It crosses in one piece.": {
+    "es": "Arrastra directo de una pantalla a la otra. Cruza entero.",
+    "pt-BR": "Arraste direto de um monitor para o outro. Ele atravessa inteiro."
+  },
+  "Duplicate Notchy: one on each display": {
+    "es": "Duplica a Notchy: uno en cada pantalla",
+    "pt-BR": "Duplique o Notchy: um em cada tela"
+  },
+  "With it in your hand, hold the ⌥ Option key: it splits in two.": {
+    "es": "Con él en la mano, mantén pulsada la tecla ⌥ Option: se divide en dos.",
+    "pt-BR": "Com ele na mão, segure a tecla ⌥ Option: ele se divide em dois."
+  },
+  "With it in your hand, hold the Alt key: it splits in two.": {
+    "es": "Con él en la mano, mantén pulsada la tecla Alt: se divide en dos.",
+    "pt-BR": "Com ele na mão, segure a tecla Alt: ele se divide em dois."
+  },
+  "Take the copy to the other display and let go. One stays on each.": {
+    "es": "Lleva la copia a la otra pantalla y suéltala. Queda uno en cada una.",
+    "pt-BR": "Leve a cópia para a outra tela e solte. Fica um em cada uma."
+  },
+  "Changed your mind? Press Esc": {
+    "es": "¿Cambiaste de idea? Pulsa Esc",
+    "pt-BR": "Mudou de ideia? Aperte Esc"
+  },
+  "With Notchy still in your hand, Esc sends it back to where it was.": {
+    "es": "Con Notchy todavía en la mano, Esc lo devuelve a donde estaba.",
+    "pt-BR": "Com ele ainda na mão, Esc devolve o Notchy para onde estava."
+  },
+  "Now it's up to you": {
+    "es": "Ahora te toca a ti",
+    "pt-BR": "Agora é com você"
+  },
+  "Pick Notchy up and let go of it on one of the sides.": {
+    "es": "Toma a Notchy y suéltalo en uno de los lados.",
+    "pt-BR": "Pegue o Notchy e solte em um dos lados."
+  },
+  "It can float free too. To dock it, get closer to a side.": {
+    "es": "También puede quedar suelto. Para encajarlo, acércalo más a un lado.",
+    "pt-BR": "Também pode ficar solto. Para encaixar, chegue mais perto de um lado."
+  },
+  "There, that's it": {
+    "es": "Listo, eso es todo",
+    "pt-BR": "Pronto, é isso"
+  },
+  "It stays where you let go of it. You can see this again anytime.": {
+    "es": "Se queda donde lo sueltes. Puedes volver a verlo cuando quieras.",
+    "pt-BR": "Ele fica onde você soltar. Dá para rever quando quiser."
   }
 }

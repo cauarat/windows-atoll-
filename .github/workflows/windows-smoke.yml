@@ -53,6 +53,9 @@ jobs:
             windows-smoke-${{ hashFiles('windows/Cargo.lock') }}-
             windows-smoke-
 
+      - name: Voice engine
+        uses: ./.github/actions/voice
+
       # A debug build, because the hook that opens a view on its own
       # (NOTCHY_SMOKE_VIEW) only exists in one; with the front end built in,
       # not served by Vite. The relay is built first because tauri.conf.json
@@ -405,263 +408,235 @@ jobs:
             $script:proc = $null
           }
 
-          # Once to let WebView2 set up its profiles, which the first start of
-          # all is slow at; nothing is photographed.
+          # The walkthrough on a real Windows
+          function U([string]$t) { [regex]::Unescape($t) }
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Collections.Generic;
+          using System.Runtime.InteropServices;
+          using System.Threading;
+          public static class Hand {
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+            [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+            public static List<IntPtr> Tops(uint want) {
+              var list = new List<IntPtr>();
+              EnumWindows((h, l) => {
+                uint pid; GetWindowThreadProcessId(h, out pid);
+                if (pid == want && IsWindowVisible(h)) list.Add(h);
+                return true;
+              }, IntPtr.Zero);
+              return list;
+            }
+            public static void KeyDown(byte vk) { keybd_event(vk, 0, 0, UIntPtr.Zero); }
+            public static void KeyUp(byte vk) { keybd_event(vk, 0, 2, UIntPtr.Zero); }
+            public static void Right() {
+              mouse_event(0x0008, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(60);
+              mouse_event(0x0010, 0, 0, 0, UIntPtr.Zero);
+            }
+          }
+          '@
+          $AE = [System.Windows.Automation.AutomationElement]
+          $Tree = [System.Windows.Automation.TreeScope]::Descendants
+
+          # An element of any of the app's windows, by its name, now.
+          function Look([string]$name) {
+            foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) {
+              try {
+                $root = $AE::FromHandle($h)
+                $cond = New-Object System.Windows.Automation.AndCondition(
+                  (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $name)),
+                  (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))
+                foreach ($el in $root.FindAll($Tree, $cond)) { if ($el.Current.BoundingRectangle.Width -gt 0) { return $el } }
+              } catch { }
+            }
+            return $null
+          }
+          function Wait-Look([string]$name, [double]$secs = 10) {
+            $end = (Get-Date).AddSeconds($secs)
+            while ((Get-Date) -lt $end) { $el = Look $name; if ($el) { return $el }; Start-Sleep -Milliseconds 200 }
+            Note "not found: $name" | Out-Host
+            return $null
+          }
+          function Press([string]$name, [double]$secs = 10) {
+            $el = Wait-Look $name $secs
+            if (-not $el) { return $false }
+            $r = $el.Current.BoundingRectangle
+            Note "press '$name' at $([int]($r.X + $r.Width / 2)),$([int]($r.Y + $r.Height / 2))" | Out-Host
+            [Win]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+            return $true
+          }
+          # The button to go on, once it calls: the step has been shown.
+          function Calls([string]$name) {
+            $el = Look $name
+            return ($el -and $el.Current.ClassName -like '*calls*')
+          }
+          $script:film = 0
+          # Photographs until the step has been shown, or $secs. With $poke, the
+          # mouse goes over the island and presses it on the way.
+          function Film([string]$tag, [string]$name, [double]$secs, [bool]$poke) {
+            $t0 = Get-Date
+            $poked = $false
+            while (((Get-Date) - $t0).TotalSeconds -lt $secs) {
+              $s = ((Get-Date) - $t0).TotalSeconds
+              Shot ('{0}-{1:00.0}' -f $tag, $s) | Out-Null
+              if ($poke -and -not $poked -and $s -gt 2.2) {
+                $poked = $true
+                $c = [System.Windows.Forms.Cursor]::Position
+                foreach ($p in @(@(512, 14), @(512, 200), @(900, 384), @(1010, 384))) { [Win]::Click($p[0], $p[1]) }
+                Note "$tag poked the island and the screen under it at $([int]$s) s"
+                [Win]::SetCursorPos(300, 700) | Out-Null
+              }
+              if (Calls $name) { Note "$tag shown after $([math]::Round($s, 1)) s"; return }
+              Start-Sleep -Milliseconds 450
+            }
+            Note "$tag never called within $secs s"
+          }
+          function Spots([string]$tag) {
+            $saved = Get-Content (Join-Path $cfg 'settings.json') -Raw | ConvertFrom-Json
+            $r = IslandRect
+            $at = if ($r) { "$($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T)" } else { 'none' }
+            Note "$tag | window $at | mode $($saved.displayMode) | spots $($saved.displayPositions | ConvertTo-Json -Compress)"
+          }
+
+          # The first start of all, which WebView2 is slow at.
+          $settings.language = 'pt-BR'
+          [System.IO.File]::WriteAllText((Join-Path $cfg 'settings.json'), ($settings | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
           Launch ''
           Start-Sleep -Seconds 20
           Quit
           [Win]::MinimizeConsoles()
+          [Win]::SetCursorPos(300, 700) | Out-Null
 
-          # The user's own app, to be typing in before and after the island:
-          # Notepad, out of the island's way on the left, clicked into the way
-          # a person would, so it holds the keyboard.
-          Start-Process notepad
-          Start-Sleep -Seconds 3
-          $pad = [Win]::FindByClass('Notepad')
-          if ($pad -ne [IntPtr]::Zero) {
-            [Win]::MoveWindow($pad, 16, 16, 380, 320, $true) | Out-Null
-            Note 'notepad at 16,16 380x320'
-          } else { Note 'notepad window not found' }
-          function IntoNotepad {
-            [Win]::Click(200, 200)
-            Start-Sleep -Milliseconds 600
-          }
-
-          # As a person would: the bar, then the chat tab, then ChatGPT itself.
-          # ChatGPT goes cold eight seconds after it is put away rather than
-          # ten minutes, so its webview can be seen closed and built again.
-          $env:NOTCHY_SMOKE_CHAT_COLD_SECS = '8'
+          # 1. The card comes by itself after an update. "Not now".
           Launch ''
-          Start-Sleep -Seconds 4
-          IntoNotepad
-          [Trace]::Mark('typing into notepad')
-          [System.Windows.Forms.SendKeys]::SendWait('typed in notepad first.')
-          Start-Sleep -Seconds 10
-          Shot '01-rest'
-          Note "at rest: chatgpt profile $(ProfileProcs 'webchat-webview') processes, whatsapp profile $(ProfileProcs 'whatsapp-webview')"
-          # Nothing happens for five seconds: the trace between these two marks
-          # has to be empty, or something is churning the focus at rest.
-          [Trace]::Mark('quiet start')
-          Start-Sleep -Seconds 5
-          [Trace]::Mark('quiet end')
-          $r = IslandRect
-          if ($r) {
-            Note "island window at rest: $($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T)"
-            [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2))
-          } else { Note 'no island window' }
-          Start-Sleep -Seconds 2
-          Shot '02-opened'
-
-          $ask = FindButton 'Ask'
-          if ($ask) {
-            Note "chat tab at $($ask[0]),$($ask[1])"
-            [Win]::Click($ask[0], $ask[1])
-          } else { Note 'chat tab not found' }
+          $null = Wait-Look 'Me mostra' 30
+          Start-Sleep -Seconds 1
+          Shot '10-card-by-itself'
+          Spots 'born'
+          $null = Press (U 'Agora n\u00e3o')
+          [Win]::SetCursorPos(300, 700) | Out-Null
           Start-Sleep -Seconds 3
-          Shot '03-chatgpt-opening'
-          Start-Sleep -Seconds 14
-          Shot '04-chatgpt-loaded'
-          Note "chatgpt open: chatgpt profile $(ProfileProcs 'webchat-webview') processes"
-
-          # Into the page, then type. A ChatGPT window of its own (the old
-          # build) is clicked the same way, at the middle of what opened.
-          $h = [Win]::Island([uint32]$script:proc.Id)
-          $pages = if ($h -ne [IntPtr]::Zero) { [Win]::Pages($h) } else { @() }
-          if ($pages.Count -gt 0) {
-            $p = $pages[0]
-            Note "page at $($p.L),$($p.T) $($p.R - $p.L)x$($p.B - $p.T)"
-            [Win]::Click([int](($p.L + $p.R) / 2), [int](($p.T + $p.B) / 2))
-          } else {
-            Note 'no page inside the island; clicking the middle of the screen'
-            [Win]::Click(512, 384)
-          }
-          Start-Sleep -Seconds 1
-          Shot '05-chatgpt-clicked'
-          [Trace]::Mark('typing')
-          [System.Windows.Forms.SendKeys]::SendWait('hello from the island')
-          Start-Sleep -Seconds 2
-          Shot '06-chatgpt-typed'
-          [Trace]::Mark('escape')
-          [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
-          Start-Sleep -Seconds 2
-          Shot '07-chatgpt-escape'
-          # The keyboard should be back where it was: in Notepad, untouched.
-          [Trace]::Mark('typing after escape')
-          [System.Windows.Forms.SendKeys]::SendWait(' back in notepad.')
-          Start-Sleep -Seconds 1
-          Shot '07b-after-escape-typed'
-
-          # Back to it: the bar again.
-          $r = IslandRect
-          if ($r) { [Win]::Click([int](($r.L + $r.R) / 2), [int]($r.B - 16)) }
-          Start-Sleep -Seconds 2
-          Shot '08-reopened'
-
-          # Put away until it goes cold: its webview closes, and its profile's
-          # processes go with it. Then the chat tab again, which builds it anew.
-          # Escape, and back to Notepad, so the island folds whichever has
-          # the keyboard; then its auto-close and the eight seconds.
-          [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
-          Start-Sleep -Seconds 1
-          IntoNotepad
-          Start-Sleep -Seconds 22
-          Note "chatgpt cold: chatgpt profile $(ProfileProcs 'webchat-webview') processes"
-          Shot '08b-chatgpt-cold'
-          $r = IslandRect
-          if ($r) { [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) }
-          Start-Sleep -Seconds 2
-          $ask = FindButton 'Ask'
-          if ($ask) { [Win]::Click($ask[0], $ask[1]) } else { Note 'chat tab not found again' }
-          Start-Sleep -Seconds 16
-          Note "chatgpt again: chatgpt profile $(ProfileProcs 'webchat-webview') processes"
-          Shot '08c-chatgpt-rebuilt'
-          Quit
-          $env:NOTCHY_SMOKE_CHAT_COLD_SECS = ''
-
-          # The site, opened by the debug hook the way the ring's disc opens it,
-          # while Notepad has the keyboard: it must keep it.
-          Launch 'site'
+          Shot '11-not-now'
           Start-Sleep -Seconds 8
-          IntoNotepad
-          Start-Sleep -Seconds 20
-          Shot '09-site'
-          [Trace]::Mark('typing while the site is up')
-          [System.Windows.Forms.SendKeys]::SendWait(' the site left it alone.')
-          Start-Sleep -Seconds 1
-          Shot '09b-site-typed'
-          $x = FindButton 'Close'
-          if ($x) { Note "site close at $($x[0]),$($x[1])"; [Win]::Click($x[0], $x[1]) } else { Note 'site close not found' }
-          Start-Sleep -Seconds 2
-          Shot '10-site-closed'
           Quit
 
-          # WhatsApp's sign-in window, built when it is asked for as Settings'
-          # Connect builds it: it has to come up with WhatsApp's page in it,
-          # not blank.
-          Launch 'whatsapp'
-          Start-Sleep -Seconds 40
-          Note "whatsapp sign-in: whatsapp profile $(ProfileProcs 'whatsapp-webview') processes"
-          Shot '11-whatsapp-login'
-          Quit
-          Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-
-          # Now Playing, the way the Mac's is reached: in season the Christmas
-          # music starts with the greeting, and the Now Playing disc then opens
-          # the player with it on — not an empty card. It must still be the
-          # card's well past the three seconds in which the player would step
-          # aside for "another app", which is what its own page, listed by the
-          # system's media sessions, used to look like.
-          $settings.christmasMusic = $true
-          [System.IO.File]::WriteAllText((Join-Path $cfg 'settings.json'), ($settings | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
+          # 2. The next launch: it does not come again.
           Launch ''
-          Start-Sleep -Seconds 30
-          Shot '12-christmas-rest'
-          $r = IslandRect
-          if ($r) { [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) } else { Note 'no island window' }
-          Start-Sleep -Seconds 2
-          Shot '13-island-open'
-          $disc = FindButtonLike @('Now Playing', '*Christmas*', 'Vintage*')
-          if ($disc) {
-            Note "now playing disc '$($disc[2])' at $($disc[0]),$($disc[1])"
-            [Win]::Click($disc[0], $disc[1])
-          } else { Note 'now playing disc not found' }
-          Start-Sleep -Seconds 3
-          Shot '14-now-playing'
-          $jump = FindButtonLike @('Back *s')
-          if ($jump) { Note "the card's transport is up: '$($jump[2])'" } else { Note 'no transport on the card' }
-          Start-Sleep -Seconds 12
-          Shot '15-now-playing-later'
-          $log = Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log'
-          Note "christmas lines: $((Select-String -Path $log -Pattern 'christmas:' -ErrorAction SilentlyContinue | ForEach-Object { $_.Line }) -join ' | ')"
-          Quit
+          Start-Sleep -Seconds 16
+          if (Look 'Me mostra') { Note 'WRONG: the card came back by itself' } else { Note 'the card did not come back' }
+          Shot '12-next-launch'
 
-          # Carrying the island, as a person does it: the pointer on the
-          # island opens it, and the middle of the open card's top edge — the
-          # gap between the tabs and the icons — is what is held. Moved 4 px,
-          # it lifts: its window becomes a surface over the display that lets
-          # every click through, and the zones it can land in light up. Let go
-          # against the left side, it docks there as a tab; opened there and
-          # carried again into the open, it stays where it was put. Each drop
-          # is a line in the log, and Notepad keeps the keyboard throughout:
-          # typed into afterwards without a click, the words must land there.
-          $settings.christmasMusic = $false
-          [System.IO.File]::WriteAllText((Join-Path $cfg 'settings.json'), ($settings | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
-          Start-Process notepad
-          Start-Sleep -Seconds 3
-          $pad = [Win]::FindByClass('Notepad')
-          if ($pad -ne [IntPtr]::Zero) { [Win]::MoveWindow($pad, 16, 16, 380, 320, $true) | Out-Null }
-          Launch ''
-          Start-Sleep -Seconds 20
-          IntoNotepad
-          [System.Windows.Forms.SendKeys]::SendWait('before the carry.')
-          Start-Sleep -Seconds 1
-
-          # The middle of the open card's header: halfway between the chat tab
-          # and the close button, at their height.
-          function HeaderMiddle {
-            $ask = FindButton 'Ask'
-            $close = FindButton 'Close'
-            if (-not $ask -or -not $close) { return $null }
-            return @([int](($ask[0] + $close[0]) / 2), [int]$ask[1])
+          # 3. Settings, beside the version.
+          function OpenSettings {
+            $r = IslandRect
+            if ($r) { [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) }
+            Start-Sleep -Seconds 2
+            Shot "$($args[0])-open"
+            $null = Press (U 'Configura\u00e7\u00f5es') 8
+            Start-Sleep -Seconds 6
+            [Win]::SetCursorPos(5, 760) | Out-Null
+            Shot "$($args[0])-settings"
           }
-          function Carry([int]$x, [int]$y, [int]$tx, [int]$ty, [string]$mid, [string]$over) {
-            [Win]::Down($x, $y)
-            [Win]::Glide($x, $y, $x + 10, $y + 10)
-            Start-Sleep -Milliseconds 900
-            $s = IslandRect
-            if ($s) { Note "carry: lifted, window $($s.L),$($s.T) $($s.R - $s.L)x$($s.B - $s.T)" }
-            [Win]::Glide($x + 10, $y + 10, 560, 420)
+          OpenSettings '13'
+          $el = Wait-Look (U 'Ver as novidades desta vers\u00e3o') 8
+          if ($el) {
+            try { $el.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch { Note "scroll: $_" }
             Start-Sleep -Seconds 1
-            Shot $mid
-            [Win]::Glide(560, 420, $tx, $ty)
-            Start-Sleep -Seconds 1
-            Shot $over
-            [Win]::Up()
+            Shot '14-option'
+            $null = Press (U 'Ver as novidades desta vers\u00e3o')
             Start-Sleep -Seconds 3
+            Shot '15-option-pressed'
           }
 
+          # 4. The walkthrough, whole, poked on the way; skipped in the second step.
+          if (Press 'Me mostra' 10) {
+            Film '20-side' (U 'Pr\u00f3xima') 40 $true
+            Shot '21-side-shown'
+            Start-Sleep -Seconds 4
+            if (Calls (U 'Pr\u00f3xima')) { Note 'it waits for the button' } else { Note 'WRONG: it went on by itself' }
+            $null = Press (U 'Pr\u00f3xima')
+            [Win]::SetCursorPos(300, 700) | Out-Null
+            Start-Sleep -Seconds 5
+            Shot '22-sides-midway'
+            $null = Press 'Pular tudo'
+            [Win]::SetCursorPos(300, 700) | Out-Null
+            Start-Sleep -Milliseconds 600
+            Shot '23-skipped'
+            Start-Sleep -Seconds 4
+            Shot '24-back-where-it-was'
+            Spots 'after skipping'
+          }
+
+          # 5. Again from Settings, to the end, and the last step by hand.
+          foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) { Note "window: $([Win]::Describe($h))" }
+          $null = Press (U 'Ver as novidades desta vers\u00e3o') 8
+          Start-Sleep -Seconds 2
+          if (Press 'Me mostra' 10) {
+            [Win]::SetCursorPos(300, 700) | Out-Null
+            Film '30-side' (U 'Pr\u00f3xima') 40 $false
+            $null = Press (U 'Pr\u00f3xima')
+            [Win]::SetCursorPos(300, 700) | Out-Null
+            Start-Sleep -Milliseconds 600
+            Film '31-sides' (U 'Pr\u00f3xima') 40 $false
+            $null = Press (U 'Pr\u00f3xima')
+            [Win]::SetCursorPos(300, 700) | Out-Null
+            Start-Sleep -Milliseconds 600
+            Film '32-escape' (U 'Pr\u00f3xima') 40 $false
+            $null = Press (U 'Pr\u00f3xima')
+            [Win]::SetCursorPos(300, 700) | Out-Null
+            Start-Sleep -Milliseconds 1500
+            Film '33-yours' 'Concluir' 12 $false
+            foreach ($i in 1..4) { Shot "34-white-light-$i"; Start-Sleep -Milliseconds 500 }
+            [Win]::Down(512, 14)
+            [Win]::Glide(512, 14, 700, 300)
+            Shot '35-in-the-hand'
+            [Win]::Glide(700, 300, 1015, 330)
+            Start-Sleep -Milliseconds 500
+            Shot '36-over-the-side'
+            [Win]::Up()
+            foreach ($i in 1..8) { Shot "37-done-$i"; Start-Sleep -Milliseconds 300 }
+            $null = Press 'Concluir'
+            [Win]::SetCursorPos(300, 700) | Out-Null
+            Start-Sleep -Seconds 3
+            Shot '38-kept'
+            Spots 'after finishing'
+          }
+
+          # 6. Esc with it in the hand, and a right click, for real.
           $r = IslandRect
           if ($r) {
-            Note "carry: island window at rest $($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T)"
-            [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2))
-            Start-Sleep -Seconds 2
-            $m = HeaderMiddle
-            if ($m) {
-              Note "carry: header middle at $($m[0]),$($m[1])"
-              Carry $m[0] $m[1] 6 360 '16-carry-in-the-open' '17-carry-over-the-left-side'
-              Shot '18-docked-left'
-              $r = IslandRect
-              if ($r) { Note "carry: docked window $($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T)" }
-              # Away from the tab first: just put down, it stays shut under the
-              # hand until that hand has left it once.
-              [Win]::SetCursorPos(700, 300) | Out-Null
-              Start-Sleep -Seconds 1
-              if ($r) {
-                [Win]::Click([int](($r.L + $r.R) / 2), [int]($r.T + 40))
-                Start-Sleep -Seconds 2
-                Shot '19-opened-from-the-tab'
-                $m = HeaderMiddle
-                if ($m) {
-                  Note "carry: header middle of the docked card at $($m[0]),$($m[1])"
-                  Carry $m[0] $m[1] 640 260 '20-carried-from-the-tab' '21-over-the-open'
-                  Shot '22-left-in-the-open'
-                  $r = IslandRect
-                  if ($r) { Note "carry: free window $($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T)" }
-                } else { Note 'carry: no header on the docked card' }
-              }
-            } else { Note 'carry: no header to hold' }
-          } else { Note 'carry: no island window at rest' }
-          [Win]::SetCursorPos(200, 500) | Out-Null
-          Start-Sleep -Seconds 1
-          [Trace]::Mark('typing after the carry, no click')
-          [System.Windows.Forms.SendKeys]::SendWait(' after the carry.')
-          Start-Sleep -Seconds 1
-          Shot '23-notepad-after-the-carry'
-          Note "carry lines: $((Select-String -Path $log -Pattern 'dropped on|carry abandoned|landing nobody' -ErrorAction SilentlyContinue | ForEach-Object { $_.Line }) -join ' | ')"
-          $saved = Get-Content (Join-Path $cfg 'settings.json') -Raw | ConvertFrom-Json
-          Note "displays mode: $($saved.displayMode), spots: $($saved.displayPositions | ConvertTo-Json -Compress)"
+            $x = [int](($r.L + $r.R) / 2); $y = [int]($r.B - 8)
+            Note "handle at $x,$y"
+            [Win]::Down($x, $y)
+            [Win]::Glide($x, $y, 560, 420)
+            Start-Sleep -Milliseconds 700
+            Shot '40-carried'
+            [Hand]::KeyDown(0x1B); Start-Sleep -Milliseconds 120; [Hand]::KeyUp(0x1B)
+            Start-Sleep -Milliseconds 150
+            Shot '41-esc-1'
+            Start-Sleep -Milliseconds 250
+            Shot '41-esc-2'
+            Start-Sleep -Seconds 1
+            Shot '42-esc-home'
+            [Win]::Up()
+            Start-Sleep -Seconds 1
+            Spots 'after Esc'
+          }
           Quit
-          Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+          # 7. A version with nothing to show: no card, no option.
+          $env:NOTCHY_NEWS_VERSION = '9.9.9'
+          Launch ''
+          Start-Sleep -Seconds 16
+          if (Look 'Me mostra') { Note 'WRONG: a card with nothing to show' }
+          OpenSettings '50'
+          if (Look (U 'Ver as novidades desta vers\u00e3o')) { Note 'WRONG: the option is there with nothing to show' } else { Note 'no option with nothing to show' }
+          Quit
+          $env:NOTCHY_NEWS_VERSION = ''
 
           Copy-Item (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') $shots -ErrorAction SilentlyContinue
           Get-ChildItem $shots | Format-Table Name, Length

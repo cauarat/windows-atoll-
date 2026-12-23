@@ -54,17 +54,28 @@ final class MusicController: ObservableObject {
     @Published private(set) var showingChristmas = false
 
     /// Which application it is coming from, in words.
+    ///
+    /// Remembered per bundle id. The card reads this in its body, and finding
+    /// the name goes to Launch Services and the disk: done on every render it
+    /// was file I/O on the main thread in each frame of the island opening.
     var sourceName: String {
         let id = sourceBundleIdentifier
         guard !id.isEmpty else { return "" }
+        if let known = Self.sourceNames[id] { return known }
+        let name: String
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
-            return FileManager.default.displayName(atPath: url.path)
+            name = FileManager.default.displayName(atPath: url.path)
                 .replacingOccurrences(of: ".app", with: "")
+        } else {
+            // Fall back to the last part of the bundle id, which is usually the
+            // name anyway, rather than showing the whole reverse-DNS string.
+            name = id.split(separator: ".").last.map(String.init) ?? id
         }
-        // Fall back to the last part of the bundle id, which is usually the
-        // name anyway, rather than showing the whole reverse-DNS string.
-        return id.split(separator: ".").last.map(String.init) ?? id
+        Self.sourceNames[id] = name
+        return name
     }
+
+    private static var sourceNames: [String: String] = [:]
 
     /// That application's icon, or nil when the id names nothing installed.
     private static func icon(forBundleIdentifier id: String) -> NSImage? {
@@ -237,7 +248,7 @@ final class MusicController: ObservableObject {
     // MARK: - Playback controls
 
     func playPause() { showingChristmas ? christmas.toggle() : nowPlaying.togglePlay() }
-    /// The Christmas music is one long compilation: there is no next, and
+    /// The Christmas music is one song on a loop: there is no next, and
     /// previous goes back to its start.
     func nextTrack() { if !showingChristmas { nowPlaying.nextTrack() } }
     func previousTrack() { showingChristmas ? christmas.seek(to: 0) : nowPlaying.previousTrack() }

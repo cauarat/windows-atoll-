@@ -2,7 +2,7 @@ import Foundation
 
 /// One thing on the app ring.
 struct AppRingItem: Equatable, Sendable, Identifiable {
-    enum Kind: String, Sendable { case app, folder, trash, notchy, mascot, more }
+    enum Kind: String, Sendable { case app, folder, trash, notchy, clipboard, mascot, more }
     /// Where on the ring it lives. `start` fills clockwise from 12 o'clock,
     /// `end` counter-clockwise from it, `middle` takes what is left between —
     /// so an app opening or quitting moves nothing else.
@@ -74,6 +74,7 @@ enum AppRingItems {
     static let finderPath = "/System/Library/CoreServices/Finder.app"
     static let trashID = "trash"
     static let notchyID = "notchy"
+    static let clipboardID = "clipboard"
     static let moreID = "more"
 
     struct Options: Equatable, Sendable {
@@ -82,6 +83,7 @@ enum AppRingItems {
         var showDockFolders = AppRingCatalog.Defaults.showDockFolders
         var showTrash = AppRingCatalog.Defaults.showTrash
         var showNotchy = AppRingCatalog.Defaults.showNotchy
+        var showClipboard = AppRingCatalog.Defaults.showClipboard
         var showMascots = AppRingCatalog.Defaults.showMascots
     }
 
@@ -89,13 +91,14 @@ enum AppRingItems {
         var finder = "Finder"
         var trash = "Trash"
         var notchy = "Notchy"
+        var clipboard = "Clipboard"
     }
 
     static func folderID(_ path: String) -> String { "folder:" + path }
 
     /// Clockwise from 12 o'clock: Finder, the Dock's apps in Dock order
     /// (running or not), then the user's pins. Counter-clockwise from 12
-    /// o'clock: Trash, Notchy, the pills' mascots in the tab's order, then
+    /// o'clock: Trash, Notchy, the Clipboard, the pills' mascots in the tab's order, then
     /// the Dock's folders — so Trash sits just left of Finder, as it sits at
     /// the Dock's end, and Notchy's own stand beside it. Running apps the Dock
     /// does not keep fill the slots in between, in the order they were
@@ -157,6 +160,12 @@ enum AppRingItems {
                 end.append(AppRingItem(id: AppRingMascots.itemID(m.pillID), kind: .mascot, title: m.title,
                                        path: nil, bundleID: nil, group: .end))
             }
+        }
+        // Next to Notchy, on the mascots' side: one of Notchy's own, and
+        // Trash and Notchy keep the slots a flick has learned.
+        if options.showClipboard && !hidden.contains(clipboardID) {
+            end.append(AppRingItem(id: clipboardID, kind: .clipboard, title: titles.clipboard,
+                                   path: nil, bundleID: nil, group: .end))
         }
         if options.showNotchy {
             end.append(AppRingItem(id: notchyID, kind: .notchy, title: titles.notchy,

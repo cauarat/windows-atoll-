@@ -41,8 +41,12 @@ export type IslandViewName =
   | "agenda"
   | "hydration"
   | "sip"
+  /** A notice from Jarvis, his summary of the day, or the list of what waits. */
+  | "jarvis"
   /** "A new version is here" — the updater's notification card. */
   | "update"
+  /** "I'm back! I learned a trick" — what this version brought (views/news.ts). */
+  | "news"
   // The two screens: ChatGPT's own page, from the chat tab, and the site, from
   // its tab and its disc on the ring. The page itself is a native webview Rust
   // lays over the card these views draw (island/pageHost.ts).
@@ -233,6 +237,10 @@ export const VIEW_LAYOUTS: Record<IslandViewName, ViewLayout> = {
   // the header line. x 36, not the list's 72: a tab has no back chevron in
   // front of his seat (the 30 px button and its 6 px gap).
   agenda: { height: 240, botX: 36, botY: 62, botDiameter: 24, agentMode: "column" },
+  // Jarvis is his own mascot, drawn by the card, so Mochi steps out as he does
+  // for the player. The height is the least of them; `jarvisExtraHeight` adds
+  // the reasons, the texts, the day and the list.
+  jarvis: { height: 160, botX: 62, botY: null, botDiameter: 0, agentMode: "none" },
   // Hydration: the glass, today's count and the portions, at the lists' height
   // because the card has five rows to hold. Mochi keeps a gutter here — he is
   // the glass that fills — and x 64 is the middle of it: the card's 10 px inset
@@ -244,6 +252,9 @@ export const VIEW_LAYOUTS: Record<IslandViewName, ViewLayout> = {
   // The update card: the reminder's shape — two lines and a row of buttons, or
   // the download bar — so the reminder's numbers.
   update: { height: 170, botX: 64, botY: null, botDiameter: 54, agentMode: "none" },
+  // What this version brought: the update card's shape, with two buttons and
+  // nothing on the right.
+  news: { height: 160, botX: 62, botY: null, botDiameter: 56, agentMode: "none" },
   greeting: { height: 150, botX: 320, botY: 90, botDiameter: 0, agentMode: "none" },
   // ChatGPT: a screen, not a card. 600 × 650 on the Mac's table, and the Mac's
   // placement: the island's Mochi steps out (`botDiameter: 0`), shrinking to
@@ -288,6 +299,20 @@ export const CHIP_NOTICE_HEIGHT = 14;
 export const MESSAGE_BODY_TWO_LINES = 36;
 
 /**
+ * The emoji under a message card's reply bar, and what they add to the card —
+ * the twin of `IslandView.emojiTrayHeight(canReply:open:)`. The row of ten is
+ * 36 with the 8 above it; open on all of them it is 190 more: a line, the
+ * search and the list. Nothing for a message that cannot be answered.
+ */
+export const EMOJI_TRAY_HEIGHT = 44;
+export const EMOJI_TRAY_OPEN_HEIGHT = 190;
+
+export function emojiTrayHeight(canReply: boolean, open: boolean): number {
+  if (!canReply) return 0;
+  return EMOJI_TRAY_HEIGHT + (open ? EMOJI_TRAY_OPEN_HEIGHT : 0);
+}
+
+/**
  * A received voice message's player — a 28 px play button and the bar with
  * its times under it — and the gap to the transcript below. The Mac's
  * `MessageBodyMetrics.voicePlayerHeight` and `voiceGap`.
@@ -296,6 +321,11 @@ export const VOICE_PLAYER_HEIGHT = 34;
 export const VOICE_GAP = 6;
 /** The room the transcript keeps clear of its scrollbar. */
 export const VOICE_SCROLLER_ROOM = 12;
+/**
+ * The files row on the message card: a 28 px icon, and the name over the type
+ * and size. The Mac's `MessageBodyMetrics.fileRowHeight`.
+ */
+export const FILE_ROW_HEIGHT = 34;
 
 /**
  * A received photo on the message card — the twin of `InboxPhoto`'s layout
@@ -379,6 +409,28 @@ export function messageCardHeight(
 }
 
 /**
+ * What the card for writing to somebody holds past its three rows: the words
+ * being written, past their two lines, and the emoji, which it always has — it
+ * is opened to write, so there is always a field for one to go in.
+ * `IslandView.writingOverflow` on the Mac.
+ */
+export function writingOverflow(draft: number, emojisOpen: boolean): number {
+  return Math.max(0, draft) + emojiTrayHeight(true, emojisOpen);
+}
+
+/**
+ * How far past two lines the words themselves go: what they asked for, up to
+ * what the cap leaves them, past which they scroll. `IslandView.writingRoom`.
+ */
+export function writingRoom(
+  draft: number, emojisOpen: boolean, attachmentCount: number, notice: boolean,
+): number {
+  const height = (words: number) =>
+    messageCardHeight(attachmentCount, notice, writingOverflow(words, emojisOpen));
+  return height(draft) - height(0);
+}
+
+/**
  * Which view's layout a view is measured by — port of `IslandView.layoutTwin`.
  *
  * Home is the only one that varies: it can be holding the timer, and the timer
@@ -445,6 +497,8 @@ export function islandSize(
       if (layout.sizeClass === "large") {
         return { w: Math.max(w, large.w), h: Math.max(layout.height, large.h) };
       }
+      // A Jarvis card is as tall as what it says: `bodyOverflow` is over the 160.
+      if (twin === "jarvis") return { w, h: layout.height + bodyOverflow };
       const h = view === "prompt"
         ? chatPromptHeight(chatCount)
         : layout.height;

@@ -72,6 +72,10 @@ final class IslandReplicaController {
 
         let click = IslandReplicaClickView(frame: .zero)
         click.onClick = { [weak self] in self?.summon() }
+        click.onMenu = { [weak self] in
+            guard let self else { return }
+            IslandDisplayMenu.show(for: self.screen)
+        }
         let host = NSHostingView(rootView: IslandReplicaView(model: model, state: AppState.shared))
         host.autoresizingMask = [.width, .height]
         click.addSubview(host)
@@ -86,6 +90,14 @@ final class IslandReplicaController {
 
     /// Puts the copy where this display keeps its island.
     func relayout() {
+        let (frame, layout) = Self.resting(on: screen)
+        panel.setFrame(frame, display: false)
+        model.update(layout)
+    }
+
+    /// Where the resting island is on `screen` — AppKit coordinates — and how
+    /// it is drawn there.
+    static func resting(on screen: NSScreen) -> (frame: NSRect, layout: IslandReplicaModel.Layout) {
         let geometry = IslandWindowController.screenGeometry(for: screen)
         let metrics = IslandWindowController.metrics(for: geometry)
         let (size, work) = IslandWindowController.layout(of: screen)
@@ -95,10 +107,10 @@ final class IslandReplicaController {
         // A hidden one is drawn inside it, against its bezel.
         let rest = IslandAnchor.restingRect(position, screen: size, work: work, metrics: metrics, rules: .mac)
         let f = screen.frame
-        panel.setFrame(NSRect(x: f.minX + rest.minX, y: f.maxY - rest.maxY,
-                              width: rest.width, height: rest.height), display: false)
+        let frame = NSRect(x: f.minX + rest.minX, y: f.maxY - rest.maxY,
+                           width: rest.width, height: rest.height)
         let home = anchor.dock == nil && anchor.free == nil && anchor.edge == .top && anchor.align == .centre
-        model.update(IslandReplicaModel.Layout(
+        return (frame, IslandReplicaModel.Layout(
             geometry: geometry,
             form: IslandAnchor.form(anchor),
             square: IslandAnchor.squareEdge(anchor),
@@ -143,12 +155,17 @@ final class IslandReplicaModel: ObservableObject {
 /// Takes every click on the copy, before SwiftUI does.
 final class IslandReplicaClickView: NSView {
     var onClick: (() -> Void)?
+    /// A right-click, or the control-click that is one on a trackpad.
+    var onMenu: (() -> Void)?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? {
         frame.contains(point) ? self : nil
     }
-    override func mouseDown(with event: NSEvent) { onClick?() }
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control) { onMenu?() } else { onClick?() }
+    }
+    override func rightMouseDown(with event: NSEvent) { onMenu?() }
 }
 
 /// The resting island, drawn on its own: the shape, Mochi, and what the compact
@@ -156,6 +173,9 @@ final class IslandReplicaClickView: NSView {
 struct IslandReplicaView: View {
     @ObservedObject var model: IslandReplicaModel
     @ObservedObject var state: AppState
+    /// Without the black and the snow on its floor: something else draws the
+    /// shape, and moves it.
+    var bare = false
     @ObservedObject private var hydration = HydrationStore.shared
 
     var body: some View {
@@ -195,11 +215,22 @@ struct IslandReplicaView: View {
                 // A resting tab with its shoulders, a bar with its ears, as
                 // the live island rests; the hidden strip has neither.
                 let tab = layout.form == .tab && mode == .compact
-                IslandShape(width: w, height: h, cornerRadius: IslandConst.roundedCorner,
-                            topRadius: 0, square: layout.square,
-                            shoulder: tab ? 1 : 0,
-                            ears: layout.square != nil && !tab && mode != .hidden ? 1 : 0)
-                    .fill(Color.black)
+                let shape = IslandShape(width: w, height: h, cornerRadius: IslandConst.roundedCorner,
+                                        topRadius: 0, square: layout.square,
+                                        shoulder: tab ? 1 : 0,
+                                        ears: layout.square != nil && !tab && mode != .hidden ? 1 : 0)
+                shape.fill(Color.black).opacity(bare ? 0 : 1)
+                // A message sent from the live island lights this one too.
+                SendGlowWash(width: w, height: h)
+                    .clipShape(shape)
+                // The snow the live island wears. A tab's is the very same
+                // snow, so it carries on as the pointer takes the live island
+                // from one display to another; a bar's is its bank, settled.
+                if !bare && mode != .hidden {
+                    IslandReplicaSnow(state: state, width: w, height: h, foot: tab ? layout.square : nil)
+                        .clipShape(shape)
+                        .allowsHitTesting(false)
+                }
                 // A tab wearing a chosen character draws that one in Mochi's
                 // slot below, as the live island does.
                 let wearsOther = layout.form == .tab && mode == .compact
@@ -235,5 +266,29 @@ struct IslandReplicaView: View {
             .offset(x: x, y: y)
             .animation(IslandMotion.forGrowing(mode == .compact), value: mode)
         }
+    }
+}
+
+/// The snow of a resting island, in season: a bar's bank, or what has gathered
+/// at the foot of a tab docked on `foot`.
+struct IslandReplicaSnow: View {
+    @ObservedObject var state: AppState
+    let width: CGFloat
+    let height: CGFloat
+    var foot: IslandAnchor.Bezel? = nil
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if state.islandSnow && IslandSnowLayer.seasonOpen() {
+                if let foot {
+                    IslandSnowFootLayer(state: state, mirrored: foot == .right)
+                } else {
+                    IslandSnowCanvas(width: width, snow: IslandSnow())
+                        .frame(width: width, height: height, alignment: .bottomLeading)
+                    IslandSnowfallLayer(state: state, width: width, height: height)
+                }
+            }
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
     }
 }

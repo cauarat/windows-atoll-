@@ -78,7 +78,89 @@ enum IslandSnowTests {
             }
         }
         lines.append((["falling"] + falling.map { String(format: "%.9f", $0) }).joined(separator: "\t"))
+
+        // The foot of a docked tab: left alone, ploughed, a slot more, two
+        // fewer, and with less motion.
+        var foot = IslandSnowFoot(width: 56, height: 206, ear: 17, corner: 20)
+        lines.append(sample("foot", foot))
+        for _ in 0..<(60 * 12) { foot.step(dt: frame, pointer: nil) }
+        lines.append(sample("foot-falling", foot))
+        for i in 0..<23 { foot.step(dt: frame, pointer: (x: 50 - 2 * Double(i), above: 4)) }
+        lines.append(sample("foot-ploughed", foot))
+        foot.resize(height: 260)
+        for _ in 0..<(30 * 6) { foot.step(dt: 1.0 / 30.0, pointer: nil) }
+        lines.append(sample("foot-taller", foot))
+        foot.resize(height: 152)
+        for _ in 0..<(60 * 4) { foot.step(dt: frame, pointer: nil) }
+        lines.append(sample("foot-shorter", foot))
+        lines.append(sample("foot-still", .still(width: 56, height: 206, ear: 17, corner: 20)))
         return lines
+    }
+
+    static func sample(_ name: String, _ foot: IslandSnowFoot) -> String {
+        var values: [Double] = [foot.time, Double(foot.met), Double(foot.landed), Double(foot.falling.count),
+                                Double(foot.resting.count), Double(foot.bank.flakes.count)]
+        for x in stride(from: 0.0, through: 56, by: 4) { values += [foot.surface(x), foot.bed(at: x)] }
+        for f in foot.falling {
+            values += [f.x, f.y, f.vx, f.vy, f.radius, f.turn, f.spent ?? -1, Double(f.kind), foot.alpha(f)]
+        }
+        for q in foot.resting { values += [q.x, q.left] }
+        for f in foot.bank.flakes { values += [f.x, f.y] }
+        return ([name] + values.map { String(format: "%.9f", $0) }).joined(separator: "\t")
+    }
+
+    /// The snow at a docked tab's foot: comes in, stays in, lies down.
+    static func foot() {
+        print("\nAt a docked tab's foot")
+        let frame = 1.0 / 60.0
+        for height in [152.0, 206.0, 260.0, 692.0] {
+            var foot = IslandSnowFoot(width: 56, height: height, ear: 17, corner: 20)
+            let start = foot.surface(28)
+            var out = 0, bad = 0, up = 0, jump = 0.0
+            var free = (dx: 0.0, dy: 0.0)
+            for _ in 0..<(60 * 40) {
+                let before = foot.falling
+                foot.step(dt: frame, pointer: nil)
+                for (a, b) in zip(before, foot.falling) {
+                    if !b.x.isFinite || !b.y.isFinite { bad += 1 }
+                    if b.y > foot.ear, b.x > foot.wall(at: b.y) - b.radius + 1e-9 { out += 1 }
+                    guard b.age > a.age else { continue }   // landed, and another came in
+                    if b.y < a.y { up += 1 }
+                    if a.spent == nil && b.spent == nil {
+                        jump = max(jump, abs(b.vx - a.vx), abs(b.vy - a.vy))
+                        free.dx += b.x - a.x
+                        free.dy += b.y - a.y
+                    }
+                }
+            }
+            let angle = atan2(free.dx, free.dy) * 180 / Double.pi
+            check(out == 0 && bad == 0, "\(Int(height)) pt: no flake leaves by the open side")
+            check(up == 0 && jump < 8, "never rises and never jerks (\(String(format: "%.1f", jump)))")
+            check(abs(angle - IslandSnowFoot.angle) < 4, "blows in at about 20 degrees (\(String(format: "%.1f", angle)))")
+            check(foot.met > 20 && foot.landed > 60, "meets the side \(foot.met) times and lands \(foot.landed)")
+            check(foot.surface(28) < start - 2, "gathers from a dusting into a bank")
+            check(foot.surface(52) < foot.surface(4), "leaning the way the wind blows")
+        }
+
+        var foot = IslandSnowFoot(width: 56, height: 206, ear: 17, corner: 20)
+        for _ in 0..<(60 * 20) { foot.step(dt: frame, pointer: nil) }
+        let lying = foot.surface(28)
+        for x in stride(from: 50.0, through: 6, by: -2) { foot.step(dt: frame, pointer: (x: x, above: 4)) }
+        check(foot.surface(28) > lying + 2, "the pointer ploughs it")
+        check(foot.bank.flakes.allSatisfy { abs($0.x) <= 28 }, "and what it throws stays inside")
+        for _ in 0..<(60 * 20) { foot.step(dt: frame, pointer: nil) }
+        check(abs(foot.surface(28) - lying) < 1.5, "and it fills back in")
+
+        let depth = foot.floor - foot.surface(28)
+        foot.resize(height: 260)
+        check(abs(foot.floor - foot.surface(28) - depth) < 1e-9, "a new slot leaves the bank as it was")
+        for _ in 0..<(60 * 5) { foot.step(dt: frame, pointer: nil) }
+        foot.resize(height: 152)
+        for _ in 0..<(60 * 5) { foot.step(dt: frame, pointer: nil) }
+        check(foot.falling.allSatisfy { $0.y <= foot.ear || $0.x <= foot.wall(at: $0.y) },
+              "and one taken away leaves nothing outside")
+        let still = IslandSnowFoot.still(width: 56, height: 206, ear: 17, corner: 20)
+        check(still.falling.isEmpty && still.surface(28) < still.floor - 3, "with less motion it only lies there")
     }
 
     static func main() {
@@ -87,6 +169,7 @@ enum IslandSnowTests {
             return
         }
         let frame = 1.0 / 60.0
+        foot()
 
         print("\nThe bank")
         check(IslandSnow.depth(openFor: 0) == IslandSnow.restDepth, "opens at the resting depth")

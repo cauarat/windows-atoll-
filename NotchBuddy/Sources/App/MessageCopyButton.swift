@@ -1,58 +1,10 @@
 import SwiftUI
 import AppKit
 
-/// Copy, on a message card: what the sender sent, on the clipboard, ready to
-/// paste anywhere — their words, their photo whole, their voice message and
-/// their PDF as files. Beside Open, and drawn the way Open is.
-///
-/// Absent when there is nothing to copy: a card whose service has not said
-/// what its file is has nothing to hand on.
-struct CopyMessageButton: View {
-    let message: InboxMessage
-
-    @ObservedObject private var copier = MessageCopier.shared
-
-    var body: some View {
-        let busy = copier.copyingID == message.id
-        let done = copier.copiedID == message.id
-        Button { copier.copy(message) } label: {
-            ZStack {
-                // Sized by the wider of its two faces, so the reply bar beside
-                // it does not twitch when "Copy" turns into "Copied".
-                copied.hidden()
-                Text("Copy").hidden()
-                if busy {
-                    ProgressView().controlSize(.mini)
-                } else if done {
-                    copied
-                } else {
-                    Text("Copy")
-                }
-            }
-            .font(.system(size: 12.5, weight: .medium))
-            .padding(.horizontal, 13).padding(.vertical, 7)
-            .background(Color.white.opacity(0.09))
-            .foregroundColor(Color(hex: "#F1F2F4"))
-            .clipShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(busy)
-        .help(L("Copy exactly what was sent, to paste anywhere"))
-    }
-
-    private var copied: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "checkmark")
-                .font(.system(size: 10, weight: .bold))
-            Text("Copied")
-        }
-    }
-}
-
 // MARK: - Putting it on the clipboard
 
-/// The one place a message goes onto the clipboard, and what the button
-/// shows meanwhile.
+/// The one place a message goes onto the clipboard, and what is said beside
+/// it meanwhile.
 ///
 /// Shared, so the pop-up and Home — which can show the same message — agree
 /// on whether it was just copied. Only the newest copy lands: a photo still
@@ -63,7 +15,7 @@ final class MessageCopier: ObservableObject {
 
     /// The message whose photo, audio or files are being fetched to be copied.
     @Published private(set) var copyingID: String?
-    /// The message just copied — the button says so for a moment.
+    /// The message just copied — the badge says so for a moment.
     @Published private(set) var copiedID: String?
     /// Why the last copy failed, for the card to say in the body's place the
     /// way it says a reply failed.
@@ -89,10 +41,10 @@ final class MessageCopier: ObservableObject {
         return nil
     }
 
-    /// What a click on the message itself does — its words, its photo, its
-    /// voice message: copy it, the same as Copy. Nil when there is nothing to
-    /// copy, and while the body is saying what went wrong (`problem`), which
-    /// is not the message.
+    /// What a click on the message's photo, voice message or files does: copy
+    /// it whole, ready to paste anywhere. Its words are not in it — they are
+    /// selectable. Nil when there is nothing to copy, and while the body is
+    /// saying what went wrong (`problem`), which is not the message.
     func clickToCopy(_ message: InboxMessage, unless problem: String?) -> (() -> Void)? {
         guard problem == nil, message.copyContent != nil else { return nil }
         return { [weak self] in self?.copy(message) }
@@ -191,8 +143,10 @@ final class MessageCopier: ObservableObject {
         switch source {
         case .ato:
             data = try await AtoClient.shared.voiceNoteData(audio)
-        case .mattermost, .whatsapp:
-            // Nothing else hands the card a voice message yet.
+        case .mattermost:
+            data = try await MattermostClient.shared.voiceNoteData(audio)
+        case .whatsapp:
+            // WhatsApp hands the card no voice message yet.
             throw CocoaError(.fileReadUnsupportedScheme)
         }
         let file = MessageCopy.localFile(
@@ -245,7 +199,7 @@ enum CopyStatus: Equatable {
 
 /// "✓ Copied", at the right of what was clicked — the words, the photo, the
 /// voice message — for a moment after a copy; a spinner while the photo or
-/// the audio is still coming. Copy beside Open says the same, further off.
+/// the audio is still coming.
 struct CopyStatusBadge: View {
     let status: CopyStatus
 
@@ -342,9 +296,10 @@ extension CopyStatusBadge {
 }
 
 extension View {
-    /// Clicking this copies the message — "clicou, copiou". The words
-    /// brighten under the pointer so the click has somewhere to land; Copy
-    /// beside Open turns to "Copied" to say it did.
+    /// Clicking this copies the message — "clicou, copiou". Used by the voice
+    /// message's labels and by the line that stands for files the card does
+    /// not draw; words are selectable text instead. It brightens under the
+    /// pointer so the click has somewhere to land.
     ///
     /// Does nothing when `action` is nil, so the same body draws the same
     /// for a message with nothing to copy.
@@ -354,17 +309,6 @@ extension View {
             modifier(CopiesOnClick(action: action))
         } else {
             self
-        }
-    }
-
-    /// Selectable text, unless a click on it copies the whole message
-    /// instead — a click cannot both start a selection and copy.
-    @ViewBuilder
-    func selectableUnless(_ copies: Bool) -> some View {
-        if copies {
-            self
-        } else {
-            textSelection(.enabled)
         }
     }
 }

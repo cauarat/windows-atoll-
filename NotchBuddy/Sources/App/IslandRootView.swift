@@ -8,6 +8,9 @@ import SwiftUI
 /// not in SwiftUI, to avoid interfering with SwiftUI hit-testing.
 struct IslandRootView: View {
     @EnvironmentObject var state: AppState
+    /// The island as a carry's still windows draw it (`IslandCarryTwin`): the
+    /// resting island alone, with nothing around it and no card in it.
+    let twin: Bool
 
     /// The island's animated size, owned here rather than in `IslandContainer`.
     ///
@@ -16,8 +19,16 @@ struct IslandRootView: View {
     /// move on exactly the same spring, or they trail the edge they are
     /// attached to. One `@State`, read by both, is what makes them read as one
     /// object rather than two things that happen to animate together.
-    @State private var islandBounds = CGSize(width: IslandConst.notchWidth,
-                                           height: IslandConst.notchHeight)
+    @State private var islandBounds: CGSize
+
+    /// `twin` is the size the island has as it is picked up. A twin that began
+    /// at the notch's and was corrected as it appeared had its Mochi spring in
+    /// from there, half outside the tab.
+    init(twin: CGSize? = nil) {
+        self.twin = twin != nil
+        _islandBounds = State(initialValue: twin ?? CGSize(width: IslandConst.notchWidth,
+                                                           height: IslandConst.notchHeight))
+    }
 
     var body: some View {
         // Where the placement puts the island, as an offset from the top centre
@@ -36,18 +47,20 @@ struct IslandRootView: View {
         ZStack(alignment: .top) {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            IslandEdgeRingView(state: state, islandSize: islandBounds)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .offset(x: dx, y: dy)
+            if !twin {
+                IslandEdgeRingView(state: state, islandSize: islandBounds)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .offset(x: dx, y: dy)
+            }
             IslandDockHandle(state: state, islandSize: islandBounds)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .offset(x: dx, y: dy)
-            IslandContainer(state: state, islandBounds: $islandBounds)
+            IslandContainer(state: state, islandBounds: $islandBounds, twin: twin)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .offset(x: dx, y: dy)
             // The "+" card, beside the tab: outside the island, like the ring,
             // and placed from the same layout the controller's click-through reads.
-            if state.tabPickerOpen, let slot = state.tabSlots.firstIndex(of: .add),
+            if !twin, state.tabPickerOpen, let slot = state.tabSlots.firstIndex(of: .add),
                let side = placement.anchor.dock?.side {
                 let size = IslandTabPickerView.size(state)
                 let within = placement.workInPanel.offsetBy(dx: -origin.x, dy: -origin.y)
@@ -79,6 +92,11 @@ struct IslandDockHandle: View {
         let placement = state.islandPlacement
         let shown = placement.form == .tab && !placement.isCarried
             && state.mode == .compact && state.isEnabled
+        // Back from a card it comes in with the tab's column, once the card
+        // has nearly folded; going it leaves at once.
+        let fade: Animation = shown
+            ? .easeOut(duration: IslandMotion.tabContentFadeIn).delay(IslandMotion.tabContentDelay)
+            : .easeOut(duration: 0.12)
         Canvas { ctx, _ in
             guard case let side? = placement.anchor.dock?.side else { return }
             let arc = IslandTabLayout.handle(height: islandSize.height, mirrored: side == .right)
@@ -93,7 +111,8 @@ struct IslandDockHandle: View {
                alignment: .topLeading)
         .frame(width: islandSize.width, height: islandSize.height, alignment: .topLeading)
         .opacity(shown ? 1 : 0)
-        .animation(.easeInOut(duration: 0.2), value: shown)
+        // Put down on another display it is simply there, as the copy was.
+        .animation(state.placementSnap ? nil : fade, value: shown)
         .allowsHitTesting(false)
     }
 }
@@ -109,6 +128,7 @@ struct IslandContainer: View {
     /// while the card is already up changes nothing on `AppState` to notice.
     @ObservedObject private var inbox = MessageInbox.shared
     @Binding var islandBounds: CGSize
+    var twin = false
     @State private var cornerRadius: CGFloat = IslandConst.roundedCorner
     // topRadius > 0 → convex expanded corners; < 0 → concave ear cutouts
     @State private var islandTopRadius: CGFloat = 0
@@ -120,6 +140,14 @@ struct IslandContainer: View {
     /// Read so a tab grows a slot the moment a timer starts or stops.
     @ObservedObject private var timer = FocusTimer.shared
     @State private var greetNotif: Bool = false
+    /// The size the card's contents keep while they fade out of a closing
+    /// island, so they are not laid out again at every size the fold passes
+    /// through — the shape cuts them down instead, as a lid closing would.
+    @State private var foldSize: CGSize?
+    @State private var foldGeneration = 0
+    /// A card is growing out of a docked tab, its contents scaled with it.
+    @State private var tabMorph = false
+    @State private var tabMorphGeneration = 0
 
     private let openSpring = IslandMotion.open
 
@@ -139,14 +167,16 @@ struct IslandContainer: View {
     }
 
     /// Springs the card to whatever its contents now need — files staged on
-    /// the reply, or a message that was let past its two lines.
+    /// the reply, a message that was let past its two lines, or a Jarvis card
+    /// that opened its text.
     ///
     /// Goes through `islandSize` rather than computing a height here, so the
     /// window frame and Mochi's placement cannot disagree with the card — the
     /// drift `.prompt` has four copies of.
     private func resizeForAttachments() {
         guard state.mode == .expanded,
-              state.view == .message || state.view == .overview || state.view == .direct else { return }
+              state.view == .message || state.view == .overview || state.view == .direct
+                || state.view.isJarvis else { return }
         let (_, h) = islandSize(mode: .expanded, view: state.view,
                                 progress: state.uploadProgress,
                                 nw: state.notchWidth, nh: state.notchHeight,
@@ -175,10 +205,13 @@ struct IslandContainer: View {
 
         // Square against the bezel it hugs, rounded everywhere else — the top
         // in the notch, the bottom, a side for a docked tab, none out in the open.
-        let square = state.islandPlacement.squareEdge
-
-        // Standing up as a docked tab, the bar's right-hand side goes under Mochi.
-        let resting = IslandRestingLayout(width: islandWidth, height: islandHeight)
+        // Picked up, it keeps the bezel it rested on, and lets go of it by as
+        // much as it has left it (`IslandPlacement.gap`).
+        let square = state.islandPlacement.bezel
+        let gap = square == nil ? IslandPlacement.loose : state.islandPlacement.gap
+        // A tab's floor is its body's, above the bottom shoulder. A card's is
+        // the card's, whatever is left of the shoulders it opened out of.
+        let snowRise = state.mode == .compact ? IslandTabLayout.earRadius * tabShoulder : 0
 
         // The characters are off. Two places keep theirs and so are not
         // counted here: the drop, where Mochi *is* the progress, and the
@@ -197,53 +230,78 @@ struct IslandContainer: View {
             && state.tabMochiSlot == nil
 
         return ZStack(alignment: .topLeading) {
+            // What a sent message lights: around the black, then on it, under
+            // everything else the island draws (`SendGlow`).
+            let outline = IslandShape(width: islandWidth, height: islandHeight,
+                                      cornerRadius: cornerRadius, topRadius: islandTopRadius,
+                                      square: square, shoulder: tabShoulder, ears: islandEars,
+                                      gap: gap)
+            SendGlowHalo(shape: outline, radius: state.mode == .expanded ? 17 : 8)
+            DragTourHalo(shape: outline)
+
             // Black island shape
-            IslandShape(width: islandWidth, height: islandHeight,
-                        cornerRadius: cornerRadius, topRadius: islandTopRadius,
-                        square: square, shoulder: tabShoulder, ears: islandEars)
-                .fill(Color.black)
+            outline.fill(Color.black)
+
+            SendGlowWash(width: islandWidth, height: islandHeight)
+                .clipShape(outline)
+            DragTourWash(width: islandWidth, height: islandHeight)
+                // Twice over: the ears only touch the body, and the hair
+                // between the two shows on white.
+                .mask { ZStack { outline.fill(); outline.fill(); outline.fill() } }
 
             // Snow on the floor, in season. Straight after the black and
             // before everything else, so every card, Mochi and the site draw
             // over it — and it takes no clicks.
-            // On a tab the floor is the body's bottom edge, above the shoulder.
-            // On a tab the floor sits above the bottom shoulder, which is the
-            // whole of its end; a bar's shoulders are at its sides, and its
-            // floor runs the whole width between them.
-            let snowLift = state.islandPlacement.form == .tab && state.mode == .compact
-                ? IslandTabLayout.shoulder * tabShoulder : 0
+            // A resting docked tab is the exception: its snow blows in from
+            // the bezel and gathers at its foot, the one place it would lie
+            // (`IslandSnowFootLayer`), and a card opened out of it has a
+            // floor like any other.
+            // In the hand a tab lies on no bezel, so nothing blows in from one:
+            // it keeps the bar's snow, which narrows with it.
+            let snowFoot = state.islandPlacement.form == .tab && state.mode != .expanded
+                && !state.islandPlacement.isCarried
             // Against the bottom bezel the floor runs out onto the ears, so
             // the snow reaches the edge of the screen as the black does: the
             // layer is an ear wider each side, and the clip is the island's
             // own shape, ears included, moved over by that ear.
-            let earReach = square == .bottom ? IslandTabLayout.bezelEar * islandEars : 0
-            IslandSnowLayer(state: state, width: islandWidth + 2 * earReach, height: islandHeight - snowLift,
-                            reach: earReach)
-                .clipShape(IslandShape(width: islandWidth, height: islandHeight,
-                                       cornerRadius: cornerRadius, topRadius: islandTopRadius,
-                                       square: square, shoulder: tabShoulder, ears: islandEars)
+            let earReach = square == .bottom && !snowFoot
+                ? IslandTabLayout.bezelEar * islandEars * (1 - gap / IslandPlacement.loose) : 0
+            IslandSnowLayer(state: state, width: islandWidth + 2 * earReach,
+                            reach: earReach, foot: snowFoot, twin: twin)
+                .modifier(IslandSnowFloor(y: islandHeight - snowRise))
+                .clipShape(outline
                             .offset(x: earReach))
                 .offset(x: -earReach)
                 .allowsHitTesting(false)
+            // On the bezel's bottom corner, and lowered by as much of the
+            // shoulder as the outline has lost, so the foot stays on its
+            // floor while the tab opens, folds or is carried off.
+            IslandSnowFootLayer(state: state, mirrored: square == .right, shown: snowFoot)
+                .frame(width: islandWidth, height: islandHeight,
+                       alignment: square == .right ? .bottomTrailing : .bottomLeading)
+                .offset(y: IslandTabLayout.earRadius * (1 - tabShoulder))
+                .clipShape(outline)
+                .allowsHitTesting(false)
 
-            // Content
-            if state.mode == .expanded {
+            // Content. A card that has just been closed stays a moment longer
+            // (`foldingCard`), fading at its own pace while the shape folds
+            // over it. Taken out with the mode, as it used to be, the card
+            // went blank on the first frame and left an empty black slab to
+            // shrink on its own — two events where there should be one.
+            let intoTab = state.islandPlacement.form == .tab
+            if !twin && (state.mode == .expanded || state.foldingCard) {
                 if greetingActive {
                     // Greeting canvas: fixed 640-wide, centered by offset so x=320 aligns with island center
                     GreetingCanvasView(state: state)
                         .frame(width: IslandConst.expandedWidth, height: 150)
                         .offset(x: (islandWidth - IslandConst.expandedWidth) / 2)
-                        .clipShape(IslandShape(width: islandWidth, height: islandHeight,
-                                              cornerRadius: cornerRadius, topRadius: islandTopRadius,
-                        square: square, shoulder: tabShoulder, ears: islandEars))
+                        .clipShape(outline)
                         .transition(.opacity)
                 } else if uploadActive {
                     ZStack(alignment: .topLeading) {
                         UploadCanvasView(state: state)
                             .frame(width: islandWidth, height: islandHeight)
-                            .clipShape(IslandShape(width: islandWidth, height: islandHeight,
-                                                  cornerRadius: cornerRadius, topRadius: islandTopRadius,
-                        square: square, shoulder: tabShoulder, ears: islandEars))
+                            .clipShape(outline)
                         // Header overlaid: canvas CARD_Y=42 aligns exactly with header bottom,
                         // matching normal view proportions (8pt top + 34pt header + card + 10pt bottom).
                         IslandHeader(state: state)
@@ -252,35 +310,56 @@ struct IslandContainer: View {
                     }
                     .transition(.opacity)
                 } else {
+                    let open = state.mode == .expanded
+                    let size = foldSize ?? CGSize(width: islandWidth, height: islandHeight - earOffset)
+                    let scalesWithCard = intoTab && (!open || tabMorph)
                     IslandContentView(state: state)
-                        .frame(width: islandWidth, height: islandHeight - earOffset)
+                        .frame(width: size.width, height: size.height)
+                        // Into a tab the card's contents shrink with it, as
+                        // a window does into the Dock, and grow with it on
+                        // the way out: always exactly as wide as the card, so
+                        // nothing is cut, nothing spills past its edge and
+                        // nothing arrives before the rest. Identity once open.
+                        .modifier(IslandFoldScale(width: islandWidth,
+                                                  full: scalesWithCard ? size.width : islandWidth))
+                        // Centred on a tab, which the card folds into from
+                        // all sides; held to the top in the notch, which it
+                        // folds up into.
+                        .frame(width: islandWidth, height: max(0, islandHeight - earOffset),
+                               alignment: intoTab ? .center : .top)
                         .offset(y: earOffset)
-                        .clipShape(IslandShape(width: islandWidth, height: islandHeight,
-                                              cornerRadius: cornerRadius, topRadius: islandTopRadius,
-                        square: square, shoulder: tabShoulder, ears: islandEars))
+                        .clipShape(outline)
+                        // Into the notch, which hides the end of the fold,
+                        // they fade as they always did.
+                        .opacity(open || intoTab ? 1 : 0)
+                        .animation(open ? (intoTab ? IslandMotion.tabOpen : IslandMotion.open)
+                                        : .easeOut(duration: IslandMotion.contentFadeOut),
+                                   value: open)
+                        .allowsHitTesting(open)
                         .transition(.opacity)
                 }
             }
 
             // Snow coming down, in season: over the cards and under Mochi and
             // the site. Faint, blended so it can only lighten, and no clicks.
-            IslandSnowfallLayer(state: state, width: islandWidth, height: islandHeight)
-                .clipShape(IslandShape(width: islandWidth, height: islandHeight,
-                                       cornerRadius: cornerRadius, topRadius: islandTopRadius,
-                        square: square, shoulder: tabShoulder, ears: islandEars))
+            IslandSnowfallLayer(state: state, width: islandWidth, height: islandHeight, foot: snowFoot)
+                .clipShape(outline)
                 .allowsHitTesting(false)
 
             // Single BotPlacement — always alive in the view tree so spring animations
             // fire from the current position (e.g. choose at 60,101) when canvas deactivates.
             // Hidden during upload canvas or greeting (both draw their own Mochi).
             BotPlacement(state: state, islandW: islandWidth, islandH: islandHeight,
-                         asleep: charactersOff || tabWearsOther || tabWithoutMochi)
+                         asleep: charactersOff || tabWearsOther || tabWithoutMochi, twin: twin)
                 // Keep idle animations inside the resting strip. Expanded views
                 // retain the panel's full height for particles and hands.
+                // In the hand a tab is its body alone, so he keeps to that.
                 .mask(alignment: .topLeading) {
+                    let over = state.islandPlacement.isCarried ? snowRise : 0
                     Rectangle().frame(width: islandWidth,
                                       height: state.mode == .expanded
-                                          ? IslandWindowController.panelHeight : islandHeight)
+                                          ? IslandWindowController.panelHeight : max(0, islandHeight - 2 * over))
+                        .offset(y: over)
                 }
                 .opacity(uploadActive || greetingActive || charactersOff || tabWearsOther
                          || tabWithoutMochi ? 0 : 1)
@@ -290,58 +369,39 @@ struct IslandContainer: View {
 
             // The site draws itself over the island: it is a web view, not a
             // card, and it wants the whole of the space.
-            if state.mode == .expanded && state.view == .web {
+            if !twin && state.mode == .expanded && state.view == .web {
                 NotchSiteView(state: state)
                     .frame(width: islandWidth, height: islandHeight)
-                    .clipShape(IslandShape(width: islandWidth, height: islandHeight,
-                                           cornerRadius: cornerRadius, topRadius: islandTopRadius,
-                        square: square, shoulder: tabShoulder, ears: islandEars))
+                    .clipShape(outline)
                     .transition(.opacity)
             }
 
-            CountdownBar(state: state, islandW: islandWidth)
+            if !twin { CountdownBar(state: state, islandW: islandWidth) }
 
             Group {
                 if state.mode == .compact {
                     // Docked, the bar stands up as a tab with a column of
                     // slots under Mochi — the cue, the characters, what is
                     // pinned, the "+" — and nothing of the bar's right-hand
-                    // side below applies.
-                    if state.islandPlacement.form == .tab {
-                        IslandTabContent(state: state, hydration: hydration)
-                            .transition(.opacity)
-                    } else
-                    // A running timer takes the right-hand slot from the mini
-                    // grid. Both sides of the compact bar are spoken for —
-                    // Mochi on the left, this on the right — and the middle is
-                    // the physical notch, where nothing can be drawn.
-                    if timer.isActive {
-                        CompactTimerBadge()
-                            .frame(maxWidth: resting.isVertical ? islandWidth - 4 : nil)
-                            .position(x: resting.isVertical ? resting.contentCenter.x : islandWidth - 44,
-                                      y: resting.isVertical ? resting.contentCenter.y : islandHeight / 2)
-                            .transition(.opacity)
-                    } else if hydration.enabled && hydration.awaiting {
-                        // A reminder nobody has answered yet: the glass waits
-                        // here until they do. Only then — the rest of the time
-                        // this side of the bar is the mini grid's, as before.
-                        CompactHydrationCue(level: hydration.level)
-                            .position(x: resting.contentCenter.x, y: resting.contentCenter.y)
-                            .transition(.opacity)
-                    } else if !state.hideCharacters {
-                        // Four little faces and nothing else, so with the
-                        // characters off this side of the bar simply goes
-                        // quiet. Mochi keeps the left.
-                        CompactMiniGrid(state: state)
-                            .scaleEffect(resting.miniGridScale)
-                            .position(x: resting.contentCenter.x, y: resting.contentCenter.y)
-                            .transition(.opacity)
-                    }
+                    // side applies.
+                    IslandCompactContent(state: state, hydration: hydration, timer: timer,
+                                         width: islandWidth, height: islandHeight, stand: intoTab ? 1 : 0)
+                        // Back from a card, a tab's column waits until the
+                        // card is most of the way to being a tab again: in at
+                        // once, its buttons sat on a wide black card.
+                        .transition(intoTab && state.foldingCard
+                            ? .asymmetric(
+                                insertion: AnyTransition.opacity.animation(
+                                    .easeOut(duration: IslandMotion.tabContentFadeIn)
+                                        .delay(IslandMotion.tabContentDelay)),
+                                removal: AnyTransition.opacity.animation(.easeOut(duration: 0.1)))
+                            : .opacity)
                 }
             }
             .animation(.easeInOut(duration: 0.25), value: state.mode == .compact)
         }
         .frame(width: islandWidth, height: islandHeight, alignment: .topLeading)
+        .coordinateSpace(.named(SendGlowSpace.island))
         .onChange(of: state.mode) { oldMode, newMode in
             let shrinking = modeOrder(newMode) < modeOrder(oldMode)
             let (w, h) = islandSize(mode: newMode, view: state.view,
@@ -359,9 +419,49 @@ struct IslandContainer: View {
             // Opening is left exactly as it was. Only the close is given the
             // distance, so folding a full screen away stops being the same
             // 0.22 s as a card giving back sixteen points.
-            let anim = shrinking
-                ? IslandMotion.shrink(travel: max(abs(w - islandWidth), abs(h - islandHeight)))
-                : openSpring
+            // Into a docked tab the fold is its own, slower spring: nothing
+            // hides the end of it the way the notch does.
+            let onTab = state.islandPlacement.form == .tab
+            // Carried, the size follows the carry's spring (`setMode`).
+            let anim = state.islandPlacement.isCarried
+                ? IslandMotion.carryMorph
+                : IslandMotion.modeChange(shrinking: shrinking,
+                                          travel: max(abs(w - islandWidth), abs(h - islandHeight)),
+                                          onTab: onTab)
+            // The closing card's contents keep the size they had while they
+            // go, and leave once they have: faded into the notch, shrunk with
+            // the card into a tab, which takes the whole spring to finish.
+            if !twin && shrinking && state.foldingCard {
+                foldSize = CGSize(width: islandWidth, height: max(0, islandHeight - earOffset))
+                foldGeneration += 1
+                let generation = foldGeneration
+                let hold = onTab ? IslandMotion.tabMorphDuration : IslandMotion.contentFadeOut + 0.06
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(hold))
+                    guard generation == foldGeneration else { return }
+                    foldSize = nil
+                    if state.mode != .expanded { state.foldingCard = false }
+                }
+            } else if newMode == .expanded {
+                foldGeneration += 1
+                foldSize = nil
+            }
+            // Out of a tab the contents grow with the card, the fold played
+            // forwards, for as long as the spring runs. Only then: a card
+            // that changes size while open lays its contents out afresh.
+            if newMode == .expanded && onTab && !state.islandPlacement.isCarried {
+                tabMorphGeneration += 1
+                let generation = tabMorphGeneration
+                tabMorph = true
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(IslandMotion.tabMorphDuration))
+                    guard generation == tabMorphGeneration else { return }
+                    tabMorph = false
+                }
+            } else {
+                tabMorphGeneration += 1
+                tabMorph = false
+            }
             withAnimation(anim) {
                 islandWidth      = w
                 islandHeight     = (newMode == .expanded && state.view == .prompt) ? chatPromptHeight : h
@@ -371,10 +471,10 @@ struct IslandContainer: View {
                 islandEars       = ears(mode: newMode)
             }
         }
-        // Picked up, the tab's shoulders fold back to the carried bar's
-        // corners; put down against a side, they grow in again.
+        // Picked up or put down, it may also have come out of hiding or lain
+        // down: one spring for all of it (`IslandMotion.carryMorph`).
         .onChange(of: state.islandPlacement.isCarried) { _, _ in
-            withAnimation(openSpring) {
+            withAnimation(IslandMotion.carryMorph) {
                 tabShoulder = shoulder(mode: state.mode)
                 islandEars  = ears(mode: state.mode)
             }
@@ -402,6 +502,7 @@ struct IslandContainer: View {
         // else here watches for that, which is why the sliders did nothing and a
         // moved island kept the previous screen's size.
         .onChange(of: state.screenGeometry) { _, _ in
+            if state.placementSnap { endFold() }
             let (w, h) = islandSize(mode: state.mode, view: state.view,
                                     progress: state.uploadProgress,
                                     nw: state.notchWidth, nh: state.notchHeight,
@@ -412,7 +513,8 @@ struct IslandContainer: View {
                                 bodyOverflow: state.messageBodyOverflow,
                                 form: state.islandPlacement.form,
                                 tabSlots: state.tabSlots.count)
-            withAnimation(openSpring) {
+            withAnimation(state.placementSnap ? nil
+                          : state.islandPlacement.isCarried ? IslandMotion.carryMorph : openSpring) {
                 islandWidth  = w
                 islandHeight = (state.mode == .expanded && state.view == .prompt)
                     ? chatPromptHeight : h
@@ -422,6 +524,7 @@ struct IslandContainer: View {
         // tab, or lies back down. Same spring, so it reads as one thing turning.
         .onChange(of: state.islandPlacement.form) { _, newForm in
             guard state.mode != .expanded else { return }
+            if state.placementSnap { endFold() }
             let (w, h) = islandSize(mode: state.mode, view: state.view,
                                     progress: state.uploadProgress,
                                     nw: state.notchWidth, nh: state.notchHeight,
@@ -429,7 +532,7 @@ struct IslandContainer: View {
                                     large: state.largeIslandSize,
                                     bodyOverflow: state.messageBodyOverflow,
                                     form: newForm, tabSlots: state.tabSlots.count)
-            withAnimation(openSpring) {
+            withAnimation(state.placementSnap ? nil : IslandMotion.carryMorph) {
                 islandWidth  = w
                 islandHeight = h
                 tabShoulder  = shoulder(mode: state.mode)
@@ -474,6 +577,24 @@ struct IslandContainer: View {
         }
     }
 
+    /// Ends a fold or a grow still running, at once: the island was put
+    /// down on another display, where it is the resting island and nothing
+    /// else (`AppState.placementSnap`).
+    private func endFold() {
+        foldGeneration += 1
+        foldSize = nil
+        tabMorphGeneration += 1
+        tabMorph = false
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) {
+            cornerRadius    = state.mode == .expanded ? IslandConst.expandedCorner : IslandConst.roundedCorner
+            islandTopRadius = 0
+            tabShoulder     = shoulder(mode: state.mode)
+            islandEars      = ears(mode: state.mode)
+        }
+    }
+
     /// The first frame's size and corners. A method, not the `onAppear`
     /// closure's body: Swift types a multi-statement closure as one expression,
     /// and Xcode 26's compiler gave up on this one in Release ("unable to
@@ -504,20 +625,105 @@ struct IslandContainer: View {
         switch m { case .hidden: return 0; case .compact: return 1; case .expanded: return 2 }
     }
 
-    /// The shoulders are the resting tab's alone: a carried island is the
-    /// rounded bar in the hand, and the strip and the card are what they were.
+    /// The shoulders are the tab's alone: the strip and the card are what they
+    /// were. In the hand it keeps their room, so that its body is the size it
+    /// will be once it is docked, and shows none of them (`IslandShape.gap`).
     private func shoulder(mode: IslandMode) -> CGFloat {
-        mode == .compact && state.islandPlacement.form == .tab && !state.islandPlacement.isCarried ? 1 : 0
+        mode == .compact && state.islandPlacement.form == .tab ? 1 : 0
     }
 
     /// The ears are a bar's or a card's whenever it rests against a bezel —
-    /// the top, the bottom, a side, the notch itself — and not in the hand,
-    /// where it is the rounded bar, nor hidden, where the strip has no room
-    /// for them. The tab has its shoulders instead.
+    /// the top, the bottom, a side, the notch itself — and not hidden, where
+    /// the strip has no room for them. The tab has its shoulders instead. Out
+    /// in the open there is no bezel to draw them on, and in the hand they go
+    /// as the island leaves it (`IslandShape.gap`).
     private func ears(mode: IslandMode) -> CGFloat {
-        guard mode != .hidden, !state.islandPlacement.isCarried,
-              state.islandPlacement.squareEdge != nil, shoulder(mode: mode) == 0 else { return 0 }
-        return 1
+        mode != .hidden && shoulder(mode: mode) == 0 ? 1 : 0
+    }
+}
+
+// MARK: - What the resting island holds
+
+/// The bar's right-hand side, or the docked tab's column under Mochi, laid out
+/// from the island as it is at this very frame.
+///
+/// They used to be laid out from the size the island was going to have, and to
+/// cross-fade: over a side strip the column stood at full height across a bar
+/// that had not stood up yet, and the bar's characters hung in the air where its
+/// end had been. The bar's go before it is a third of the way up, and the
+/// column comes once there is a tab to hold it.
+private struct IslandCompactContent: View, Animatable {
+    @ObservedObject var state: AppState
+    @ObservedObject var hydration: HydrationStore
+    @ObservedObject var timer: FocusTimer
+    var width: CGFloat
+    var height: CGFloat
+    /// 0 lying down as the bar, 1 stood up as the tab.
+    var stand: CGFloat
+
+    nonisolated var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { .init(.init(width, height), stand) }
+        set {
+            width  = newValue.first.first
+            height = newValue.first.second
+            stand  = newValue.second
+        }
+    }
+
+    var body: some View {
+        let bar = 1 - IslandMotion.smooth(0, 0.3, stand)
+        let column = IslandMotion.smooth(0.72, 1, stand)
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if bar > 0 {
+                barSide(shift: 10 * (1 - bar), scale: 0.6 + 0.4 * bar)
+                    .opacity(bar)
+                    .transition(.identity)
+            }
+            if column > 0 {
+                let size = IslandTabLayout.size(slots: state.tabSlots.count)
+                // In the middle of what is becoming the tab, and exactly the
+                // tab's own place once it is one.
+                IslandTabContent(state: state, hydration: hydration)
+                    .scaleEffect(0.6 + 0.4 * column)
+                    .opacity(column)
+                    .position(x: size.width / 2 + (width - size.width) / 2 * (1 - column),
+                              y: size.height / 2 + (height - size.height) / 2 * (1 - column))
+                    .transition(.identity)
+            }
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private func barSide(shift: CGFloat, scale: CGFloat) -> some View {
+        let resting = IslandRestingLayout(width: width, height: height)
+        // A running timer takes the right-hand slot from the mini
+        // grid. Both sides of the compact bar are spoken for —
+        // Mochi on the left, this on the right — and the middle is
+        // the physical notch, where nothing can be drawn.
+        if timer.isActive {
+            CompactTimerBadge()
+                .scaleEffect(scale)
+                .position(x: width - 44 + shift, y: height / 2)
+                .transition(.opacity)
+        } else if hydration.enabled && hydration.awaiting {
+            // A reminder nobody has answered yet: the glass waits
+            // here until they do. Only then — the rest of the time
+            // this side of the bar is the mini grid's, as before.
+            CompactHydrationCue(level: hydration.level)
+                .scaleEffect(scale)
+                .position(x: width - 40 + shift, y: height / 2)
+                .transition(.opacity)
+        } else if !state.hideCharacters {
+            // Four little faces and nothing else, so with the
+            // characters off this side of the bar simply goes
+            // quiet. Mochi keeps the left.
+            CompactMiniGrid(state: state)
+                .scaleEffect(resting.miniGridScale * scale)
+                .position(x: width - 40 + shift, y: height / 2)
+                .transition(.opacity)
+        }
     }
 }
 
@@ -547,64 +753,80 @@ struct IslandShape: Shape {
     /// corners on the bezel, flow the black into the edge
     /// (`IslandTabLayout.earsPath`, the prototype's own ears).
     var ears: CGFloat = 0
+    /// How far the island is off that bezel. The ears and the shoulders draw
+    /// in as it leaves the edge and its corners there round, all of it over the
+    /// first `IslandPlacement.loose`: they exist only where they touch it.
+    var gap: CGFloat = 0
 
-    var animatableData: AnimatablePair<AnimatablePair<AnimatablePair<AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat>, CGFloat>, CGFloat>, CGFloat> {
-        get { .init(.init(.init(.init(.init(width, height), cornerRadius), topRadius), shoulder), ears) }
+    var animatableData: AnimatablePair<AnimatablePair<AnimatablePair<AnimatablePair<AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat>, CGFloat>, CGFloat>, CGFloat>, CGFloat> {
+        get { .init(.init(.init(.init(.init(.init(width, height), cornerRadius), topRadius), shoulder), ears), gap) }
         set {
-            width        = newValue.first.first.first.first.first
-            height       = newValue.first.first.first.first.second
-            cornerRadius = newValue.first.first.first.second
-            topRadius    = newValue.first.first.second
-            shoulder     = newValue.first.second
-            ears         = newValue.second
+            width        = newValue.first.first.first.first.first.first
+            height       = newValue.first.first.first.first.first.second
+            cornerRadius = newValue.first.first.first.first.second
+            topRadius    = newValue.first.first.first.second
+            shoulder     = newValue.first.first.second
+            ears         = newValue.first.second
+            gap          = newValue.second
         }
     }
 
     func path(in rect: CGRect) -> Path {
-        let cr = max(0, cornerRadius)
+        let s = min(1, max(0, shoulder))
+        // A tab's corners are its own.
+        let cr = max(0, cornerRadius + (IslandTabLayout.cornerRadius - cornerRadius) * s)
         var p  = Path()
+
+        // Leaving its bezel, the ears draw in first and then the corners round.
+        let touch = 1 - IslandMotion.smooth(0, IslandPlacement.loose, abs(gap))
+        let flare = max(0, 2 * touch - 1), round = 1 - min(1, 2 * touch)
+        // What a tab's shoulders leave of its height, above and below its body.
+        let inset = IslandTabLayout.earRadius * s
 
         // The docked tab, OpenBot's dock: shoulders part-way grown are the
         // ear scaled and the corner between the rectangle's and the tab's.
-        if shoulder > 0.001, let side = square, side == .left || side == .right {
-            let s = min(1, shoulder)
+        if s * flare > 0.001, let side = square, side == .left || side == .right {
+            let ear = inset * flare
             return Path(IslandTabLayout.outlinePath(
-                width: width, height: height, mirrored: side == .right,
-                ear: IslandTabLayout.earRadius * s,
-                corner: cr + (IslandTabLayout.cornerRadius - cr) * s))
+                width: width, height: height - 2 * (inset - ear), mirrored: side == .right,
+                ear: ear, corner: cr)).offsetBy(dx: 0, dy: inset - ear)
         }
 
         // Against any other bezel the island keeps its whole rectangle, drawn
         // below as it always was, and grows two ears outside it where its
         // corners meet the edge.
-        if ears > 0.001, let bezel = square {
+        if ears * flare > 0.001, let bezel = square {
             p.addPath(Path(IslandTabLayout.earsPath(width: width, height: height, bezel: bezel,
-                                                    ear: IslandTabLayout.bezelEar * min(1, ears))))
+                                                    ear: IslandTabLayout.bezelEar * min(1, ears) * flare)))
         }
 
-        if square != .top {
-            // Every corner rounded but the two on the bezel.
+        if square != .top || round > 0.001 || s > 0.001 {
+            // Every corner rounded but the two on the bezel, which round too
+            // as the island is lifted off it. A tab off its bezel is the body
+            // between its shoulders.
+            let height = max(0, self.height - 2 * inset)
             let r = min(cr, width / 2, height / 2)
-            let tl: CGFloat = square == .bottom || square == .right ? r : 0
-            let tr: CGFloat = square == .bottom || square == .left ? r : 0
-            let br: CGFloat = square == .top || square == .left ? r : 0
-            let bl: CGFloat = square == .top || square == .right ? r : 0
-            let round: (CGFloat, CGFloat, CGFloat, CGFloat) = square == nil ? (r, r, r, r) : (tl, tr, br, bl)
-            p.move(to: CGPoint(x: round.0, y: 0))
-            p.addLine(to: CGPoint(x: width - round.1, y: 0))
-            p.addArc(center: CGPoint(x: width - round.1, y: round.1), radius: round.1,
+            let b = r * round
+            let tl: CGFloat = square == .bottom || square == .right ? r : b
+            let tr: CGFloat = square == .bottom || square == .left ? r : b
+            let br: CGFloat = square == .top || square == .left ? r : b
+            let bl: CGFloat = square == .top || square == .right ? r : b
+            let c: (CGFloat, CGFloat, CGFloat, CGFloat) = square == nil ? (r, r, r, r) : (tl, tr, br, bl)
+            p.move(to: CGPoint(x: c.0, y: 0))
+            p.addLine(to: CGPoint(x: width - c.1, y: 0))
+            p.addArc(center: CGPoint(x: width - c.1, y: c.1), radius: c.1,
                      startAngle: .degrees(270), endAngle: .degrees(0), clockwise: false)
-            p.addLine(to: CGPoint(x: width, y: height - round.2))
-            p.addArc(center: CGPoint(x: width - round.2, y: height - round.2), radius: round.2,
+            p.addLine(to: CGPoint(x: width, y: height - c.2))
+            p.addArc(center: CGPoint(x: width - c.2, y: height - c.2), radius: c.2,
                      startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
-            p.addLine(to: CGPoint(x: round.3, y: height))
-            p.addArc(center: CGPoint(x: round.3, y: height - round.3), radius: round.3,
+            p.addLine(to: CGPoint(x: c.3, y: height))
+            p.addArc(center: CGPoint(x: c.3, y: height - c.3), radius: c.3,
                      startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
-            p.addLine(to: CGPoint(x: 0, y: round.0))
-            p.addArc(center: CGPoint(x: round.0, y: round.0), radius: round.0,
+            p.addLine(to: CGPoint(x: 0, y: c.0))
+            p.addArc(center: CGPoint(x: c.0, y: c.0), radius: c.0,
                      startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
             p.closeSubpath()
-            return p
+            return inset > 0 ? p.offsetBy(dx: 0, dy: inset) : p
         }
 
         if topRadius >= 0 {
@@ -671,6 +893,11 @@ struct BotPlacement: View {
     /// Faded out *and* stopped. A canvas behind an opacity of zero still
     /// costs a frame every 16 ms, and the island promises not to.
     var asleep: Bool = false
+    var twin: Bool = false
+
+    /// In the hand, or put down so lately that it is still settling.
+    @State private var inHand = false
+    @State private var handGeneration = 0
 
     var body: some View {
         let (cx, slotCy, diameter, opacity) = botPosition(mode: state.mode, view: state.view, islandW: islandW, islandH: islandH, uploadProgress: state.uploadProgress, hasNotch: state.drawsInNotch, home: state.homeContent, player: state.homeShowsPlayer, tabMochiSlot: state.tabMochiSlot)
@@ -679,8 +906,14 @@ struct BotPlacement: View {
         let cy = state.tabMochiDragY ?? slotCy
         // …and he rides it without a spring, which at 0.5 s would leave him
         // half a column behind the hand.
-        let settling: Animation? = state.tabDrag == nil
-            ? .spring(response: 0.5, dampingFraction: 0.72) : nil
+        // On a docked tab he goes with the card on its spring, out and back,
+        // rather than bouncing in on his own after it.
+        // In the hand, and as it is put down, he goes with the island: on a
+        // spring of his own he was outside the shape for half of every change.
+        let settling: Animation? = state.tabDrag == nil && !state.placementSnap
+            ? (inHand || state.islandPlacement.isCarried ? IslandMotion.carryMorph
+               : state.islandPlacement.form == .tab ? IslandMotion.tabClose
+               : .spring(response: 0.5, dampingFraction: 0.72)) : nil
         let canvasSize = diameter / 0.6
         let overhang: CGFloat = 40
         let isUploading = state.view == .uploading
@@ -727,7 +960,7 @@ struct BotPlacement: View {
                 }
                 .transition(.scale(scale: 0.01, anchor: .center).combined(with: .opacity))
             } else {
-                BotCanvasView(state: state, particleOverhang: overhang, asleep: asleep)
+                BotCanvasView(state: state, particleOverhang: overhang, asleep: asleep, seat: twin ? .twin : .island)
                     .frame(width: canvasSize, height: canvasSize + overhang)
                     .opacity(state.isDraggingBot ? 0 : opacity)
                     .position(x: cx, y: cy - overhang / 2)
@@ -740,6 +973,19 @@ struct BotPlacement: View {
         // Branch switch (uploading ↔ normal) animates with a fast spring: uploading dot
         // scales out at bar-end while normal bot scales in at choose position.
         .animation(.spring(response: 0.36, dampingFraction: 0.72), value: isUploading)
+        .onChange(of: state.islandPlacement.isCarried, initial: true) { _, carried in
+            handGeneration += 1
+            guard !carried else {
+                inHand = true
+                return
+            }
+            guard inHand else { return }
+            let generation = handGeneration
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(IslandMotion.tabMorphDuration))
+                if generation == handGeneration { inHand = false }
+            }
+        }
         // Slap, drag, and hover are handled by the AppKit NSEvent monitor in
         // IslandWindowController — not SwiftUI gestures — so this is safe.
         .allowsHitTesting(false)
@@ -872,7 +1118,11 @@ struct CountdownBar: View {
               let until = state.holdingUntil else {
             return 0
         }
-        let total = state.autoCloseInterval + IslandMotion.openResponse
+        var hold = state.autoCloseInterval
+        #if !APPSTORE
+        if state.view == .jarvis { hold = JarvisStore.shared.holdSeconds }
+        #endif
+        let total = hold + IslandMotion.openResponse
         let window = min(10.0, total * 0.6)
         let remaining = until.timeIntervalSince(.now)
         if remaining <= 0 {
@@ -889,6 +1139,28 @@ struct CountdownBar: View {
 
 struct IslandContentView: View {
     @ObservedObject var state: AppState
+
+    /// The cards this opening has shown, and so the ones kept built.
+    ///
+    /// It used to be every `IslandView` at once, hidden with `opacity(0)`. All
+    /// of them were made the moment the island opened, inside the frame that
+    /// starts the spring, and laid out again on every frame of it: the player,
+    /// the agenda, the composer, behind a hydration card nobody could see. On a
+    /// hover that was most of the opening's frames dropped. Now a card is made
+    /// when it is first asked for, and stays for the rest of the opening, so
+    /// going back to one keeps what it held and fades the way it always did.
+    /// Closing removes this view, and the set with it.
+    @State private var built: Set<IslandView> = []
+
+    /// What `ForEach` draws: the set, the card on screen (in the same pass it
+    /// is asked for, rather than a frame later), and the question while one
+    /// waits, whose `onDisappear` hands it back to the terminal on close.
+    private var shown: [IslandView] {
+        IslandView.allCases.filter {
+            $0 == state.view || built.contains($0)
+                || ($0 == .question && state.pendingQuestion != nil)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -908,7 +1180,7 @@ struct IslandContentView: View {
                 .animation(.easeInOut(duration: 0.2), value: headerHidden)
 
             ZStack {
-                ForEach(IslandView.allCases, id: \.self) { v in
+                ForEach(shown, id: \.self) { v in
                     let active = state.view == v
                     // Views that fill available height instead of the fixed 98pt content frame:
                     // chat (prompt) is always flexible; mail is flexible only when active so
@@ -936,6 +1208,7 @@ struct IslandContentView: View {
                         || v == .prompt || v == .timer
                         || ((v == .mail || v == .messages || v == .compose || v == .hydration) && active)
                         || (v.isAgenda && active)
+                        || (v.isJarvis && active && state.messageBodyOverflow > 0)
                         || (v == .overview && state.homeContent == .timer)
                         || (v == .overview && state.homeShowsPlayer)
                         || replyHasFiles
@@ -951,11 +1224,20 @@ struct IslandContentView: View {
                         .scaleEffect(active ? 1 : 0.97)
                         .allowsHitTesting(active)
                         .animation(anim, value: state.view)
+                        // A card made for the first time arrives already
+                        // active, so the modifiers above have nothing to
+                        // animate from. This is the same entrance, on insertion.
+                        .transition(.asymmetric(
+                            insertion: AnyTransition.opacity
+                                .combined(with: .scale(scale: 0.97))
+                                .animation(.spring(response: 0.4, dampingFraction: 0.8).delay(0.16)),
+                            removal: .identity))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, 10)
         }
+        .onChange(of: state.view, initial: true) { _, v in built.insert(v) }
         .padding(.top, 8)
         .padding(.bottom, 10)
         .foregroundColor(Color(hex: "#F5F6F8"))
@@ -1184,5 +1466,31 @@ extension Color {
         let g = Double((val >> 8)  & 0xFF) / 255
         let b = Double( val        & 0xFF) / 255
         self.init(red: r, green: g, blue: b)
+    }
+}
+
+/// A closing card's contents, shrunk with the card as it folds into a docked
+/// tab: scaled to the card's animated width, so they are always exactly as
+/// wide as the card and the shape never cuts them, and faded only over the
+/// last stretch, where they are too small to read anyway.
+///
+/// Animatable on the width, so it follows the fold frame by frame on the
+/// same spring rather than being told only where it ends.
+struct IslandFoldScale: ViewModifier, Animatable {
+    var width: CGFloat
+    let full: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { width }
+        set { width = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let s = full > 0 ? min(1, max(0, width / full)) : 1
+        // 1 down to half size, gone by an eighth: smoothstep between.
+        let t = min(1, max(0, (s - 0.12) / 0.38))
+        content
+            .scaleEffect(s)
+            .opacity(t * t * (3 - 2 * t))
     }
 }

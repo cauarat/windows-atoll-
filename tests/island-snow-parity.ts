@@ -10,7 +10,7 @@
 
 import { readFileSync } from "node:fs";
 import {
-  SnowField, snowVisible, SNOW, snowDepth, snowFalling, snowFallVisibility,
+  SnowField, SnowFoot, snowVisible, SNOW, snowDepth, snowFalling, snowFallVisibility,
 } from "../windows/src/island/snow.ts";
 
 let failures = 0;
@@ -24,6 +24,18 @@ function sample(name: string, snow: SnowField, width: number): [string, number[]
   const [first, last] = snowVisible(width);
   for (let i = first; i <= last; i += 4) values.push(snow.height(i));
   for (const f of snow.flakes) values.push(f.x, f.y, f.vx, f.vy, f.life, f.size);
+  return [name, values];
+}
+
+function sampleFoot(name: string, foot: SnowFoot): [string, number[]] {
+  const values = [foot.time, foot.met, foot.landed, foot.falling.length,
+    foot.resting.length, foot.bank.flakes.length];
+  for (let x = 0; x <= 56; x += 4) values.push(foot.surface(x), foot.bed(x));
+  for (const f of foot.falling) {
+    values.push(f.x, f.y, f.vx, f.vy, f.radius, f.turn, f.spent ?? -1, f.kind, foot.alpha(f));
+  }
+  for (const q of foot.resting) values.push(q.x, q.left);
+  for (const f of foot.bank.flakes) values.push(f.x, f.y);
   return [name, values];
 }
 
@@ -61,6 +73,20 @@ function script(): [string, number[]][] {
     }
   }
   lines.push(["falling", falling]);
+
+  const foot = new SnowFoot(56, 206, 17, 20);
+  lines.push(sampleFoot("foot", foot));
+  for (let i = 0; i < 60 * 12; i++) foot.step(frame, null);
+  lines.push(sampleFoot("foot-falling", foot));
+  for (let i = 0; i < 23; i++) foot.step(frame, { x: 50 - 2 * i, above: 4 });
+  lines.push(sampleFoot("foot-ploughed", foot));
+  foot.resize(260);
+  for (let i = 0; i < 30 * 6; i++) foot.step(1 / 30, null);
+  lines.push(sampleFoot("foot-taller", foot));
+  foot.resize(152);
+  for (let i = 0; i < 60 * 4; i++) foot.step(frame, null);
+  lines.push(sampleFoot("foot-shorter", foot));
+  lines.push(sampleFoot("foot-still", SnowFoot.still(56, 206, 17, 20)));
   return lines;
 }
 
@@ -87,6 +113,8 @@ for (const [i, [name, ...numbers]] of swift.entries()) {
 // nothing about the flakes.
 const swept = mine.find(([name]) => name === "swept")!;
 check(swept[1][3] > 0, `the sweep threw flakes (${swept[1][3]} in the air)`);
+const falling = mine.find(([name]) => name === "foot-falling")!;
+check(falling[1][1] > 0 && falling[1][2] > 0, `the foot met its side and landed (${falling[1][1]}, ${falling[1][2]})`);
 check(Math.abs(snowDepth(0) - SNOW.restDepth) < 1e-12, "the bank opens at the resting depth");
 
 console.log("");

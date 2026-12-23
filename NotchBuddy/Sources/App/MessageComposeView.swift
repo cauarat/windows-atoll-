@@ -15,8 +15,11 @@ import SwiftUI
 struct MessageComposeView: View {
     @ObservedObject var state: AppState
     @ObservedObject private var composer = MessageComposer.shared
+    @ObservedObject private var glow = SendGlow.shared
 
     @State private var text = ""
+    /// Who a message just went to: the card folds with them still on it.
+    @State private var leaving: ComposeRecipient?
     @FocusState private var focus: Field?
 
     private enum Field { case search, message }
@@ -33,7 +36,7 @@ struct MessageComposeView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 header
-                if let person = composer.recipient {
+                if let person = composer.recipient ?? leaving {
                     writing(to: person)
                 } else {
                     picking
@@ -51,6 +54,7 @@ struct MessageComposeView: View {
         // with this one, and must not let go of a hold that is not its own.
         .onChange(of: isOpen, initial: true) { was, open in
             if open {
+                leaving = nil
                 takeKeyboard()
                 draftChanged()
             } else if was {
@@ -69,7 +73,10 @@ struct MessageComposeView: View {
             guard isOpen else { return }
             state.isReplying = field != nil
         }
-        .onChange(of: text) { _, _ in draftChanged() }
+        .onChange(of: text) { _, words in
+            draftChanged()
+            if let id = composer.recipient?.id { glow.typed(id, words) }
+        }
         .onChange(of: composer.query) { _, _ in draftChanged() }
     }
 
@@ -196,6 +203,7 @@ struct MessageComposeView: View {
                 Spacer(minLength: 0)
             }
             .padding(.top, 2)
+            .modifier(SendGlowInk())
 
             if let problem = composer.sendProblem {
                 // What went wrong, where the eye already is. The sentence
@@ -205,6 +213,7 @@ struct MessageComposeView: View {
                     .foregroundColor(Color(hex: "#FF8D97"))
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
+                    .modifier(SendGlowReason(key: person.id))
             }
 
             Spacer(minLength: 0)
@@ -222,16 +231,10 @@ struct MessageComposeView: View {
                     .font(.system(size: 12))
                     .lineLimit(1...5)
                     .focused($focus, equals: .message)
-                    .disabled(composer.isSending)
+                    .disabled(composer.isSending || glow.isClosing(person.id))
                     .onSubmit(send)
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Color(hex: "#0B0C0E"))
-                }
-                .buttonStyle(SendButtonStyle())
-                .disabled(!canSend || composer.isSending)
-                .opacity(composer.isSending ? 0.4 : 1)
+                    .modifier(SendGlowField(key: person.id))
+                SendArrowButton(key: person.id, sending: composer.isSending, canSend: canSend, action: send)
             }
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Color.white.opacity(focus == .message ? 0.12 : 0.07))
@@ -265,13 +268,24 @@ struct MessageComposeView: View {
     private func send() {
         let body = text.trimmed
         let attachments = state.replyAttachments
-        guard !body.isEmpty || !attachments.isEmpty, !composer.isSending else { return }
+        guard !body.isEmpty || !attachments.isEmpty, !composer.isSending,
+              let person = composer.recipient, !glow.isClosing(person.id) else { return }
+        glow.begin(person.id, closes: true)
         Task { @MainActor in
-            guard await composer.send(text: body, attachments: attachments.map(\.url)) else { return }
-            text = ""
-            ReplyAttachmentStore.clear(state: state)
+            guard await composer.send(text: body, attachments: attachments.map(\.url)) else {
+                glow.failed(person.id, to: person.name)
+                // Back in the field, so Return tries again.
+                if isOpen { DispatchQueue.main.async { focus = .message } }
+                return
+            }
+            glow.sent(person.id, to: person.name, closes: true)
             SoundEngine.shared.play("finish")
+            // The words stay on the card until it has gone, with the card.
+            guard await glow.held(person.id), state.view == .compose else { return }
+            leaving = person
+            ReplyAttachmentStore.clear(state: state)
             leave()
+            glow.release()
             NotificationCenter.default.post(name: .islandCollapse, object: nil)
         }
     }
@@ -302,7 +316,9 @@ struct MessageComposeView: View {
     /// The card went away, by its X, Escape, the timer or another view.
     private func closed() {
         leave()
-        text = ""
+        // Folding on a message that went: its words shrink with the card, and
+        // the card is gone by the time it could be opened on them again.
+        if leaving == nil { text = "" }
         composer.cancel()
         ReplyAttachmentStore.clear(state: state)
     }
@@ -387,9 +403,11 @@ struct ComposeAvatar: View {
 ///
 /// Where somebody on the ring's Mattermost or Ato fan leads, and the list's
 /// pick for those two (`ComposeRules.writesOnCard`). The rows are
-/// `MessageView`'s, with its values: who at the top, the body, the reply bar
-/// with Open beside it, Mochi in the gutter — so a message going out reads as
-/// the same card as one coming in. The difference is the body: here it is
+/// `MessageView`'s, and the same views: who at the top, whose name opens the
+/// conversation (`MessageOriginButton`), the body, the bar with its paper plane
+/// and emoji (`MessageBar`), Mochi in the gutter — so a message going out reads
+/// as the same card as one coming in, for every service that has it. The
+/// difference is the body: here it is
 /// the words being written, in an editor that grows the card a line at a time
 /// the way a long message does (`AppState.draftOverflow`), up to the same cap,
 /// and scrolls past it with a bar that stays on screen.
@@ -399,15 +417,21 @@ struct ComposeAvatar: View {
 struct DirectMessageView: View {
     @ObservedObject var state: AppState
     @ObservedObject private var composer = MessageComposer.shared
-    @ObservedObject private var recorder = VoiceRecorder.shared
+    @ObservedObject private var glow = SendGlow.shared
 
     @State private var text = ""
+    /// Whether the editor has the cursor.
     @State private var focused = false
+    /// The emoji's search, when that has it instead.
+    @FocusState private var field: ReplyFocus?
+    @State private var pen = DraftPen()
     /// Counts up each time the cursor should go into the editor.
     @State private var focusToken = 0
     /// Who the draft was started for, so somebody else picked on the ring
     /// while the card is up gets a clean one.
     @State private var draftFor: String?
+    /// Who a message just went to: the card folds with them still on it.
+    @State private var leaving: ComposeRecipient?
 
     /// The island builds every view at once: this one is only "open" while it
     /// is the view on screen.
@@ -417,7 +441,7 @@ struct DirectMessageView: View {
     /// while it is the view, so a second microphone and a second editor are
     /// not listening behind whatever else is on screen.
     private var person: ComposeRecipient? {
-        guard state.view == .direct, let person = composer.recipient,
+        guard state.view == .direct, let person = composer.recipient ?? leaving,
               ComposeRules.writesOnCard(person.source) else { return nil }
         return person
     }
@@ -428,17 +452,18 @@ struct DirectMessageView: View {
 
             if let person {
                 VStack(alignment: .leading, spacing: 6) {
-                    whoRow(person)
+                    whoRow(person).modifier(SendGlowInk())
                     editor(person)
                     // Only present once something is staged, as on the card a
                     // reply is written on.
                     if !state.replyAttachments.isEmpty {
                         ReplyAttachmentsRow(state: state)
                     }
-                    barRow(person)
+                    bar(person)
                 }
                 .padding(.leading, IslandConst.lead(116, flush: 16, hidden: state.hideCharacters))
                 .padding(.trailing, 16)
+                .padding(.vertical, IslandView.replyCardMargin(canReply: true))
             }
         }
         .contentShape(Rectangle())   // taps must not fall through to the desktop
@@ -454,26 +479,17 @@ struct DirectMessageView: View {
             if isOpen { opened() }
         }
         .onChange(of: text) { _, words in
-            if isOpen { state.noteDraft(words) }
+            if isOpen { state.noteDraft(words, choosing: state.replyEmojisOpen) }
+            if let id = composer.recipient?.id { glow.typed(id, words) }
         }
+        .onChange(of: field) { _, _ in noteCursor() }
     }
 
     // MARK: Rows
 
     private func whoRow(_ person: ComposeRecipient) -> some View {
         HStack(spacing: 7) {
-            Circle()
-                .fill(Color(hex: person.source.accentHex))
-                .frame(width: 8, height: 8)
-            Text(verbatim: person.name)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(Color(hex: "#F5F6F8"))
-                .lineLimit(1)
-            // The incoming card's own words for a direct conversation.
-            Text(verbatim: "\(person.source.displayName) · direct")
-                .font(.system(size: 12))
-                .foregroundColor(Color(hex: "#8E939C"))
-                .lineLimit(1)
+            MessageOriginButton(person: person) { openConversation(person) }
             Spacer(minLength: 6)
             // Where the incoming card says when: here, who they are on the
             // service — or, after a send that did not go, why. What was typed
@@ -485,6 +501,7 @@ struct DirectMessageView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(problem)
+                    .modifier(SendGlowReason(key: person.id))
             } else if !person.detail.isEmpty {
                 Text(verbatim: person.detail)
                     .font(.system(size: 11))
@@ -500,7 +517,8 @@ struct DirectMessageView: View {
     /// granted the overflow before its cap — past which the editor scrolls.
     private func editor(_ person: ComposeRecipient) -> some View {
         DraftEditor(text: $text,
-                    isEditable: !composer.isSending,
+                    pen: pen,
+                    isEditable: !composer.isSending && !glow.isClosing(person.id),
                     isActive: isOpen,
                     focusToken: focusToken,
                     onSubmit: send,
@@ -517,78 +535,34 @@ struct DirectMessageView: View {
                         .allowsHitTesting(false)
                 }
             }
+            // The height left over goes under the words, as it does on the
+            // card a message arrives on, so the bar is in the same place.
+            .frame(maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func barRow(_ person: ComposeRecipient) -> some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                // Nothing for a source that cannot carry a file: a button that
-                // always fails is worse than no button.
-                if person.source.supportsAttachments {
-                    AttachButton(state: state)
-                }
-
-                // The field moved up into the body, so the bar says how the
-                // body is sent — and steps aside for the recorder, as the
-                // field does on the incoming card.
-                if recorder.isRecording {
-                    RecordingStrip(state: state)
-                } else {
-                    Group {
-                        if composer.isSending {
-                            Text("Sending…")
-                        } else {
-                            Text("Return sends · Shift-Return adds a line")
-                        }
-                    }
-                    .font(.system(size: 11))
-                    .foregroundColor(Color(hex: "#6B7079"))
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                if person.source.supportsAttachments {
-                    VoiceRecordButton(state: state)
-                }
-
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(Color(hex: "#0B0C0E"))
-                }
-                .buttonStyle(SendButtonStyle())
-                .disabled(!canSend || composer.isSending)
-                .opacity(composer.isSending ? 0.4 : 1)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Color.white.opacity(focused ? 0.12 : 0.07))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            // A file hovering over the card says so here, as on a reply.
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Color(hex: "#22C55E"),
-                                  lineWidth: state.replyDragOver ? 1.5 : 0)
-            )
-            // A click on the bar is a click toward writing: the cursor goes
-            // back into the body.
-            .simultaneousGesture(TapGesture().onEnded { takeKeyboard() })
-
-            if let url = person.externalURL {
-                SecondaryButton("Open") { open(url) }
-            }
+    /// The bar every card has. The field moved up into the body, so in its
+    /// place the bar says how the body is sent, in the field's own size.
+    private func bar(_ person: ComposeRecipient) -> some View {
+        MessageBar(state: state, key: person.id, sending: composer.isSending, canSend: canSend,
+                   // Nothing for a source that cannot carry a file: a button
+                   // that always fails is worse than no button.
+                   canAttach: person.source.supportsAttachments, hasEmojis: true,
+                   open: isOpen && state.replyEmojisOpen, lit: focused, focused: $field,
+                   send: send, write: takeKeyboard, insert: insert, toggle: toggleEmojis) {
+            Text(verbatim: composer.isSending ? L("Sending…") : L("Return sends · Shift-Return adds a line"))
+                .font(.system(size: 13))
+                .foregroundColor(Color(hex: "#7B808A"))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     // MARK: Behaviour
 
-    /// How far the card was grown past its two lines for the draft: what the
-    /// draft asked for, up to the cap `messageHeight` stops at.
+    /// How far the card was grown past its two lines for the draft.
     private var grown: CGFloat {
-        let files = state.replyAttachments.count
-        let notice = state.replyNotice != nil
-        return IslandView.messageHeight(attachmentCount: files, notice: notice,
-                                        bodyOverflow: state.draftOverflow)
-            - IslandView.messageHeight(attachmentCount: files, notice: notice)
+        IslandView.writingRoom(draft: state.draftOverflow, emojisOpen: state.replyEmojisOpen,
+                               attachmentCount: state.replyAttachments.count, notice: state.replyNotice != nil)
     }
 
     private var canSend: Bool {
@@ -602,12 +576,14 @@ struct DirectMessageView: View {
     /// held by its words (`AppState.noteDraft`). The cursor used to do both, and
     /// the card folded whenever another field took it, and never otherwise.
     private func opened() {
+        leaving = nil
         let id = composer.recipient?.id
         var words = text
         if draftFor != id {
             draftFor = id
             words = ""
             state.draftOverflow = 0
+            state.replyEmojisOpen = false
             // Files and half a sentence meant for the last person must not
             // ride along to this one.
             VoiceRecorder.shared.cancel()
@@ -615,11 +591,12 @@ struct DirectMessageView: View {
         }
         if let seeded = composer.takeDraft() { words = seeded }
         text = words
+        EmojiLibrary.shared.load()
         takeKeyboard()
         // Said now rather than when the cursor lands, a few turns from here: a
         // message arriving in between must not take the card.
         state.isReplying = true
-        state.noteDraft(words)
+        state.noteDraft(words, choosing: state.replyEmojisOpen)
     }
 
     /// The panel first, then the editor: `islandWantsKeyboard` is delivered
@@ -631,10 +608,39 @@ struct DirectMessageView: View {
 
     private func focusChanged(_ isFocused: Bool) {
         focused = isFocused
+        noteCursor()
+    }
+
+    /// Who has the cursor, for whatever asks before interrupting. It does not
+    /// hold the card: `noteDraft` does. Looking for an emoji is still writing.
+    private func noteCursor() {
         guard isOpen else { return }
-        // Who has the cursor, for whatever asks before interrupting. It does
-        // not hold the card: `noteDraft` does.
-        state.isReplying = isFocused
+        state.isReplying = focused || field != nil
+    }
+
+    // MARK: Emoji
+
+    /// The search takes the cursor when the list opens, and the words get it
+    /// back, where it was, when it closes.
+    private func toggleEmojis() {
+        let opening = !state.replyEmojisOpen
+        withAnimation(IslandMotion.open) { state.replyEmojisOpen = opening }
+        state.noteDraft(text, choosing: opening)
+        if opening {
+            NotificationCenter.default.post(name: .islandWantsKeyboard, object: nil)
+            // The field is only in the card from the next pass on.
+            DispatchQueue.main.async { field = .search }
+        } else {
+            takeKeyboard()
+        }
+    }
+
+    /// Puts one in the words where the cursor is, or was.
+    private func insert(_ emoji: String) {
+        guard !composer.isSending else { return }
+        pen.insert(emoji)
+        // Picked from a search, the next one may be too.
+        if field != .search { takeKeyboard() }
     }
 
     private func heightChanged(_ height: CGFloat) {
@@ -646,31 +652,50 @@ struct DirectMessageView: View {
     private func send() {
         let body = text.trimmed
         let attachments = state.replyAttachments
-        guard !body.isEmpty || !attachments.isEmpty, !composer.isSending else { return }
+        guard !body.isEmpty || !attachments.isEmpty, !composer.isSending,
+              let person = composer.recipient, !glow.isClosing(person.id) else { return }
+        withAnimation(IslandMotion.open) { state.replyEmojisOpen = false }
+        state.noteDraft(text)
+        glow.begin(person.id, closes: true)
         Task { @MainActor in
-            guard await composer.send(text: body, attachments: attachments.map(\.url)) else { return }
-            text = ""
-            ReplyAttachmentStore.clear(state: state)
+            guard await composer.send(text: body, attachments: attachments.map(\.url)) else {
+                glow.failed(person.id, to: person.name)
+                // Back in the field, so Return tries again.
+                if isOpen { takeKeyboard() }
+                return
+            }
+            glow.sent(person.id, to: person.name, closes: true)
             SoundEngine.shared.play("finish")
+            // The words stay on the card until it has gone, with the card.
+            guard await glow.held(person.id), state.view == .direct else { return }
+            leaving = person
+            ReplyAttachmentStore.clear(state: state)
             leave()
+            glow.release()
             NotificationCenter.default.post(name: .islandCollapse, object: nil)
         }
     }
 
-    private func open(_ url: URL) {
-        NSWorkspace.shared.open(url)
+    /// Their conversation, in the app it is in — and the card goes, as the
+    /// incoming one does once its message is taken where it is answered.
+    private func openConversation(_ person: ComposeRecipient) {
+        guard let url = person.externalURL else { return }
+        MessageConversation.open(url, in: person.source)
         leave()
         NotificationCenter.default.post(name: .islandCollapse, object: nil)
     }
 
-    /// Escape in the editor is the header's X: the card goes, now.
+    /// Escape in the editor is the header's X: the card goes, now. One thing at
+    /// a time, though: the emoji first, then the card.
     private func escape() {
+        guard !state.replyEmojisOpen else { return toggleEmojis() }
         leave()
         NotificationCenter.default.post(name: .islandDismiss, object: nil)
     }
 
     private func leave() {
         focused = false
+        field = nil
         state.isReplying = false
         state.isPinned = false
         state.composeHasDraft = false
@@ -680,9 +705,19 @@ struct DirectMessageView: View {
     /// Nothing keeps recording, playing or growing for a card nobody sees.
     private func closed() {
         leave()
-        text = ""
         draftFor = nil
-        state.draftOverflow = 0
+        state.replyEmojisOpen = false
+        if leaving == nil {
+            text = ""
+            state.draftOverflow = 0
+        } else {
+            // Folding on a message that went: its words shrink with the card,
+            // at the height they had, and are let go of once it has folded.
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(IslandMotion.tabMorphDuration))
+                if !state.isComposing { state.draftOverflow = 0 }
+            }
+        }
         composer.cancel()
         VoiceRecorder.shared.cancel()
         AttachmentPlayer.shared.stop()
@@ -699,6 +734,8 @@ struct DirectMessageView: View {
 /// past the island's cap, where the system's hides while the pointer is still.
 struct DraftEditor: NSViewRepresentable {
     @Binding var text: String
+    /// What puts an emoji in it, from outside.
+    let pen: DraftPen
     var isEditable: Bool
     /// Whether the card is the one on screen: a hidden card lets go of the keyboard.
     var isActive: Bool
@@ -750,6 +787,7 @@ struct DraftEditor: NSViewRepresentable {
         let coordinator = context.coordinator
         textView.onFocus = { [weak coordinator] isFocused in coordinator?.focusChanged(isFocused) }
         coordinator.textView = textView
+        pen.textView = textView
 
         let scroll = NSScrollView()
         scroll.drawsBackground = false
@@ -894,6 +932,22 @@ struct DraftEditor: NSViewRepresentable {
             lastHeight = height
             parent.onHeight(height)
         }
+    }
+}
+
+/// Writes into the direct card's editor what was not typed: an emoji off the
+/// tray. It keeps its own selection, so one goes in where the cursor is even
+/// while the search has it.
+@MainActor
+final class DraftPen {
+    weak var textView: DraftTextView?
+
+    /// The way a keystroke arrives: it takes the place of a selection, and ⌘Z
+    /// takes it back.
+    func insert(_ characters: String) {
+        guard let textView, textView.isEditable else { return }
+        textView.insertText(characters, replacementRange: textView.selectedRange())
+        textView.scrollRangeToVisible(textView.selectedRange())
     }
 }
 

@@ -234,12 +234,29 @@ fn wanted(app: &AppHandle) -> Vec<Want> {
         return Vec::new();
     }
     let list = monitors::attached(app);
+    let twin = shared.gate.twin();
+    // The walkthrough shows one island, and the copy it makes: the displays
+    // that have one of their own have theirs back when it ends.
+    if shared.gate.alone() {
+        return twin
+            .and_then(|t| list.iter().find(|d| d.key == t.key).map(|d| want_for(d, t.position, false)))
+            .into_iter()
+            .collect();
+    }
     let Some(plan) = island::plan_now(app, &list) else { return Vec::new() };
-    if plan.resting.is_empty() {
+    if plan.resting.is_empty() && twin.is_none() {
         return Vec::new();
     }
     let mut on: Vec<(usize, bool)> = plan.resting.iter().map(|&i| (i, false)).collect();
-    on.extend(plan.live.map(|i| (i, true)));
+    if !plan.resting.is_empty() {
+        on.extend(plan.live.map(|i| (i, true)));
+    }
+    // Split in two in the hand: the half that stayed is a copy like the others,
+    // on the display the island was lifted off.
+    if let Some(i) = twin.and_then(|t| list.iter().position(|d| d.key == t.key)) {
+        on.retain(|&(k, _)| k != i);
+        on.push((i, false));
+    }
     let positions: Vec<(usize, bool, String)> = {
         let settings = shared.settings.lock().unwrap();
         on.into_iter()
@@ -419,19 +436,37 @@ pub fn shown(app: &AppHandle, label: &str, shown: bool) {
 /// The page decides — a card being written in stays where it is — and asks
 /// `island::move_to` for the display if it comes.
 pub fn claim(app: &AppHandle, label: &str) {
-    let key = {
-        let registry = REGISTRY.lock().unwrap();
-        registry
-            .copies
-            .iter()
-            .find(|c| c.label == label && !c.want.layout.live)
-            .map(|c| c.want.layout.key.clone())
-    };
-    let Some(key) = key else { return };
-    if !crate::island_live(app) {
-        return;
+    if let Some(key) = clicked(app, label) {
+        let _ = app.emit_to(island::WINDOW_LABEL, "summon", key);
     }
-    let _ = app.emit_to(island::WINDOW_LABEL, "summon", key);
+}
+
+/// The display of a copy that was clicked, while the island can answer for it.
+fn clicked(app: &AppHandle, label: &str) -> Option<String> {
+    let key = REGISTRY
+        .lock()
+        .unwrap()
+        .copies
+        .iter()
+        .find(|c| c.label == label && !c.want.layout.live)
+        .map(|c| c.want.layout.key.clone())?;
+    crate::island_live(app).then_some(key)
+}
+
+/// Where a copy was right-clicked, on its display, in that display's logical px.
+#[derive(Serialize, Clone)]
+struct MenuAt {
+    key: String,
+    x: f64,
+    y: f64,
+}
+
+/// A right click on a copy: the island's page puts up the menu of the displays
+/// there, as it does on the island itself.
+pub fn menu(app: &AppHandle, label: &str, x: f64, y: f64) {
+    if let Some(key) = clicked(app, label) {
+        let _ = app.emit_to(island::WINDOW_LABEL, "island-menu", MenuAt { key, x, y });
+    }
 }
 
 /// The island as the copies draw it, from its page: kept for a copy that boots

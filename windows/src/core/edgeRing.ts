@@ -196,12 +196,13 @@ export function addingMoved(list: readonly EdgeButton[]): EdgeButton[] {
 
 /**
  * The ring the island draws, and so the one the pointer can hit: without the
- * Agenda while the Agenda is off — `AppState.drawnEdgeButtons`. Filtered on the
+ * Agenda while the Agenda is off, and without Jarvis while his notices are —
+ * `AppState.drawnEdgeButtons`. Filtered on the
  * way out rather than out of the stored list, so switching it off and on again
  * gives the disc back where the user had put it.
  */
-export function drawn(all: readonly EdgeButton[], agendaEnabled: boolean): EdgeButton[] {
-  return agendaEnabled ? [...all] : all.filter((b) => b.action !== "agenda");
+export function drawn(all: readonly EdgeButton[], agendaEnabled: boolean, jarvisEnabled: boolean): EdgeButton[] {
+  return all.filter((b) => (b.action !== "agenda" || agendaEnabled) && (b.action !== "jarvis" || jarvisEnabled));
 }
 
 // ── Out of the way of the bezel ──────────────────────────────────────────────
@@ -322,6 +323,29 @@ export function placedCentres(
   });
 }
 
+const smooth = (a: number, b: number, x: number): number => {
+  const v = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return v * v * (3 - 2 * v);
+};
+
+/**
+ * How much of a button shows while the island is on its way open or shut:
+ * `p`, 0 folded to 1 open — `IslandEdgeLayout.reveal`.
+ *
+ * A button rides the edge it hangs from, so it is there once the edge has got
+ * to it: past the end of a card still narrower than the row, it waits. By the
+ * end every one of them is in, a run longer than the island included.
+ */
+export function reveal(
+  placement: EdgePlacement, centre: { x: number; y: number }, w: number, h: number, p: number,
+): number {
+  const along = placement === "bottom" || placement === "top"
+    ? Math.min(centre.x, w - centre.x)
+    : Math.min(centre.y, h - centre.y);
+  const covered = Math.max(Math.min(1, Math.max(0, along / DIAMETER)), smooth(0.9, 1, p));
+  return covered * smooth(0.08, 0.55, p);
+}
+
 /** The island plus its placed buttons, island-local: `chromeBounds` for `placed`. */
 export function placedChromeBounds(
   list: readonly PlacedEdgeButton[],
@@ -368,6 +392,8 @@ export const EDGE_ACTIONS: readonly EdgeActionDef[] = [
   // that is what the user asked for. White because it stands for no brand,
   // whichever one is answering behind it.
   { id: "chat", title: "Chat", color: "#F5F6F8" },
+  // The headset's light. Only offered while his notices are on.
+  { id: "jarvis", title: "Jarvis", color: "#2FD8A5" },
 ];
 
 export function edgeAction(id: string): EdgeActionDef | null {

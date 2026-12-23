@@ -105,6 +105,26 @@ enum MessageCopyTests {
                copy(nil, nil, nil, [pdf, sheet])].map { "\($0?.fileCount ?? -1)" }.joined(separator: ","),
               "0,2,1,2")
 
+        print("What the card draws")
+        // The card used to say "📎 Sent a file" and nothing else for every
+        // document and every Mattermost voice message. A message with a file
+        // must draw it, in the order Copy hands it on.
+        func media(_ photo: InboxPhoto?, _ audio: InboxAudio?, _ files: [InboxFile]) -> String {
+            MessageMedia.of(audio: audio, photo: photo, files: files).rawValue
+        }
+        check("a voice message draws the player", media(nil, audio, [audioFile]), "voice")
+        check("a photo draws the photo", media(photo, nil, [photoFile, pdf]), "photo")
+        check("a PDF alone draws the file row, not a line of text", media(nil, nil, [pdf]), "files")
+        check("words alone are words", media(nil, nil, []), "text")
+        check("the card and Copy always agree",
+              texts.flatMap { t in [(nil, nil, [pdf]), (photo, nil, [photoFile]), (nil, audio, [audioFile]), (nil, nil, [])]
+                  .map { (p: InboxPhoto?, a: InboxAudio?, f: [InboxFile]) -> Bool in
+                      let drawn = media(p, a, f)
+                      let copied = copy(t, p, a, f)?.kind ?? "none"
+                      return drawn == copied || (drawn == "text" && copied == "none")
+                  } }.allSatisfy { $0 } ? "agree" : "disagree",
+              "agree")
+
         print("Where a copied file goes")
 
         let folder = URL(fileURLWithPath: "/tmp/Notchy Files", isDirectory: true)

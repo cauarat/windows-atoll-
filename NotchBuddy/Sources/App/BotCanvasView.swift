@@ -17,12 +17,32 @@ struct BotCanvasView: View {
     /// pointer is on another display, measured against another island.
     var passive: Bool = false
 
+    /// Where this Mochi stands. The island's own hands his engine to his twin
+    /// on the carry's still windows (`IslandCarryTwin`), so the two are one
+    /// Mochi drawn twice and not two that blink out of step.
+    enum Seat { case elsewhere, island, twin }
+    var seat: Seat = .elsewhere
+
     // One engine per view instance (main bot)
-    @StateObject private var engine = BotEngine()
+    @StateObject private var engine: BotEngine
     /// Ato's orb, for while Ato owns the island. Kept beside the engine rather
     /// than swapped in for it, so Mochi's tweens and springs carry on and
     /// whoever comes next picks up where they left off.
     @StateObject private var ato = AtoBotDriver(lively: true)
+
+    init(state: AppState, particleOverhang: CGFloat = 0, asleep: Bool = false,
+         passive: Bool = false, seat: Seat = .elsewhere) {
+        self.state = state
+        self.particleOverhang = particleOverhang
+        self.asleep = asleep
+        self.passive = passive
+        self.seat = seat
+        _engine = StateObject(wrappedValue: seat == .twin ? BotEngine.onIsland ?? BotEngine() : BotEngine())
+    }
+
+    /// Whether this view tells Mochi what happened. His twin does not: the cue
+    /// has reached the engine they share.
+    private var hears: Bool { !passive && seat != .twin }
 
     /// Ato's state while Ato owns the island, or nil while Mochi does. Not
     /// mid-gulp: the mailbox a file drops into is Mochi's, whoever is speaking.
@@ -94,7 +114,8 @@ struct BotCanvasView: View {
                 }()
                 engine.setDancing(dancing)
 
-                engine.update(dt: dt)
+                // The twin only moves him on when the island's own has stopped.
+                if seat != .twin || CACurrentMediaTime() - engine.lastTime > 0.03 { engine.update(dt: dt) }
                 if let atoState {
                     // Ato in Mochi's place, reacting as Mochi would: the engine
                     // above has run every hover, slap, emote and dance already.
@@ -136,41 +157,47 @@ struct BotCanvasView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .triggerEmote)) { notif in
-            guard !passive else { return }
+            guard hears else { return }
             if let emote = notif.object as? BotEmote {
                 engine.triggerEmote(emote)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .triggerSlap)) { _ in
-            guard !passive else { return }
+            guard hears else { return }
             engine.slap()
         }
         .onReceive(NotificationCenter.default.publisher(for: .botBlink)) { _ in
-            guard !passive else { return }
+            guard hears else { return }
             engine.blink()
         }
         .onReceive(NotificationCenter.default.publisher(for: .botSetTgEs)) { notif in
-            guard !passive else { return }
+            guard hears else { return }
             if let v = notif.object as? CGFloat {
                 engine.tgEs = v
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .botGulp)) { _ in
-            guard !passive else { return }
+            guard hears else { return }
             engine.gulp()
         }
         .onReceive(NotificationCenter.default.publisher(for: .botMorphTo)) { notif in
-            guard !passive else { return }
+            guard hears else { return }
             if let target = notif.object as? CGFloat {
                 let dur: CGFloat = target > 0.5 ? 550 : 650
                 engine.anim("morph", keys: [TweenKey(target: target, duration: dur, ease: Ease.inOut)])
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .botSent)) { notif in
+            guard hears, let sent = notif.object as? Bool else { return }
+            engine.react(sent: sent, still: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .botGreet)) { _ in
-            guard !passive else { return }
+            guard hears else { return }
             engine.greet()
         }
         .onAppear {
+            guard seat != .twin else { return }
+            if seat == .island { BotEngine.onIsland = engine }
             engine.setState(state.displayState, force: true)
         }
     }
