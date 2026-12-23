@@ -85,6 +85,11 @@ targets:
       # What each version has to show, the same file on every computer.
       - path: ../shared/whats-new.json
         buildPhase: resources
+      # Every emoji by name, one file per language, for the tray under a reply.
+      # Shared with the Tauri app; written by scripts/generate-emojis.mjs.
+      - path: ../shared/emojis
+        buildPhase: resources
+        type: folder
     # Built from vendored source on every build, so a fresh clone needs nothing
     # but Xcode. Declaring the output lets Xcode skip it when it is current.
     # Copies the built app to /Applications, so there is something to open,
@@ -132,6 +137,7 @@ targets:
         NSAppleEventsUsageDescription: "To jump to your terminal, send mail, control playback, and show your browser tabs on the radial menu."
         NSAccessibilityUsageDescription: "To read the active window title for context, and for the radial menu: to keep the middle click from reaching the app under the pointer, and to bring apps forward."
         NSMicrophoneUsageDescription: "To record a voice message as a reply, from the notch."
+        NSSpeechRecognitionUsageDescription: "To write out the voice messages you receive, on this Mac. The audio is never sent anywhere to do it."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # ── Updates ──────────────────────────────────────────────────────────

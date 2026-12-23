@@ -36,6 +36,7 @@ mod shortcut;
 mod tab;
 mod tray;
 mod update;
+mod voice_text;
 mod volume;
 mod web;
 mod whatsapp;
@@ -945,6 +946,49 @@ fn open_message_service(source: String) {
     }
 }
 
+/// Open the conversation a message belongs to: a click on the name at the head
+/// of its card. `MessageConversation.open` on the Mac.
+///
+/// A link is one post's address, which the service puts in the message, so it
+/// goes to the system only as a web address and escaped for a command line.
+/// WhatsApp gives a conversation no address: it is found in the page Notchy is
+/// linked with.
+#[tauri::command]
+fn open_conversation(
+    app: AppHandle,
+    source: String,
+    link: Option<String>,
+    conversation_id: Option<String>,
+    message_id: String,
+) {
+    if source == messages::WHATSAPP {
+        if let Some(chat) = conversation_id {
+            whatsapp::show_conversation(&app, &chat, message_proto::whatsapp_key(&message_id));
+        }
+        return;
+    }
+    let Some(url) = link
+        .and_then(|link| tauri::Url::parse(&link).ok())
+        .filter(web::safe_web_url)
+    else {
+        return;
+    };
+    let address = web::for_the_system(&url);
+    if source == messages::MATTERMOST {
+        let target = settings::load().mattermost_open_target;
+        let path = std::path::Path::new(&target);
+        if path.is_absolute() && path.exists() {
+            let name = path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            if let Some(address) = message_proto::mattermost_address_for(&name, &address) {
+                if platform::open_application_with(path, &address) {
+                    return;
+                }
+            }
+        }
+    }
+    platform::open_url(&address);
+}
+
 /// Launch an application the user picked in Settings, for the pill whose
 /// second click opens a desktop app rather than a web page.
 ///
@@ -1136,6 +1180,32 @@ async fn ato_voice_note(storage_file_id: String) -> Result<tauri::ipc::Response,
     ato::voice_note_bytes(storage_file_id).await.map(tauri::ipc::Response::new)
 }
 
+/// A received Mattermost voice message's audio, as raw bytes the card makes a
+/// blob of and plays — the twin of `ato_voice_note`.
+#[tauri::command]
+async fn mattermost_voice_note(file_id: String) -> Result<tauri::ipc::Response, String> {
+    mattermost::voice_note_bytes(file_id).await.map(tauri::ipc::Response::new)
+}
+
+/// What a voice message says, written down on this machine: the audio comes in
+/// as raw PCM (voice_text.rs) and never goes anywhere else.
+#[tauri::command]
+async fn write_down_voice(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<voice_text::Heard, String> {
+    let audio = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
+        // The road Tauri falls back to when the webview refuses the first one
+        // carries the same bytes as a list of numbers.
+        tauri::ipc::InvokeBody::Json(list) => {
+            serde_json::from_value(list.clone()).map_err(|_| "No audio".to_string())?
+        }
+    };
+    let language = request.headers().get("x-language").and_then(|v| v.to_str().ok()).unwrap_or("");
+    Ok(voice_text::write_down(app.path().resource_dir().ok(), audio, language).await)
+}
+
 /// When you last read each of these Ato conversations in the console, for the
 /// island to clear what has since been read there.
 #[tauri::command]
@@ -1173,10 +1243,12 @@ async fn copy_message_photo(file_id: String, name: String, mime_type: String, re
     message_copy::copy_photo(file_id, name, mime_type, remote_url).await
 }
 
-/// Copy on a message card, for an Ato voice message: the audio, as a file.
+/// Copy on a message card, for a voice message: the audio, as a file.
+/// `source` is "ato" or "mattermost"; absent means Ato, as it always did.
 #[tauri::command]
-async fn copy_message_voice(storage_file_id: String, file_name: String) -> Result<(), String> {
-    message_copy::copy_voice(storage_file_id, file_name).await
+async fn copy_message_voice(storage_file_id: String, file_name: String, source: Option<String>)
+    -> Result<(), String> {
+    message_copy::copy_voice(source.unwrap_or_else(|| "ato".to_string()), storage_file_id, file_name).await
 }
 
 /// Copy on a message card, for files the card does not draw — or a post's
@@ -1841,6 +1913,7 @@ pub fn run() {
             move_island_to,
             open_url,
             open_message_service,
+            open_conversation,
             open_application,
             open_in_vscode,
             quit_app,
@@ -1879,6 +1952,8 @@ pub fn run() {
             compose_send,
             compose_avatar,
             ato_voice_note,
+            mattermost_voice_note,
+            write_down_voice,
             ato_read_states,
             mattermost_photo,
             mattermost_open_photo,

@@ -78,6 +78,7 @@ pub const HOME_VAR: &str = "USERPROFILE";
 
 /// Keeps spawned helpers from flashing a console window.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
 
 // ── Files ─────────────────────────────────────────────────────────────────────
 
@@ -147,6 +148,12 @@ pub fn no_console(cmd: &mut Command) -> &mut Command {
     cmd.creation_flags(CREATE_NO_WINDOW)
 }
 
+/// Out of sight and behind whatever the person is doing: a voice message being
+/// written down takes seconds of every core it is given.
+pub fn in_the_background(cmd: &mut Command) -> &mut Command {
+    cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS)
+}
+
 pub fn open_url(url: &str) {
     let _ = no_console(Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]))
         .spawn();
@@ -161,6 +168,13 @@ pub fn reveal_folder(path: &str) {
 pub fn open_application(path: &std::path::Path) -> bool {
     let mut cmd = Command::new(path);
     no_console(&mut cmd).spawn().is_ok()
+}
+
+/// The same, on one address: a browser opens it, and Mattermost's app goes to
+/// that post, in the copy already running if there is one.
+pub fn open_application_with(path: &std::path::Path, address: &str) -> bool {
+    let mut cmd = Command::new(path);
+    no_console(cmd.arg(address)).spawn().is_ok()
 }
 
 /// Our own `where`: walks %PATH% against %PATHEXT%, no shell involved.

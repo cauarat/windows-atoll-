@@ -858,23 +858,68 @@ impl AtoAudio {
 }
 
 /// Whether a preview stands in for a file rather than saying anything: none
-/// at all, or one short bracketed word such as `[anexo]`.
+/// at all, one short bracketed word such as `[anexo]`, or — since the end of
+/// November 2026 — that word with the file's name after it
+/// (`[anexo] 5511… - 2026-11-30 16-14.mp3`). A preview with words in it is
+/// the words, even one that opens on a tag like `[urgente]`.
 pub fn ato_is_attachment_preview(preview: Option<&str>) -> bool {
     let text = preview.unwrap_or("").trim();
     if text.is_empty() {
         return true;
     }
-    if !(text.starts_with('[') && text.ends_with(']')) || text.chars().count() > 32 {
+    let Some(inner) = text.strip_prefix('[') else {
+        return false;
+    };
+    let Some(close) = inner.find(']') else {
+        return false;
+    };
+    let tag = &inner[..close];
+    if tag.is_empty() || tag.chars().count() > 30 || tag.contains('[') || tag.contains('\n') {
         return false;
     }
-    !text[1..text.len() - 1].contains('[')
+    let rest = inner[close + 1..].trim();
+    // `[anexo]` is Ato's own word for a file, whatever follows it — a name
+    // with no extension included. Another tag needs a file's name after it.
+    rest.is_empty() || tag.to_lowercase() == "anexo" || ato_looks_like_file_name(rest)
 }
 
-/// The newest thing the customer said in a conversation, with its files —
-/// the console's thread query, narrowed to one row.
+/// One line ending in a short extension with a letter in it: `.mp3`,
+/// `.jpeg`, `.m4a` — not the full stop ending a sentence, nor `2.0`.
+fn ato_looks_like_file_name(text: &str) -> bool {
+    if text.contains('\n') {
+        return false;
+    }
+    let Some((stem, ext)) = text.rsplit_once('.') else {
+        return false;
+    };
+    !stem.is_empty()
+        && (1..=5).contains(&ext.chars().count())
+        && ext.chars().all(|c| c.is_ascii_alphanumeric())
+        && ext.chars().any(|c| c.is_ascii_alphabetic())
+}
+
+/// The file's name in a preview such as `[anexo] nota.mp3`, when it says one.
+/// `AtoRules.previewedFileName` on the Mac.
+pub fn ato_previewed_file_name(preview: Option<&str>) -> Option<&str> {
+    if !ato_is_attachment_preview(preview) {
+        return None;
+    }
+    let name = preview?.split_once(']')?.1.trim();
+    (!name.is_empty()).then_some(name)
+}
+
+/// Whether a preview is of a voice message, by the name of its file — known
+/// before the file itself is. `AtoRules.previewsVoice` on the Mac.
+pub fn ato_previews_voice(preview: Option<&str>) -> bool {
+    ato_previewed_file_name(preview).is_some_and(|name| ato_is_audio(None, Some(name)))
+}
+
+/// The last few things the customer said in a conversation, with their files
+/// — the console's thread query, narrowed. A few rather than one: by the time
+/// Ato is asked, the message announced may no longer be the newest.
 pub fn ato_latest_customer_message_url(conversation_id: &str) -> String {
     format!(
-        "{ATO_SUPPORT_SERVICE}/OData/Messages?$filter={}&$orderby={}&$top=1&$expand=Attachments",
+        "{ATO_SUPPORT_SERVICE}/OData/Messages?$filter={}&$orderby={}&$top=5&$expand=Attachments",
         percent_encode(&format!(
             "ConversationId eq {conversation_id} and SenderType eq 'Customer'"
         )),
@@ -882,12 +927,132 @@ pub fn ato_latest_customer_message_url(conversation_id: &str) -> String {
     )
 }
 
-/// Extensions WhatsApp and browsers record voice in, for a file whose
-/// content type did not come through.
-const ATO_AUDIO_EXTENSIONS: [&str; 11] =
+/// When to ask again about a file Ato could not say anything about yet — the
+/// request failed, or the message was announced before its file was attached —
+/// in seconds from one attempt to the next. `AtoRules.fileLookupDelays`.
+pub const ATO_FILE_LOOKUP_DELAYS: [u64; 5] = [2, 5, 15, 30, 60];
+/// From this attempt on the lookup counts as `settled`: 22 seconds in.
+pub const ATO_FILE_LOOKUP_SETTLES: usize = 2;
+
+fn ato_rows(page: &Value) -> impl Iterator<Item = &Value> {
+    page.get("value").and_then(Value::as_array).into_iter().flatten()
+}
+
+fn ato_attachments(row: &Value) -> impl Iterator<Item = &Value> {
+    row.get("Attachments").and_then(Value::as_array).into_iter().flatten()
+}
+
+/// The message the update announced, among the last few, as a page of its own
+/// — or None when it is not there yet. `AtoRules.announcedRow` on the Mac,
+/// held to the same answers by `tests/fixtures/ato-announced-row.json`.
+///
+/// Every announced message is looked up, whatever its preview says. It is the
+/// row added at the moment the update says the message was, within five
+/// seconds, so a text message never wears the PDF the customer sent an hour
+/// before, and each of two voice messages in a row gets its own audio.
+///
+/// A preview that stands in for a file asks for a row with files on it, and
+/// trusts the file name in the preview over the clock, up to two minutes.
+/// `settled` is for a lookup made well after the announcement: the message is
+/// certainly there by then, so the newest one with a file is it, however late
+/// its clock says it came. Never one from before the announcement: that file
+/// belongs to an earlier message.
+pub fn ato_announced_row(
+    page: &Value,
+    preview: Option<&str>,
+    announced: Option<&str>,
+    settled: bool,
+) -> Option<Value> {
+    let announced = announced.and_then(iso8601_millis);
+    let added = |row: &Value| row.get("AddedOnUtc").and_then(Value::as_str).and_then(iso8601_millis);
+    let apart = |row: &Value| match (announced, added(row)) {
+        (Some(announced), Some(added)) => (added - announced).abs(),
+        _ => i64::MAX,
+    };
+    let nearest = |rows: &[&Value], within: i64| {
+        rows.iter().copied().min_by_key(|row| apart(row)).filter(|row| apart(row) <= within).cloned()
+    };
+    let one = |row: Value| serde_json::json!({ "value": [row] });
+
+    let rows: Vec<&Value> = ato_rows(page).collect();
+    if !ato_is_attachment_preview(preview) {
+        return nearest(&rows, 5_000).map(one);
+    }
+    let filed: Vec<&Value> = rows
+        .into_iter()
+        .filter(|row| ato_attachments(row).next().is_some())
+        .filter(|row| match (announced, added(row)) {
+            (Some(announced), Some(added)) => added - announced >= -120_000,
+            _ => true,
+        })
+        .collect();
+    if let Some(name) = ato_previewed_file_name(preview) {
+        let named: Vec<&Value> = filed
+            .iter()
+            .copied()
+            .filter(|row| {
+                ato_attachments(row).any(|file| file.get("FileName").and_then(Value::as_str) == Some(name))
+            })
+            .collect();
+        if let Some(row) = nearest(&named, if settled { i64::MAX } else { 120_000 }) {
+            return Some(one(row));
+        }
+    }
+    nearest(&filed, 5_000).or_else(|| filed.first().filter(|_| settled).map(|row| (*row).clone())).map(one)
+}
+
+/// The voice note with this attachment id, wherever it is among the last few
+/// messages — what a transcript asked about later is found by.
+pub fn ato_voice_note_by_id(page: &Value, attachment_id: &str) -> Option<AtoAudio> {
+    ato_rows(page)
+        .filter_map(|row| ato_voice_note(&serde_json::json!({ "value": [row] })))
+        .find(|note| note.attachment_id.eq_ignore_ascii_case(attachment_id))
+}
+
+/// Days from 1970-01-01 to a proleptic-Gregorian date (Howard Hinnant's
+/// `days_from_civil`).
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let year_of_era = year - era * 400;
+    let shifted_month = (month + 9) % 12;
+    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+/// `2026-11-15T19:33:53Z` and `…19:33:54.8855382Z` — .NET writes up to seven
+/// fractional digits; the first three are kept. Always UTC from Ato.
+pub fn iso8601_millis(text: &str) -> Option<i64> {
+    let text = text.trim().trim_end_matches(['Z', 'z']);
+    let (date, clock) = text.split_once('T')?;
+    let mut d = date.split('-');
+    let year: i64 = d.next()?.parse().ok()?;
+    let month: i64 = d.next()?.parse().ok()?;
+    let day: i64 = d.next()?.parse().ok()?;
+    let mut c = clock.split(':');
+    let hour: i64 = c.next()?.parse().ok()?;
+    let minute: i64 = c.next()?.parse().ok()?;
+    let seconds = c.next().unwrap_or("0");
+    let (whole, fraction) = seconds.split_once('.').unwrap_or((seconds, ""));
+    let second: i64 = whole.parse().ok()?;
+    let mut millis: i64 = 0;
+    for (index, character) in fraction.chars().take(3).enumerate() {
+        millis += i64::from(character.to_digit(10)?) * 10i64.pow(2 - index as u32);
+    }
+    let secs = days_from_civil(year, month, day) * 86_400 + hour * 3_600 + minute * 60 + second;
+    Some(secs * 1_000 + millis)
+}
+
+/// Extensions WhatsApp, phones and browsers record voice in, for a file whose
+/// content type did not come through. `InboxAudio.audioExtensions`.
+const AUDIO_EXTENSIONS: [&str; 11] =
     ["ogg", "oga", "opus", "mp3", "m4a", "aac", "wav", "amr", "weba", "caf", "flac"];
 
-pub fn ato_is_audio(content_type: Option<&str>, file_name: Option<&str>) -> bool {
+/// Whether a file is a voice message or other audio — the one rule every
+/// source uses, so a file that plays on an Ato card plays on a Mattermost one
+/// too. `InboxAudio.isAudio` on the Mac.
+pub fn is_audio(content_type: Option<&str>, file_name: Option<&str>) -> bool {
     let kind = content_type.unwrap_or("").to_lowercase();
     if kind.starts_with("audio/") {
         return true;
@@ -900,7 +1065,12 @@ pub fn ato_is_audio(content_type: Option<&str>, file_name: Option<&str>) -> bool
     let ext = file_name
         .and_then(|name| name.rsplit_once('.').map(|(_, ext)| ext.to_lowercase()))
         .unwrap_or_default();
-    ATO_AUDIO_EXTENSIONS.contains(&ext.as_str())
+    AUDIO_EXTENSIONS.contains(&ext.as_str())
+}
+
+/// `is_audio`, the rule every source shares — `AtoRules.isAudio`.
+pub fn ato_is_audio(content_type: Option<&str>, file_name: Option<&str>) -> bool {
+    is_audio(content_type, file_name)
 }
 
 /// `TranscriptionStatusType`: OData spells it out, the hub sends the number.
@@ -1141,6 +1311,43 @@ pub fn is_photo(name: &str, extension: Option<&str>, mime_type: Option<&str>) ->
 /// URL path.
 pub fn is_mattermost_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// The first audio file on a post — a voice message recorded in the
+/// Mattermost app, an .mp3 someone forwarded — or None when none is one.
+///
+/// Mattermost does not transcribe, so there is no transcript to wait for: the
+/// card shows the player and the file's name under it. A photo is never taken
+/// for audio, whatever its type says. `InboxAudio.mattermost(files:)`.
+pub fn mattermost_audio(files: &[Value]) -> Option<AtoAudio> {
+    files.iter().find_map(|file| {
+        let text = |key: &str| file.get(key).and_then(Value::as_str);
+        let id = text("id").filter(|id| is_mattermost_id(id))?;
+        let name = text("name").unwrap_or("");
+        let extension = text("extension").filter(|ext| !ext.is_empty());
+        let ext = extension.map(str::to_string).unwrap_or_else(|| {
+            std::path::Path::new(name)
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .unwrap_or("")
+                .to_string()
+        });
+        let named = if name.is_empty() { format!("audio.{ext}") } else { name.to_string() };
+        if is_photo(name, text("extension"), text("mime_type"))
+            || !is_audio(text("mime_type"), Some(&named))
+        {
+            return None;
+        }
+        Some(AtoAudio {
+            attachment_id: id.to_string(),
+            storage_file_id: id.to_string(),
+            file_name: name.to_string(),
+            content_type: text("mime_type").unwrap_or("").to_string(),
+            duration_seconds: None,
+            transcript_status: "none",
+            transcript: None,
+        })
+    })
 }
 
 /// The first photo among a post's files (`metadata.files`, or what
@@ -1694,6 +1901,42 @@ pub fn whatsapp_message_id(key: &str) -> String {
     format!("whatsapp:{key}")
 }
 
+/// The notification a message came from, which is what opens that exact chat.
+/// `WhatsAppRules.key(fromMessageID:)` on the Mac.
+pub fn whatsapp_key(message_id: &str) -> Option<String> {
+    message_id.strip_prefix("whatsapp:").filter(|key| !key.is_empty()).map(str::to_string)
+}
+
+// ── One post, rather than the service ────────────────────────────────────────
+
+/// A post's address as Mattermost's desktop app takes it: the same one, in the
+/// scheme the app registers. It finds which of its servers that is by the host
+/// and path. None for anything that is not a web address.
+/// `PillOpen.mattermostAppLink(for:)` on the Mac.
+pub fn mattermost_app_link(link: &str) -> Option<String> {
+    let (scheme, rest) = link.split_once("://")?;
+    let web = scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https");
+    if !web || rest.is_empty() || rest.starts_with('/') {
+        return None;
+    }
+    Some(format!("mattermost://{rest}"))
+}
+
+/// What to hand the application picked for the Mattermost pill, by its file
+/// name, so that it opens one post. Only the desktop app answers to
+/// `mattermost://`; a browser gets the ordinary address. None for a program
+/// that opens neither: it would swallow the click, so the default browser
+/// takes it.
+pub fn mattermost_address_for(app_name: &str, link: &str) -> Option<String> {
+    const BROWSERS: [&str; 7] =
+        ["chrome", "chromium", "msedge", "firefox", "brave", "opera", "vivaldi"];
+    let name = app_name.to_lowercase();
+    if name.contains("mattermost") {
+        return mattermost_app_link(link);
+    }
+    BROWSERS.iter().any(|browser| name.contains(browser)).then(|| link.to_string())
+}
+
 /// True for an allowed host or a subdomain of one, over https; about:, blob:
 /// and data: are the page's own.
 pub fn whatsapp_keeps_in_webview(url: &str) -> bool {
@@ -1733,6 +1976,58 @@ pub fn base64_encode(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// The rows and answers `AtoRulesTests.swift` holds the Mac to.
+    const ANNOUNCED: &str = include_str!("../../../tests/fixtures/ato-announced-row.json");
+
+    #[test]
+    fn ato_takes_only_the_announced_message() {
+        let shared: Value = serde_json::from_str(ANNOUNCED).unwrap();
+        let cases = shared["cases"].as_array().unwrap();
+        assert!(cases.len() >= 15);
+        for case in cases {
+            let row = ato_announced_row(
+                &json!({ "value": case["rows"] }),
+                case["preview"].as_str(),
+                shared["announcedAt"].as_str(),
+                case["settled"].as_bool().unwrap(),
+            );
+            assert_eq!(
+                row.as_ref().and_then(|page| page.pointer("/value/0/MessageId")).and_then(Value::as_str),
+                case["expect"].as_str(),
+                "{}",
+                case["what"]
+            );
+            // What comes back is a page the other readers take as it is.
+            assert!(row.as_ref().map_or(true, |page| page["value"].as_array().unwrap().len() == 1));
+        }
+        assert_eq!(ato_announced_row(&json!({}), Some("[anexo]"), None, true), None, "not a page at all");
+    }
+
+    #[test]
+    fn ato_previews_say_which_file_it_is() {
+        let shared: Value = serde_json::from_str(ANNOUNCED).unwrap();
+        for case in shared["previews"].as_array().unwrap() {
+            let preview = case["preview"].as_str();
+            assert_eq!(ato_previewed_file_name(preview), case["file"].as_str(), "{preview:?}");
+            assert_eq!(ato_previews_voice(preview), case["voice"].as_bool().unwrap(), "{preview:?}");
+        }
+    }
+
+    #[test]
+    fn ato_finds_a_voice_note_by_its_attachment() {
+        let note = |id: &str| json!({ "Attachments": [{ "MessageAttachmentId": id, "FileName": "a.ogg", "StorageFileId": "s" }] });
+        let page = json!({ "value": [{ "Attachments": [] }, note("A2"), note("A1")] });
+        assert_eq!(ato_voice_note_by_id(&page, "a1").map(|n| n.attachment_id), Some("A1".to_string()));
+        assert_eq!(ato_voice_note_by_id(&page, "a9"), None);
+    }
+
+    #[test]
+    fn reads_dotnet_timestamps() {
+        assert_eq!(iso8601_millis("2026-11-15T19:33:53Z"), Some(1_794_771_233_000));
+        assert_eq!(iso8601_millis("2026-11-15T19:33:54.8855382Z"), Some(1_794_771_234_885));
+        assert_eq!(iso8601_millis("not a date"), None);
+    }
 
     #[test]
     fn mattermost_photo_is_the_first_image_among_the_files() {
@@ -1929,13 +2224,22 @@ mod tests {
         assert!(ato_is_attachment_preview(Some("  ")));
         assert!(!ato_is_attachment_preview(Some("Oi, tudo bem?")));
         assert!(!ato_is_attachment_preview(Some("[urgente] o sistema caiu e ninguém consegue entrar")));
+        // Since the end of November 2026 the file's name follows the word.
+        assert!(ato_is_attachment_preview(Some(
+            "[anexo] 5511999990000 - Cliente Exemplo - BV0000 - 2026-11-30 16-14.mp3"
+        )));
+        assert!(ato_is_attachment_preview(Some("[anexo] comprovante")));
+        assert!(ato_is_attachment_preview(Some("[imagem] IMG_2026.jpeg")));
+        assert!(!ato_is_attachment_preview(Some("[urgente] o sistema caiu de novo.")));
+        assert!(!ato_is_attachment_preview(Some("[dúvida] isso mudou na 2.0")));
+        assert!(!ato_is_attachment_preview(Some("[sem fechar o colchete")));
     }
 
     #[test]
     fn ato_asks_for_the_newest_customer_message_with_its_files() {
         assert_eq!(
             ato_latest_customer_message_url("052278c9"),
-            "https://supportservice-api.prd.o.actuar.cloud/OData/Messages?$filter=ConversationId%20eq%20052278c9%20and%20SenderType%20eq%20%27Customer%27&$orderby=AddedOnUtc%20desc&$top=1&$expand=Attachments"
+            "https://supportservice-api.prd.o.actuar.cloud/OData/Messages?$filter=ConversationId%20eq%20052278c9%20and%20SenderType%20eq%20%27Customer%27&$orderby=AddedOnUtc%20desc&$top=5&$expand=Attachments"
         );
     }
 
@@ -1946,6 +2250,66 @@ mod tests {
         assert!(ato_is_audio(Some("application/octet-stream"), Some("PTT-2026.opus")));
         assert!(ato_is_audio(None, Some("voz.mp3")));
         assert!(!ato_is_audio(None, Some("nota.pdf")));
+    }
+
+    #[test]
+    fn ato_and_mattermost_share_one_rule_for_audio() {
+        for name in ["nota.mp3", "x.ogg", "a.pdf"] {
+            assert_eq!(ato_is_audio(None, Some(name)), is_audio(None, Some(name)), "{name}");
+        }
+    }
+
+    /// `InboxPhotoTests.swift`'s "A Mattermost voice message gets the player".
+    #[test]
+    fn mattermost_voice_message_gets_the_player() {
+        let id = "abcdefghijklmnopqrstuvwxyz";
+        let audio_of = |files: Value| -> String {
+            mattermost_audio(files.as_array().unwrap())
+                .map(|a| format!("{} {}", a.storage_file_id, a.file_name))
+                .unwrap_or_else(|| "none".to_string())
+        };
+        assert_eq!(
+            audio_of(serde_json::json!([{"id": id, "name": "Voice Message.mp3", "extension": "mp3",
+                                         "mime_type": "audio/mpeg", "size": 40000}])),
+            format!("{id} Voice Message.mp3"),
+            "an .mp3 recorded in the app is audio"
+        );
+        assert_eq!(
+            audio_of(serde_json::json!([{"id": id, "name": "nota.m4a",
+                                         "mime_type": "application/octet-stream"}])),
+            format!("{id} nota.m4a"),
+            "an .m4a sent as octet-stream is audio by its name"
+        );
+        assert_eq!(
+            audio_of(serde_json::json!([{"id": id, "name": "contrato.pdf", "extension": "pdf",
+                                         "mime_type": "application/pdf"}])),
+            "none",
+            "a PDF is not audio"
+        );
+        assert_eq!(
+            audio_of(serde_json::json!([{"id": id, "name": "foto.jpg", "extension": "jpg",
+                                         "mime_type": "image/jpeg"}])),
+            "none",
+            "a photo is never audio"
+        );
+        assert_eq!(
+            audio_of(serde_json::json!([
+                {"id": "aaaaaaaaaaaaaaaaaaaaaaaaaa", "name": "a.pdf", "mime_type": "application/pdf"},
+                {"id": id, "name": "b.ogg", "mime_type": "audio/ogg"}
+            ])),
+            format!("{id} b.ogg"),
+            "the audio after a PDF is found"
+        );
+        assert_eq!(
+            audio_of(serde_json::json!([{"id": "../etc", "name": "x.mp3", "mime_type": "audio/mpeg"}])),
+            "none",
+            "an id that cannot go in a path is not fetched"
+        );
+        let audio = mattermost_audio(
+            serde_json::json!([{"id": id, "name": "v.mp3", "mime_type": "audio/mpeg"}]).as_array().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(audio.transcript_status, "none", "Mattermost does not transcribe");
     }
 
     #[test]
@@ -2069,6 +2433,36 @@ mod tests {
         assert!(whatsapp_is_summary("WhatsApp"));
         assert!(!whatsapp_is_summary("WhatsApp Suporte"));
         assert_eq!(whatsapp_message_id("nabc-1"), "whatsapp:nabc-1");
+        assert_eq!(whatsapp_key("whatsapp:nabc-1").as_deref(), Some("nabc-1"));
+        assert_eq!(whatsapp_key("whatsapp:"), None);
+        assert_eq!(whatsapp_key("mattermost:nabc-1"), None);
+    }
+
+    #[test]
+    fn a_post_opens_in_the_mattermost_app_by_its_own_scheme() {
+        assert_eq!(
+            mattermost_app_link("https://team.actuar.group/devs/pl/abc123").as_deref(),
+            Some("mattermost://team.actuar.group/devs/pl/abc123")
+        );
+        assert_eq!(
+            mattermost_app_link("http://localhost:8065/chat/devs/pl/abc123").as_deref(),
+            Some("mattermost://localhost:8065/chat/devs/pl/abc123")
+        );
+        assert_eq!(mattermost_app_link("file:///etc/hosts"), None);
+        assert_eq!(mattermost_app_link("https:///devs/pl/abc123"), None);
+        assert_eq!(mattermost_app_link("devs/pl/abc123"), None);
+    }
+
+    #[test]
+    fn the_picked_application_gets_an_address_it_can_open() {
+        let link = "https://team.actuar.group/devs/pl/abc123";
+        let app = Some("mattermost://team.actuar.group/devs/pl/abc123");
+        assert_eq!(mattermost_address_for("Mattermost", link).as_deref(), app);
+        assert_eq!(mattermost_address_for("com.mattermost.Desktop", link).as_deref(), app);
+        assert_eq!(mattermost_address_for("msedge", link).as_deref(), Some(link));
+        assert_eq!(mattermost_address_for("google-chrome", link).as_deref(), Some(link));
+        assert_eq!(mattermost_address_for("notepad", link), None);
+        assert_eq!(mattermost_address_for("", link), None);
     }
 
     #[test]

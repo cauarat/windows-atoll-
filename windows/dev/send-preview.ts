@@ -8,20 +8,24 @@
 //   /dev/send-preview.html?scene=direct&at=0.4      one moment, as its window
 //
 // scene = message | home | direct | compose;
-// fail=1 for one that does not go; pos=bottom-right, top-center, right:0.5…;
+// lang=pt-BR; fail=1 for one that does not go; pos=bottom-right, top-center, right:0.5…;
 // times=0.1,0.4… for other moments than the usual ones; more=1 for another
 // message waiting behind the one answered. Times are seconds from the press.
+// still=1 leaves the arrow alone: the card as it waits, `at` seconds on, with
+// tray=1 for every emoji open under the bar and find=… for what is searched.
 
 import "../src/style.css";
 import { Bridge } from "../src/core/bridge";
 import type { ComposeRecipient } from "../src/core/compose";
 import { PANEL_H, PANEL_W } from "../src/core/layout";
 import { State, type InboxMessage } from "../src/core/state";
+import { setLanguage, type Language } from "../src/core/i18n";
 import { Composer } from "../src/island/composer";
 import { Island } from "../src/island/island";
 import { SendGlow } from "../src/island/sendGlow";
 
 const params = new URLSearchParams(location.search);
+if (params.has("lang")) setLanguage(params.get("lang") as Language);
 const TIMES = [-0.05, 0.1, 0.3, 0.45, 0.6, 0.9, 1.2, 1.35, 1.5, 1.65, 1.9, 2.4];
 
 function gallery() {
@@ -182,7 +186,17 @@ async function one() {
   field.value = "Consigo sim, te mando até as 17h";
   field.dispatchEvent(new Event("input"));
   await pass(100);
-  if (!live) {
+  if (params.get("tray") === "1") {
+    card.querySelector<HTMLElement>(".em-more")?.click();
+    await pass(700);
+    const search = card.querySelector<HTMLInputElement>(".em-search input");
+    if (search && params.has("find")) {
+      search.value = params.get("find")!;
+      search.dispatchEvent(new Event("input"));
+    }
+  }
+  if (params.get("still") === "1") await pass((Number(params.get("at") ?? 0) + 0.1) * 1000);
+  else if (!live) {
     [...card.querySelectorAll<HTMLElement>(".send-btn")].find((b) => b.offsetParent)!.click();
     await pass((Number(params.get("at")) + 0.1) * 1000);
   }

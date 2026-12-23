@@ -25,6 +25,7 @@ export interface RingTriggers {
   refused: string | null;
 }
 import type { AgendaSnapshot } from "./agendaRules";
+import type { Heard } from "./voiceQueue";
 import type { ReplicaLayout, RestingState } from "./replica";
 
 export const IS_TAURI =
@@ -450,6 +451,13 @@ export const Bridge = {
    *  store, which the front end cannot read. */
   openMessageService: (source: MessageSource) =>
     call<void>("open_message_service", { source }),
+  /** Open the conversation a message belongs to, in the service it came from:
+   *  its page or its app at that post, and for WhatsApp, which gives a chat no
+   *  address, the page Notchy is linked with. */
+  openConversation: (message: { id: string; source: MessageSource; link: string | null; conversationId: string | null }) =>
+    call<void>("open_conversation", {
+      source: message.source, link: message.link, conversationId: message.conversationId, messageId: message.id,
+    }),
 
   quit: () => call<void>("quit_app"),
 
@@ -553,6 +561,22 @@ export const Bridge = {
   atoVoiceNote: (storageFileId: string) =>
     callOrThrow<ArrayBuffer>("ato_voice_note", { storageFileId }),
   /**
+   * A received Mattermost voice message's audio, as raw bytes — the file
+   * itself, which Rust fetches with the session. `MattermostClient.voiceNoteData`.
+   */
+  mattermostVoiceNote: (fileId: string) =>
+    callOrThrow<ArrayBuffer>("mattermost_voice_note", { fileId }),
+  /**
+   * What is said in a voice message, written down on this machine: 16-bit
+   * sound, one channel, 16 kHz, in and the words out. The sound goes as the
+   * request's body, since minutes of it as a list of numbers would take
+   * longer to pass on than to listen to.
+   */
+  writeDownVoice: async (sound: Uint8Array, language: string): Promise<Heard> => {
+    if (!IS_TAURI) return { kind: "unavailable" };
+    return invoke<Heard>("write_down_voice", sound, { headers: { "x-language": language } });
+  },
+  /**
    * When you last read each of these conversations in the console — asked
    * every so often while something from Ato is waiting, because nothing on
    * the hub says. Empty when Ato is not signed in or did not answer.
@@ -574,9 +598,9 @@ export const Bridge = {
   /** Copy on a message card: a Mattermost photo's original, as the image. */
   copyMessagePhoto: (fileId: string, name: string, mimeType: string, remoteUrl: string | null = null) =>
     callOrThrow<void>("copy_message_photo", { fileId, name, mimeType, remoteUrl }),
-  /** Copy on a message card: an Ato voice message, as the audio file. */
-  copyMessageVoice: (storageFileId: string, fileName: string) =>
-    callOrThrow<void>("copy_message_voice", { storageFileId, fileName }),
+  /** Copy on a message card: a voice message, as the audio file, fetched from `source`. */
+  copyMessageVoice: (source: MessageSource, storageFileId: string, fileName: string) =>
+    callOrThrow<void>("copy_message_voice", { source, storageFileId, fileName }),
   /**
    * Copy on a message card: files the card does not draw — or a post's several
    * photos — each as a file under its own name, fetched from `source`.
@@ -841,7 +865,8 @@ export interface AtoAudio {
   fileName: string;
   contentType: string;
   durationSeconds: number | null;
-  transcriptStatus: "none" | "pending" | "ready" | "failed" | "skipped";
+  /** What the service says, or — "noSpeech" only — what this machine heard. */
+  transcriptStatus: "none" | "pending" | "ready" | "failed" | "skipped" | "noSpeech";
   /** Set only when the status is "ready". */
   transcript: string | null;
 }

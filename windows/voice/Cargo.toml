@@ -1,0 +1,36 @@
+# Writes down what a voice message says, on the machine itself.
+#
+# A program of its own, outside the app's workspace, for three reasons. The app
+# stays a small Rust build that needs no C++ compiler to work on. A bug in the
+# speech engine ends this process and not the island. And its memory (about
+# 500 MB while it reads) is given back the moment the text is out.
+#
+# `windows/scripts/build-voice.mjs` builds it, twice: see there.
+[package]
+name = "coucou-voice"
+description = "Writes down a voice message for Notchy on Windows and Linux"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "coucou-voice"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+# whisper.cpp, compiled in: the engine and the detector that says whether
+# anybody speaks at all. CPU only, no telemetry, no network code.
+whisper-rs = { version = "=0.16.0", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

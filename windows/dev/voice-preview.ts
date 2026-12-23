@@ -1,6 +1,8 @@
-// Dev harness: an Ato voice message on the message card — waiting for its
-// transcript, with a short one, and with one long enough to scroll — built
-// twice, at rest and with "Show the whole message" on.
+// Dev harness: a voice message on the message card in everything it can say
+// under its player — the words, long enough to scroll and short, on their way,
+// nobody speaking, and a way to try again — built twice, at rest and with
+// "Show the whole message" on. The two columns must look the same: a voice
+// message is always shown whole.
 //
 // Each stage is the height the island would ask for, worked out the way
 // `island.bodyOverflow` does it. The clip is a tone made here, standing in for
@@ -15,9 +17,15 @@ import { Bridge, type AtoAudio } from "../src/core/bridge";
 import * as VoicePlayer from "../src/island/voicePlayer";
 import {
   MESSAGE_BODY_TWO_LINES, MESSAGE_EXPANDED_CAP, VOICE_GAP, VOICE_PLAYER_HEIGHT,
-  VOICE_SCROLLER_ROOM, botPosition, islandSize, messageBodyWidth,
+  VOICE_SCROLLER_ROOM, botPosition, emojiTrayHeight, islandSize, photoColumnWidth,
 } from "../src/core/layout";
 import { measureBodyHeight } from "../src/views/dom";
+import { setLanguage, t, type Language } from "../src/core/i18n";
+
+/** `?lang=pt-BR`, to see it in another language. */
+setLanguage((new URLSearchParams(location.search).get("lang") ?? "en") as Language);
+// The card only offers its clip and microphone while it is the one on screen.
+State.view = "message";
 
 const noop = () => {};
 const actions: ViewActions = {
@@ -63,24 +71,25 @@ function audio(id: string, status: AtoAudio["transcriptStatus"], text: string | 
 const FIXTURES: { label: string; audio: AtoAudio }[] = [
   { label: "a long transcript — scrolls under the player", audio: audio("s-long", "ready", LONG) },
   { label: "a short transcript", audio: audio("s-short", "ready", "Pode me ligar quando puder?") },
-  { label: "still transcribing", audio: audio("s-pending", "pending", null) },
+  { label: "being written down", audio: audio("s-pending", "pending", null) },
+  { label: "nobody speaks", audio: audio("s-silent", "noSpeech", null) },
+  { label: "could not be written down", audio: audio("s-failed", "failed", null) },
 ];
 
 function message(fixture: { audio: AtoAudio }): InboxMessage {
   return {
     id: `m-${fixture.audio.storageFileId}`, source: "ato", kind: "directMessage",
-    sender: "Teste áudio", channel: null, conversationId: "c1",
-    body: fixture.audio.transcript ?? "🎤 Voice message",
+    sender: "Marina Costa", channel: null, conversationId: "c1",
+    body: fixture.audio.transcript ?? `🎤 ${t("Voice message")}`,
     timestampMs: Date.now() - 40_000, link: "https://example.invalid/", read: false,
     audio: fixture.audio,
   };
 }
 
 /** `island.bodyOverflow` for a voice message. */
-function overflow(body: string, full: boolean): number {
-  const words = full
-    ? Math.max(MESSAGE_BODY_TWO_LINES, measureBodyHeight(body, messageBodyWidth(false) - VOICE_SCROLLER_ROOM))
-    : MESSAGE_BODY_TWO_LINES;
+function overflow(body: string): number {
+  const words = Math.max(MESSAGE_BODY_TWO_LINES,
+                         measureBodyHeight(body, photoColumnWidth(false) - VOICE_SCROLLER_ROOM));
   return VOICE_PLAYER_HEIGHT + VOICE_GAP + words - MESSAGE_BODY_TWO_LINES;
 }
 
@@ -96,7 +105,7 @@ function column(id: string, full: boolean) {
     State.activeMessageId = msg.id;
 
     const { h } = islandSize("expanded", "message", 0, "automatic", 0, false, false,
-                             overflow(msg.body, full));
+                             overflow(msg.body) + emojiTrayHeight(msg.conversationId != null, false));
     const bot = botPosition("expanded", "message", h);
     host.append(Object.assign(document.createElement("div"),
       { className: "label", textContent: `${fixture.label} — ${h}px` }));

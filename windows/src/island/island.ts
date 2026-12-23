@@ -22,8 +22,9 @@ import {
   Bridge, IS_TAURI, onDragDrop, type AsideKind, type AttachedDisplay, type CarryStart, type Dropped, type ScreenInfo,
 } from "../core/bridge";
 import {
-  EXPANDED_CORNER, EXPANDED_W, MESSAGE_BODY_TWO_LINES, messageBodyWidth,
+  EXPANDED_CORNER, EXPANDED_W, MESSAGE_BODY_TWO_LINES, emojiTrayHeight, messageBodyWidth,
   VOICE_GAP, VOICE_PLAYER_HEIGHT, VOICE_SCROLLER_ROOM, PHOTO_CAPTION_GAP, photoColumnWidth, photoDisplaySize,
+  FILE_ROW_HEIGHT, writingOverflow,
   DOCK_STRIP_W, NOTCH_W, PANEL_H, PANEL_W, TAB_W,
   ROUNDED_CORNER, VIEW_LAYOUTS, WAKE_STRIP_H, WAKE_STRIP_W,
   botGlowColor, botGlowOpacity, botPosition, chatPromptHeight,
@@ -35,7 +36,7 @@ import { PageHost } from "./pageHost";
 import { Sound } from "../core/sound";
 import { opensTarget, opensTargetAt, type PillClick } from "../core/pillOpen";
 import {
-  CLAUDE_CODE_PILL, INTEGRATION_AGENTS, NOTIFICATIONS_PILL, State, sourceForPill, type AgentTask } from "../core/state";
+  CLAUDE_CODE_PILL, INTEGRATION_AGENTS, NOTIFICATIONS_PILL, State, sourceForPill, type AgentTask, type InboxMessage } from "../core/state";
 import * as ReplyAttachments from "./replyAttachments";
 import { BotEngine, hexToRGB } from "../mochi/engine";
 import { Greeting, GREETING_COLLAPSE_MS } from "../mochi/greeting";
@@ -81,7 +82,9 @@ import type { RingDo } from "../core/appRing/protocol";
 import { NowPlayingControls } from "../views/nowplaying";
 import { Composer } from "./composer";
 import { holdsCard, writesOnCard } from "../core/compose";
+import { transcriptLine } from "../core/voiceTranscript";
 import * as VoiceNote from "./voiceNote";
+import { messageMedia } from "../core/messageMedia";
 import { isFestiveSeason } from "../mochi/character";
 import { t } from "../core/i18n";
 import { GREETING_KEYS, dayPeriod, greetingName } from "../core/greetingName";
@@ -506,6 +509,8 @@ export class Island implements TourIsland {
    */
   private wasHovering = false;
   private homeCollapseAt: number | null = null;
+  /** The voice message whose words the open card was last waiting for. */
+  private awaitedWords: string | null = null;
   /**
    * A card that arrived while the greeting was still playing.
    *
@@ -548,10 +553,38 @@ export class Island implements TourIsland {
     this.watchPointer();
     this.engine.onDizzy = () => this.handleDizzy();
     this.greeting.onComplete = () => this.fsm.greetComplete();
+    // A voice message still being written down has nothing to read yet, and its
+    // card does not fold on that. See `watchForWords`.
+    this.fsm.awaitsWords = () => this.messageAwaitingWords() !== null;
     State.subscribe(() => {
+      this.watchForWords();
       this.dirty = true;
       this.ensureRunning();
     });
+  }
+
+  /**
+   * The message on the open card whose words are still being written, if that
+   * is what the card shows. `messageAwaitingWords` in IslandWindowController.
+   */
+  private messageAwaitingWords(): string | null {
+    if (State.mode !== "expanded" || State.view !== "message") return null;
+    const message = State.activeMessage;
+    if (!message?.audio) return null;
+    return transcriptLine(message.audio.transcriptStatus) === "writing" ? message.id : null;
+  }
+
+  /**
+   * The words of the voice message on the card arrived, or it turned out there
+   * are none: the card's time to be read starts here.
+   */
+  private watchForWords() {
+    const before = this.awaitedWords;
+    this.awaitedWords = this.messageAwaitingWords();
+    if (before === null || this.awaitedWords !== null) return;
+    if (State.mode !== "expanded" || State.view !== "message") return;
+    if (State.activeMessage?.id !== before || !this.fsm.wordsCame()) return;
+    this.homeCollapseAt = performance.now() + this.fsm.holdDurationMs;
   }
 
   // ── DOM ─────────────────────────────────────────────────────────────────────
@@ -644,7 +677,7 @@ export class Island implements TourIsland {
         }
         State.notify();
       },
-      noteDraft: (words) => this.noteDraft(words),
+      noteDraft: (words, choosing) => this.noteDraft(words, choosing),
       awaitPointer: () => this.waitForPointerAgain(),
       blip: () => Sound.play("blip"),
       startTour: () => this.acceptTour(),
@@ -932,6 +965,7 @@ export class Island implements TourIsland {
       Sound.play("close");
       SendGlow.cardClosed();
       State.isPinned = false;
+      State.replyEmojisOpen = false;
       // The words go with the card they were on.
       this.draftHeld = false;
       void Bridge.focusWindow(false);
@@ -1027,6 +1061,7 @@ export class Island implements TourIsland {
       return;
     }
     this.stopSequenceIfLeaving(view);
+    if (view !== State.view) State.replyEmojisOpen = false;
     State.view = view;
     if (State.mode !== "expanded") this.setMode("expanded");
     else this.animateGeometry(false);
@@ -1057,6 +1092,7 @@ export class Island implements TourIsland {
     // not its table height: a long one shrinking back to the overview would
     // otherwise animate as though it were growing.
     const before = this.targetSize().h;
+    if (view !== State.view) State.replyEmojisOpen = false;
     State.view = view;
     // Before the motion starts, so a page leaving is off the card before the
     // card moves.
@@ -1608,6 +1644,7 @@ export class Island implements TourIsland {
    */
   private arrive() {
     const { w, h, r } = this.targetSize();
+    this.aimedH = h;
     this.cardFold = null;
     this.tabMotionUntil = 0;
     this.tabLeavingUntil = 0;
@@ -1649,6 +1686,9 @@ export class Island implements TourIsland {
     return displayPosition(this.screenKey, State.settings.displayPositions ?? {}, State.settings.position);
   }
 
+  /** The height the island was last sent to. */
+  private aimedH = 0;
+
   /**
    * Aims every animated dimension at the current target. Called again whenever
    * the target changes, mid-flight included: `Tracked` carries position and
@@ -1657,6 +1697,7 @@ export class Island implements TourIsland {
    */
   private animateGeometry(shrinking: boolean) {
     const { w, h, r } = this.targetSize();
+    this.aimedH = h;
     const now = performance.now();
     // Out of a docked tab and back into one is its own slower, critically
     // damped spring, the same both ways: no notch hides the end of it
@@ -2186,31 +2227,41 @@ export class Island implements TourIsland {
   private bodyOverflowMemo: { key: string; value: number } | null = null;
 
   /**
-   * How much taller than its two reserved lines the message on screen needs
-   * the card to be — the twin of `AppState.messageBodyOverflow`.
+   * How much taller than its three rows the message on screen needs the card
+   * to be: the body past its two reserved lines, and the emoji tray under the
+   * reply bar — the twin of `AppState.messageBodyOverflow`.
    *
-   * Zero with the preference off, which is what keeps the geometry identical
-   * to the card that ships. Every consumer of `islandSize` is handed the same
-   * number: the window rect and Mochi's placement are worked out separately,
-   * and they have to agree or he floats outside the card.
+   * Every consumer of `islandSize` is handed the same number: the window rect
+   * and Mochi's placement are worked out separately, and they have to agree or
+   * he floats outside the card.
    */
   private bodyOverflow(): number {
     // The direct card's body is what is being typed, measured by that card
     // as it is typed rather than from a message that arrived.
-    if (State.view === "direct") return Composer.draftOverflow;
+    if (State.view === "direct") return writingOverflow(Composer.draftOverflow, State.replyEmojisOpen);
     if (State.view === "jarvis") return jarvisExtraHeight();
-    const full = State.settings.messageFullBody;
     const message = State.view === "message"
       ? State.activeMessage
       : State.view === "overview" ? State.homeMessage : null;
+    return this.bodyOverflowOf(message)
+      + emojiTrayHeight(message?.conversationId != null, State.replyEmojisOpen);
+  }
+
+  /** The body's half. Zero with the preference off, except for a voice
+   *  message, always shown whole under its player, and a photo. */
+  private bodyOverflowOf(message: InboxMessage | null): number {
+    const full = State.settings.messageFullBody;
     const hidden = State.settings.hideCharacters;
     const voice = message?.audio != null;
     const photo = message?.photo ?? null;
+    const media = message ? messageMedia(message) : "";
+    const caption = message?.text ?? null;
     // The body is in the key because a voice message keeps its id while its
     // transcript arrives and grows it; the photo, because one can be put on a
-    // message after it arrived.
+    // message after it arrived; the media, because a server that left the
+    // files out of the post adds them later.
     const key = `${message?.id ?? "-"}|${message?.body.length ?? 0}|${voice}|${photo?.fileId ?? ""}`
-      + `|${full}|${hidden}`;
+      + `|${media}|${caption?.length ?? 0}|${full}|${hidden}`;
     if (this.bodyOverflowMemo?.key === key) return this.bodyOverflowMemo.value;
     let value: number;
     if (photo && !voice) {
@@ -2226,14 +2277,26 @@ export class Island implements TourIsland {
       const picture = photoDisplaySize(photo.pixelWidth, photo.pixelHeight, width).h;
       value = picture + words - MESSAGE_BODY_TWO_LINES;
     } else if (voice) {
-      // The player always takes its own row above the two lines; the
-      // transcript scrolls in those, and grows past them only when the
-      // preference lets the card grow.
-      const words = full && message?.body
-        ? Math.max(MESSAGE_BODY_TWO_LINES,
-                   measureBodyHeight(message.body, messageBodyWidth(hidden) - VOICE_SCROLLER_ROOM))
-        : MESSAGE_BODY_TWO_LINES;
+      // The player always takes its own row above the two lines, and the card
+      // grows for all that was said whatever the preference says. Measured in
+      // the column the card really has, less what the transcript keeps clear
+      // of its scrollbar: any wider and a long one comes out a line short,
+      // and scrolls for no reason.
+      const words = Math.max(
+        MESSAGE_BODY_TWO_LINES,
+        measureBodyHeight(message?.body ?? "", photoColumnWidth(hidden) - VOICE_SCROLLER_ROOM),
+      );
       value = VOICE_PLAYER_HEIGHT + VOICE_GAP + words - MESSAGE_BODY_TWO_LINES;
+    } else if (media === "files") {
+      // The files row takes the two lines' place, and what was written with
+      // the files goes under it: two lines at rest, all of it when the card
+      // may grow — `MessageBodyMetrics.overflow`'s `files`.
+      let words = 0;
+      if (caption) {
+        const tall = measureBodyHeight(caption, photoColumnWidth(hidden));
+        words = VOICE_GAP + (full ? tall : Math.min(tall, MESSAGE_BODY_TWO_LINES));
+      }
+      value = FILE_ROW_HEIGHT + words - MESSAGE_BODY_TWO_LINES;
     } else {
       const body = full ? message?.body : null;
       const tall = body ? measureBodyHeight(body, messageBodyWidth(hidden)) : 0;
@@ -2804,11 +2867,12 @@ export class Island implements TourIsland {
   /**
    * What is written on the card for writing to somebody. Words hold it, and pin
    * it against an Escape meant for another card; taken back to nothing, it goes
-   * back to waiting for the pointer, as it did when it opened.
+   * back to waiting for the pointer, as it did when it opened. Looking through
+   * the emoji is writing too, before there is a word of it.
    */
-  private noteDraft(words: string) {
+  private noteDraft(words: string, choosing = false) {
     const had = this.draftHeld;
-    this.draftHeld = words.length > 0;
+    this.draftHeld = words.length > 0 || choosing;
     State.isPinned = this.draftHeld;
     this.fsm.pinned = this.draftHeld;
     this.fsm.heldOpen = this.holdsOpen();
@@ -4882,11 +4946,17 @@ export class Island implements TourIsland {
     this.greetingCanvas.style.display = greetingActive ? "block" : "none";
 
     this.header.sync();
+    // The ten again, wherever they are seen next.
+    if (this.lastSyncedView != null && this.lastSyncedView !== State.view) State.replyEmojisOpen = false;
     for (const [name, view] of this.views) {
       const on = name === State.view;
       view.el.classList.toggle("on", on);
       if (on) view.sync();
     }
+    // What is on a card can ask for more room while it stays up: the emoji
+    // opened, a file staged, a draft on its third line. Nothing navigated, so
+    // nothing else has sent the island to its new height.
+    if (expanded && !this.carry && this.targetSize().h !== this.aimedH) this.animateGeometry(false);
 
     // The chat is opened by clicking the chat tab, so taking the keyboard when
     // it appears is answering a request. Nothing else may.

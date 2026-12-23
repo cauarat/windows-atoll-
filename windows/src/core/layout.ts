@@ -299,6 +299,20 @@ export const CHIP_NOTICE_HEIGHT = 14;
 export const MESSAGE_BODY_TWO_LINES = 36;
 
 /**
+ * The emoji under a message card's reply bar, and what they add to the card —
+ * the twin of `IslandView.emojiTrayHeight(canReply:open:)`. The row of ten is
+ * 36 with the 8 above it; open on all of them it is 190 more: a line, the
+ * search and the list. Nothing for a message that cannot be answered.
+ */
+export const EMOJI_TRAY_HEIGHT = 44;
+export const EMOJI_TRAY_OPEN_HEIGHT = 190;
+
+export function emojiTrayHeight(canReply: boolean, open: boolean): number {
+  if (!canReply) return 0;
+  return EMOJI_TRAY_HEIGHT + (open ? EMOJI_TRAY_OPEN_HEIGHT : 0);
+}
+
+/**
  * A received voice message's player — a 28 px play button and the bar with
  * its times under it — and the gap to the transcript below. The Mac's
  * `MessageBodyMetrics.voicePlayerHeight` and `voiceGap`.
@@ -307,6 +321,11 @@ export const VOICE_PLAYER_HEIGHT = 34;
 export const VOICE_GAP = 6;
 /** The room the transcript keeps clear of its scrollbar. */
 export const VOICE_SCROLLER_ROOM = 12;
+/**
+ * The files row on the message card: a 28 px icon, and the name over the type
+ * and size. The Mac's `MessageBodyMetrics.fileRowHeight`.
+ */
+export const FILE_ROW_HEIGHT = 34;
 
 /**
  * A received photo on the message card — the twin of `InboxPhoto`'s layout
@@ -387,6 +406,28 @@ export function messageCardHeight(
   const base = VIEW_LAYOUTS.message.height;
   const chips = attachmentCount > 0 ? CHIP_ROW_HEIGHT + (notice ? CHIP_NOTICE_HEIGHT : 0) : 0;
   return Math.min(base + chips + Math.max(0, bodyOverflow), MESSAGE_EXPANDED_CAP);
+}
+
+/**
+ * What the card for writing to somebody holds past its three rows: the words
+ * being written, past their two lines, and the emoji, which it always has — it
+ * is opened to write, so there is always a field for one to go in.
+ * `IslandView.writingOverflow` on the Mac.
+ */
+export function writingOverflow(draft: number, emojisOpen: boolean): number {
+  return Math.max(0, draft) + emojiTrayHeight(true, emojisOpen);
+}
+
+/**
+ * How far past two lines the words themselves go: what they asked for, up to
+ * what the cap leaves them, past which they scroll. `IslandView.writingRoom`.
+ */
+export function writingRoom(
+  draft: number, emojisOpen: boolean, attachmentCount: number, notice: boolean,
+): number {
+  const height = (words: number) =>
+    messageCardHeight(attachmentCount, notice, writingOverflow(words, emojisOpen));
+  return height(draft) - height(0);
 }
 
 /**

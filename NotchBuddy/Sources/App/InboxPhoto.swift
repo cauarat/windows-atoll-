@@ -185,6 +185,31 @@ extension InboxFile {
     }
 }
 
+extension InboxAudio {
+    /// The first audio file on a post — a voice message recorded in the
+    /// Mattermost app, an .mp3 someone forwarded — or nil when none is one.
+    ///
+    /// Mattermost does not transcribe, so there is no transcript to wait for:
+    /// `VoiceTranscripts` writes it out here. A photo is never taken for
+    /// audio, whatever its type says.
+    static func mattermost(files: [MattermostFileInfo]) -> InboxAudio? {
+        for file in files where InboxPhoto.isMattermostID(file.id) {
+            let name = file.name ?? ""
+            let ext = file.extension?.nilIfEmpty ?? (name as NSString).pathExtension
+            guard !InboxPhoto.isPhoto(name: name, extension: file.extension, mimeType: file.mime_type),
+                  isAudio(contentType: file.mime_type, fileName: name.isEmpty ? "audio.\(ext)" : name)
+            else { continue }
+            return InboxAudio(attachmentID: file.id, storageFileID: file.id, fileName: name,
+                              contentType: file.mime_type ?? "", duration: nil, transcript: .none)
+        }
+        return nil
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
 // MARK: - Pictures written into a Mattermost message
 
 /// What the server measured of a picture a post links to — an entry of

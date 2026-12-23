@@ -2794,10 +2794,6 @@
     "es": "Copiado",
     "pt-BR": "Copiado"
   },
-  "Copy exactly what was sent, to paste anywhere": {
-    "es": "Copia exactamente lo que te enviaron, para pegarlo donde quieras",
-    "pt-BR": "Copia exatamente o que foi enviado, para colar onde quiser"
-  },
   "Couldn't copy the photo": {
     "es": "No se pudo copiar la foto",
     "pt-BR": "Não foi possível copiar a foto"
@@ -2818,6 +2814,80 @@
     "es": "No se pudo copiar el mensaje",
     "pt-BR": "Não foi possível copiar a mensagem"
   },
+  "// The emoji under a reply": "",
+  "See all emoji": {
+    "es": "Ver todos los emojis",
+    "pt-BR": "Ver todos os emojis"
+  },
+  "Search emoji": {
+    "es": "Buscar emoji",
+    "pt-BR": "Pesquisar emoji"
+  },
+  "Clear search": {
+    "es": "Borrar la búsqueda",
+    "pt-BR": "Limpar a pesquisa"
+  },
+  "Insert %@": {
+    "es": "Insertar %@",
+    "pt-BR": "Inserir %@"
+  },
+  "1 result": {
+    "es": "1 resultado",
+    "pt-BR": "1 resultado"
+  },
+  "%lld results": {
+    "es": "%lld resultados",
+    "pt-BR": "%lld resultados"
+  },
+  "No emoji for “%@”. Try another word.": {
+    "es": "Ningún emoji para “%@”. Prueba con otra palabra.",
+    "pt-BR": "Nenhum emoji com “%@”. Tente outra palavra."
+  },
+  "Smileys and emotion": {
+    "es": "Caras y emociones",
+    "pt-BR": "Carinhas e emoções"
+  },
+  "People and gestures": {
+    "es": "Personas y gestos",
+    "pt-BR": "Pessoas e gestos"
+  },
+  "Animals and nature": {
+    "es": "Animales y naturaleza",
+    "pt-BR": "Animais e natureza"
+  },
+  "Food and drink": {
+    "es": "Comida y bebida",
+    "pt-BR": "Comida e bebida"
+  },
+  "Travel and places": {
+    "es": "Viajes y lugares",
+    "pt-BR": "Viagens e lugares"
+  },
+  "Activities": {
+    "es": "Actividades",
+    "pt-BR": "Atividades"
+  },
+  "Objects": {
+    "es": "Objetos",
+    "pt-BR": "Objetos"
+  },
+  "Symbols": {
+    "es": "Símbolos",
+    "pt-BR": "Símbolos"
+  },
+  "Flags": {
+    "es": "Banderas",
+    "pt-BR": "Bandeiras"
+  },
+  "// Opening the conversation a message is from": "",
+  "Open the conversation in %@": {
+    "es": "Abrir la conversación en %@",
+    "pt-BR": "Abrir a conversa no %@"
+  },
+  "Open the conversation with %@ in %@": {
+    "es": "Abrir la conversación con %@ en %@",
+    "pt-BR": "Abrir a conversa com %@ no %@"
+  },
   "// Ato voice messages": "",
   "Couldn't load the audio": {
     "es": "No se pudo cargar el audio",
@@ -2827,9 +2897,13 @@
     "es": "Transcribiendo…",
     "pt-BR": "Transcrevendo…"
   },
-  "No transcript for this one": {
-    "es": "Este no tiene transcripción",
-    "pt-BR": "Este áudio não tem transcrição"
+  "Nothing is said in this audio": {
+    "es": "Nadie habla en este audio",
+    "pt-BR": "Nenhuma fala neste áudio"
+  },
+  "Couldn't transcribe it just now.": {
+    "es": "No se pudo transcribir ahora.",
+    "pt-BR": "Não deu para transcrever agora."
   },
   "// Hydration: the island card": "",
   "Hydration": {
