@@ -68,6 +68,7 @@ const deg = (v: number) => (v * 180 / Math.PI).toFixed(3);
     `fanItemSize\t${n3(APP_RING.fanItemSize)}`,
     `fanItemGap\t${n3(APP_RING.fanItemGap)}`,
     `fanArcMax\t${APP_RING.fanArcMax}`,
+    `fanClearance\t${n3(APP_RING.fanClearance)}`,
     `phrasePillHeight\t${n3(APP_RING.phrasePillHeight)}`,
     `phrasePillMinWidth\t${n3(APP_RING.phrasePillMinWidth)}`,
     `phrasePillMaxWidth\t${n3(APP_RING.phrasePillMaxWidth)}`,
@@ -130,6 +131,16 @@ const deg = (v: number) => (v * 180 / Math.PI).toFixed(3);
       const k = g.fanSpotHover(p, anchor, pills);
       mine.push(`pillhover.16.${anchorSlot}.${label}\t${k ?? "none"}`);
     }
+  }
+  // How many stand round each ring at once, wide pills and narrow.
+  for (const tier of APP_RING.tiers) {
+    const ring = new AppRingGeometry(tier);
+    for (const width of [52, 78, 104]) {
+      const many = [item, ...Array.from({ length: 60 }, () => ({ width, height: APP_RING.phrasePillHeight }))];
+      const fit = [1, tier / 2, tier - 2].map((s) => ring.fanCapacity(ring.angleOfSlot(s), many));
+      mine.push(`capacity.${tier}.${n3(width)}\t${fit.join(",")}`);
+    }
+    mine.push(`arccapacity.${tier}\t${ring.fanArcCapacity(item)}`);
   }
   const frame = { x: 0, y: 0, width: 1440, height: 900 };
   for (const p of [{ x: 10, y: 10 }, { x: 720, y: 450 }, { x: 1430, y: 890 }]) {

@@ -814,13 +814,13 @@ impl Host for Machine {
             accent: None,
             window: None,
         };
-        // The manager first, always in the same place; then the newest phrases.
+        // The manager first, always in the same place; then every phrase kept.
         let mut fan = vec![FanButton {
             face: face("clipboard".into(), "Clipboard Manager".into(), true, "doc.on.clipboard"),
             keeps_open: false,
             run: FanRun::Action("clipboard".into()),
         }];
-        fan.extend(memory.iter().take(super::catalog::CLIPBOARD_FAN_PHRASES).map(|p| FanButton {
+        fan.extend(memory.iter().map(|p| FanButton {
             face: face(format!("phrase:{}", p.id), crate::clipboard::memory::title(&p.text).to_string(), false, "quote.opening"),
             keeps_open: false,
             run: FanRun::Phrase(p.id.clone()),

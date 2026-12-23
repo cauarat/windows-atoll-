@@ -10,6 +10,7 @@ Jarvis comes to Notchy. If you run Jarvis on your computer, what he finds shows 
 - **A summary in the morning and another at the end of the day**, at 8:30 and 17:30 or the times you choose.
 - **On an Ato message**, the client's stage beside the name.
 - **Settings → Jarvis** says what to tell and until when, which clients and stages, on which days and hours, how long a card stays, and how he dresses. Until January 6 he is in his Christmas look.
+- **Every saved phrase on the radial menu.** Rest on the Clipboard and all of your Memory's phrases fan out, not only the first eight. Fifteen or so always stand round the ring at once, and often more than twenty; past that, scroll, or walk on with the arrow keys, for the rest. On the Mac, Windows and Linux.
 
 **In more detail**
 

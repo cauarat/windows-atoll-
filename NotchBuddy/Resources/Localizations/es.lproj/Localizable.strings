@@ -1200,6 +1200,7 @@
 "Not allowed" = "No permitido";
 "Not asked yet" = "Aún no se ha preguntado";
 "Open it to allow its tabs" = "Ábrelo para permitir sus pestañas";
+"Scroll for more" = "Desplázate para ver más";
 "Minimized" = "Minimizada";
 "Only the windows of the current Space are counted. A browser's tabs are counted wherever its windows are." = "Solo se cuentan las ventanas del Espacio actual. Las pestañas de un navegador se cuentan estén donde estén sus ventanas.";
 "Only the windows of the current desktop are counted. Their previews need a compositing window manager; without one, each window shows as a card with its title." = "Solo se cuentan las ventanas del escritorio actual. Sus miniaturas necesitan un gestor de ventanas con composición; sin él, cada ventana se muestra como una tarjeta con su título.";

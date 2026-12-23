@@ -1202,6 +1202,7 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Not allowed": { "es": "No permitido", "pt-BR": "Não permitido" },
   "Not asked yet": { "es": "Aún no se ha preguntado", "pt-BR": "Ainda não perguntado" },
   "Open it to allow its tabs": { "es": "Ábrelo para permitir sus pestañas", "pt-BR": "Abra-o para permitir as abas" },
+  "Scroll for more": { "es": "Desplázate para ver más", "pt-BR": "Role para ver mais" },
   "Minimized": { "es": "Minimizada", "pt-BR": "Minimizada" },
   "Only the windows of the current Space are counted. A browser's tabs are counted wherever its windows are.": { "es": "Solo se cuentan las ventanas del Espacio actual. Las pestañas de un navegador se cuentan estén donde estén sus ventanas.", "pt-BR": "Só as janelas do Espaço atual são contadas. As abas de um navegador são contadas onde quer que as janelas dele estejam." },
   "Only the windows of the current desktop are counted. Their previews need a compositing window manager; without one, each window shows as a card with its title.": { "es": "Solo se cuentan las ventanas del escritorio actual. Sus miniaturas necesitan un gestor de ventanas con composición; sin él, cada ventana se muestra como una tarjeta con su título.", "pt-BR": "Só as janelas da área de trabalho atual são contadas. As miniaturas precisam de um gerenciador de janelas com composição; sem ele, cada janela aparece como um cartão com o título." },

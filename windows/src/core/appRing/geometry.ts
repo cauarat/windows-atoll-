@@ -228,6 +228,25 @@ export class AppRingGeometry {
   }
 
   /**
+   * How many of these items, from the first, stand round the ring at once
+   * before the run comes back round and meets itself.
+   */
+  fanCapacity(anchor: number, sizes: readonly Size[]): number {
+    let fits = 0;
+    while (fits < sizes.length) {
+      const run = sizes.slice(0, fits + 1);
+      if (!standApart(run, this.fanSpots(anchor, run))) break;
+      fits += 1;
+    }
+    return fits;
+  }
+
+  /** The same for a fan of equal items (`fanArc`): a full turn of them. */
+  fanArcCapacity(item: Size): number {
+    return Math.floor(2 * Math.PI * (this.fanRadius(item) / (item.width + APP_RING.fanItemGap)));
+  }
+
+  /**
    * Half the side of the square the ring draws in: the ring, a fan of window
    * tiles or of phrase pills, the magnified icons and their shadows.
    */
@@ -246,6 +265,14 @@ export class AppRingGeometry {
     return this.outer + APP_RING.fanGap
       + Math.max(APP_RING.fanItemSize, APP_RING.phrasePillMaxWidth) * APP_RING.fanAnchorScale;
   }
+}
+
+function standApart(sizes: readonly Size[], spots: readonly Vec[]): boolean {
+  return sizes.every((a, i) => sizes.slice(0, i).every((b, j) => {
+    const across = Math.abs(spots[i].dx - spots[j].dx) - (a.width + b.width) / 2;
+    const down = Math.abs(spots[i].dy - spots[j].dy) - (a.height + b.height) / 2;
+    return Math.max(across, down) >= APP_RING.fanClearance;
+  }));
 }
 
 /** How far an upright box reaches back toward the centre from its own. */

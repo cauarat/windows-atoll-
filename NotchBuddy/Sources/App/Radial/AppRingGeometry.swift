@@ -210,6 +210,35 @@ struct AppRingGeometry: Equatable, Sendable {
         return (angles, radius)
     }
 
+    /// How many of these items, from the first, stand round the ring at once
+    /// before the run comes back round and meets itself.
+    func fanCapacity(anchor: Double, sizes: [CGSize]) -> Int {
+        var fits = 0
+        while fits < sizes.count {
+            let run = Array(sizes.prefix(fits + 1))
+            guard Self.standApart(run, at: fanSpots(anchor: anchor, sizes: run)) else { break }
+            fits += 1
+        }
+        return fits
+    }
+
+    /// The same for a fan of equal items (`fanArc`): a full turn of them.
+    func fanArcCapacity(item: CGSize) -> Int {
+        let rf = outer + AppRingCatalog.fanGap + item.height / 2
+        return Int(2 * .pi * Double(rf / (item.width + AppRingCatalog.fanItemGap)))
+    }
+
+    private static func standApart(_ sizes: [CGSize], at spots: [CGVector]) -> Bool {
+        for i in sizes.indices {
+            for j in 0..<i {
+                let across = abs(spots[i].dx - spots[j].dx) - (sizes[i].width + sizes[j].width) / 2
+                let down = abs(spots[i].dy - spots[j].dy) - (sizes[i].height + sizes[j].height) / 2
+                if max(across, down) < AppRingCatalog.fanClearance { return false }
+            }
+        }
+        return true
+    }
+
     /// How far an upright box reaches back toward the centre from its own.
     private static func inward(_ size: CGSize, at angle: Double) -> CGFloat {
         size.width / 2 * CGFloat(abs(sin(angle))) + size.height / 2 * CGFloat(abs(cos(angle)))
@@ -306,6 +335,16 @@ extension AppRingGeometry {
                 let k = g.fanHover(p, anchor: anchor, sizes: pills)
                 out.append("pillhover.16.\(anchorSlot).\(label)\t\(k.map(String.init) ?? "none")")
             }
+        }
+        // How many stand round each ring at once, wide pills and narrow.
+        for tier in AppRingCatalog.tiers {
+            let ring = AppRingGeometry(slotCount: tier)
+            for width in [CGFloat(52), 78, 104] {
+                let many = [disc] + Array(repeating: CGSize(width: width, height: AppRingCatalog.phrasePillHeight), count: 60)
+                let fit = [1, tier / 2, tier - 2].map { String(ring.fanCapacity(anchor: ring.angle(ofSlot: $0), sizes: many)) }
+                out.append("capacity.\(tier).\(n(width))\t\(fit.joined(separator: ","))")
+            }
+            out.append("arccapacity.\(tier)\t\(ring.fanArcCapacity(item: disc))")
         }
         let frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
         for p in [CGPoint(x: 10, y: 10), CGPoint(x: 720, y: 450), CGPoint(x: 1430, y: 890)] {

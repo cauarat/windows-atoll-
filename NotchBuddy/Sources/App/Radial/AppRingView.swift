@@ -78,6 +78,8 @@ final class AppRingModel {
     var windowLayout: AppRingWindows.Column?
     /// How many cards the column beside the ring is scrolled down.
     var columnScroll = 0
+    /// How many phrases of the Clipboard's fan are scrolled past.
+    var fanScroll = 0
     /// The Dock's badge for each app that has one, by item id.
     var notifications: [String: String] = [:]
 
@@ -211,6 +213,8 @@ struct AppRingBody: View {
                    value: model.fanSlot)
         .animation(.spring(response: AppRingCatalog.aimResponse, dampingFraction: AppRingCatalog.aimDamping),
                    value: model.fanTarget)
+        .animation(.spring(response: AppRingCatalog.aimResponse, dampingFraction: AppRingCatalog.aimDamping),
+                   value: model.fanScroll)
     }
 
     private func point(_ v: CGVector) -> CGPoint { CGPoint(x: reach + v.dx, y: reach + v.dy) }
