@@ -712,9 +712,11 @@ jobs:
                   if ($ok -and $ok.Current.IsEnabled) {
                     $asked++
                     Note "$tag | it asks: '$($w.Current.Name)'" | Out-Host
-                    Shot "$tag-asks-$asked" | Out-Null
-                    $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-                    Start-Sleep -Seconds 1
+                    if ($asked -le 3) { Shot "$tag-asks-$asked" | Out-Null }
+                    # A press of the mouse, then Enter if that was not heard.
+                    if ($asked % 2) { $r = $ok.Current.BoundingRectangle; [Win]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
+                    else { $ok.SetFocus(); [Hand]::KeyDown(0x0D); [Hand]::KeyUp(0x0D) }
+                    Start-Sleep -Seconds 2
                   }
                 } catch { }
               }
@@ -736,6 +738,7 @@ jobs:
           Get-ChildItem $cfg | Remove-Item -Recurse -Force
           Setup $old @('/P') 'the published one, first time'
           Installed 'the published one'
+          if (-not $script:exe) { Note 'nothing to update: stopping here'; End-Of-Scene; return }
           $settings.islandEdgeButtons = @(@{ action = 'clipboard'; side = 'left' }, @{ action = 'timer'; side = 'right' }, @{ action = 'integration_music'; side = 'right' })
           $settings.siteUrl = 'https://example.org/mine'
           $settings.soundVolume = 0.34
