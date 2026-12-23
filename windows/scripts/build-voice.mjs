@@ -35,10 +35,12 @@ const test = process.argv.includes("--test");
 /** An engine that is really there. Under this it is a placeholder (build.rs). */
 const REAL = 500_000;
 
-const off = { GGML_AVX: "OFF", GGML_AVX2: "OFF", GGML_FMA: "OFF", GGML_F16C: "OFF", GGML_BMI2: "OFF" };
+const x64 = (on) => Object.fromEntries(
+  ["AVX", "AVX2", "FMA", "F16C", "BMI2"].map((set) => [`GGML_${set}`, on ? "ON" : "OFF"]),
+);
 const variants = [
-  { name: "coucou-voice", dir: "fast", env: {} },
-  { name: "coucou-voice-basic", dir: "base", env: off },
+  { name: "coucou-voice", dir: "fast", env: process.arch === "x64" ? x64(true) : {} },
+  { name: "coucou-voice-basic", dir: "base", env: x64(false) },
 ];
 // There is only one kind of 64-bit ARM to build for.
 if (process.arch !== "x64") variants.pop();
@@ -49,6 +51,18 @@ function files(dir) {
     .flatMap((entry) => (entry.isDirectory() ? files(join(dir, entry.name)) : [join(dir, entry.name)]))
     .sort();
 }
+
+/**
+ * What Visual C++ needs said out loud. The Rust crate that drives CMake
+ * replaces its "Release" flags with a set that has no /O2 in it, and an engine
+ * built without that takes over a minute for ten seconds of speech. /MT puts
+ * the C++ runtime inside: a clean PC does not have one to lend.
+ */
+const visualC = {
+  RUSTFLAGS: "-C target-feature=+crt-static",
+  CMAKE_C_FLAGS_RELEASE: "/MT /O2 /Ob2 /DNDEBUG",
+  CMAKE_CXX_FLAGS_RELEASE: "/MT /O2 /Ob2 /DNDEBUG /EHsc /utf-8",
+};
 
 /** What the result depends on. Line endings are normalised: git may have written them its own way. */
 function stamp() {
@@ -79,9 +93,7 @@ function cargo(what, { name, dir, env }, jobs) {
           ...env,
           CARGO_BUILD_JOBS: String(jobs),
           CMAKE_BUILD_PARALLEL_LEVEL: String(jobs),
-          // Windows: the C++ runtime goes inside, or it would ask for one that
-          // a clean PC does not have.
-          ...(process.platform === "win32" ? { RUSTFLAGS: "-C target-feature=+crt-static" } : {}),
+          ...(process.platform === "win32" ? visualC : {}),
         },
       },
     );

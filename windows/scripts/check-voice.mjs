@@ -18,6 +18,13 @@ const models = JSON.parse(readFileSync(join(voice, "models.json"), "utf8"));
 const modelDir = join(voice, "target", "models");
 const exe = process.platform === "win32" ? ".exe" : "";
 
+/**
+ * How long eleven seconds of speech may take, on the slowest machine CI has.
+ * An engine the compiler was not told to optimise still gets every word
+ * right, six times slower than it is spoken: only the clock gives it away.
+ */
+const PATIENCE = { "coucou-voice": 40, "coucou-voice-basic": 90 };
+
 let failed = 0;
 function check(what, ok, detail = "") {
   console.log(`  ${ok ? "ok  " : "FAIL"} ${what}${detail ? ` (${detail})` : ""}`);
@@ -76,13 +83,15 @@ for (const name of ["coucou-voice", "coucou-voice-basic"]) {
     const run = spawnSync(path, ["--model", speech, "--vad", detector, "--lang", lang], {
       input: audio, encoding: "utf8", timeout: 120_000, windowsHide: true,
     });
-    const took = `${((Date.now() - began) / 1000).toFixed(1)} s`;
-    if (run.status !== 0) return { kind: `stopped: ${run.signal ?? run.status} ${run.error ?? run.stderr}`, took };
-    return { ...JSON.parse(run.stdout), took };
+    const seconds = (Date.now() - began) / 1000;
+    const took = `${seconds.toFixed(1)} s`;
+    if (run.status !== 0) return { kind: `stopped: ${run.signal ?? run.status} ${run.error ?? run.stderr}`, seconds, took };
+    return { ...JSON.parse(run.stdout), seconds, took };
   };
   const said = hear(jfk, "en");
   const text = (said.text ?? "").toLowerCase().replace(/[^a-z ]/g, "");
   check("writes down the speech", text.includes("ask not what your country can do for you"), `${said.kind}, ${said.took}`);
+  check("and before anybody gives up waiting", said.seconds < PATIENCE[name], `${said.took} of ${PATIENCE[name]} s at most`);
   const nothing = hear(silence, "pt");
   check("silence has no words", nothing.kind === "noSpeech", `${nothing.kind}, ${nothing.took}`);
   const noise = hear(hiss, "pt");
