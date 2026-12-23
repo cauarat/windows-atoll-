@@ -688,50 +688,127 @@ jobs:
             $global:LASTEXITCODE = 0
           }
           $permit = Join-Path $cfg 'jarvis-on'
-          # A computer that has the file, and no Jarvis answering.
-          New-Item -ItemType File -Force $permit | Out-Null
-          Fresh 'pt-BR' $true
-          Launch ''
-          Start-Sleep -Seconds 20
-          Quit
-          [Win]::MinimizeConsoles(); Away
-          Forget
-          Launch ''
-          $null = Wait-Look 'Me mostra' 30
-          Start-Sleep -Seconds 9
-          Shot '10-card'
-          $before = Saved
-          if (Press 'Me mostra' 10) {
-            Away
-            Whole-Tour 11 @('jarvis-notice', 'jarvis-day', 'client-stage', 'ring-phrases', 'jarvis-panel', 'voice-text', 'files', 'loose-mascots', 'emoji', 'write', 'buttons', 'side', 'sides', 'escape')
-            Differences 'after the walkthrough' $before
-            Spots 'after the walkthrough'
+          # Over the version everybody has: 0.1.43 as it was published, used and
+          # arranged, then this one's own installer over it, as the updater does.
+          $inst = Join-Path $env:RUNNER_TEMP 'inst'
+          New-Item -ItemType Directory -Force $inst | Out-Null
+          $old = Join-Path $inst 'old-setup.exe'
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/cauarat/windows-atoll-/releases/download/windows-v0.1.43/Notchy-Windows-0.1.43-setup.exe' -OutFile $old
+          # The new one as it was published too; it may still be on its way.
+          $new = Join-Path $inst 'new-setup.exe'
+          foreach ($i in 1..60) { try { Invoke-WebRequest -UseBasicParsing 'https://github.com/cauarat/windows-atoll-/releases/download/windows-v0.1.44/Notchy-Windows-0.1.44-setup.exe' -OutFile $new; break } catch { Start-Sleep -Seconds 20 } }
+          # An installer to its end, for two minutes at most. One that stops to
+          # ask is photographed, and told OK.
+          function Setup([string]$file, [string[]]$with, [string]$tag) {
+            $p = Start-Process $file -ArgumentList $with -PassThru
+            $t0 = Get-Date; $asked = 0
+            while (-not $p.HasExited -and ((Get-Date) - $t0).TotalSeconds -lt 120) {
+              Start-Sleep -Milliseconds 700
+              foreach ($h in [Hand]::Tops([uint32]$p.Id)) {
+                try {
+                  $w = $AE::FromHandle($h)
+                  $cond = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, 'OK')
+                  $ok = $w.FindFirst($Deep, $cond)
+                  if ($ok -and $ok.Current.IsEnabled) {
+                    $asked++
+                    Note "$tag | it asks: '$($w.Current.Name)'" | Out-Host
+                    Shot "$tag-asks-$asked" | Out-Null
+                    $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                    Start-Sleep -Seconds 1
+                  }
+                } catch { }
+              }
+            }
+            $done = $p.HasExited
+            if (-not $done) { Shot "$tag-STUCK" | Out-Null; Stop-Process -Id $p.Id -Force }
+            $kept = Get-ChildItem HKCU:\Software -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty (Join-Path $_.PSPath 'Notchy') -ErrorAction SilentlyContinue } | ForEach-Object { $_.'Installer Language' }
+            Note "$tag | finished: $done in $([math]::Round(((Get-Date) - $t0).TotalSeconds, 1)) s, code $($p.ExitCode) | questions: $asked | language kept: $kept" | Out-Host
           }
+          Note "old $((Get-Item $old).Length) bytes, $((Get-FileHash $old).Hash) | new $new $((Get-Item $new).Length) bytes"
+          function Installed([string]$tag) {
+            $d = Join-Path $env:LOCALAPPDATA 'Notchy'
+            $script:exe = (Get-ChildItem $d -Filter *.exe | Where-Object { $_.Name -notmatch 'uninstall|hook|voice' } | Select-Object -First 1).FullName
+            Note "$tag | installed: $script:exe $((Get-Item $script:exe).VersionInfo.ProductVersion) | $((Get-ChildItem $d -File | ForEach-Object { $_.Name }) -join ', ')" | Out-Host
+          }
+          function Files([string]$tag) { Note "$tag | kept: $((Get-ChildItem $cfg -Recurse -File | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ')" | Out-Host }
+          # The same start as Launch, for whichever copy is installed now.
+          function Start-It { $script:proc = Start-Process -FilePath $script:exe -PassThru; Start-Sleep -Seconds 1 }
+          Get-ChildItem $cfg | Remove-Item -Recurse -Force
+          Setup $old @('/P') 'the published one, first time'
+          Installed 'the published one'
+          $settings.islandEdgeButtons = @(@{ action = 'clipboard'; side = 'left' }, @{ action = 'timer'; side = 'right' }, @{ action = 'integration_music'; side = 'right' })
+          $settings.siteUrl = 'https://example.org/mine'
+          $settings.soundVolume = 0.34
+          Fresh 'pt-BR' $true
+          Start-It
+          Start-Sleep -Seconds 25
+          [Win]::MinimizeConsoles(); Away
+          Shot '10-old-version'
+          Expand-Island '11-old-open'
+          $null = Press 'Settings' 8; Start-Sleep -Seconds 5
+          Sidebar 'the published one'
+          Shot '12-old-settings'
           Quit
-          # Back where it started, with the button the app itself put there.
-          $kept = Saved; $kept.displayPositions = New-Object PSObject
-          [IO.File]::WriteAllText((Join-Path $cfg 'settings.json'), ($kept | ConvertTo-Json -Depth 9))
-          Launch ''
-          # Nobody answers: quiet, for three minutes.
-          foreach ($i in 1..6) { Start-Sleep -Seconds 30; Shot "30-nobody-answers-$($i * 30)s" }
-          Expand-Island '31-open'
-          $null = Named '31-open' 'Jarvis'
-          if (Press 'Jarvis' 5) { Start-Sleep -Seconds 2; Shot '32-his-panel' }
-          Away; Start-Sleep -Seconds 8
+          Files 'before'
+          $before = Saved
+          $hash = (Get-FileHash (Join-Path $cfg 'settings.json')).Hash
+
+          Setup $new @('/P', '/UPDATE') 'the update'
+          Start-Sleep -Seconds 2
+          Installed 'after the update'
+          Note "settings.json untouched by the installer: $((Get-FileHash (Join-Path $cfg 'settings.json')).Hash -eq $hash)"
+          Files 'after the update'
+          Start-It
+          $null = Wait-Look 'Me mostra' 40
+          Start-Sleep -Seconds 9
+          Shot '20-invited'
+          Differences 'after the first start' $before
+          $null = Press (U 'Agora n\u00e3o') 10; Away
+          Start-Sleep -Seconds 5
+          Expand-Island '21-open'
+          $null = Named '21-open' 'Jarvis'
+          Away; Start-Sleep -Seconds 6
           OpenSettings
-          Sidebar 'with the file'
+          Sidebar 'after the update'
+          Shot '22-settings'
+          Differences 'after using it' $before
+          Quit
+          Start-It
+          Comes 'the next start, once answered' 15
+          Quit
+
+          # The file, put in by hand: he is there, and the rest is offered.
+          New-Item -ItemType File -Force $permit | Out-Null
+          Start-It
+          $null = Wait-Look 'Me mostra' 30
+          Start-Sleep -Seconds 6
+          Shot '30-the-file-put-in'
+          OpenSettings
+          Sidebar 'the file put in'
+          Quit
+          Setup $new @('/P', '/UPDATE') 'updated again'
+          Start-Sleep -Seconds 2
+          Note "updated again | the file is there: $(Test-Path $permit)"
+          $u = Join-Path $env:LOCALAPPDATA 'Notchy\uninstall.exe'
+          Setup $u @('/S') 'uninstalled'
+          Start-Sleep -Seconds 8
+          Note "uninstalled: $(-not (Test-Path $script:exe)) | the file is there: $(Test-Path $permit) | settings there: $(Test-Path (Join-Path $cfg 'settings.json'))"
+          Setup $new @('/S') 'installed again'
+          Installed 'installed again'
+          Start-It
+          Start-Sleep -Seconds 15
+          OpenSettings
+          Sidebar 'installed again'
           $null = Pane 'Jarvis'
-          Start-Sleep -Seconds 1
-          Shot '33-settings-jarvis'
-          $null = Pane (U 'Ilha din\u00e2mica')
-          Shot '34-settings-island'
-          $null = Named '34-settings-island' 'Jarvis'
+          Shot '40-installed-again'
           Quit
-          [Door]::Open()
-          Launch ''
-          Start-Sleep -Seconds 45
-          Knocks 'with the file, once somebody is there'
-          Quit
+          # And one that was put in without a window: what its update asks.
+          Setup $u @('/S') 'uninstalled once more'
+          Start-Sleep -Seconds 6
+          Get-ChildItem HKCU:\Software -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item (Join-Path $_.PSPath 'Notchy') -Recurse -Force -ErrorAction SilentlyContinue }
+          Setup $old @('/S') 'the published one, in silence'
+          Setup $new @('/P', '/UPDATE') 'its update'
+          Installed 'its update'
           End-Of-Scene
 
       - uses: actions/upload-artifact@v7
