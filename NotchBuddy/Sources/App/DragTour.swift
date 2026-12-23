@@ -7,8 +7,10 @@ import SwiftUI
 /// A made-up pointer picks the island up and carries it through what
 /// `DragTourScript` says, by the same calls a hand makes: the zones, the tab a
 /// side turns the island into and the landings are the ones the user gets, not
-/// a film of them. At any moment a real press on the island takes it out of the
-/// demonstration's hand, and the last step is the user's own.
+/// a film of them. A step is shown whole: a press on the island in the middle of
+/// one is left unanswered, and only the buttons under the words cut it short.
+/// Once all of it has been shown the island is the user's to try, and the last
+/// step is their own from the start.
 ///
 /// It moves things that are the user's: where the island sits, and on which
 /// displays. Those are borrowed: written down before the first step and put
@@ -22,8 +24,8 @@ final class DragTour: NSObject, ObservableObject {
         /// The island is on its way to where the step begins.
         case placing
         case playing
-        /// The user took the island in the middle of a step.
-        case handed
+        /// All of the step has been shown: it waits for "Next".
+        case shown
         /// The last step: waiting for the user to do it.
         case waiting
         case done
@@ -31,7 +33,9 @@ final class DragTour: NSObject, ObservableObject {
         case closing
     }
 
-    @Published private(set) var phase: Phase = .placing
+    @Published private(set) var phase: Phase = .placing {
+        didSet { calledSince = takes ? calledSince ?? Date() : nil }
+    }
     @Published private(set) var step: DragTourStep
     @Published private(set) var isPaused = false
     /// The step's second line is up.
@@ -67,8 +71,14 @@ final class DragTour: NSObject, ObservableObject {
     /// How long the island has been still, and how long nobody has done anything.
     private var stillFor = 0.0
     private var idleFor = 0.0
-    private var sinceDone = 0.0
+    /// How long it has been shown, or done.
+    private var since = 0.0
     private var progressWait = 0.0
+
+    /// The island answers a hand: nothing is being shown on it.
+    var takes: Bool { phase == .shown || phase == .waiting || phase == .done }
+    /// Since when the button to go on has been asking to be pressed.
+    private(set) var calledSince: Date?
 
     /// The displays as they were: another set of them is another walkthrough.
     private let desk: [String: CGRect]
@@ -250,13 +260,13 @@ final class DragTour: NSObject, ObservableObject {
         go(to: steps[i - 1])
     }
 
-    /// Pause and carry on, or the same step again once the user has had the
-    /// island. From the end it is the whole of it again.
+    /// Pause and carry on, or the same step again once it has been shown. From
+    /// the end it is the whole of it again.
     func hold() {
         idleFor = 0
         switch phase {
         case .playing, .placing: isPaused.toggle()
-        case .handed:            go(to: step)
+        case .shown:             go(to: step)
         case .done:              go(to: steps[0])
         case .waiting, .closing: break
         }
@@ -277,7 +287,7 @@ final class DragTour: NSObject, ObservableObject {
         placed = false
         stillFor = 0
         idleFor = 0
-        sinceDone = 0
+        since = 0
         progress.fraction = 0
         ghost.key(nil)
         light.set(false)
@@ -286,16 +296,16 @@ final class DragTour: NSObject, ObservableObject {
 
     // MARK: – What the controller says
 
-    /// A real press landed on the island.
+    /// A real press landed on the island, with nothing being shown on it.
     func handTook() {
         idleFor = 0
         light.set(false)
-        guard phase == .playing || phase == .placing else { return }
-        pressing = false
-        isPaused = false
-        ghost.pointer(visible: false)
-        ghost.key(nil)
-        phase = step == .yours ? .waiting : .handed
+    }
+
+    /// The press went nowhere, or was given up on: still theirs to do.
+    func returned() {
+        guard phase == .waiting else { return }
+        light.set(true)
     }
 
     /// Where Mochi looks: at the pointer coming for him, or at the real one.
@@ -317,7 +327,7 @@ final class DragTour: NSObject, ObservableObject {
         // One more of it on another display is more than was asked for.
         if IslandAnchor.isDock(position) || copied {
             phase = .done
-            sinceDone = 0
+            since = 0
             progress.fraction = 1
         } else {
             says = IslandAnchor.isFree(position)
@@ -343,10 +353,14 @@ final class DragTour: NSObject, ObservableObject {
             goHome()
         case .done:
             finish(dt)
-        case .placing, .playing, .handed, .waiting:
+        case .placing, .playing, .shown, .waiting:
             idleFor = controller.tourIsCarrying && !pressing ? 0 : idleFor + dt
             // Walked away from: not left standing over the screen all day.
-            if idleFor > (isPaused ? 180 : 90) { return end() }
+            if idleFor > (isPaused || phase == .shown ? 180 : 90) { return end() }
+            if phase == .shown, !DragTourScript.waitsForNext {
+                since += dt
+                if since > 1.2, !controller.tourIsCarrying { next() }
+            }
         }
         // Over, in the middle of this one.
         guard link != nil else { return }
@@ -395,7 +409,7 @@ final class DragTour: NSObject, ObservableObject {
 
     private func play(_ dt: Double) {
         idleFor = 0
-        guard beats.indices.contains(beat) else { return next() }
+        guard beats.indices.contains(beat) else { return shown() }
         let b = beats[beat]
         if !begun {
             // Nothing is reached for before it has come to rest.
@@ -417,6 +431,16 @@ final class DragTour: NSObject, ObservableObject {
             beat += 1
             begun = false
         }
+    }
+
+    /// Nothing of the step is left to show.
+    private func shown() {
+        pressing = false
+        since = 0
+        progress.fraction = 1
+        ghost.pointer(visible: false)
+        ghost.key(nil)
+        phase = .shown
     }
 
     private func start(_ b: DragTourScript.Beat) -> Bool {
@@ -450,17 +474,17 @@ final class DragTour: NSObject, ObservableObject {
     /// The island is where the user put it. The rest of their settings come
     /// back as it settles, with the words still up; the words go on their own.
     private func finish(_ dt: Double) {
-        let before = sinceDone
-        sinceDone += dt
-        if before < 0.18, sinceDone >= 0.18, let island = controller.islandScreenFrame() {
+        let before = since
+        since += dt
+        if before < 0.18, since >= 0.18, let island = controller.islandScreenFrame() {
             SoundEngine.shared.play("proud")
             ghost.confetti(from: CGPoint(x: island.midX, y: island.midY))
         }
-        if holdsIsland, sinceDone > 0.7, controller.tourIsStill {
+        if holdsIsland, since > 0.7, controller.tourIsStill {
             giveBack()
             controller.tourGaveBack()
         }
-        if sinceDone > 10 { end() }
+        if since > 10 { end() }
     }
 
     private func goHome() {

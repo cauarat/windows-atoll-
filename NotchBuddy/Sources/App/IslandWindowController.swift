@@ -708,6 +708,7 @@ final class IslandWindowController: NSWindowController {
             grab.cancel()
             appendAppLog("island.log", "carry given up")
             goHome()
+            tour?.returned()
             return
         }
         panel.setFrameOrigin(NSPoint(x: mouse.x - carryPoint.x, y: mouse.y - carryPoint.y))
@@ -1103,8 +1104,8 @@ final class IslandWindowController: NSWindowController {
     // MARK: - The walkthrough
     //
     // `DragTour` carries the island by the calls a hand makes, with
-    // `simulatedMouse` for the pointer, and lets go of it the moment a real
-    // press lands on it.
+    // `simulatedMouse` for the pointer. A real press is answered only between
+    // one demonstration and the next.
 
     var tourMayStart: Bool {
         state.isEnabled && fsm.state != .coucou && fsm.isHeldOpen?() != true && !state.viewHoldsIslandOpen
@@ -1209,23 +1210,13 @@ final class IslandWindowController: NSWindowController {
         deliverPending()
     }
 
-    /// A real press on the island during the walkthrough: the hand has it from
-    /// here. True when it was in the air already, so the press takes over the
-    /// carry instead of starting one.
+    /// A real press on the island during the walkthrough. True while something
+    /// is being shown on it: the press is spent, and the step goes on.
     private func tourTakes(_ window: NSWindow?) -> Bool {
         guard isTouring, let tour, let window, window === self.window || window === tour.hand else { return false }
-        let carrying = grab.isCarrying
-        if simulatedMouse != nil {
-            simulatedMouse = nil
-            if carrying, let panel = self.window {
-                let mouse = NSEvent.mouseLocation
-                carryPoint = CGPoint(x: mouse.x - panel.frame.minX, y: mouse.y - panel.frame.minY)
-            } else {
-                grab.cancel()
-            }
-        }
+        guard tour.takes else { return true }
         tour.handTook()
-        return carrying
+        return false
     }
 
     /// What is left of `pollFrame` during the walkthrough: the island stays a
@@ -2490,7 +2481,8 @@ final class IslandWindowController: NSWindowController {
             // delivers it as this event rather than a `.rightMouseDown`: on a
             // tab's slot it takes the slot off, and the press is spent.
             let spent = MainActor.assumeIsolated { () -> Bool in
-                event.modifierFlags.contains(.control) && event.window === self.window
+                self.tourTakes(event.window)
+                    || event.modifierFlags.contains(.control) && event.window === self.window
                     && self.rightClick(at: event.locationInWindow)
             }
             if spent { return nil }
@@ -2513,7 +2505,6 @@ final class IslandWindowController: NSWindowController {
                 // the button — and this is still a click our own panel was
                 // handed, not one we are taking from anyone else.
                 pillClickLandedOnIsland(at: NSEvent.mouseLocation)
-                if self.tourTakes(event.window) { return }
                 // A press the island can be carried by. Whether it is a carry or
                 // the click it always was is only known once it moves or comes
                 // back up. The monitor sees every window of the app, Settings
@@ -2619,6 +2610,7 @@ final class IslandWindowController: NSWindowController {
                     self.drop()
                     return
                 }
+                self.tour?.returned()
                 if wasDragging {
                     finishDrag()
                 } else {
@@ -2645,7 +2637,7 @@ final class IslandWindowController: NSWindowController {
                 if self.finishTabDrag() { return }
                 // A simulated carry is not the real mouse's to let go of.
                 guard self.simulatedMouse == nil else { return }
-                if self.grab.release() == .drop { self.drop() }
+                if self.grab.release() == .drop { self.drop() } else { self.tour?.returned() }
             }
             finishDrag()
         }

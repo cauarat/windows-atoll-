@@ -1531,8 +1531,6 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Now it's up to you": { "es": "Ahora te toca a ti", "pt-BR": "Agora é com você" },
   "Pick Notchy up and let go of it on one of the sides.": { "es": "Toma a Notchy y suéltalo en uno de los lados.", "pt-BR": "Pegue o Notchy e solte em um dos lados." },
   "It can float free too. To dock it, get closer to a side.": { "es": "También puede quedar suelto. Para encajarlo, acércalo más a un lado.", "pt-BR": "Também pode ficar solto. Para encaixar, chegue mais perto de um lado." },
-  "Your turn": { "es": "Tu turno", "pt-BR": "Sua vez" },
-  "Move it as you like. Carry on whenever you want.": { "es": "Muévelo como quieras. Sigue cuando quieras.", "pt-BR": "Mexa à vontade. Quando quiser, é só continuar." },
   "There, that's it": { "es": "Listo, eso es todo", "pt-BR": "Pronto, é isso" },
   "It stays where you let go of it. You can see this again anytime.": { "es": "Se queda donde lo sueltes. Puedes volver a verlo cuando quieras.", "pt-BR": "Ele fica onde você soltar. Dá para rever quando quiser." },
 };

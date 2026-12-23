@@ -61,9 +61,8 @@ struct DragTourCaptionView: View {
     private var words: (title: String, text: String) {
         let w = DragTourScript.words(of: tour.step)
         switch tour.phase {
-        case .handed: return (DragTourScript.handed.title, DragTourScript.handed.text)
-        case .done:   return (DragTourScript.done.title, DragTourScript.done.text)
-        default:      return (w.title, tour.says ? w.later ?? w.text : w.text)
+        case .done: return (DragTourScript.done.title, DragTourScript.done.text)
+        default:    return (w.title, tour.says ? w.later ?? w.text : w.text)
         }
     }
 
@@ -121,7 +120,7 @@ struct DragTourCaptionView: View {
                 .disabled(tour.isFirst)
             // The last step has nothing playing to pause.
             if !tour.isLast || tour.phase == .done {
-                let again = tour.phase == .handed || tour.phase == .done
+                let again = tour.phase == .shown || tour.phase == .done
                 DragTourIconButton(
                     icon: again ? "arrow.counterclockwise" : tour.isPaused ? "play.fill" : "pause.fill",
                     label: again ? L("Watch again") : tour.isPaused ? L("Continue") : L("Pause")) { tour.hold() }
@@ -138,7 +137,31 @@ struct DragTourCaptionView: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .modifier(DragTourCall(since: tour.calledSince))
             .padding(.leading, 4)
+        }
+    }
+}
+
+/// The button to go on, once a step has been shown and it is the user's to go
+/// on from: it swells a little and lights up around itself, over and over.
+/// Nothing around it moves. With motion reduced, a ring that stays.
+private struct DragTourCall: ViewModifier {
+    let since: Date?
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    func body(content: Content) -> some View {
+        TimelineView(.animation(paused: since == nil || still)) { context in
+            let up = still ? 0 : since.map { DragTourPulse.call(at: context.date.timeIntervalSince($0)) } ?? 0
+            content
+                .background(Capsule().inset(by: -5 * up).fill(Color.white.opacity(up == 0 ? 0 : 0.55 - 0.39 * up)))
+                .background {
+                    if since != nil, still {
+                        Capsule().inset(by: -4).strokeBorder(Color.white.opacity(0.85), lineWidth: 2)
+                    }
+                }
+                .shadow(color: .white.opacity(0.6 * up), radius: 9 * up)
+                .scaleEffect(1 + 0.06 * up)
         }
     }
 }

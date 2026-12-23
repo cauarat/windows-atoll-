@@ -351,7 +351,7 @@ export class DragTour {
       this.since += dt;
       this.idleFor = island.tourIsCarrying ? 0 : this.idleFor + dt;
       if (this.phase === "shown" && !WAITS_FOR_NEXT && this.since > 1.2 && !island.tourIsCarrying) this.press("next");
-      else if (this.idleFor > (this.paused ? IDLE_PAUSED : IDLE)) this.end();
+      else if (this.idleFor > (this.paused || this.phase === "shown" ? IDLE_PAUSED : IDLE)) this.end();
     }
     if (!this.alive) return;
     island.tourDraw(dt, this.physical(this.pointer), this.pressing);

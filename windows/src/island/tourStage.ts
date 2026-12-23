@@ -158,7 +158,7 @@ export class TourStage {
   }
 }
 
-/** "Your turn": the light of a sent message, in white, for as long as the
+/** The user's turn: the light of a sent message, in white, for as long as the
  *  walkthrough waits for the island to be taken. */
 export class TourLight {
   /** Straight on the island's black, and around the island, behind it. */

@@ -86,25 +86,30 @@ enum DragTourScript {
         DragTourStep.allCases.filter { ![.display, .twin].contains($0) || displays > 1 }
     }
 
+    /// A step that has been shown waits for "Next". False, it goes on by itself
+    /// a moment later. `WAITS_FOR_NEXT` on the PC.
+    static let waitsForNext = true
+
+    /// The end of each: the hand has let go, and the words wait to be read past.
     static func beats(of step: DragTourStep) -> [Beat] {
         switch step {
         case .side: [
             Beat(1.3, .grip, arc: 10), Beat(0.3), Beat(0.2, press: true),
             Beat(0.9, .open, arc: -14, press: true), Beat(0.8, .right, press: true),
             Beat(1.1, .rightEnd, press: true), Beat(0.05),
-            Beat(1.0, .rest, says: true), Beat(2.2),
+            Beat(1.0, .rest, says: true),
         ]
         case .sides: [
             Beat(1.1, .grip), Beat(0.25), Beat(0.2, press: true),
             Beat(1.3, .left, arc: 22, press: true), Beat(0.5, press: true), Beat(0.05),
             Beat(0.9, .open), Beat(0.7), Beat(0.8, .grip, says: true), Beat(0.25), Beat(0.2, press: true),
             Beat(1.1, .topIn, arc: 14, press: true), Beat(0.4, press: true), Beat(0.05),
-            Beat(0.9, .rest), Beat(1.2),
+            Beat(0.9, .rest),
         ]
         case .display: [
             Beat(1.3, .grip), Beat(0.25), Beat(0.2, press: true),
             Beat(0.8, .low, arc: -12, press: true), Beat(2.7, .far, arc: 16, press: true),
-            Beat(0.6, press: true), Beat(0.05), Beat(1.0, .farRest), Beat(1.9),
+            Beat(0.6, press: true), Beat(0.05), Beat(1.0, .farRest),
         ]
         case .twin: [
             Beat(1.2, .grip), Beat(0.25), Beat(0.2, press: true),
@@ -113,13 +118,13 @@ enum DragTourScript {
             Beat(1.4, press: true, key: .down, option: true),
             Beat(2.7, .far, arc: 16, press: true, says: true, option: true),
             Beat(0.6, press: true, option: true), Beat(0.35, option: true), Beat(0.35, key: .up),
-            Beat(1.0, .farRest, key: .hide), Beat(2.2),
+            Beat(1.0, .farRest, key: .hide),
         ]
         case .escape: [
             Beat(1.2, .grip), Beat(0.25), Beat(0.2, press: true),
             Beat(1.1, .change, arc: 14, press: true), Beat(0.8, press: true, key: .show),
             Beat(0.18, key: .down, cancels: true), Beat(0.5, key: .up), Beat(0.6, key: .hide),
-            Beat(1.6, .rest),
+            Beat(0.9, .rest),
         ]
         case .yours: []
         }
@@ -278,8 +283,6 @@ enum DragTourScript {
         }
     }
 
-    /// The user took the island in the middle of a step.
-    static let handed = Words(title: "Your turn", text: "Move it as you like. Carry on whenever you want.")
     static let done = Words(title: "There, that's it",
                             text: "It stays where you let go of it. You can see this again anytime.")
 }
@@ -297,6 +300,16 @@ enum DragTourPulse {
     static let low = 0.5
     /// All of it coming on, and going as a hand takes the island.
     static let on = 0.3
+
+    /// One pulse of the button to go on.
+    static let calls = 1.2
+    /// How far out a pulse is, nought to one, `t` seconds after the first
+    /// began: up in a little less than half of it, and back down.
+    static func call(at t: Double) -> Double {
+        let at = max(0, t).truncatingRemainder(dividingBy: calls) / calls
+        let x = at < 0.45 ? at / 0.45 : (1 - at) / 0.55
+        return x * x * (3 - 2 * x)
+    }
     static let off = 0.3
 
     /// White where it comes from, silver by the time it is at Mochi, who is

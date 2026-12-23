@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Your turn": the light of a sent message, in white, coming back for as long
+/// The user's turn: the light of a sent message, in white, coming back for as long
 /// as the walkthrough waits for the user to take the island.
 ///
 /// Nil the moment it is out, like `SendGlow.notice`, and every view that draws
