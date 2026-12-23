@@ -62,6 +62,9 @@ final class IslandWindowController: NSWindowController {
     /// How many slots the docked tab was last drawn with, so a tab that grows
     /// or shrinks moves the panel and the resting copies once.
     private var lastTabSlots = 0
+    /// The voice message whose words the open card was waiting for, as of the
+    /// last frame.
+    private var awaitedWords: String?
     /// The press that closed the picker landed on the "+" itself: its release
     /// must not open the picker straight back up.
     private var pickerClosedByPress = false
@@ -1340,6 +1343,31 @@ final class IslandWindowController: NSWindowController {
         // collapse — which is the whole reason this hook is separate from
         // `isHeldOpen`: Escape and the tabs have to keep working on a card.
         fsm.holdsHomeOpen = { AppState.shared.chatHoldsIsland || SendGlow.shared.holdsHome }
+
+        // A voice message still being written down has nothing to read yet, and
+        // its card does not fold on that. See `wordsCame`.
+        fsm.awaitsWords = { Self.messageAwaitingWords() != nil }
+    }
+
+    /// The message on the open card whose words are still being written, if
+    /// that is what the card shows. `messageAwaitingWords` in island.ts.
+    private static func messageAwaitingWords() -> String? {
+        let state = AppState.shared
+        guard state.mode == .expanded, state.view == .message,
+              let message = MessageInbox.shared.active,
+              message.audio?.transcript.line == .writing else { return nil }
+        return message.id
+    }
+
+    /// The words of the voice message on the card arrived, or it turned out
+    /// there are none: the card's time to be read starts here.
+    private func watchForWords() {
+        let awaited = Self.messageAwaitingWords()
+        defer { awaitedWords = awaited }
+        guard let before = awaitedWords, awaited == nil,
+              state.mode == .expanded, state.view == .message,
+              MessageInbox.shared.active?.id == before, fsm.wordsCame() else { return }
+        state.holdingUntil = Date.now + fsm.holdDuration
     }
 
     // MARK: - 60 Hz polling loop
@@ -1357,6 +1385,8 @@ final class IslandWindowController: NSWindowController {
 
     private func pollFrame() {
         guard let panel = window as? IslandPanel else { return }
+
+        watchForWords()
 
         let mouse = NSEvent.mouseLocation
 

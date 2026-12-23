@@ -71,6 +71,7 @@ import type { RingDo } from "../core/appRing/protocol";
 import { NowPlayingControls } from "../views/nowplaying";
 import { Composer } from "./composer";
 import { holdsCard, writesOnCard } from "../core/compose";
+import { transcriptLine } from "../core/voiceTranscript";
 import * as VoiceNote from "./voiceNote";
 import { messageMedia } from "../core/messageMedia";
 import { isFestiveSeason } from "../mochi/character";
@@ -454,6 +455,8 @@ export class Island {
    */
   private wasHovering = false;
   private homeCollapseAt: number | null = null;
+  /** The voice message whose words the open card was last waiting for. */
+  private awaitedWords: string | null = null;
   /**
    * A card that arrived while the greeting was still playing.
    *
@@ -496,10 +499,38 @@ export class Island {
     this.watchPointer();
     this.engine.onDizzy = () => this.handleDizzy();
     this.greeting.onComplete = () => this.fsm.greetComplete();
+    // A voice message still being written down has nothing to read yet, and its
+    // card does not fold on that. See `watchForWords`.
+    this.fsm.awaitsWords = () => this.messageAwaitingWords() !== null;
     State.subscribe(() => {
+      this.watchForWords();
       this.dirty = true;
       this.ensureRunning();
     });
+  }
+
+  /**
+   * The message on the open card whose words are still being written, if that
+   * is what the card shows. `messageAwaitingWords` in IslandWindowController.
+   */
+  private messageAwaitingWords(): string | null {
+    if (State.mode !== "expanded" || State.view !== "message") return null;
+    const message = State.activeMessage;
+    if (!message?.audio) return null;
+    return transcriptLine(message.audio.transcriptStatus) === "writing" ? message.id : null;
+  }
+
+  /**
+   * The words of the voice message on the card arrived, or it turned out there
+   * are none: the card's time to be read starts here.
+   */
+  private watchForWords() {
+    const before = this.awaitedWords;
+    this.awaitedWords = this.messageAwaitingWords();
+    if (before === null || this.awaitedWords !== null) return;
+    if (State.mode !== "expanded" || State.view !== "message") return;
+    if (State.activeMessage?.id !== before || !this.fsm.wordsCame()) return;
+    this.homeCollapseAt = performance.now() + this.fsm.holdDurationMs;
   }
 
   // ── DOM ─────────────────────────────────────────────────────────────────────

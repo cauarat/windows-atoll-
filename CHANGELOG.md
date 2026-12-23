@@ -15,7 +15,7 @@ Jarvis comes to Notchy. If you run Jarvis on your computer, what he finds shows 
 And every voice message can be heard and read, whoever sends it and whatever computer you are on.
 
 - **A player and the words, always.** An audio from Ato or Mattermost opens a card with play, back and forward, a bar to drag, and what was said written underneath. When the service sends no transcript, your computer writes it. Lately an audio from Ato could arrive as a line of text with a file name, and nothing to play.
-- **It tells you what is going on.** "Transcribing…" while it writes, "Nothing is said in this audio" when nobody speaks, and **Try again** if it did not work. The player stays there throughout.
+- **It tells you what is going on.** "Transcribing…" while it writes, "Nothing is said in this audio" when nobody speaks, and **Try again** if it did not work. The player stays there throughout, and the card waits for the words before it folds, so there is time to read them.
 - **One bar to answer with.** The paperclip, the microphone and the send arrow sit in the bar itself, with a row of emoji under it. The arrow at its end opens all of them, with a search.
 - **A click on the name opens the conversation**, in Mattermost, Ato or WhatsApp.
 - **A PDF, a spreadsheet or any other file shows as a row** with its name, type and size, and how many more came with it. A click copies it.
@@ -23,7 +23,7 @@ And every voice message can be heard and read, whoever sends it and whatever com
 **In more detail**
 
 - **What is said stays on your computer.** The audio is never sent anywhere to be written down. The Mac uses macOS's own speech recognition. Windows and Linux fetch a speech model once, 190 MB, soon after Ato or Mattermost connects, and need no connection for it after that.
-- **It is off until you switch it on**, in Settings → Jarvis, and while it is off nothing is asked of him. Notchy talks only to the Jarvis on the same computer.
+- **Jarvis is off until you switch him on**, in Settings → Jarvis, and while he is off nothing is asked of him. Notchy talks only to the Jarvis on the same computer.
 - **He never sends a message for you.** A message he prepares is yours to copy.
 - **On the Mac, Windows and Linux.**
 
