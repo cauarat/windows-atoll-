@@ -1128,6 +1128,10 @@
     "es": "Ocultar en esta pantalla",
     "pt-BR": "Esconder nesta tela"
   },
+  "Hold Alt to duplicate": {
+    "es": "Mantén Alt para duplicar",
+    "pt-BR": "Segure Alt para duplicar"
+  },
   "Hold ⌥ to duplicate": { "es": "Mantén ⌥ para duplicar", "pt-BR": "Segure ⌥ para duplicar" },
   "Already on every display": { "es": "Ya está en todas las pantallas", "pt-BR": "Já está em todas as telas" },
   "Let go to duplicate here": { "es": "Suelta para duplicar aquí", "pt-BR": "Solte para duplicar aqui" },
@@ -6092,6 +6096,22 @@
   "Drag straight from one display to the other. It crosses in one piece.": {
     "es": "Arrastra directo de una pantalla a la otra. Cruza entero.",
     "pt-BR": "Arraste direto de um monitor para o outro. Ele atravessa inteiro."
+  },
+  "Duplicate Notchy: one on each display": {
+    "es": "Duplica a Notchy: uno en cada pantalla",
+    "pt-BR": "Duplique o Notchy: um em cada tela"
+  },
+  "With it in your hand, hold the ⌥ Option key: it splits in two.": {
+    "es": "Con él en la mano, mantén pulsada la tecla ⌥ Option: se divide en dos.",
+    "pt-BR": "Com ele na mão, segure a tecla ⌥ Option: ele se divide em dois."
+  },
+  "With it in your hand, hold the Alt key: it splits in two.": {
+    "es": "Con él en la mano, mantén pulsada la tecla Alt: se divide en dos.",
+    "pt-BR": "Com ele na mão, segure a tecla Alt: ele se divide em dois."
+  },
+  "Take the copy to the other display and let go. One stays on each.": {
+    "es": "Lleva la copia a la otra pantalla y suéltala. Queda uno en cada una.",
+    "pt-BR": "Leve a cópia para a outra tela e solte. Fica um em cada uma."
   },
   "Changed your mind? Press Esc": {
     "es": "¿Cambiaste de idea? Pulsa Esc",

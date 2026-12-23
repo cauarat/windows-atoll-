@@ -277,6 +277,7 @@
 "Use the default" = "Usar a padrão";
 "Show on this display" = "Mostrar nesta tela";
 "Hide on this display" = "Esconder nesta tela";
+"Hold Alt to duplicate" = "Segure Alt para duplicar";
 "Hold ⌥ to duplicate" = "Segure ⌥ para duplicar";
 "Already on every display" = "Já está em todas as telas";
 "Let go to duplicate here" = "Solte para duplicar aqui";
@@ -1519,6 +1520,10 @@
 "To bring it back, just drag it to the top." = "Para voltar, é só arrastar para o topo.";
 "Move to the other display" = "Passe para a outra tela";
 "Drag straight from one display to the other. It crosses in one piece." = "Arraste direto de um monitor para o outro. Ele atravessa inteiro.";
+"Duplicate Notchy: one on each display" = "Duplique o Notchy: um em cada tela";
+"With it in your hand, hold the ⌥ Option key: it splits in two." = "Com ele na mão, segure a tecla ⌥ Option: ele se divide em dois.";
+"With it in your hand, hold the Alt key: it splits in two." = "Com ele na mão, segure a tecla Alt: ele se divide em dois.";
+"Take the copy to the other display and let go. One stays on each." = "Leve a cópia para a outra tela e solte. Fica um em cada uma.";
 "Changed your mind? Press Esc" = "Mudou de ideia? Aperte Esc";
 "With Notchy still in your hand, Esc sends it back to where it was." = "Com ele ainda na mão, Esc devolve o Notchy para onde estava.";
 "Now it's up to you" = "Agora é com você";
