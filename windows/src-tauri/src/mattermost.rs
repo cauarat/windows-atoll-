@@ -266,11 +266,11 @@ async fn park_until_changed(
     }
 }
 
-/// The server address, login and password, or None when any of the three is
-/// missing. Reported as "not configured" rather than as a failure.
+/// The server address, login and password, or None when the login or the
+/// password is missing — the address has a default — or the address is not one.
+/// Reported as "not configured" rather than as a failure.
 fn credentials() -> Option<(String, String, String)> {
-    let raw_base: String = secrets::get(messages::MATTERMOST_URL_KEY)?;
-    let base: String = proto::normalized_base(&raw_base)?;
+    let base: String = proto::normalized_base(&messages::mattermost_url())?;
     let login: String = secrets::get(messages::MATTERMOST_LOGIN_KEY)?;
     let password: String = secrets::get(messages::MATTERMOST_PASSWORD_KEY)?;
     Some((base, login, password))

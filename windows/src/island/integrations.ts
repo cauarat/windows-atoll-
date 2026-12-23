@@ -11,10 +11,10 @@ import { MESSAGE_SOURCES, NOTIFICATIONS_PILL, PILL_FOR_SOURCE, State } from "../
 
 /** Which Credential Manager key backs each pill. */
 const KEY_FOR: Record<string, string> = {
-  // The message sources are configured once their address (Mattermost) or
-  // email (Ato, whose address is fixed) is stored; the password is checked by
-  // the connection, not by this.
-  integration_mattermost: "mattermost-url",
+  // The message sources are configured once their login is stored: Ato's
+  // address is fixed and Mattermost's has a default. The password is checked
+  // by the connection, not by this.
+  integration_mattermost: "mattermost-login",
   integration_ato: "ato-email",
   // Not a secret: "1" once a phone has linked this machine by QR code.
   integration_whatsapp: "whatsapp-linked",

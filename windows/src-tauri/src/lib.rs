@@ -843,7 +843,7 @@ fn open_message_service(source: String) {
     // Ato has no address to store: it is one Actuar product, always at the
     // same console.
     let (website, target) = match source.as_str() {
-        "mattermost" => (secrets::get(messages::MATTERMOST_URL_KEY), s.mattermost_open_target),
+        "mattermost" => (Some(messages::mattermost_url()), s.mattermost_open_target),
         "ato" => (Some(message_proto::ato_conversation_link(None)), s.ato_open_target),
         "whatsapp" => (Some(message_proto::WHATSAPP_URL.to_string()), s.whatsapp_open_target),
         _ => return,

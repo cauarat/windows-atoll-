@@ -16,6 +16,7 @@ Jarvis comes to Notchy. If you run Jarvis on your computer, what he finds shows 
 
 - **It is off until you switch it on**, in Settings → Jarvis, and while it is off nothing is asked of him. Notchy talks only to the Jarvis on the same computer.
 - **He never sends a message for you.** A message he prepares is yours to copy.
+- **Mattermost's address comes filled in**, as https://team.actuar.group/: type your username and password, and that is it. If you use another server, write its address over it; one you had already saved stays as it was.
 - **On the Mac, Windows and Linux.**
 
 ## 0.1.43 — December 22, 2026

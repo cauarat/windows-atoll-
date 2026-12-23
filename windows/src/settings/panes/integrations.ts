@@ -18,7 +18,7 @@ import { Bridge, type MessageSource } from "../../core/bridge";
 import { DEFAULT_LEAD_MINUTES, LEAD_CHOICES } from "../../core/agendaRules";
 import { t } from "../../core/i18n";
 import { WEBSITE_SETTING } from "../../core/pillOpen";
-import { PILL_FOR_SOURCE, SOURCE_COLOR } from "../../core/state";
+import { MATTERMOST_DEFAULT_URL, PILL_FOR_SOURCE, SOURCE_COLOR, addressToKeep } from "../../core/state";
 import { h } from "../../views/dom";
 import { atoMark } from "../../views/logos";
 import { boxedSymbol } from "../icons";
@@ -142,6 +142,11 @@ interface CredentialDef {
   /** What the field holds — for "(stored)", and for a screen reader. */
   label: string;
   secret: boolean;
+  /**
+   * What is in force while the key holds nothing, and what the field shows
+   * then. A field with one never has to be filled in.
+   */
+  preset?: string;
 }
 
 interface ServiceDef {
@@ -171,7 +176,10 @@ const SERVICES: ServiceDef[] = [
     name: "Mattermost",
     mark: () => colorDot(SOURCE_COLOR.mattermost, 8),
     fields: [
-      { key: "mattermost-url", placeholder: "Server URL  (https://chat.example.com)", label: "Server URL", secret: false },
+      {
+        key: "mattermost-url", placeholder: "Server URL  (https://team.actuar.group)", label: "Server URL",
+        secret: false, preset: MATTERMOST_DEFAULT_URL,
+      },
       { key: "mattermost-login", placeholder: "Username or email", label: "Username or email", secret: false },
       { key: "mattermost-password", placeholder: "Password", label: "Password", secret: true },
     ],
@@ -236,20 +244,23 @@ function atoListsBlock(): HTMLElement {
 /**
  * A field and its own Save, which writes straight to the Credential Manager —
  * an empty field clears the key. Nothing is read back, so the field empties
- * and its placeholder says "(stored)".
+ * and its placeholder says "(stored)" — or, when the key holds nothing and
+ * there is a preset, the field shows the preset.
  */
 function credentialRow(def: CredentialDef, saved: () => void): HTMLElement {
   const placeholder = () => (secrets[def.key] ? `${t(def.label)}  ${t("(stored)")}` : t(def.placeholder));
-  const field = (def.secret ? secureField : textField)("", () => {}, {
+  const resting = () => (secrets[def.key] ? "" : (def.preset ?? ""));
+  const field = (def.secret ? secureField : textField)(resting(), () => {}, {
     placeholder: placeholder(),
     ariaLabel: t(def.label),
   });
   async function store() {
-    const value = field.value.trim();
+    const typed = field.value.trim();
+    const value = def.preset === undefined ? typed : addressToKeep(typed, def.preset);
     try {
       await Bridge.secretSet(def.key, value);
       secrets[def.key] = value.length > 0;
-      field.value = "";
+      field.value = resting();
       field.placeholder = placeholder();
       saved();
     } catch (err) {
@@ -263,7 +274,7 @@ function credentialRow(def: CredentialDef, saved: () => void): HTMLElement {
 function serviceBlock(def: ServiceDef): HTMLElement {
   const pill = PILL_FOR_SOURCE[def.source];
   const chip = statusChip("", CHIP_COLOR.grey);
-  const stored = () => def.fields.every((field) => secrets[field.key] === true);
+  const stored = () => def.fields.every((field) => field.preset !== undefined || secrets[field.key] === true);
 
   // A refused sign-in leaves the supervisor waiting for the credentials to
   // change rather than retrying on a timer. This is for the person who has
@@ -299,9 +310,9 @@ function serviceBlock(def: ServiceDef): HTMLElement {
   /** Where a saved field leaves the service — the sentences the old header said. */
   function savedStatus() {
     if (!stored()) {
-      setStatus(def.fields.length === 2
+      setStatus(def.source === "ato"
         ? t("Fill in the email and the password.")
-        : t("Fill in the address, the login and the password."));
+        : t("Fill in the login and the password."));
     } else if (!settings.activeIntegrations.includes(pill)) {
       setStatus(t("Pill switched off — nothing connects to it."));
     } else {
@@ -313,7 +324,7 @@ function serviceBlock(def: ServiceDef): HTMLElement {
     const connecting = connection[def.source]?.state === "connecting";
     paintChip(chip, def.source);
     signIn.setText(connecting ? t("Signing in…") : t("Sign In"));
-    // Nothing to sign in with until every field is stored.
+    // Nothing to sign in with until every field without a preset is stored.
     signIn.setDisabled(connecting || !stored());
     busy.style.display = connecting ? "" : "none";
   }
