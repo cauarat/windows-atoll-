@@ -6,6 +6,10 @@ import SwiftUI
 /// yaw and pitch as the eyes, then projected, so the band, the cups and the
 /// microphone can never drift apart. What ends up round the back is drawn
 /// before the body, and the body covers it.
+///
+/// On the main actor whole, as the engine that draws it is: with only some of
+/// its methods there, Xcode 26 will not let `drawLayer`'s closure hold `self`.
+@MainActor
 struct JarvisHeadset {
     let yaw, pitch: CGFloat
     let R, rx, ry: CGFloat
@@ -26,17 +30,17 @@ struct JarvisHeadset {
         let cap: Color
     }
 
-    @MainActor private static let gray = Palette(
+    private static let gray = Palette(
         edge: Color(hex: "#565C67"), band: Color(hex: "#C6CBD4"), pad: Color(hex: "#828995"), hi: .white.opacity(0.75),
         shell: ["#F1F3F7", "#C3C8D1", "#8B919D"].map { Color(hex: $0) },
         cushion: ["#4A505B", "#23272E"].map { Color(hex: $0) }, cap: Color(hex: "#1B1E24"))
-    @MainActor private static let red = Palette(
+    private static let red = Palette(
         edge: Color(hex: "#7E1526"), band: Color(hex: "#FFFFFF"), pad: Color(hex: "#D9DEE6"), hi: .white.opacity(0.8),
         shell: ["#F0586B", "#D22F45", "#8F1B2D"].map { Color(hex: $0) },
         cushion: ["#FFFFFF", "#CBD5E2"].map { Color(hex: $0) }, cap: Color(hex: "#4F0D19"))
-    @MainActor private static let stripe = Color(hex: "#D22F45")
+    private static let stripe = Color(hex: "#D22F45")
 
-    @MainActor private var palette: Palette { christmas ? Self.red : Self.gray }
+    private var palette: Palette { christmas ? Self.red : Self.gray }
 
     // MARK: - Space
 
@@ -162,7 +166,7 @@ struct JarvisHeadset {
 
     // MARK: - The band
 
-    @MainActor func drawBand(_ context: GraphicsContext, front: Bool) {
+    func drawBand(_ context: GraphicsContext, front: Bool) {
         let n = 72, w = R * 0.1 * (small ? 1.5 : 1), off = w * 0.5
         var pts = (0...n).map { i -> P3 in
             let a = CGFloat.pi * CGFloat(i) / CGFloat(n), ca = cos(a), sa = sin(a)
@@ -178,7 +182,7 @@ struct JarvisHeadset {
         near.drawLayer { strokeBand($0, pts, w) }
     }
 
-    @MainActor private func strokeBand(_ ctx: GraphicsContext, _ pts: [P3], _ w: CGFloat) {
+    private func strokeBand(_ ctx: GraphicsContext, _ pts: [P3], _ w: CGFloat) {
         let n = pts.count - 1, c = palette
         func stroke(_ from: Int, _ to: Int, _ dy: CGFloat, _ color: Color, _ width: CGFloat) {
             ctx.stroke(Self.trace(pts, from, to, dy), with: .color(color), style: Self.round(width))
@@ -224,7 +228,7 @@ struct JarvisHeadset {
     private var big: CGFloat { small ? 1.18 : 1 }
 
     /// Where a cup sits, and its rings on the screen.
-    private struct Cup {
+    @MainActor private struct Cup {
         let near: Bool
         let cy: CGFloat
         /// How much of the outer face shows: 1 is square on.
@@ -252,7 +256,7 @@ struct JarvisHeadset {
         }
     }
 
-    @MainActor func drawCup(_ ctx: GraphicsContext, side: CGFloat, front: Bool) {
+    func drawCup(_ ctx: GraphicsContext, side: CGFloat, front: Bool) {
         let cup = cup(side), c = palette
         guard cup.near == front else { return }
 
@@ -300,7 +304,7 @@ struct JarvisHeadset {
     ///
     /// The disc is flat, so one transform puts it in perspective and what
     /// follows is the site's drawing: 1 is the radius, x to the right, y down.
-    @MainActor private func drawRadar(_ context: GraphicsContext, side: CGFloat, cup: Cup, cap: Color) {
+    private func drawRadar(_ context: GraphicsContext, side: CGFloat, cup: Cup, cap: Color) {
         let o = cup.at(Self.glass, 0, 0), up = cup.at(Self.glass, Self.wide, 0)
         let fw = cup.at(Self.glass, Self.wide, .pi / 2)
         // Seen from outside, the face is to the right of the left cup and to the
@@ -357,7 +361,7 @@ struct JarvisHeadset {
 
     // MARK: - The microphone
 
-    @MainActor func drawMic(_ ctx: GraphicsContext, front: Bool) {
+    func drawMic(_ ctx: GraphicsContext, front: Bool) {
         let m = 22, k: CGFloat = small ? 1.5 : 1
         var pts = (0...m).map { i -> P3 in
             let t = CGFloat(i) / CGFloat(m)
