@@ -362,6 +362,11 @@ export const Bridge = {
   moveIslandTo: (key: string) => call<ScreenInfo>("move_island_to", { key }),
 
   openUrl: (url: string) => call<void>("open_url", { url }),
+  /** This computer's own Jarvis (src-tauri/src/jarvis.rs). Its answers come as
+   *  they are, and a Jarvis that is not there throws, for the store to say so. */
+  jarvisAddress: () => call<string>("jarvis_address"),
+  jarvisGet: (path: string) => callOrThrow<string>("jarvis_get", { path }),
+  jarvisPost: (path: string, body: Record<string, unknown>) => callOrThrow<string>("jarvis_post", { path, body }),
   /** Today's meetings from the commercial panel; the island hands in the day. */
   agendaRefresh: (dayStartMs: number, dayEndMs: number) =>
     call<AgendaSnapshot>("agenda_refresh", { dayStartMs, dayEndMs }),

@@ -38,6 +38,7 @@ struct IslandViewContent: View {
         case .webchat:   WebChatIslandView(state: state)
         case .agenda:    AgendaView(state: state)
         case .update:    UpdateCardView(state: state)
+        case .jarvis:    JarvisNoticeView(state: state)
         #endif
 
         }
@@ -1517,9 +1518,9 @@ struct IntegrationCardView: View {
     private var statusLabel: String {
         #if !APPSTORE
         if let source = MessageSource.allCases.first(where: { $0.pillID == task.id }) {
-            guard isConfigured else { return "Not signed in" }
+            guard isConfigured else { return L("Not signed in") }
             let waiting = MessageInbox.shared.unreadCount(for: source)
-            return waiting > 0 ? "\(waiting) waiting" : "Connected"
+            return waiting > 0 ? L("\(waiting) waiting") : L("Connected")
         }
         if task.id == "integration_music" {
             if appState.musicAutomationDenied { return "Automation not allowed" }
@@ -2438,6 +2439,9 @@ struct MessageView: View {
     @ObservedObject private var inbox = MessageInbox.shared
     @ObservedObject private var recorder = VoiceRecorder.shared
     @ObservedObject private var copier = MessageCopier.shared
+    #if !APPSTORE
+    @ObservedObject private var jarvis = JarvisStore.shared
+    #endif
     @ObservedObject private var glow = SendGlow.shared
 
     @State private var text: String = ""
@@ -2477,8 +2481,8 @@ struct MessageView: View {
                 .onAppear { resetIfNew(message) }
                 .onChange(of: message.id) { _, _ in resetIfNew(message) }
             } else {
-                Text(inbox.listSource.map { "Nothing from \($0.displayName) yet." }
-                     ?? "Nothing waiting.")
+                Text(inbox.listSource.map { L("Nothing from \($0.displayName) yet.") }
+                     ?? L("Nothing waiting."))
                     .font(.system(size: 13))
                     .foregroundColor(Color(hex: "#8E939C"))
                     .padding(.leading, IslandConst.lead(116, flush: 16, hidden: state.hideCharacters))
@@ -2487,6 +2491,13 @@ struct MessageView: View {
     }
 
     // MARK: Rows
+
+    private func whoOrigin(_ message: InboxMessage) -> some View {
+        Text(origin(message))
+            .font(.system(size: 12))
+            .foregroundColor(Color(hex: "#8E939C"))
+            .lineLimit(1)
+    }
 
     private func whoRow(_ message: InboxMessage) -> some View {
         HStack(spacing: 7) {
@@ -2497,13 +2508,20 @@ struct MessageView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Color(hex: "#F5F6F8"))
                 .lineLimit(1)
-            Text(origin(message))
-                .font(.system(size: 12))
-                .foregroundColor(Color(hex: "#8E939C"))
-                .lineLimit(1)
+            #if !APPSTORE
+            // Somebody Jarvis knows: the stage of their contract, in place of
+            // where the message came from.
+            if let stage = jarvis.stage(for: message) {
+                JarvisStageChip(name: stage.name, hex: stage.hex)
+            } else {
+                whoOrigin(message)
+            }
+            #else
+            whoOrigin(message)
+            #endif
             Spacer(minLength: 6)
             Text(others > 0
-                 ? "\(others) more waiting · \(message.timeAgo())"
+                 ? L("\(others) more waiting · \(message.timeAgo())")
                  : message.timeAgo())
                 .font(.system(size: 11))
                 .foregroundColor(Color(hex: "#6B7079"))
@@ -2773,7 +2791,7 @@ struct MessagesListView: View {
                     let problem = inbox.listShowsAll
                         ? MessageSource.allCases.compactMap(\.connectionProblem).first
                         : source?.connectionProblem
-                    Text(problem ?? "Nothing waiting.")
+                    Text(problem ?? L("Nothing waiting."))
                         .font(.system(size: 13))
                         .foregroundColor(Color(hex: problem == nil ? "#8E939C" : "#FF8D97"))
                         .lineLimit(2)
@@ -2826,7 +2844,7 @@ struct MessagesListView: View {
             Circle()
                 .fill(Color(hex: source?.accentHex ?? "#6B7079"))
                 .frame(width: 7, height: 7)
-            Text(source?.displayName ?? (inbox.listShowsAll ? "Notifications" : "Messages"))
+            Text(source?.displayName ?? (inbox.listShowsAll ? L("Notifications") : L("Messages")))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Color(hex: "#F5F6F8"))
                 .lineLimit(1)
@@ -2869,8 +2887,8 @@ struct MessageRow: View {
     private var accent: Color { Color(hex: message.source.accentHex) }
 
     private var origin: String {
-        if let channel = message.channel, !channel.isEmpty { return "in \(channel)" }
-        return "\(message.source.displayName) · direct"
+        if let channel = message.channel, !channel.isEmpty { return L("in \(channel)") }
+        return L("\(message.source.displayName) · direct")
     }
 
     var body: some View {

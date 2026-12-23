@@ -14,6 +14,7 @@ import { buildPrompt } from "./chat";
 import { buildChoose, buildUpload, buildUploading } from "./upload";
 import { renderIntegrationCard, type IntegrationCardHooks } from "./integrations";
 import { buildMessage } from "./message";
+import { buildJarvis } from "./jarvis";
 import { buildMessages } from "./messages";
 import { buildCompose } from "./compose";
 import { buildDirect } from "./direct";
@@ -755,6 +756,7 @@ export function buildViews(
   map.set("webchat", buildWebChat(actions));
   map.set("web", buildSite(actions));
   // Not in the Windows v1: sending a file by email, window attach + web result.
+  map.set("jarvis", buildJarvis(actions));
   map.set("mail", buildPlaceholder("Sending by email isn't in this version.", ""));
   map.set("searching", buildPlaceholder("Claude is searching…", ""));
   map.set("result", buildPlaceholder("Result", ""));

@@ -41,6 +41,8 @@ export type IslandViewName =
   | "agenda"
   | "hydration"
   | "sip"
+  /** A notice from Jarvis, his summary of the day, or the list of what waits. */
+  | "jarvis"
   /** "A new version is here" — the updater's notification card. */
   | "update"
   // The two screens: ChatGPT's own page, from the chat tab, and the site, from
@@ -233,6 +235,10 @@ export const VIEW_LAYOUTS: Record<IslandViewName, ViewLayout> = {
   // the header line. x 36, not the list's 72: a tab has no back chevron in
   // front of his seat (the 30 px button and its 6 px gap).
   agenda: { height: 240, botX: 36, botY: 62, botDiameter: 24, agentMode: "column" },
+  // Jarvis is his own mascot, drawn by the card, so Mochi steps out as he does
+  // for the player. The height is the least of them; `jarvisExtraHeight` adds
+  // the reasons, the texts, the day and the list.
+  jarvis: { height: 160, botX: 62, botY: null, botDiameter: 0, agentMode: "none" },
   // Hydration: the glass, today's count and the portions, at the lists' height
   // because the card has five rows to hold. Mochi keeps a gutter here — he is
   // the glass that fills — and x 64 is the middle of it: the card's 10 px inset
@@ -445,6 +451,8 @@ export function islandSize(
       if (layout.sizeClass === "large") {
         return { w: Math.max(w, large.w), h: Math.max(layout.height, large.h) };
       }
+      // A Jarvis card is as tall as what it says: `bodyOverflow` is over the 160.
+      if (twin === "jarvis") return { w, h: layout.height + bodyOverflow };
       const h = view === "prompt"
         ? chatPromptHeight(chatCount)
         : layout.height;

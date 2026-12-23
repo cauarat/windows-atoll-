@@ -4967,5 +4967,1062 @@
   "Replies": {
     "es": "Respuestas",
     "pt-BR": "Respostas"
+  },
+  "// Jarvis": "",
+  "1 client": {
+    "es": "1 cliente",
+    "pt-BR": "1 cliente"
+  },
+  "1 client is past the return date.": {
+    "es": "1 cliente pasó de la fecha de retorno.",
+    "pt-BR": "1 cliente passou da data de retorno."
+  },
+  "1 minute": {
+    "es": "1 minuto",
+    "pt-BR": "1 minuto"
+  },
+  "15 seconds": {
+    "es": "15 segundos",
+    "pt-BR": "15 segundos"
+  },
+  "5 seconds": {
+    "es": "5 segundos",
+    "pt-BR": "5 segundos"
+  },
+  "Always": {
+    "es": "Siempre",
+    "pt-BR": "Sempre"
+  },
+  "Approve and take to the panel": {
+    "es": "Aprobar y llevar al panel",
+    "pt-BR": "Aprovar e levar ao painel"
+  },
+  "Approving": {
+    "es": "Aprobando",
+    "pt-BR": "Aprovando"
+  },
+  "Arrived today": {
+    "es": "Llegaron hoy",
+    "pt-BR": "Chegou hoje"
+  },
+  "Ask Sales": {
+    "es": "Reclamar a Ventas",
+    "pt-BR": "Cobrar o Comercial"
+  },
+  "Audit": {
+    "es": "Auditar",
+    "pt-BR": "Auditar"
+  },
+  "Audit again": {
+    "es": "Volver a auditar",
+    "pt-BR": "Reauditar"
+  },
+  "Audit failed": {
+    "es": "Auditoría reprobada",
+    "pt-BR": "Auditoria reprovada"
+  },
+  "Audit failed, %@": {
+    "es": "Auditoría reprobada, %@",
+    "pt-BR": "Auditoria reprovada, %@"
+  },
+  "Audit passed": {
+    "es": "Auditoría aprobada",
+    "pt-BR": "Auditoria aprovada"
+  },
+  "Audit result": {
+    "es": "Resultado de la auditoría",
+    "pt-BR": "Resultado da auditoria"
+  },
+  "Auditing": {
+    "es": "Auditando",
+    "pt-BR": "Auditando"
+  },
+  "Automatic search": {
+    "es": "Búsqueda automática",
+    "pt-BR": "Busca automática"
+  },
+  "Build in web Gem": {
+    "es": "Crear en el Gem web",
+    "pt-BR": "Montar no Gem web"
+  },
+  "Client changed stage": {
+    "es": "Un cliente cambió de etapa",
+    "pt-BR": "Cliente mudou de etapa"
+  },
+  "Client replied in Ato": {
+    "es": "Un cliente respondió en Ato",
+    "pt-BR": "Cliente respondeu no Ato"
+  },
+  "Clients and stages": {
+    "es": "Clientes y etapas",
+    "pt-BR": "Clientes e etapas"
+  },
+  "Collapse": {
+    "es": "Contraer",
+    "pt-BR": "Recolher"
+  },
+  "Comment with a tag": {
+    "es": "Comentar con una etiqueta",
+    "pt-BR": "Comentar com etiqueta"
+  },
+  "Confirm": {
+    "es": "Confirmar",
+    "pt-BR": "Confirmar"
+  },
+  "Copy mask": {
+    "es": "Copiar máscara",
+    "pt-BR": "Copiar máscara"
+  },
+  "Copy text": {
+    "es": "Copiar texto",
+    "pt-BR": "Copiar texto"
+  },
+  "Create mask": {
+    "es": "Crear máscara",
+    "pt-BR": "Criar máscara"
+  },
+  "Days and hours": {
+    "es": "Días y horario",
+    "pt-BR": "Dias e horário"
+  },
+  "Discard": {
+    "es": "Descartar",
+    "pt-BR": "Descartar"
+  },
+  "Discarding": {
+    "es": "Descartando",
+    "pt-BR": "Descartando"
+  },
+  "Do not pause": {
+    "es": "No pausar",
+    "pt-BR": "Não pausar"
+  },
+  "Done.": {
+    "es": "Listo.",
+    "pt-BR": "Pronto."
+  },
+  "End of day": {
+    "es": "Fin del día",
+    "pt-BR": "Fim do dia"
+  },
+  "End of day summary": {
+    "es": "Resumen del fin del día",
+    "pt-BR": "Resumo do fim do dia"
+  },
+  "Every 15 minutes, from 8h to 20h. When it is off, a new client is only noticed when you open Jarvis. This switch changes Jarvis itself.": {
+    "es": "Cada 15 minutos, de 8h a 20h. Si está apagada, un cliente nuevo solo se detecta cuando abres Jarvis. Este interruptor cambia el propio Jarvis.",
+    "pt-BR": "A cada 15 minutos, das 8h às 20h. Desligada, cliente novo só é notado quando você abre o Jarvis. Esta chave muda o próprio Jarvis."
+  },
+  "Fill in the panel": {
+    "es": "Rellenar el panel",
+    "pt-BR": "Preencher o painel"
+  },
+  "Filling in the panel": {
+    "es": "Rellenando el panel",
+    "pt-BR": "Preenchendo o painel"
+  },
+  "First meeting": {
+    "es": "Primera reunión",
+    "pt-BR": "Primeira reunião"
+  },
+  "For 1 hour": {
+    "es": "Durante 1 hora",
+    "pt-BR": "Por 1 hora"
+  },
+  "For 7 days": {
+    "es": "Durante 7 días",
+    "pt-BR": "Por 7 dias"
+  },
+  "Mon": {
+    "es": "Lun",
+    "pt-BR": "Seg"
+  },
+  "Tue": {
+    "es": "Mar",
+    "pt-BR": "Ter"
+  },
+  "Wed": {
+    "es": "Mié",
+    "pt-BR": "Qua"
+  },
+  "Thu": {
+    "es": "Jue",
+    "pt-BR": "Qui"
+  },
+  "Fri": {
+    "es": "Vie",
+    "pt-BR": "Sex"
+  },
+  "Sat": {
+    "es": "Sáb",
+    "pt-BR": "Sáb"
+  },
+  "Sun": {
+    "es": "Dom",
+    "pt-BR": "Dom"
+  },
+  "How the notice appears": {
+    "es": "Cómo aparece el aviso",
+    "pt-BR": "Como o aviso aparece"
+  },
+  "In 2 hours": {
+    "es": "En 2 horas",
+    "pt-BR": "Em 2 horas"
+  },
+  "In 30 minutes": {
+    "es": "En 30 minutos",
+    "pt-BR": "Em 30 minutos"
+  },
+  "Invoice and carrier found.": {
+    "es": "Factura y transportista encontradas.",
+    "pt-BR": "Nota e transportadora encontradas."
+  },
+  "Jarvis": {
+    "es": "Jarvis",
+    "pt-BR": "Jarvis"
+  },
+  "Jarvis could not do this.": {
+    "es": "Jarvis no pudo hacerlo.",
+    "pt-BR": "O Jarvis não conseguiu fazer isso."
+  },
+  "Jarvis could not open this profile.": {
+    "es": "Jarvis no pudo abrir este perfil.",
+    "pt-BR": "O Jarvis não conseguiu abrir este perfil."
+  },
+  "Jarvis did not answer. Is it open?": {
+    "es": "Jarvis no respondió. ¿Está abierto?",
+    "pt-BR": "O Jarvis não respondeu. Ele está aberto?"
+  },
+  "Jarvis did not find the invoice.": {
+    "es": "Jarvis no encontró la factura.",
+    "pt-BR": "O Jarvis não encontrou a nota."
+  },
+  "Jarvis did not finish the audit.": {
+    "es": "Jarvis no terminó la auditoría.",
+    "pt-BR": "O Jarvis não terminou a auditoria."
+  },
+  "Jarvis is not answering": {
+    "es": "Jarvis no responde",
+    "pt-BR": "O Jarvis não responde"
+  },
+  "Jarvis no longer has this mask.": {
+    "es": "Jarvis ya no tiene esta máscara.",
+    "pt-BR": "O Jarvis não tem mais esta máscara."
+  },
+  "Left %@.": {
+    "es": "Salió de %@.",
+    "pt-BR": "Saiu de %@."
+  },
+  "Left for tomorrow": {
+    "es": "Queda para mañana",
+    "pt-BR": "Ficou para amanhã"
+  },
+  "Let Jarvis look for news on its own": {
+    "es": "Dejar que Jarvis busque novedades solo",
+    "pt-BR": "Deixar o Jarvis procurar novidades sozinho"
+  },
+  "Mask waiting for approval": {
+    "es": "Máscara pendiente de aprobación",
+    "pt-BR": "Máscara esperando aprovação"
+  },
+  "Masks to review": {
+    "es": "Máscaras por revisar",
+    "pt-BR": "Máscaras para revisar"
+  },
+  "Message ready": {
+    "es": "Mensaje listo",
+    "pt-BR": "Mensagem pronta"
+  },
+  "Mine and unassigned": {
+    "es": "Míos y sin responsable",
+    "pt-BR": "Meus e sem responsável"
+  },
+  "Minutes available": {
+    "es": "Acta disponible",
+    "pt-BR": "Ata disponível"
+  },
+  "Morning": {
+    "es": "Mañana",
+    "pt-BR": "Manhã"
+  },
+  "Morning summary": {
+    "es": "Resumen de la mañana",
+    "pt-BR": "Resumo da manhã"
+  },
+  "Needs you": {
+    "es": "Te necesita",
+    "pt-BR": "Precisa de você"
+  },
+  "New client arrived": {
+    "es": "Llegó un cliente nuevo",
+    "pt-BR": "Chegou cliente novo"
+  },
+  "New client in this stage.": {
+    "es": "Cliente nuevo en la etapa.",
+    "pt-BR": "Cliente novo na etapa."
+  },
+  "New clients": {
+    "es": "Clientes nuevos",
+    "pt-BR": "Clientes novos"
+  },
+  "No contact marked": {
+    "es": "Sin contacto marcado",
+    "pt-BR": "Sem contato marcado"
+  },
+  "No meeting today": {
+    "es": "Ninguna reunión hoy",
+    "pt-BR": "Nenhuma reunião hoje"
+  },
+  "No new client since yesterday": {
+    "es": "Ningún cliente nuevo desde ayer",
+    "pt-BR": "Nenhum cliente novo desde ontem"
+  },
+  "No new client today": {
+    "es": "Ningún cliente nuevo hoy",
+    "pt-BR": "Nenhum cliente novo hoje"
+  },
+  "None waiting": {
+    "es": "Ninguna en espera",
+    "pt-BR": "Nenhuma esperando"
+  },
+  "Nothing pending.": {
+    "es": "Nada pendiente.",
+    "pt-BR": "Nenhum ponto pendente."
+  },
+  "Nothing waiting": {
+    "es": "Nada en espera",
+    "pt-BR": "Nada esperando"
+  },
+  "Notices come back on their own when the pause ends.": {
+    "es": "Los avisos vuelven solos al terminar la pausa.",
+    "pt-BR": "Os avisos voltam sozinhos no fim da pausa."
+  },
+  "One moment.": {
+    "es": "Un momento.",
+    "pt-BR": "Um momento."
+  },
+  "Only mine": {
+    "es": "Solo los míos",
+    "pt-BR": "Só os meus"
+  },
+  "Only today": {
+    "es": "Solo hoy",
+    "pt-BR": "Só hoje"
+  },
+  "Open Jarvis": {
+    "es": "Abrir Jarvis",
+    "pt-BR": "Abrir o Jarvis"
+  },
+  "Open Toletus profile": {
+    "es": "Abrir perfil de Toletus",
+    "pt-BR": "Abrir perfil Toletus"
+  },
+  "Open profile": {
+    "es": "Abrir ficha",
+    "pt-BR": "Abrir ficha"
+  },
+  "Open tab": {
+    "es": "Abrir pestaña",
+    "pt-BR": "Abrir aba"
+  },
+  "Open tabs": {
+    "es": "Abrir pestañas",
+    "pt-BR": "Abrir abas"
+  },
+  "Opening the profile": {
+    "es": "Abriendo la ficha",
+    "pt-BR": "Abrindo a ficha"
+  },
+  "Opening the tab": {
+    "es": "Abriendo la pestaña",
+    "pt-BR": "Abrindo a aba"
+  },
+  "Outside these hours, the notice goes into the next summary.": {
+    "es": "Fuera de este horario, el aviso entra en el próximo resumen.",
+    "pt-BR": "Fora desse horário, o aviso entra no próximo resumo."
+  },
+  "Pause everything": {
+    "es": "Pausar todo",
+    "pt-BR": "Pausar tudo"
+  },
+  "Paused until %@": {
+    "es": "En pausa hasta %@",
+    "pt-BR": "Pausado até %@"
+  },
+  "Play a sound": {
+    "es": "Reproducir sonido",
+    "pt-BR": "Tocar som"
+  },
+  "Prepare 1st message": {
+    "es": "Preparar 1.er mensaje",
+    "pt-BR": "Preparar 1ª mensagem"
+  },
+  "Prepare WhatsApp": {
+    "es": "Preparar WhatsApp",
+    "pt-BR": "Preparar WhatsApp"
+  },
+  "Prepare email": {
+    "es": "Preparar correo",
+    "pt-BR": "Preparar e-mail"
+  },
+  "Prepare follow-up for late clients": {
+    "es": "Preparar seguimiento de clientes atrasados",
+    "pt-BR": "Preparar follow para clientes atrasados"
+  },
+  "Prepare message": {
+    "es": "Preparar mensaje",
+    "pt-BR": "Preparar mensagem"
+  },
+  "Prepare tracking": {
+    "es": "Preparar seguimiento",
+    "pt-BR": "Preparar rastreio"
+  },
+  "Profile open in the browser.": {
+    "es": "Perfil abierto en el navegador.",
+    "pt-BR": "Perfil aberto no navegador."
+  },
+  "Profile open in the browser. Checked it? Prepare the message.": {
+    "es": "Perfil abierto en el navegador. ¿Lo revisaste? Prepara el mensaje.",
+    "pt-BR": "Perfil aberto no navegador. Validou? Prepare a mensagem."
+  },
+  "Read meetings": {
+    "es": "Leer reuniones",
+    "pt-BR": "Ler reuniões"
+  },
+  "Read minutes": {
+    "es": "Leer acta",
+    "pt-BR": "Ler ata"
+  },
+  "Read the text": {
+    "es": "Leer el texto",
+    "pt-BR": "Ler o texto"
+  },
+  "Read tracking": {
+    "es": "Leer seguimiento",
+    "pt-BR": "Ler rastreio"
+  },
+  "Reading only, nothing is changed.": {
+    "es": "Revisando la ficha. Solo lectura, nada se modifica.",
+    "pt-BR": "Conferindo a ficha. Só leitura, nada é alterado."
+  },
+  "Reading the mask": {
+    "es": "Leyendo la máscara",
+    "pt-BR": "Lendo a máscara"
+  },
+  "Reading the profile": {
+    "es": "Leyendo la ficha",
+    "pt-BR": "Lendo a ficha"
+  },
+  "Receive notices from Jarvis": {
+    "es": "Recibir avisos de Jarvis",
+    "pt-BR": "Receber avisos do Jarvis"
+  },
+  "Recording and minutes ready": {
+    "es": "Grabación y acta listas",
+    "pt-BR": "Gravação e ata prontas"
+  },
+  "Redo through the API": {
+    "es": "Rehacer con la API",
+    "pt-BR": "Refazer pela API"
+  },
+  "Redoing the mask": {
+    "es": "Rehaciendo la máscara",
+    "pt-BR": "Refazendo a máscara"
+  },
+  "Remind me again if I do nothing": {
+    "es": "Recordármelo de nuevo si no hago nada",
+    "pt-BR": "Lembrar de novo se eu não agir"
+  },
+  "Restore": {
+    "es": "Restaurar",
+    "pt-BR": "Restaurar"
+  },
+  "Restoring the session": {
+    "es": "Restaurando la sesión",
+    "pt-BR": "Restaurando a sessão"
+  },
+  "See invoice": {
+    "es": "Ver factura",
+    "pt-BR": "Ver nota"
+  },
+  "See list": {
+    "es": "Ver lista",
+    "pt-BR": "Ver lista"
+  },
+  "See recording": {
+    "es": "Ver grabación",
+    "pt-BR": "Ver gravação"
+  },
+  "See what's pending": {
+    "es": "Ver pendientes",
+    "pt-BR": "Ver pendências"
+  },
+  "Send WhatsApp": {
+    "es": "Enviar WhatsApp",
+    "pt-BR": "Enviar WhatsApp"
+  },
+  "Session dropped": {
+    "es": "Sesión caída",
+    "pt-BR": "Sessão caiu"
+  },
+  "Silence stage": {
+    "es": "Silenciar etapa",
+    "pt-BR": "Silenciar etapa"
+  },
+  "Something is missing from the Toletus profile.": {
+    "es": "Falta algo en el perfil de Toletus.",
+    "pt-BR": "Falta alguma coisa no perfil do Toletus."
+  },
+  "Standby overdue": {
+    "es": "Standby atrasado",
+    "pt-BR": "Standby atrasado"
+  },
+  "Stay open when I open a profile or an invoice": {
+    "es": "Seguir abierto cuando abra un perfil o una factura",
+    "pt-BR": "Continuar aberto quando eu abrir um perfil ou uma nota"
+  },
+  "Stays open for": {
+    "es": "Permanece abierto",
+    "pt-BR": "Fica aberto por"
+  },
+  "Stays until you close it": {
+    "es": "Fijo hasta que lo cierres",
+    "pt-BR": "Fixo até você fechar"
+  },
+  "Summary of the day": {
+    "es": "Resumen del día",
+    "pt-BR": "Resumo do dia"
+  },
+  "Task failed": {
+    "es": "Tarea fallida",
+    "pt-BR": "Tarefa falhou"
+  },
+  "Tell me from": {
+    "es": "Avisar de",
+    "pt-BR": "Avisar das"
+  },
+  "The carrier was not recognized.": {
+    "es": "No se reconoció la transportista.",
+    "pt-BR": "A transportadora não foi reconhecida."
+  },
+  "The draft is ready.": {
+    "es": "El borrador está listo.",
+    "pt-BR": "O rascunho está pronto."
+  },
+  "The draft will be thrown away. Confirm?": {
+    "es": "El borrador se descartará. ¿Confirmas?",
+    "pt-BR": "O rascunho será jogado fora. Confirma?"
+  },
+  "The meeting's minutes are in Drive.": {
+    "es": "El acta de la reunión ya está en Drive.",
+    "pt-BR": "A ata da reunião já está no Drive."
+  },
+  "The message is not ready yet.": {
+    "es": "El mensaje aún no está listo.",
+    "pt-BR": "A mensagem ainda não está pronta."
+  },
+  "The recording and the minutes are ready.": {
+    "es": "La grabación y el acta ya están disponibles.",
+    "pt-BR": "A gravação e a ata já estão disponíveis."
+  },
+  "The session expired. Audits will fail.": {
+    "es": "La sesión expiró. Las auditorías van a fallar.",
+    "pt-BR": "A sessão expirou. Auditorias vão falhar."
+  },
+  "This approves it and fills in the panel. Confirm?": {
+    "es": "Se aprobará y se rellenará el panel. ¿Confirmas?",
+    "pt-BR": "Vai aprovar e preencher o painel. Confirma?"
+  },
+  "This uses the paid API, and what you edited is lost. Confirm?": {
+    "es": "Usa la API de pago y se pierde lo que editaste. ¿Confirmas?",
+    "pt-BR": "Vai usar a API paga e o que você editou some. Confirma?"
+  },
+  "Today's meeting, %@": {
+    "es": "Reunión de hoy, %@",
+    "pt-BR": "Reunião de hoje, %@"
+  },
+  "Today's meetings": {
+    "es": "Reuniones de hoy",
+    "pt-BR": "Reuniões de hoje"
+  },
+  "Today's summary": {
+    "es": "Resumen de hoy",
+    "pt-BR": "Resumo de hoje"
+  },
+  "Today, %@": {
+    "es": "Hoy, %@",
+    "pt-BR": "Hoje, %@"
+  },
+  "Tomorrow": {
+    "es": "Mañana",
+    "pt-BR": "Amanhã"
+  },
+  "Tracking ready": {
+    "es": "Seguimiento listo",
+    "pt-BR": "Rastreio pronto"
+  },
+  "Tracking ready or stuck": {
+    "es": "Seguimiento listo o trabado",
+    "pt-BR": "Rastreio pronto ou travado"
+  },
+  "Tracking stuck": {
+    "es": "Seguimiento trabado",
+    "pt-BR": "Rastreio travado"
+  },
+  "Trying again": {
+    "es": "Intentando de nuevo",
+    "pt-BR": "Tentando de novo"
+  },
+  "Until I close it": {
+    "es": "Hasta que lo cierre",
+    "pt-BR": "Até eu fechar"
+  },
+  "Until Monday": {
+    "es": "Hasta el lunes",
+    "pt-BR": "Até segunda"
+  },
+  "Until a date": {
+    "es": "Hasta una fecha",
+    "pt-BR": "Até uma data"
+  },
+  "What to tell and until when": {
+    "es": "Qué avisar y hasta cuándo",
+    "pt-BR": "O que avisar e até quando"
+  },
+  "Who is missing": {
+    "es": "Quién falta",
+    "pt-BR": "Quem falta"
+  },
+  "%lld clients": {
+    "es": "%lld clientes",
+    "pt-BR": "%lld clientes"
+  },
+  "%@ sign-in": {
+    "es": "Acceso a %@",
+    "pt-BR": "Login do %@"
+  },
+  "%lld clients are past the return date.": {
+    "es": "%lld clientes pasaron de la fecha de retorno.",
+    "pt-BR": "%lld clientes passaram da data de retorno."
+  },
+  "and %lld more": {
+    "es": "y %lld más",
+    "pt-BR": "e mais %lld"
+  },
+  "mask to review": {
+    "es": "máscara por revisar",
+    "pt-BR": "máscara para revisar"
+  },
+  "masks to review": {
+    "es": "máscaras por revisar",
+    "pt-BR": "máscaras para revisar"
+  },
+  "meeting held": {
+    "es": "reunión hecha",
+    "pt-BR": "reunião feita"
+  },
+  "meeting today": {
+    "es": "reunión hoy",
+    "pt-BR": "reunião hoje"
+  },
+  "meetings held": {
+    "es": "reuniones hechas",
+    "pt-BR": "reuniões feitas"
+  },
+  "meetings today": {
+    "es": "reuniones hoy",
+    "pt-BR": "reuniões hoje"
+  },
+  "minutes and recording": {
+    "es": "acta y grabación",
+    "pt-BR": "ata e gravação"
+  },
+  "minutes ready": {
+    "es": "acta lista",
+    "pt-BR": "ata pronta"
+  },
+  "need you": {
+    "es": "te necesitan",
+    "pt-BR": "precisam de você"
+  },
+  "needs you": {
+    "es": "te necesita",
+    "pt-BR": "precisa de você"
+  },
+  "new client": {
+    "es": "cliente nuevo",
+    "pt-BR": "cliente novo"
+  },
+  "new clients": {
+    "es": "clientes nuevos",
+    "pt-BR": "clientes novos"
+  },
+  "no minutes yet": {
+    "es": "sin acta aún",
+    "pt-BR": "sem ata ainda"
+  },
+  "since %@": {
+    "es": "desde %@",
+    "pt-BR": "desde %@"
+  },
+  "since yesterday": {
+    "es": "desde ayer",
+    "pt-BR": "desde ontem"
+  },
+  "Mascot look": {
+    "es": "Aspecto de la mascota",
+    "pt-BR": "Visual do mascote"
+  },
+  "Which look to change": {
+    "es": "Qué aspecto cambiar",
+    "pt-BR": "Qual visual mudar"
+  },
+  "Everyday": {
+    "es": "Día a día",
+    "pt-BR": "Dia a dia"
+  },
+  "Use until January 6": {
+    "es": "Usar hasta el 6 de enero",
+    "pt-BR": "Usar até 6 de janeiro"
+  },
+  "Use the Christmas look until January 6": {
+    "es": "Usar el aspecto de Navidad hasta el 6 de enero",
+    "pt-BR": "Usar o visual de Natal até 6 de janeiro"
+  },
+  "Comes back by itself when Christmas is over.": {
+    "es": "Vuelve solo cuando termina la Navidad.",
+    "pt-BR": "Volta sozinho quando o Natal termina."
+  },
+  "This is the one showing now.": {
+    "es": "Es el que se ve ahora.",
+    "pt-BR": "É o que aparece agora."
+  },
+  "Piece": {
+    "es": "Pieza",
+    "pt-BR": "Peça"
+  },
+  "Mascot piece": {
+    "es": "Pieza de la mascota",
+    "pt-BR": "Peça do mascote"
+  },
+  "Back to the default": {
+    "es": "Volver al original",
+    "pt-BR": "Voltar ao padrão"
+  },
+  "On the head": {
+    "es": "En la cabeza",
+    "pt-BR": "Na cabeça"
+  },
+  "On the chest": {
+    "es": "En el pecho",
+    "pt-BR": "No peito"
+  },
+  "Shade of gray": {
+    "es": "Tono de gris",
+    "pt-BR": "Tom de cinza"
+  },
+  "Light color": {
+    "es": "Color de la luz",
+    "pt-BR": "Cor da luz"
+  },
+  "Christmas glasses and eyes": {
+    "es": "Gafas y ojos de Navidad",
+    "pt-BR": "Óculos e olhos de Natal"
+  },
+  "Hats and ornaments": {
+    "es": "Gorros y adornos",
+    "pt-BR": "Gorros e enfeites"
+  },
+  "Christmas pattern": {
+    "es": "Estampado de Navidad",
+    "pt-BR": "Estampa de Natal"
+  },
+  "Christmas extras": {
+    "es": "Extras de Navidad",
+    "pt-BR": "Extras de Natal"
+  },
+  "%@ body": {
+    "es": "cuerpo %@",
+    "pt-BR": "corpo %@"
+  },
+  "eyes: %@": {
+    "es": "ojos: %@",
+    "pt-BR": "olhos: %@"
+  },
+  "%@ (Christmas)": {
+    "es": "%@ (Navidad)",
+    "pt-BR": "%@ (Natal)"
+  },
+  "%@ light": {
+    "es": "luz %@",
+    "pt-BR": "luz %@"
+  },
+  "Standard": {
+    "es": "Estándar",
+    "pt-BR": "Padrão"
+  },
+  "Dotted": {
+    "es": "Puntos",
+    "pt-BR": "Pontos"
+  },
+  "Big": {
+    "es": "Grandes",
+    "pt-BR": "Grandes"
+  },
+  "Visor band": {
+    "es": "Visor",
+    "pt-BR": "Visor"
+  },
+  "Face screen": {
+    "es": "Pantalla en la cara",
+    "pt-BR": "Tela no rosto"
+  },
+  "Monocle": {
+    "es": "Monóculo",
+    "pt-BR": "Monóculo"
+  },
+  "Operator headset": {
+    "es": "Auriculares de operador",
+    "pt-BR": "Fone de atendente"
+  },
+  "Christmas headset": {
+    "es": "Auriculares de Navidad",
+    "pt-BR": "Fone de Natal"
+  },
+  "Ears": {
+    "es": "Orejas",
+    "pt-BR": "Orelhas"
+  },
+  "Bow tie": {
+    "es": "Pajarita",
+    "pt-BR": "Gravata borboleta"
+  },
+  "Chest light": {
+    "es": "Luz en el pecho",
+    "pt-BR": "Luz no peito"
+  },
+  "J badge": {
+    "es": "Placa con J",
+    "pt-BR": "Crachá com J"
+  },
+  "Square": {
+    "es": "Cuadrado",
+    "pt-BR": "Quadrado"
+  },
+  "Fuzzy": {
+    "es": "Peludo",
+    "pt-BR": "Fofo"
+  },
+  "Dark gray": {
+    "es": "Gris oscuro",
+    "pt-BR": "Cinza escuro"
+  },
+  "Darker": {
+    "es": "Más oscuro",
+    "pt-BR": "Mais escuro"
+  },
+  "Bluish dark": {
+    "es": "Oscuro azulado",
+    "pt-BR": "Escuro azulado"
+  },
+  "Warm dark": {
+    "es": "Oscuro cálido",
+    "pt-BR": "Escuro quente"
+  },
+  "Cyan": {
+    "es": "Cian",
+    "pt-BR": "Ciano"
+  },
+  "Amber": {
+    "es": "Ámbar",
+    "pt-BR": "Âmbar"
+  },
+  "White": {
+    "es": "Blanca",
+    "pt-BR": "Branca"
+  },
+  "Violet": {
+    "es": "Violeta",
+    "pt-BR": "Roxa"
+  },
+  "Coral": {
+    "es": "Coral",
+    "pt-BR": "Coral"
+  },
+  "Stars": {
+    "es": "Estrellas",
+    "pt-BR": "Estrelas"
+  },
+  "Flakes": {
+    "es": "Copos",
+    "pt-BR": "Flocos"
+  },
+  "Coal": {
+    "es": "Carbón",
+    "pt-BR": "Carvão"
+  },
+  "Baubles": {
+    "es": "Bolas",
+    "pt-BR": "Bolinhas"
+  },
+  "Mint": {
+    "es": "Menta",
+    "pt-BR": "Hortelã"
+  },
+  "Bulbs": {
+    "es": "Bombillas",
+    "pt-BR": "Lâmpadas"
+  },
+  "Jolly": {
+    "es": "Alegres",
+    "pt-BR": "Alegres"
+  },
+  "Little tree glasses": {
+    "es": "Gafas de arbolito",
+    "pt-BR": "Óculos de árvore"
+  },
+  "Tree specs": {
+    "es": "Gafas árbol",
+    "pt-BR": "Óculos árvore"
+  },
+  "Wreath specs": {
+    "es": "Gafas corona",
+    "pt-BR": "Óculos guirlanda"
+  },
+  "Christmas hat": {
+    "es": "Gorro de Navidad",
+    "pt-BR": "Gorro de Natal"
+  },
+  "Antlers": {
+    "es": "Cornamenta",
+    "pt-BR": "Galhada"
+  },
+  "Beanie": {
+    "es": "Gorro de lana",
+    "pt-BR": "Touca"
+  },
+  "Star": {
+    "es": "Estrella",
+    "pt-BR": "Estrela"
+  },
+  "Earmuffs (no headset)": {
+    "es": "Orejeras (sin auriculares)",
+    "pt-BR": "Protetor (sem fone)"
+  },
+  "Snow": {
+    "es": "Nieve",
+    "pt-BR": "Neve"
+  },
+  "Ice": {
+    "es": "Hielo",
+    "pt-BR": "Gelo"
+  },
+  "Pines": {
+    "es": "Pinos",
+    "pt-BR": "Pinheiros"
+  },
+  "Beard": {
+    "es": "Barba",
+    "pt-BR": "Barba"
+  },
+  "Jingle bell": {
+    "es": "Cascabel",
+    "pt-BR": "Sino"
+  },
+  "Stage not found": {
+    "es": "Etapa no encontrada",
+    "pt-BR": "Etapa não encontrada"
+  },
+  "%lld more waiting · %@": {
+    "es": "%lld más esperando · %@",
+    "pt-BR": "mais %lld esperando · %@"
+  },
+  "Nothing from %@ yet.": {
+    "es": "Nada de %@ todavía.",
+    "pt-BR": "Nada do %@ ainda."
+  },
+  "Jarvis did not answer. The notices come back by themselves.": {
+    "es": "Jarvis no respondió. Los avisos vuelven solos.",
+    "pt-BR": "O Jarvis não respondeu. Os avisos voltam sozinhos."
+  },
+  "No notices waiting.": {
+    "es": "Ningún aviso esperando.",
+    "pt-BR": "Nenhum aviso esperando."
+  },
+  "See the day's summary": {
+    "es": "Ver resumen del día",
+    "pt-BR": "Ver resumo do dia"
+  },
+  "Clear all": {
+    "es": "Limpiar todo",
+    "pt-BR": "Limpar tudo"
+  },
+  "Takes every notice off this list. Nothing changes in Jarvis.": {
+    "es": "Quita todos los avisos de esta lista. Nada cambia en Jarvis.",
+    "pt-BR": "Tira todos os avisos desta lista. Nada muda no Jarvis."
+  },
+  "Take off the list": {
+    "es": "Quitar de la lista",
+    "pt-BR": "Tirar da lista"
+  },
+  "Notices": {
+    "es": "Avisos",
+    "pt-BR": "Avisos"
+  },
+  "audit": {
+    "es": "auditoría",
+    "pt-BR": "auditoria"
+  },
+  "stage": {
+    "es": "etapa",
+    "pt-BR": "etapa"
+  },
+  "minutes": {
+    "es": "acta",
+    "pt-BR": "ata"
+  },
+  "mask": {
+    "es": "máscara",
+    "pt-BR": "máscara"
+  },
+  "overdue": {
+    "es": "atrasados",
+    "pt-BR": "atrasados"
+  },
+  "recording": {
+    "es": "grabación",
+    "pt-BR": "gravação"
+  },
+  "sign-in": {
+    "es": "sesión",
+    "pt-BR": "sessão"
+  },
+  "task": {
+    "es": "tarea",
+    "pt-BR": "tarefa"
+  },
+  "tracking": {
+    "es": "rastreo",
+    "pt-BR": "rastreio"
+  },
+  "Entered %@.": {
+    "es": "Entró en %@.",
+    "pt-BR": "Entrou em %@."
+  },
+  "Passed, nothing pending.": {
+    "es": "Aprobada, nada pendiente.",
+    "pt-BR": "Aprovada, nada pendente."
+  },
+  "Failed: %@": {
+    "es": "Reprobada: %@",
+    "pt-BR": "Reprovada: %@"
+  },
+  "Left %@, now in %@.": {
+    "es": "Salió de %@ y pasó a %@.",
+    "pt-BR": "Saiu de %@ e foi para %@."
+  },
+  "The draft is ready, waiting for your approval.": {
+    "es": "Borrador listo, esperando tu aprobación.",
+    "pt-BR": "Rascunho pronto, esperando a sua aprovação."
   }
 }

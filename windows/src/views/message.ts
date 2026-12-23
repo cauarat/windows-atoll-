@@ -11,7 +11,8 @@
 
 import { h, svg, clear, dot, measureBodyHeight } from "./dom";
 import { ICONS } from "./icons";
-import { timeAgo } from "./integrations";
+import { messageAgo } from "./integrations";
+import { stageChip } from "./jarvis";
 import { btn, card, stack, type ViewActions, type ViewHost } from "./views";
 import { State, SOURCE_COLOR, SOURCE_LABEL, homeSource, type InboxMessage } from "../core/state";
 import { replyToMessage } from "../island/messages";
@@ -28,6 +29,7 @@ import {
 import * as InboxPhoto from "../island/inboxPhoto";
 import * as MessageCopy from "../island/messageCopy";
 import { t } from "../core/i18n";
+import { Jarvis } from "../core/jarvisStore";
 
 /** Who it is from, where it came from, and how long ago. */
 function whoRow(message: InboxMessage, others: number): Node[] {
@@ -35,14 +37,17 @@ function whoRow(message: InboxMessage, others: number): Node[] {
   const where = message.channel
     ? t("in %@", message.channel)
     : t("%@ · direct", SOURCE_LABEL[message.source]);
-  const age = timeAgo(message.timestampMs);
+  const age = messageAgo(message.timestampMs);
+  // Somebody Jarvis knows: the stage of their contract, in place of where the
+  // message came from.
+  const stage = Jarvis.stageFor(message);
   return [
     dot(accent, 8),
     h("span", { class: "n", text: message.sender || SOURCE_LABEL[message.source] }),
-    h("span", { text: where }),
+    stage ? stageChip(stage) : h("span", { text: where }),
     h("span", {
       style: "margin-left:auto;flex:0 0 auto;font:400 11px var(--font);color:var(--dim-3)",
-      text: others > 0 ? `${others} more waiting · ${age}` : age,
+      text: others > 0 ? t("%lld more waiting · %@", others, age) : age,
     }),
   ];
 }
@@ -705,10 +710,10 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
   function emptyLine(): string {
     if (!home) return t("Nothing waiting.");
     const source = homeSource(State.settings.homeContent, State.lastSource);
-    if (source === "ato") return "Nothing from Ato yet.";
-    if (source === "mattermost") return "Nothing from Mattermost yet.";
-    if (source === "whatsapp") return "Nothing from WhatsApp yet.";
-    return "No messages yet.";
+    if (source === "ato") return t("Nothing from Ato yet.");
+    if (source === "mattermost") return t("Nothing from Mattermost yet.");
+    if (source === "whatsapp") return t("Nothing from WhatsApp yet.");
+    return t("No messages yet.");
   }
 
   send.addEventListener("click", () => void submit());

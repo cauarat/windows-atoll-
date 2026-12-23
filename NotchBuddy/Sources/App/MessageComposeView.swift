@@ -490,7 +490,7 @@ struct DirectMessageView: View {
                 .foregroundColor(Color(hex: "#F5F6F8"))
                 .lineLimit(1)
             // The incoming card's own words for a direct conversation.
-            Text(verbatim: "\(person.source.displayName) · direct")
+            Text(verbatim: L("\(person.source.displayName) · direct"))
                 .font(.system(size: 12))
                 .foregroundColor(Color(hex: "#8E939C"))
                 .lineLimit(1)

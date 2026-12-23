@@ -178,6 +178,14 @@ final class BotEngine: ObservableObject {
     /// clock. For a still — a picker tile — where a bulb caught mid-blink would
     /// make two identical tiles look different.
     var festiveStill = false
+    /// Jarvis's own parts, over the Mochi he is made from: the headset, the
+    /// face screen, the monocle, what is on his chest and the colour he lights
+    /// up in (`JarvisHeadset.swift`). Nil for everyone else, and then every line
+    /// that mentions it draws as it always has. Set through `wear(_:)`.
+    var jarvis: JarvisLook? = nil
+    /// The radar on his headset. Turned by whoever draws the frame, so it stands
+    /// still whenever the picture does.
+    var jarvisRadar = JarvisRadar()
     /// Hydration: nil for the Mochi everyone knows. A level 0…1 turns the body
     /// to glass and fills it with water to that height.
     ///
@@ -1004,6 +1012,7 @@ final class BotEngine: ObservableObject {
         } else {
             drawAccessoryBehind(ctx: accessoryCtx, R: R, rx: rx, ry: ry)
         }
+        if let jarvis { drawJarvisBehind(jarvis, ctx: accessoryCtx, R: R, rx: rx, ry: ry) }
 
         // Body fill
         drawBody(ctx: &ctx, path: bodyPath, R: R, rx: rx, ry: ry)
@@ -1065,11 +1074,15 @@ final class BotEngine: ObservableObject {
             }
         }
 
+        // Jarvis's band goes under a hat; his cups and microphone stay out of it.
+        if let jarvis { drawJarvisUnderHat(jarvis, ctx: accessoryCtx, R: R, rx: rx, ry: ry) }
+
         if let festive, festive.outfit.hasHead {
             drawFestive(festive.outfit.headFront, festive, on: .head)
         } else {
             drawAccessoryFront(ctx: accessoryCtx, bodyPath: bodyPath, R: R, rx: rx, ry: ry)
         }
+        if let jarvis { drawJarvisFront(jarvis, ctx: accessoryCtx, R: R, rx: rx, ry: ry) }
 
         if let festive { drawFestive(festive.outfit.extraTop, festive, on: .body) }
 
@@ -1525,7 +1538,7 @@ final class BotEngine: ObservableObject {
         let fx, fy: CGFloat
     }
 
-    private func eyeSlot(sd: CGFloat, rx: CGFloat, ry: CGFloat, R: CGFloat) -> EyeSlot? {
+    func eyeSlot(sd: CGFloat, rx: CGFloat, ry: CGFloat, R: CGFloat) -> EyeSlot? {
         let g = shapeGeometry
 
         // A frog's eye is not a point on its head, it is a pupil in an eyeball.
@@ -1642,9 +1655,11 @@ final class BotEngine: ObservableObject {
                                  open: open, sd: sd, wide: wide)
             case .behindLens(let s, let style):
                 // The expression still happens — you watch it through the lens.
-                drawEyeShape(ctx: &eyeCtx, shape: s, w: ew * 0.62, h: eh * 0.62,
+                // Jarvis's screen is a whole face plate, so they fill it.
+                let fit: CGFloat = jarvis?.eyes == "screen" ? 0.95 : 0.62
+                drawEyeShape(ctx: &eyeCtx, shape: s, w: ew * fit, h: eh * fit,
                              open: open, sd: sd, R: R,
-                             inkOverride: Color(hex: style.glintHex))
+                             inkOverride: Color(hex: jarvis?.light ?? style.glintHex))
             }
         }
     }
@@ -1853,9 +1868,9 @@ final class BotEngine: ObservableObject {
     /// Minis run at R = 6, 8 and 11 points. The accessory is the user's
     /// identity choice, so these degrade rather than disappear — a crown that
     /// vanished on the 12 pt grid would defeat the whole feature.
-    private enum AccessoryDetail { case full, simple, silhouette }
+    enum AccessoryDetail { case full, simple, silhouette }
 
-    private func accessoryDetail(_ R: CGFloat) -> AccessoryDetail {
+    func accessoryDetail(_ R: CGFloat) -> AccessoryDetail {
         R > 16 ? .full : (R > 11 ? .simple : .silhouette)
     }
 
@@ -1962,7 +1977,7 @@ final class BotEngine: ObservableObject {
     }
 
     /// Places an accessory's own little coordinate frame on the head.
-    private func anchored(_ ctx: GraphicsContext, a0: CGFloat, e0: CGFloat,
+    func anchored(_ ctx: GraphicsContext, a0: CGFloat, e0: CGFloat,
                           rx: CGFloat, ry: CGFloat, cullAt: CGFloat,
                           fade: CGFloat, lift: CGFloat,
                           rotate: CGFloat = 0) -> (ctx: GraphicsContext, alpha: CGFloat)? {
@@ -2062,7 +2077,7 @@ final class BotEngine: ObservableObject {
         let r = R * (detail == .silhouette ? 0.182 : 0.135)
         var dot = Path()
         dot.addEllipse(in: CGRect(x: ball.x - r, y: ball.y - r, width: r*2, height: r*2))
-        cc.fill(dot, with: .color(Color(hex: "#FF4D6D")))
+        cc.fill(dot, with: .color(Color(hex: jarvis?.light ?? "#FF4D6D")))
         if detail == .full {
             var glint = Path()
             glint.addEllipse(in: CGRect(x: ball.x - r * 0.52, y: ball.y - r * 0.60,
@@ -2362,6 +2377,7 @@ final class BotEngine: ObservableObject {
         // silhouette, so it slides off the edge instead of vanishing.
         let a = slots[0].slot ?? EyeSlot(x: -rx * 0.98, y: live[0].y, fx: 0.18, fy: live[0].fy)
         let b = slots[1].slot ?? EyeSlot(x:  rx * 0.98, y: live[0].y, fx: 0.18, fy: live[0].fy)
+        if jarvis?.eyes == "screen" { return drawJarvisScreen(ctx: ctx, from: a, to: b, R: R, rx: rx) }
 
         let span  = hypot(b.x - a.x, b.y - a.y)
         let angle = atan2(b.y - a.y, b.x - a.x)
@@ -2451,8 +2467,14 @@ final class BotEngine: ObservableObject {
 
         case .happy:
             var p = Path()
-            p.addArc(center: CGPoint(x: 0, y: h*0.18), radius: w*0.82,
-                     startAngle: .degrees(180 + 12), endAngle: .degrees(180 - 12), clockwise: true)
+            if jarvis != nil {
+                // The whole arch, as on Windows; the one below is only its left end.
+                p.addArc(center: CGPoint(x: 0, y: h*0.18), radius: w*0.82,
+                         startAngle: .radians(.pi * 1.12), endAngle: .radians(.pi * 1.88), clockwise: false)
+            } else {
+                p.addArc(center: CGPoint(x: 0, y: h*0.18), radius: w*0.82,
+                         startAngle: .degrees(180 + 12), endAngle: .degrees(180 - 12), clockwise: true)
+            }
             ctx.stroke(p, with: .color(ink), style: StrokeStyle(lineWidth: w*0.5, lineCap: .round))
 
         case .closed:

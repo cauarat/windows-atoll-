@@ -176,7 +176,8 @@ to work on the island's looks. It also serves `dev/upload-preview.html`, which
 replays the whole file-drop choreography on a loop — the one part of the UI that
 otherwise needs a real drag from Explorer to see — and `dev/nomochi-preview.html`,
 which builds every card twice, with the characters on and off, so the gutter each
-one leaves for a face can be read side by side. None of these pages ship in the app.
+one leaves for a face can be read side by side. `dev/jarvis-preview.html` puts up
+every Jarvis card, with made-up clients. None of these pages ship in the app.
 
 `npm run pack` leaves two files in `windows/release/`, the same names the release
 workflow publishes:

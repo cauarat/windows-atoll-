@@ -10,7 +10,7 @@
 
 import { h, svg, clear, dot } from "./dom";
 import { ICONS } from "./icons";
-import { timeAgo } from "./integrations";
+import { messageAgo } from "./integrations";
 import { card, stack, type ViewActions, type ViewHost } from "./views";
 import {
   CONNECTION_LABEL,
@@ -42,7 +42,7 @@ function row(message: InboxMessage, onOpen: () => void, onClear: () => void): HT
     dot(accent, 5),
     h("b", { text: message.sender || SOURCE_LABEL[message.source] }),
     h("span", { class: "msg-where", text: where }),
-    h("span", { class: "msg-age", text: timeAgo(message.timestampMs) }),
+    h("span", { class: "msg-age", text: messageAgo(message.timestampMs) }),
     // The attachment chip's own mark, at the row's edge so the column lines
     // up whatever the time beside it says. Its click must not open the row.
     h(
@@ -129,8 +129,8 @@ export function buildMessages(actions: ViewActions): ViewHost {
       // brand's colour, so its list does too. Each row still carries the
       // colour of the service it came from.
       sourceDot.style.background = all ? "#FFFFFF" : one ? SOURCE_COLOR[one] : "#6B7079";
-      name.textContent = all ? "Notifications" : one ? SOURCE_LABEL[one] : "Messages";
-      count.textContent = waiting.length > 0 ? `${waiting.length} waiting` : "";
+      name.textContent = all ? t("Notifications") : one ? SOURCE_LABEL[one] : t("Messages");
+      count.textContent = waiting.length > 0 ? t("%lld waiting", waiting.length) : "";
       if (one) cardEl.style.setProperty("--wash", `${SOURCE_COLOR[one]}8c`);
 
       clear(list);

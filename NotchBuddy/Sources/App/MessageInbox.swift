@@ -82,11 +82,16 @@ struct InboxMessage: Identifiable, Equatable, Sendable {
     /// whose clock runs milliseconds ahead of the Mac stamps a message in the
     /// future, and a formatter reports that faithfully as "in 0 seconds".
     func timeAgo(relativeTo reference: Date = Date()) -> String {
-        let elapsed = reference.timeIntervalSince(timestamp)
-        guard elapsed >= 60 else { return "now" }
+        Self.ago(timestamp, relativeTo: reference)
+    }
+
+    /// In the island's language, not the Mac's: they are two settings.
+    static func ago(_ date: Date, relativeTo reference: Date = Date()) -> String {
+        guard reference.timeIntervalSince(date) >= 60 else { return L("now") }
         let formatter = RelativeDateTimeFormatter()
+        formatter.locale = AppLanguage.current.locale
         formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: timestamp, relativeTo: reference)
+        return formatter.localizedString(for: date, relativeTo: reference)
     }
 }
 
@@ -417,7 +422,7 @@ final class MessageInbox: ObservableObject {
         }
 
         let channel = latest.channel?.trimmed ?? ""
-        let origin = channel.isEmpty ? source.displayName : "in \(channel)"
+        let origin = channel.isEmpty ? source.displayName : L("in \(channel)")
         AppState.shared.tasks[index].name = latest.sender.isEmpty ? fallback : latest.sender
         AppState.shared.tasks[index].state = .question
         AppState.shared.tasks[index].steps = [origin, latest.body]

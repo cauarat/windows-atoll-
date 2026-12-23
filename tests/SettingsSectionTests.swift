@@ -34,7 +34,7 @@ enum SettingsSectionTests {
 
         print("SettingsSection — the table")
 
-        check("nine rows, as the Mac sidebar has", all.count == 9, "\(all.count)")
+        check("ten rows, as the Mac sidebar has", all.count == 10, "\(all.count)")
         check("every id is used once", Set(ids).count == ids.count, ids.joined(separator: ","))
         check("no blank id, title or symbol",
               all.allSatisfy { !$0.id.isEmpty && !$0.title.isEmpty && !$0.symbol.isEmpty })
@@ -54,8 +54,8 @@ enum SettingsSectionTests {
         check("Settings opens on General", SettingsSection.defaultID == "general")
         check("the default is a row every build shows",
               SettingsSection.named(SettingsSection.defaultID).map { !$0.hiddenInAppStore } ?? false)
-        check("only AI Agents is left out of the App Store build",
-              all.filter(\.hiddenInAppStore).map(\.id) == ["aiagents"],
+        check("only AI Agents and Jarvis are left out of the App Store build",
+              all.filter(\.hiddenInAppStore).map(\.id) == ["aiagents", "jarvis"],
               all.filter(\.hiddenInAppStore).map(\.id).joined(separator: ","))
         // The deep links: the ring's gear and the radial open "island", the
         // island's integration links "integrations", the hydration card

@@ -72,6 +72,7 @@ areas_of() {
     ios/*|.github/workflows/ios-build.yml) a="$a iphone" ;;
     # The sources and resources ios/project.yml takes from the Mac app.
     NotchBuddy/Sources/App/BotEngine.swift|NotchBuddy/Sources/App/EyeShape.swift|NotchBuddy/Sources/App/SendGlowMotion.swift|NotchBuddy/Sources/App/Mochi*.swift) a="$a iphone" ;;
+    NotchBuddy/Sources/App/JarvisHeadset.swift|NotchBuddy/Sources/App/JarvisLook.swift) a="$a iphone" ;;
     NotchBuddy/Sources/App/IslandTypes.swift|NotchBuddy/Sources/App/IslandScreenGeometry.swift) a="$a iphone" ;;
     NotchBuddy/Sources/App/HomeContent.swift|NotchBuddy/Sources/App/MessageSource.swift) a="$a iphone" ;;
     NotchBuddy/Sources/App/ChatSparkleIcon.swift|NotchBuddy/Sources/App/ChatMarkdown*.swift|NotchBuddy/Sources/App/SafeWebURL.swift) a="$a iphone" ;;
