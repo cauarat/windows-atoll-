@@ -66,8 +66,13 @@ jobs:
         run: |
           npm ci
           cargo build --release -p coucou-hook
-          npx tauri build --debug --no-bundle
-          Get-ChildItem target/debug/*.exe | Format-Table Name, Length
+          $key = Join-Path $env:RUNNER_TEMP 'throwaway.key'
+          npx tauri signer generate -w $key -p '' --force | Out-Null
+          $env:TAURI_SIGNING_PRIVATE_KEY = $key
+          $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ''
+          npx tauri build
+          Get-ChildItem target/release/bundle/nsis | Format-Table Name, Length
+          if (-not (Test-Path target/debug/coucou.exe)) { New-Item -ItemType Directory -Force target/debug | Out-Null; Copy-Item target/release/coucou.exe target/debug/coucou.exe }
 
       - name: Save the build cache
         if: always()
@@ -671,47 +676,91 @@ jobs:
             $global:LASTEXITCODE = 0
           }
           $permit = Join-Path $cfg 'jarvis-on'
-          # A computer that has the file, and no Jarvis answering.
-          New-Item -ItemType File -Force $permit | Out-Null
-          Fresh 'pt-BR' $true
-          Launch ''
-          Start-Sleep -Seconds 20
-          Quit
-          [Win]::MinimizeConsoles(); Away
-          Forget
-          Launch ''
-          $null = Wait-Look 'Me mostra' 30
-          Start-Sleep -Seconds 9
-          Shot '10-card'
-          $before = Saved
-          if (Press 'Me mostra' 10) {
-            Away
-            Whole-Tour 11 @('jarvis-notice', 'jarvis-day', 'client-stage', 'ring-phrases', 'jarvis-panel', 'voice-text', 'files', 'loose-mascots', 'emoji', 'write', 'buttons', 'side', 'sides', 'escape')
-            Differences 'after the walkthrough' $before
-            Spots 'after the walkthrough'
+          # Over the version everybody has: 0.1.43 as it was published, used and
+          # arranged, then this one's own installer over it, as the updater does.
+          $inst = Join-Path $env:RUNNER_TEMP 'inst'
+          New-Item -ItemType Directory -Force $inst | Out-Null
+          $old = Join-Path $inst 'old-setup.exe'
+          Invoke-WebRequest -UseBasicParsing 'https://github.com/cauarat/windows-atoll-/releases/download/windows-v0.1.43/Notchy-Windows-0.1.43-setup.exe' -OutFile $old
+          $new = (Get-ChildItem 'target/release/bundle/nsis/*-setup.exe' | Select-Object -First 1).FullName
+          Note "old $((Get-Item $old).Length) bytes, $((Get-FileHash $old).Hash) | new $new $((Get-Item $new).Length) bytes"
+          function Installed([string]$tag) {
+            $d = Join-Path $env:LOCALAPPDATA 'Notchy'
+            $script:exe = (Get-ChildItem $d -Filter *.exe | Where-Object { $_.Name -notmatch 'uninstall|hook|voice' } | Select-Object -First 1).FullName
+            Note "$tag | installed: $script:exe $((Get-Item $script:exe).VersionInfo.ProductVersion) | $((Get-ChildItem $d -File | ForEach-Object { $_.Name }) -join ', ')" | Out-Host
           }
-          Quit
+          function Files([string]$tag) { Note "$tag | kept: $((Get-ChildItem $cfg -Recurse -File | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ')" | Out-Host }
+          # The same start as Launch, for whichever copy is installed now.
+          function Start-It { $script:proc = Start-Process -FilePath $script:exe -PassThru; Start-Sleep -Seconds 1 }
+          Get-ChildItem $cfg | Remove-Item -Recurse -Force
+          Start-Process $old -ArgumentList '/S' -Wait
+          Installed 'the published one'
+          $settings.islandEdgeButtons = @(@{ action = 'clipboard'; side = 'left' }, @{ action = 'timer'; side = 'right' }, @{ action = 'integration_music'; side = 'right' })
+          $settings.siteUrl = 'https://example.org/mine'
+          $settings.soundVolume = 0.34
           Fresh 'pt-BR' $true
-          Launch ''
-          # Nobody answers: quiet, for three minutes.
-          foreach ($i in 1..6) { Start-Sleep -Seconds 30; Shot "30-nobody-answers-$($i * 30)s" }
-          Expand-Island '31-open'
-          $null = Named '31-open' 'Jarvis'
-          if (Press 'Jarvis' 5) { Start-Sleep -Seconds 2; Shot '32-his-panel' }
-          Away; Start-Sleep -Seconds 8
+          Start-It
+          Start-Sleep -Seconds 25
+          [Win]::MinimizeConsoles(); Away
+          Shot '10-old-version'
+          Expand-Island '11-old-open'
+          Away; Start-Sleep -Seconds 6
           OpenSettings
-          Sidebar 'with the file'
-          $null = Pane 'Jarvis'
-          Start-Sleep -Seconds 1
-          Shot '33-settings-jarvis'
-          $null = Pane (U 'Ilha din\u00e2mica')
-          Shot '34-settings-island'
-          $null = Named '34-settings-island' 'Jarvis'
+          Sidebar 'the published one'
+          Shot '12-old-settings'
           Quit
-          [Door]::Open()
-          Launch ''
-          Start-Sleep -Seconds 45
-          Knocks 'with the file, once somebody is there'
+          Files 'before'
+          $before = Saved
+          $hash = (Get-FileHash (Join-Path $cfg 'settings.json')).Hash
+
+          Start-Process $new -ArgumentList '/P', '/UPDATE' -Wait
+          Start-Sleep -Seconds 2
+          Installed 'after the update'
+          Note "settings.json untouched by the installer: $((Get-FileHash (Join-Path $cfg 'settings.json')).Hash -eq $hash)"
+          Files 'after the update'
+          Start-It
+          $null = Wait-Look 'Me mostra' 40
+          Start-Sleep -Seconds 9
+          Shot '20-invited'
+          Differences 'after the first start' $before
+          $null = Press (U 'Agora n\u00e3o') 10; Away
+          Start-Sleep -Seconds 5
+          Expand-Island '21-open'
+          $null = Named '21-open' 'Jarvis'
+          Away; Start-Sleep -Seconds 6
+          OpenSettings
+          Sidebar 'after the update'
+          Shot '22-settings'
+          Differences 'after using it' $before
+          Quit
+          Start-It
+          Comes 'the next start, once answered' 15
+          Quit
+
+          # The file, put in by hand: he is there, and the rest is offered.
+          New-Item -ItemType File -Force $permit | Out-Null
+          Start-It
+          $null = Wait-Look 'Me mostra' 30
+          Start-Sleep -Seconds 6
+          Shot '30-the-file-put-in'
+          OpenSettings
+          Sidebar 'the file put in'
+          Quit
+          Start-Process $new -ArgumentList '/P', '/UPDATE' -Wait
+          Start-Sleep -Seconds 2
+          Note "updated again | the file is there: $(Test-Path $permit)"
+          $u = Join-Path $env:LOCALAPPDATA 'Notchy\uninstall.exe'
+          Start-Process $u -ArgumentList '/S' -Wait
+          Start-Sleep -Seconds 8
+          Note "uninstalled: $(-not (Test-Path $script:exe)) | the file is there: $(Test-Path $permit) | settings there: $(Test-Path (Join-Path $cfg 'settings.json'))"
+          Start-Process $new -ArgumentList '/S' -Wait
+          Installed 'installed again'
+          Start-It
+          Start-Sleep -Seconds 15
+          OpenSettings
+          Sidebar 'installed again'
+          $null = Pane 'Jarvis'
+          Shot '40-installed-again'
           Quit
           End-Of-Scene
 
