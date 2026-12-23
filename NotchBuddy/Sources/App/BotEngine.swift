@@ -165,6 +165,9 @@ let BotStates: [BotState: BotStateCfg] = [
 
 @MainActor
 final class BotEngine: ObservableObject {
+    /// The one behind the island's own Mochi, for his twin mid-carry.
+    @MainActor static weak var onIsland: BotEngine?
+
     var isMini: Bool = false
     var bodyColor: CGColor? = nil    // override for mini bots
     /// Who this Mochi is: what it wears and what kind of eyes it has.
