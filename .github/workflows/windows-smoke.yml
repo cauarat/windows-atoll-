@@ -618,20 +618,38 @@ jobs:
           $two = $all | Where-Object { $_[0] -ne 0 -or $_[1] -ne 0 } | Select-Object -First 1
           $cx = [int](($two[0] + $two[2]) / 2); $cy = [int](($two[1] + $two[3]) / 2)
 
+          # Somebody who has just installed it: the welcome skipped, no card, and
+          # the option in Settings all the same.
+          $script:quiet = $true
+          Fresh 'pt-BR' $false
+          Launch ''
+          Start-Sleep -Seconds 12
+          Shot '60-welcome'
+          $null = Press 'Pular' 10
+          Away
+          foreach ($i in 1..6) { Start-Sleep -Seconds 3; Shot "61-new-$i" }
+          OpenSettings
+          $opt = $null
+          foreach ($hw in [Hand]::Tops([uint32]$script:proc.Id)) {
+            try {
+              $cond = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, (U 'Ver as novidades desta vers\u00e3o'))
+              foreach ($el in $AE::FromHandle($hw).FindAll($Deep, $cond)) { if (-not $opt) { $opt = $el } }
+            } catch { }
+          }
+          Note "new install: the option is on the page of Settings: $([bool]$opt)"
+          if ($opt) {
+            try { $opt.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch { Note "scroll: $_" }
+            Start-Sleep -Seconds 1
+            Shot '62-the-option'
+            $r = $opt.Current.BoundingRectangle
+            [Win]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+            Start-Sleep -Seconds 2
+            Shot '63-asked-for'
+          }
+          Quit
           Fresh 'pt-BR' $true
           Launch ''
-          Start-Sleep -Seconds 20
-          Quit
-          [Win]::MinimizeConsoles(); Away
-          Forget
-          Launch ''
-          $null = Wait-Look 'Me mostra' 30
-          Start-Sleep -Seconds 9
-          Shot '10-card'
-          if (Press (U 'Agora n\u00e3o') 5) { Start-Sleep -Seconds 1 }
-          Away
-          Start-Sleep -Seconds 3
-          $script:quiet = $true
+          Start-Sleep -Seconds 12
 
           # Carried by the empty middle of the open card's header, for real.
           function Hold {
@@ -652,76 +670,47 @@ jobs:
             Spots $tag
             foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) { $d = [Win]::Describe($h); if ($d -like '*Coucou*' -or $d -like '*eplica*' -or $d -like '*side*') { Note "  $d" } }
           }
-          State-Now 'born'
-
-          # Esc, with it over the other display.
-          $p = Hold
-          if ($p) {
-            [Hand]::Glide($p[0], $p[1], 600, 400, 20)
-            [Hand]::Glide(600, 400, $cx, $cy, 40)
-            Shot '20-over-the-other'
-            [Hand]::KeyDown(0x1B); Start-Sleep -Milliseconds 100; [Hand]::KeyUp(0x1B)
-            foreach ($i in 1..5) { Shot "21-esc-$i"; Start-Sleep -Milliseconds 120 }
-            [Win]::Up()
-            Start-Sleep -Seconds 2
-            Shot '22-esc-home'
-            State-Now 'after Esc'
-          }
-
-          # Alt, with it in the hand: one stays, the copy goes to the other.
-          Away; Start-Sleep -Seconds 6
-          $p = Hold
-          if ($p) {
-            [Hand]::Glide($p[0], $p[1], 512, 320, 25)
-            Start-Sleep -Milliseconds 500
-            Shot '30-in-the-hand'
-            [Hand]::KeyDown(0x12)
-            foreach ($i in 1..6) { Shot "31-alt-$i"; Start-Sleep -Milliseconds 130 }
-            [Hand]::Glide(512, 320, $cx, $cy, 40)
-            Start-Sleep -Milliseconds 300
-            Shot '32-the-copy-over-the-other'
-            [Hand]::Glide($cx, $cy, $cx, $two[1] + 6, 25)
-            Start-Sleep -Milliseconds 500
-            Shot '33-over-its-top'
-            [Win]::Up()
-            Start-Sleep -Milliseconds 250
-            [Hand]::KeyUp(0x12)
-            foreach ($i in 1..8) { Shot "34-one-on-each-$i"; Start-Sleep -Milliseconds 450 }
-            State-Now 'after duplicating'
-          }
-          Away; Start-Sleep -Seconds 7
-          Shot '35-at-rest'
-
-          # The map, after an ordinary drop; "All" on it.
-          $p = Hold
-          if ($p) {
+          function Drop-On-Top {
+            $p = Hold
+            if (-not $p) { return $false }
             [Hand]::Glide($p[0], $p[1], 600, 300, 25)
             [Hand]::Glide(600, 300, 512, 4, 25)
             Start-Sleep -Milliseconds 400
             [Win]::Up()
             Start-Sleep -Seconds 2
-            Shot '40-map'
-            $null = Press 'Todas' 5
+            return $true
+          }
+          # The map: "All" on it, then one display taken off by its picture.
+          if (Drop-On-Top) {
+            Shot '70-map'
+            [Win]::Click(592, 90)
+            Start-Sleep -Milliseconds 700
+            Shot '71-map-all'
             Start-Sleep -Seconds 1
-            Shot '41-map-all'
             State-Now 'after All on the map'
           }
-          Away; Start-Sleep -Seconds 7
-          Shot '42-all'
-
+          Away; Start-Sleep -Seconds 6
+          Shot '72-on-both'
           # The right click: "Only on this display".
-          $r = IslandRect
-          if ($r) {
-            [Win]::SetCursorPos([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) | Out-Null
-            Start-Sleep -Milliseconds 900
-            [Hand]::Right()
-            Start-Sleep -Milliseconds 900
-            Shot '50-right-click'
-            $c = FindButtonLike @((U 'S\u00f3 nesta tela*'))
-            if ($c) { [Win]::Click($c[0], $c[1]) } else { Note 'no line for only this display among the buttons' }
-            Start-Sleep -Seconds 2
-            Shot '51-only-here'
-            State-Now 'after Only on this display'
+          [Win]::SetCursorPos(512, 16) | Out-Null
+          Start-Sleep -Milliseconds 900
+          [Hand]::Right()
+          Start-Sleep -Milliseconds 900
+          Shot '73-menu'
+          [Win]::Click(575, 115)
+          Start-Sleep -Seconds 1
+          Away; Start-Sleep -Seconds 6
+          Shot '74-only-here'
+          State-Now 'after Only on this display'
+          # The other display put back by its picture on the map.
+          if (Drop-On-Top) {
+            Shot '75-map'
+            [Win]::Click(505, 90)
+            Start-Sleep -Milliseconds 700
+            Shot '76-map-picture'
+            Away; Start-Sleep -Seconds 6
+            Shot '77-back-on-both'
+            State-Now 'after the picture of the other display'
           }
           Quit
           Copy-Item (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') $shots -ErrorAction SilentlyContinue
