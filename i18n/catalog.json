@@ -6027,14 +6027,6 @@
     "es": "Ver resumen del día",
     "pt-BR": "Ver resumo do dia"
   },
-  "Clear all": {
-    "es": "Limpiar todo",
-    "pt-BR": "Limpar tudo"
-  },
-  "Takes every notice off this list. Nothing changes in Jarvis.": {
-    "es": "Quita todos los avisos de esta lista. Nada cambia en Jarvis.",
-    "pt-BR": "Tira todos os avisos desta lista. Nada muda no Jarvis."
-  },
   "Take off the list": {
     "es": "Quitar de la lista",
     "pt-BR": "Tirar da lista"
@@ -6059,21 +6051,9 @@
     "es": "máscara",
     "pt-BR": "máscara"
   },
-  "overdue": {
-    "es": "atrasados",
-    "pt-BR": "atrasados"
-  },
   "recording": {
     "es": "grabación",
     "pt-BR": "gravação"
-  },
-  "sign-in": {
-    "es": "sesión",
-    "pt-BR": "sessão"
-  },
-  "task": {
-    "es": "tarea",
-    "pt-BR": "tarefa"
   },
   "tracking": {
     "es": "rastreo",
@@ -6210,5 +6190,185 @@
   "It stays where you let go of it. You can see this again anytime.": {
     "es": "Se queda donde lo sueltes. Puedes volver a verlo cuando quieras.",
     "pt-BR": "Ele fica onde você soltar. Dá para rever quando quiser."
+  },
+  "New arrivals": {
+    "es": "Nuevos",
+    "pt-BR": "Novos"
+  },
+  "Errors": {
+    "es": "Errores",
+    "pt-BR": "Erros"
+  },
+  "To Do": {
+    "es": "Por hacer",
+    "pt-BR": "To Do"
+  },
+  "See all": {
+    "es": "Ver todo",
+    "pt-BR": "Ver tudo"
+  },
+  "Overdue returns": {
+    "es": "Atrasados",
+    "pt-BR": "Atrasados"
+  },
+  "Upcoming returns": {
+    "es": "Próximos retornos",
+    "pt-BR": "Próximos retornos"
+  },
+  "Comments waiting for the panel": {
+    "es": "Comentarios esperando el panel",
+    "pt-BR": "Comentários esperando o painel"
+  },
+  "Other notices": {
+    "es": "Otros avisos",
+    "pt-BR": "Outros avisos"
+  },
+  "was due %@": {
+    "es": "volvía el %@",
+    "pt-BR": "retorno era %@"
+  },
+  "due %@": {
+    "es": "vuelve el %@",
+    "pt-BR": "retorno em %@"
+  },
+  "Past the return date.": {
+    "es": "Pasó la fecha de retorno.",
+    "pt-BR": "Passou da data de retorno."
+  },
+  "Return booked, still within the time.": {
+    "es": "Retorno marcado, todavía en plazo.",
+    "pt-BR": "Retorno marcado, ainda dentro do prazo."
+  },
+  "Standby, entered %@": {
+    "es": "Standby, en la etapa %@",
+    "pt-BR": "Standby, na etapa %@"
+  },
+  "Standby, on time": {
+    "es": "Standby, en plazo",
+    "pt-BR": "Standby, no prazo"
+  },
+  "Entered the stage, but the audit failed.": {
+    "es": "Entró en la etapa, pero la auditoría falló.",
+    "pt-BR": "Entrou na etapa, mas a auditoria falhou."
+  },
+  "Entered the stage, but there was an error.": {
+    "es": "Entró en la etapa, pero hubo un error.",
+    "pt-BR": "Entrou na etapa, mas houve um erro."
+  },
+  "New in %@": {
+    "es": "Nuevo en %@",
+    "pt-BR": "Novo em %@"
+  },
+  "Error in “%@”, happened once": {
+    "es": "Error en “%@”, ocurrió 1 vez",
+    "pt-BR": "Erro em “%@”, aconteceu 1 vez"
+  },
+  "Error in “%@”, %lld times": {
+    "es": "Error en “%@”, se repitió %lld veces",
+    "pt-BR": "Erro em “%@”, repetiu %lld vezes"
+  },
+  "went wrong": {
+    "es": "con error",
+    "pt-BR": "deu erro"
+  },
+  "Ready for you to read and approve.": {
+    "es": "Lista para que la leas y apruebes.",
+    "pt-BR": "Pronta para você ler e aprovar."
+  },
+  "Ready to read, but there was an error with this client.": {
+    "es": "Lista para leer, pero hubo un error con este cliente.",
+    "pt-BR": "Pronta para ler, mas houve um erro com este cliente."
+  },
+  "comment": {
+    "es": "comentario",
+    "pt-BR": "comentário"
+  },
+  "The comment did not reach the panel.": {
+    "es": "El comentario no entró en el panel.",
+    "pt-BR": "O comentário não entrou no painel."
+  },
+  "Comment waiting for the panel": {
+    "es": "Comentario esperando el panel",
+    "pt-BR": "Comentário esperando o painel"
+  },
+  "The invoice and the comment name different products.": {
+    "es": "La factura y el comentario nombran productos distintos.",
+    "pt-BR": "A nota e o comentário citam produtos diferentes."
+  },
+  "The invoice is attached, waiting for your check.": {
+    "es": "La factura está adjunta, esperando tu revisión.",
+    "pt-BR": "A nota está anexada, esperando a sua conferência."
+  },
+  "The invoice is marked as inconsistent.": {
+    "es": "La factura está marcada como inconsistente.",
+    "pt-BR": "A nota está marcada como inconsistente."
+  },
+  "“%@” is not in Jarvis's list of carriers.": {
+    "es": "“%@” no está en la lista de transportistas de Jarvis.",
+    "pt-BR": "“%@” não está na lista de transportadoras do Jarvis."
+  },
+  "The carrier is known, but the invoice has no number.": {
+    "es": "Se conoce la transportista, pero la factura no tiene número.",
+    "pt-BR": "A transportadora é conhecida, mas a nota está sem número."
+  },
+  "Tracking stopped and did not move on.": {
+    "es": "El seguimiento se detuvo y no avanzó.",
+    "pt-BR": "O rastreio parou e não avançou."
+  },
+  "Ask for what's pending": {
+    "es": "Reclamar lo pendiente",
+    "pt-BR": "Cobrar pendência"
+  },
+  "See on the map": {
+    "es": "Ver en el mapa",
+    "pt-BR": "Ver no mapa"
+  },
+  "Copy details": {
+    "es": "Copiar detalles",
+    "pt-BR": "Copiar detalhes"
+  },
+  "Read and approve": {
+    "es": "Leer y aprobar",
+    "pt-BR": "Ler e aprovar"
+  },
+  "Jarvis will write “%@” in the panel. Confirm?": {
+    "es": "Jarvis escribirá “%@” en el panel. ¿Confirmas?",
+    "pt-BR": "O Jarvis vai escrever “%@” no painel. Confirma?"
+  },
+  "Preparing the follow-up": {
+    "es": "Preparando el seguimiento",
+    "pt-BR": "Preparando a cobrança"
+  },
+  "Takes these off the island. Masks stay until you approve or discard them, and nothing changes in Jarvis.": {
+    "es": "Los quita de la isla. Las máscaras se quedan hasta que las apruebes o descartes, y nada cambia en Jarvis.",
+    "pt-BR": "Tira estes da ilha. As máscaras ficam até você aprovar ou descartar, e nada muda no Jarvis."
+  },
+  "Tool": {
+    "es": "Herramienta",
+    "pt-BR": "Ferramenta"
+  },
+  "Code": {
+    "es": "Código",
+    "pt-BR": "Código"
+  },
+  "Phase": {
+    "es": "Fase",
+    "pt-BR": "Fase"
+  },
+  "Clients": {
+    "es": "Clientes",
+    "pt-BR": "Clientes"
+  },
+  "When": {
+    "es": "Cuándo",
+    "pt-BR": "Quando"
+  },
+  "Message": {
+    "es": "Mensaje",
+    "pt-BR": "Mensagem"
+  },
+  "Arguments": {
+    "es": "Argumentos",
+    "pt-BR": "Argumentos"
   }
 }

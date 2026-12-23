@@ -51,17 +51,59 @@ enum JarvisSamples {
         case "opened": store.preview(tracking, phase: .opened, pinned: true)
         case "draft":
             store.preview(tracking, phase: .draft("Olá, Maria! O equipamento da Academia Exemplo foi despachado pela Transportadora Fictícia. Nota 0000, prazo de 5 dias úteis.\n\n(Texto de exemplo)"), pinned: true)
-        case "inbox", "empty", "down":
-            var failed = n(.audit, gym, "Toletus", "#F4505E"); failed.good = false
-            failed.reasons = ["2 parcelas vencidas, somando R$ 780,00", "Contrato ainda sem assinatura"]
-            var stage = n(.stage, studio, "Aguardando despacho", "#9776C6"); stage.detail = "Aguardando contato"
-            let list = [(failed, 12), (mask, 44), (stage, 185), (n(.arrival, "Clube Teste", "Aguardando contato", "#5ACBE2"), 310)]
-            store.previewList(scene != "inbox" ? [] : list.map { sample, minutes in
-                var one = sample; one.id = "sample|\(sample.kind.rawValue)"; one.at = Date(timeIntervalSinceNow: -60 * Double(minutes)); return one
-            }, down: scene == "down")
+        case "empty", "down": store.previewBoard(JarvisReading(), down: scene == "down")
+        case "inbox": store.previewBoard(board())
+        case _ where scene.hasPrefix("inbox-"):
+            // "inbox-todo" is one colour whole.
+            store.previewBoard(board(), color: JarvisColor(rawValue: String(scene.dropFirst(6))))
+        case _ where scene.hasPrefix("card-"):
+            // "card-mask" is the first mask of it, opened.
+            store.previewBoard(board(), opening: String(scene.dropFirst(5)))
         case "evening": store.preview(nil, day: day(evening: true))
         default: store.preview(nil, day: day(evening: false))
         }
+    }
+
+    /// A panel with something in every colour, and an error in three of them.
+    /// It goes through the same rules as the real one.
+    private static func board() -> JarvisReading {
+        let now = Date(), hour: TimeInterval = 3600, day = 24 * hour
+        var r = JarvisReading()
+        func client(_ name: String, _ code: String, _ stage: String, returns: Double? = nil, since: Double = 0, failed: Bool = false) -> JarvisCase {
+            var c = JarvisCase(id: "sample-\(code)", name: name, stage: stage, hex: JarvisStage.hex(stage), codes: [code], system: "Toletus", code: code,
+                               owners: ["Ana"], trackingStuck: false)
+            c.returnsAt = returns.map { now.addingTimeInterval($0 * day) }
+            c.standbySince = now.addingTimeInterval(-since * day)
+            if failed { c.audit = JarvisAudit(approved: false, when: "", reasons: ["2 parcelas vencidas"], brand: "Toletus") }
+            r.cases.append(c)
+            return c
+        }
+        for (i, c) in [("Academia Exemplo", -12.0, 55.0), ("Studio Modelo", -11, 48), ("Box Fictício", -9, 41), ("Clube Teste", -6, 33), ("Espaço Amostra", -3, 27),
+                       ("Arena Exemplo", 1, 12), ("Academia Modelo", 2, 9), ("Studio Fictício", 2.9, 6)].enumerated() {
+            _ = client(c.0, "AA00\(10 + i)", JarvisStage.standby, returns: c.1, since: c.2)
+        }
+        r.arrivals = [("Box Teste", "Contrato pendente", 0.35), ("Clube Amostra", "Contrato pendente", 0.75), ("Espaço Exemplo", "Contrato pendente", 2.1),
+                      ("Arena Modelo", "Aguardando contato", 3.1), ("Academia Fictícia", "Aguardando contato", 5.1), ("Studio Teste", "Aguardando contato", 6.1),
+                      ("Box Amostra", "Aguardando contato", 8.1)].enumerated().map { i, a in
+            let c = client(a.0, "BB00\(10 + i)", a.1, failed: i == 0)
+            return JarvisArrival(caseID: c.id, name: c.name, stage: a.1, hex: c.hex, at: now.addingTimeInterval(-a.2 * hour), id: c.id)
+        }
+        let went = [("agendar_reuniao", "Não encontrou horário para a 1ª conexão."), ("auditoria_comercial", "Não conseguiu ler o cadastro do cliente."),
+                    ("enviar_whatsapp", "A mensagem não saiu."), ("restaurar_sessoes", "A sessão do painel expirou.")]
+        r.faults = [("Academia Exemplo", "AA0010"), ("Clube Teste", "AA0013"), ("Box Fictício", "AA0012"), ("Studio Modelo", "AA0011"), ("Espaço Amostra", "AA0014"),
+                    ("Arena Exemplo", "AA0015"), ("Academia Modelo", "AA0016"), ("Studio Fictício", "AA0017")].enumerated().map { i, who in
+            let ago = i == 0 ? 0.6 : i < 5 ? Double(i) * 0.9 : 24 + Double(i)
+            return JarvisFault(id: "\(i)", origin: "ferramenta", tool: went[i % 4].0, code: "exemplo", message: went[i % 4].1, client: who.1,
+                               last: now.addingTimeInterval(-ago * hour).timeIntervalSince1970, seen: false, clients: [who.1], times: i == 0 ? 3 : 1)
+        }
+        let waiting = [("Studio Amostra", 1.1), ("Arena Fictícia", 3.1), ("Clube Exemplo", 25)].enumerated().map { i, m in
+            (client(m.0, "CC00\(10 + i)", "Aguardando contato").code, m.1)
+        }
+        r.masks = waiting.map { JarvisMask(client: $0.0, at: now.addingTimeInterval(-$0.1 * hour)) }
+        r.comments = [JarvisComment(id: "1", client: client("Espaço Fictício", "DD0010", "Aguardando contato").code,
+                                    text: "Cliente confirmou a planilha de alunos para sexta.", reason: "", at: now.addingTimeInterval(-4.1 * hour))]
+        r.tracks = [JarvisTrack(client: client("Box Exemplo", "EE0010", "Aguardando despacho").code, name: "Box Exemplo", state: "parado", at: now.addingTimeInterval(-2.1 * day))]
+        return r
     }
 
     private static func day(evening: Bool) -> JarvisDay {

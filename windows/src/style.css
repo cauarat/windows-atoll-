@@ -4286,6 +4286,23 @@ img.np-img {
   flex: none;
 }
 
+/* A dot for each colour of his panel with something waiting, under him. */
+.jv-dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 38px;
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+}
+
+.jv-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+
 .tab-slot.hover .jv-slot,
 .tab-slot.drag .jv-slot {
   transform: scale(1.08);
@@ -4567,7 +4584,7 @@ img.np-img {
 }
 
 .jv-back:hover,
-.jv-clear:hover {
+.jv-read:hover {
   color: #f5f6f8;
 }
 
@@ -4771,7 +4788,7 @@ button.jv-day-row:hover .jv-day-text {
   color: #8e939c;
 }
 
-/* The list */
+/* His panel: four boxes, then one colour whole. */
 
 .jv-list {
   justify-content: flex-start;
@@ -4801,6 +4818,151 @@ button.jv-day-row:hover .jv-day-text {
   position: relative;
 }
 
+.jv-list .msg-row {
+  height: 36px;
+  box-sizing: border-box;
+  justify-content: center;
+}
+
+/* The name gives way last. */
+.jv-list .msg-where {
+  flex: 0 1000 auto;
+  min-width: 0;
+}
+
+.jv-list .msg-row-head b {
+  min-width: 0;
+}
+
+.jv-list .msg-where.jv-wrong {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.jv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 12px;
+  padding-top: 2px;
+}
+
+/* As tall with one line, or none, as with two. */
+.jv-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  height: 96px;
+  min-width: 0;
+}
+
+.jv-heading,
+.jv-chips button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  border: 0;
+  background: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.jv-heading {
+  height: 18px;
+  padding: 0 8px;
+}
+
+.jv-heading b,
+.jv-chips b {
+  font: 600 11px var(--font);
+}
+
+.jv-heading i,
+.jv-chips i {
+  font: 400 11px var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.jv-heading b {
+  color: var(--c);
+}
+
+.jv-heading i {
+  color: color-mix(in srgb, var(--c) 70%, transparent);
+}
+
+.jv-heading span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  font: 400 10px var(--font);
+  color: #6b7079;
+}
+
+.jv-heading:hover span {
+  color: #f5f6f8;
+}
+
+.jv-chips {
+  display: flex;
+  gap: 6px;
+  padding: 2px 0;
+  flex: 0 0 auto;
+}
+
+.jv-chips button {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.jv-chips button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.jv-chips b {
+  color: #9398a1;
+}
+
+.jv-chips i {
+  color: #6b7079;
+}
+
+.jv-chips button.on {
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+}
+
+.jv-chips .on b {
+  color: #f5f6f8;
+}
+
+.jv-chips .on i {
+  color: #c5c8cd;
+}
+
+.jv-group {
+  flex: 0 0 auto;
+  height: 16px;
+  padding: 0 8px;
+  font: 600 10px var(--font);
+  line-height: 16px;
+  color: #6b7079;
+}
+
+.jv-group:not(:first-child) {
+  margin-top: 5px;
+}
+
+.jv-nothing {
+  flex: 0 0 auto;
+  padding: 0 8px;
+  font: 400 10.5px var(--font);
+  line-height: 20px;
+  color: #6b7079;
+}
+
 .jv-none {
   padding-top: 2px;
   color: #8e939c;
@@ -4813,12 +4975,14 @@ button.jv-day-row:hover .jv-day-text {
 .jv-foot {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  margin-top: auto;
   padding-top: 4px;
   flex: 0 0 auto;
 }
 
-.jv-clear {
+.jv-read {
   margin-left: auto;
   padding: 5px 8px;
   border: 0;
