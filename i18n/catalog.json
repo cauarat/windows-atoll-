@@ -1128,6 +1128,10 @@
     "es": "Ocultar en esta pantalla",
     "pt-BR": "Esconder nesta tela"
   },
+  "Hold Alt to duplicate": {
+    "es": "Mantén Alt para duplicar",
+    "pt-BR": "Segure Alt para duplicar"
+  },
   "Hold ⌥ to duplicate": { "es": "Mantén ⌥ para duplicar", "pt-BR": "Segure ⌥ para duplicar" },
   "Already on every display": { "es": "Ya está en todas las pantallas", "pt-BR": "Já está em todas as telas" },
   "Let go to duplicate here": { "es": "Suelta para duplicar aquí", "pt-BR": "Solte para duplicar aqui" },
@@ -1470,13 +1474,9 @@
     "es": "Escribe una frase para guardarla aquí y cópiala cuando la necesites.",
     "pt-BR": "Escreva uma frase para guardá-la aqui e copie quando precisar."
   },
-  "Click a phrase to copy it and paste it wherever you want. Drag it to change the order: the ring shows the first eight. Phrases are kept on this computer.": {
-    "es": "Haz clic en una frase para copiarla y pégala donde quieras. Arrástrala para cambiar el orden: el anillo muestra las ocho primeras. Las frases se guardan en este ordenador.",
-    "pt-BR": "Clique numa frase para copiar e cole onde quiser. Arraste para mudar a ordem: o anel mostra as oito primeiras. As frases ficam guardadas neste computador."
-  },
-  "Click a phrase to copy it and paste it wherever you want. Phrases are kept on this computer.": {
-    "es": "Haz clic en una frase para copiarla y pégala donde quieras. Las frases se guardan en este ordenador.",
-    "pt-BR": "Clique numa frase para copiar e cole onde quiser. As frases ficam guardadas neste computador."
+  "Click a phrase to copy it and paste it wherever you want. Drag it to change the order, which the ring follows. Phrases are kept on this computer.": {
+    "es": "Haz clic en una frase para copiarla y pégala donde quieras. Arrástrala para cambiar el orden, que el anillo sigue. Las frases se guardan en este ordenador.",
+    "pt-BR": "Clique numa frase para copiar e cole onde quiser. Arraste para mudar a ordem, que o anel segue. As frases ficam guardadas neste computador."
   },
   "Keep": {
     "es": "Guardar",
@@ -2794,10 +2794,6 @@
     "es": "Copiado",
     "pt-BR": "Copiado"
   },
-  "Copy exactly what was sent, to paste anywhere": {
-    "es": "Copia exactamente lo que te enviaron, para pegarlo donde quieras",
-    "pt-BR": "Copia exatamente o que foi enviado, para colar onde quiser"
-  },
   "Couldn't copy the photo": {
     "es": "No se pudo copiar la foto",
     "pt-BR": "Não foi possível copiar a foto"
@@ -2818,6 +2814,80 @@
     "es": "No se pudo copiar el mensaje",
     "pt-BR": "Não foi possível copiar a mensagem"
   },
+  "// The emoji under a reply": "",
+  "See all emoji": {
+    "es": "Ver todos los emojis",
+    "pt-BR": "Ver todos os emojis"
+  },
+  "Search emoji": {
+    "es": "Buscar emoji",
+    "pt-BR": "Pesquisar emoji"
+  },
+  "Clear search": {
+    "es": "Borrar la búsqueda",
+    "pt-BR": "Limpar a pesquisa"
+  },
+  "Insert %@": {
+    "es": "Insertar %@",
+    "pt-BR": "Inserir %@"
+  },
+  "1 result": {
+    "es": "1 resultado",
+    "pt-BR": "1 resultado"
+  },
+  "%lld results": {
+    "es": "%lld resultados",
+    "pt-BR": "%lld resultados"
+  },
+  "No emoji for “%@”. Try another word.": {
+    "es": "Ningún emoji para “%@”. Prueba con otra palabra.",
+    "pt-BR": "Nenhum emoji com “%@”. Tente outra palavra."
+  },
+  "Smileys and emotion": {
+    "es": "Caras y emociones",
+    "pt-BR": "Carinhas e emoções"
+  },
+  "People and gestures": {
+    "es": "Personas y gestos",
+    "pt-BR": "Pessoas e gestos"
+  },
+  "Animals and nature": {
+    "es": "Animales y naturaleza",
+    "pt-BR": "Animais e natureza"
+  },
+  "Food and drink": {
+    "es": "Comida y bebida",
+    "pt-BR": "Comida e bebida"
+  },
+  "Travel and places": {
+    "es": "Viajes y lugares",
+    "pt-BR": "Viagens e lugares"
+  },
+  "Activities": {
+    "es": "Actividades",
+    "pt-BR": "Atividades"
+  },
+  "Objects": {
+    "es": "Objetos",
+    "pt-BR": "Objetos"
+  },
+  "Symbols": {
+    "es": "Símbolos",
+    "pt-BR": "Símbolos"
+  },
+  "Flags": {
+    "es": "Banderas",
+    "pt-BR": "Bandeiras"
+  },
+  "// Opening the conversation a message is from": "",
+  "Open the conversation in %@": {
+    "es": "Abrir la conversación en %@",
+    "pt-BR": "Abrir a conversa no %@"
+  },
+  "Open the conversation with %@ in %@": {
+    "es": "Abrir la conversación con %@ en %@",
+    "pt-BR": "Abrir a conversa com %@ no %@"
+  },
   "// Ato voice messages": "",
   "Couldn't load the audio": {
     "es": "No se pudo cargar el audio",
@@ -2827,9 +2897,13 @@
     "es": "Transcribiendo…",
     "pt-BR": "Transcrevendo…"
   },
-  "No transcript for this one": {
-    "es": "Este no tiene transcripción",
-    "pt-BR": "Este áudio não tem transcrição"
+  "Nothing is said in this audio": {
+    "es": "Nadie habla en este audio",
+    "pt-BR": "Nenhuma fala neste áudio"
+  },
+  "Couldn't transcribe it just now.": {
+    "es": "No se pudo transcribir ahora.",
+    "pt-BR": "Não deu para transcrever agora."
   },
   "// Hydration: the island card": "",
   "Hydration": {
@@ -6001,14 +6075,6 @@
     "es": "Ver resumen del día",
     "pt-BR": "Ver resumo do dia"
   },
-  "Clear all": {
-    "es": "Limpiar todo",
-    "pt-BR": "Limpar tudo"
-  },
-  "Takes every notice off this list. Nothing changes in Jarvis.": {
-    "es": "Quita todos los avisos de esta lista. Nada cambia en Jarvis.",
-    "pt-BR": "Tira todos os avisos desta lista. Nada muda no Jarvis."
-  },
   "Take off the list": {
     "es": "Quitar de la lista",
     "pt-BR": "Tirar da lista"
@@ -6033,21 +6099,9 @@
     "es": "máscara",
     "pt-BR": "máscara"
   },
-  "overdue": {
-    "es": "atrasados",
-    "pt-BR": "atrasados"
-  },
   "recording": {
     "es": "grabación",
     "pt-BR": "gravação"
-  },
-  "sign-in": {
-    "es": "sesión",
-    "pt-BR": "sessão"
-  },
-  "task": {
-    "es": "tarea",
-    "pt-BR": "tarefa"
   },
   "tracking": {
     "es": "rastreo",
@@ -6072,5 +6126,623 @@
   "The draft is ready, waiting for your approval.": {
     "es": "Borrador listo, esperando tu aprobación.",
     "pt-BR": "Rascunho pronto, esperando a sua aprovação."
+  },
+  "I'm back! I learned a trick": {
+    "es": "¡Volví! Aprendí un truco",
+    "pt-BR": "Voltei! Aprendi um truque"
+  },
+  "Now you can take me anywhere. Want to see?": {
+    "es": "Ahora me llevas a cualquier parte. ¿Quieres verlo?",
+    "pt-BR": "Agora me leva para qualquer canto. Quer ver?"
+  },
+  "what's new": {
+    "es": "novedad",
+    "pt-BR": "novidade"
+  },
+  "Show me": {
+    "es": "Muéstrame",
+    "pt-BR": "Me mostra"
+  },
+  "See what's new": {
+    "es": "Ver las novedades",
+    "pt-BR": "Ver as novidades"
+  },
+  "See what's new in this version": {
+    "es": "Ver las novedades de esta versión",
+    "pt-BR": "Ver as novidades desta versão"
+  },
+  "Skip all": {
+    "es": "Omitir todo",
+    "pt-BR": "Pular tudo"
+  },
+  "Watch again": {
+    "es": "Ver otra vez",
+    "pt-BR": "Ver de novo"
+  },
+  "Finish": {
+    "es": "Terminar",
+    "pt-BR": "Concluir"
+  },
+  "Take Notchy to the side": {
+    "es": "Lleva a Notchy a un lado",
+    "pt-BR": "Leve o Notchy para a lateral"
+  },
+  "Hold and drag. The light outline shows where it will dock.": {
+    "es": "Mantén pulsado y arrastra. El contorno claro muestra dónde va a encajar.",
+    "pt-BR": "Segure e arraste. O contorno claro mostra onde ele vai encaixar."
+  },
+  "Near the edge it turns into a tab. Let go, and it docks.": {
+    "es": "Cerca del borde se vuelve una pestaña. Suéltalo y encaja.",
+    "pt-BR": "Perto da borda ele vira uma aba. Soltou, encaixou."
+  },
+  "Switch sides, or go back to the top": {
+    "es": "Cambia de lado o vuelve arriba",
+    "pt-BR": "Troque de lado ou volte ao topo"
+  },
+  "Hold the handle under the tab and take it to the other side.": {
+    "es": "Sujétalo por el asa de debajo de la pestaña y llévalo al otro lado.",
+    "pt-BR": "Segure pela alcinha embaixo da aba e leve para o outro lado."
+  },
+  "To bring it back, just drag it to the top.": {
+    "es": "Para volver, solo arrástralo hacia arriba.",
+    "pt-BR": "Para voltar, é só arrastar para o topo."
+  },
+  "Move to the other display": {
+    "es": "Pasa a la otra pantalla",
+    "pt-BR": "Passe para a outra tela"
+  },
+  "Drag straight from one display to the other. It crosses in one piece.": {
+    "es": "Arrastra directo de una pantalla a la otra. Cruza entero.",
+    "pt-BR": "Arraste direto de um monitor para o outro. Ele atravessa inteiro."
+  },
+  "Duplicate Notchy: one on each display": {
+    "es": "Duplica a Notchy: uno en cada pantalla",
+    "pt-BR": "Duplique o Notchy: um em cada tela"
+  },
+  "With it in your hand, hold the ⌥ Option key: it splits in two.": {
+    "es": "Con él en la mano, mantén pulsada la tecla ⌥ Option: se divide en dos.",
+    "pt-BR": "Com ele na mão, segure a tecla ⌥ Option: ele se divide em dois."
+  },
+  "With it in your hand, hold the Alt key: it splits in two.": {
+    "es": "Con él en la mano, mantén pulsada la tecla Alt: se divide en dos.",
+    "pt-BR": "Com ele na mão, segure a tecla Alt: ele se divide em dois."
+  },
+  "Take the copy to the other display and let go. One stays on each.": {
+    "es": "Lleva la copia a la otra pantalla y suéltala. Queda uno en cada una.",
+    "pt-BR": "Leve a cópia para a outra tela e solte. Fica um em cada uma."
+  },
+  "Changed your mind? Press Esc": {
+    "es": "¿Cambiaste de idea? Pulsa Esc",
+    "pt-BR": "Mudou de ideia? Aperte Esc"
+  },
+  "With Notchy still in your hand, Esc sends it back to where it was.": {
+    "es": "Con Notchy todavía en la mano, Esc lo devuelve a donde estaba.",
+    "pt-BR": "Com ele ainda na mão, Esc devolve o Notchy para onde estava."
+  },
+  "Now it's up to you": {
+    "es": "Ahora te toca a ti",
+    "pt-BR": "Agora é com você"
+  },
+  "Pick Notchy up and let go of it on one of the sides.": {
+    "es": "Toma a Notchy y suéltalo en uno de los lados.",
+    "pt-BR": "Pegue o Notchy e solte em um dos lados."
+  },
+  "It can float free too. To dock it, get closer to a side.": {
+    "es": "También puede quedar suelto. Para encajarlo, acércalo más a un lado.",
+    "pt-BR": "Também pode ficar solto. Para encaixar, chegue mais perto de um lado."
+  },
+  "There, that's it": {
+    "es": "Listo, eso es todo",
+    "pt-BR": "Pronto, é isso"
+  },
+  "It stays where you let go of it. You can see this again anytime.": {
+    "es": "Se queda donde lo sueltes. Puedes volver a verlo cuando quieras.",
+    "pt-BR": "Ele fica onde você soltar. Dá para rever quando quiser."
+  },
+  "New arrivals": {
+    "es": "Nuevos",
+    "pt-BR": "Novos"
+  },
+  "Errors": {
+    "es": "Errores",
+    "pt-BR": "Erros"
+  },
+  "To Do": {
+    "es": "Por hacer",
+    "pt-BR": "To Do"
+  },
+  "See all": {
+    "es": "Ver todo",
+    "pt-BR": "Ver tudo"
+  },
+  "Overdue returns": {
+    "es": "Atrasados",
+    "pt-BR": "Atrasados"
+  },
+  "Upcoming returns": {
+    "es": "Próximos retornos",
+    "pt-BR": "Próximos retornos"
+  },
+  "Comments waiting for the panel": {
+    "es": "Comentarios esperando el panel",
+    "pt-BR": "Comentários esperando o painel"
+  },
+  "Other notices": {
+    "es": "Otros avisos",
+    "pt-BR": "Outros avisos"
+  },
+  "was due %@": {
+    "es": "volvía el %@",
+    "pt-BR": "retorno era %@"
+  },
+  "due %@": {
+    "es": "vuelve el %@",
+    "pt-BR": "retorno em %@"
+  },
+  "Past the return date.": {
+    "es": "Pasó la fecha de retorno.",
+    "pt-BR": "Passou da data de retorno."
+  },
+  "Return booked, still within the time.": {
+    "es": "Retorno marcado, todavía en plazo.",
+    "pt-BR": "Retorno marcado, ainda dentro do prazo."
+  },
+  "Standby, entered %@": {
+    "es": "Standby, en la etapa %@",
+    "pt-BR": "Standby, na etapa %@"
+  },
+  "Standby, on time": {
+    "es": "Standby, en plazo",
+    "pt-BR": "Standby, no prazo"
+  },
+  "Entered the stage, but the audit failed.": {
+    "es": "Entró en la etapa, pero la auditoría falló.",
+    "pt-BR": "Entrou na etapa, mas a auditoria falhou."
+  },
+  "Entered the stage, but there was an error.": {
+    "es": "Entró en la etapa, pero hubo un error.",
+    "pt-BR": "Entrou na etapa, mas houve um erro."
+  },
+  "New in %@": {
+    "es": "Nuevo en %@",
+    "pt-BR": "Novo em %@"
+  },
+  "Error in “%@”, happened once": {
+    "es": "Error en “%@”, ocurrió 1 vez",
+    "pt-BR": "Erro em “%@”, aconteceu 1 vez"
+  },
+  "Error in “%@”, %lld times": {
+    "es": "Error en “%@”, se repitió %lld veces",
+    "pt-BR": "Erro em “%@”, repetiu %lld vezes"
+  },
+  "went wrong": {
+    "es": "con error",
+    "pt-BR": "deu erro"
+  },
+  "Ready for you to read and approve.": {
+    "es": "Lista para que la leas y apruebes.",
+    "pt-BR": "Pronta para você ler e aprovar."
+  },
+  "Ready to read, but there was an error with this client.": {
+    "es": "Lista para leer, pero hubo un error con este cliente.",
+    "pt-BR": "Pronta para ler, mas houve um erro com este cliente."
+  },
+  "comment": {
+    "es": "comentario",
+    "pt-BR": "comentário"
+  },
+  "The comment did not reach the panel.": {
+    "es": "El comentario no entró en el panel.",
+    "pt-BR": "O comentário não entrou no painel."
+  },
+  "Comment waiting for the panel": {
+    "es": "Comentario esperando el panel",
+    "pt-BR": "Comentário esperando o painel"
+  },
+  "The invoice and the comment name different products.": {
+    "es": "La factura y el comentario nombran productos distintos.",
+    "pt-BR": "A nota e o comentário citam produtos diferentes."
+  },
+  "The invoice is attached, waiting for your check.": {
+    "es": "La factura está adjunta, esperando tu revisión.",
+    "pt-BR": "A nota está anexada, esperando a sua conferência."
+  },
+  "The invoice is marked as inconsistent.": {
+    "es": "La factura está marcada como inconsistente.",
+    "pt-BR": "A nota está marcada como inconsistente."
+  },
+  "“%@” is not in Jarvis's list of carriers.": {
+    "es": "“%@” no está en la lista de transportistas de Jarvis.",
+    "pt-BR": "“%@” não está na lista de transportadoras do Jarvis."
+  },
+  "The carrier is known, but the invoice has no number.": {
+    "es": "Se conoce la transportista, pero la factura no tiene número.",
+    "pt-BR": "A transportadora é conhecida, mas a nota está sem número."
+  },
+  "Tracking stopped and did not move on.": {
+    "es": "El seguimiento se detuvo y no avanzó.",
+    "pt-BR": "O rastreio parou e não avançou."
+  },
+  "Ask for what's pending": {
+    "es": "Reclamar lo pendiente",
+    "pt-BR": "Cobrar pendência"
+  },
+  "See on the map": {
+    "es": "Ver en el mapa",
+    "pt-BR": "Ver no mapa"
+  },
+  "Copy details": {
+    "es": "Copiar detalles",
+    "pt-BR": "Copiar detalhes"
+  },
+  "Read and approve": {
+    "es": "Leer y aprobar",
+    "pt-BR": "Ler e aprovar"
+  },
+  "Jarvis will write “%@” in the panel. Confirm?": {
+    "es": "Jarvis escribirá “%@” en el panel. ¿Confirmas?",
+    "pt-BR": "O Jarvis vai escrever “%@” no painel. Confirma?"
+  },
+  "Preparing the follow-up": {
+    "es": "Preparando el seguimiento",
+    "pt-BR": "Preparando a cobrança"
+  },
+  "Takes these off the island. Masks stay until you approve or discard them, and nothing changes in Jarvis.": {
+    "es": "Los quita de la isla. Las máscaras se quedan hasta que las apruebes o descartes, y nada cambia en Jarvis.",
+    "pt-BR": "Tira estes da ilha. As máscaras ficam até você aprovar ou descartar, e nada muda no Jarvis."
+  },
+  "Tool": {
+    "es": "Herramienta",
+    "pt-BR": "Ferramenta"
+  },
+  "Code": {
+    "es": "Código",
+    "pt-BR": "Código"
+  },
+  "Phase": {
+    "es": "Fase",
+    "pt-BR": "Fase"
+  },
+  "Clients": {
+    "es": "Clientes",
+    "pt-BR": "Clientes"
+  },
+  "When": {
+    "es": "Cuándo",
+    "pt-BR": "Quando"
+  },
+  "Message": {
+    "es": "Mensaje",
+    "pt-BR": "Mensagem"
+  },
+  "Arguments": {
+    "es": "Argumentos",
+    "pt-BR": "Argumentos"
+  },
+  "// The whole of the walkthrough": "",
+  "I'm back! I learned new tricks": {
+    "es": "¡Volví! Aprendí trucos nuevos",
+    "pt-BR": "Voltei! Aprendi truques novos"
+  },
+  "I'll show you all of them, one by one. Want to see?": {
+    "es": "Te los muestro todos, uno por uno. ¿Quieres verlos?",
+    "pt-BR": "Te mostro todos, um por um. Quer ver?"
+  },
+  "Jarvis tells you, and you settle it right there": {
+    "es": "Jarvis avisa y lo resuelves ahí mismo",
+    "pt-BR": "O Jarvis avisa, e você resolve ali mesmo"
+  },
+  "A client's mask is ready. It is the record of the service.": {
+    "es": "La máscara de un cliente está lista. Es el registro de la atención.",
+    "pt-BR": "A máscara de um cliente ficou pronta. Ela é o registro do atendimento."
+  },
+  "1. Click “%@” to check it.": {
+    "es": "1. Haz clic en “%@” para revisarla.",
+    "pt-BR": "1. Clique em “%@” para conferir."
+  },
+  "This is the text Jarvis wrote.": {
+    "es": "Este es el texto que Jarvis escribió.",
+    "pt-BR": "Este é o texto que o Jarvis escreveu."
+  },
+  "2. Is it right? Click “%@”.": {
+    "es": "2. ¿Está bien? Haz clic en “%@”.",
+    "pt-BR": "2. Está certo? Clique em “%@”."
+  },
+  "3. Nothing has changed yet. Click “%@” to go ahead.": {
+    "es": "3. Nada ha cambiado todavía. Haz clic en “%@” para seguir.",
+    "pt-BR": "3. Nada mudou ainda. Clique em “%@” para valer."
+  },
+  "Now it fills in the panel for you.": {
+    "es": "Ahora él llena el panel por ti.",
+    "pt-BR": "Agora ele preenche o painel por você."
+  },
+  "Done, without opening the browser.": {
+    "es": "Listo, sin abrir el navegador.",
+    "pt-BR": "Pronto, sem abrir o navegador."
+  },
+  "Your day at a glance": {
+    "es": "Tu día de un vistazo",
+    "pt-BR": "Seu dia em um olhar"
+  },
+  "At 8:30 and at 17:30 Jarvis sums up who arrived, the meetings and what is waiting for you.": {
+    "es": "A las 8:30 y a las 17:30 Jarvis resume quién llegó, las reuniones y lo que te espera.",
+    "pt-BR": "Às 8h30 e às 17h30 o Jarvis resume quem chegou, as reuniões e o que espera por você."
+  },
+  "The client's stage, next to the message": {
+    "es": "La etapa del cliente, junto al mensaje",
+    "pt-BR": "A etapa do cliente, junto da mensagem"
+  },
+  "A message from Ato? The stage of the contract is next to the name.": {
+    "es": "¿Llegó un mensaje en Ato? La etapa del contrato aparece junto al nombre.",
+    "pt-BR": "Chegou mensagem no Ato? A etapa do contrato aparece ao lado do nome."
+  },
+  "All your phrases in the radial menu": {
+    "es": "Todas tus frases en el menú radial",
+    "pt-BR": "Todas as suas frases no menu radial"
+  },
+  "Open it with the middle mouse button. Every saved phrase is there now, by its nickname.": {
+    "es": "Ábrelo con el botón central del ratón. Ahora aparecen todas las frases guardadas, con su apodo.",
+    "pt-BR": "Abra com o botão do meio do mouse. As frases salvas agora aparecem todas, com o apelido."
+  },
+  "Every saved phrase is in the radial menu now, by its nickname.": {
+    "es": "Ahora todas las frases guardadas están en el menú radial, con su apodo.",
+    "pt-BR": "As frases salvas agora aparecem todas no menu radial, com o apelido."
+  },
+  "The beginning of the phrase shows in the middle. Click to copy it.": {
+    "es": "El comienzo de la frase aparece en el centro. Haz clic para copiarla.",
+    "pt-BR": "O começo da frase aparece no meio. Clique para copiar."
+  },
+  "Copied. Now just paste it anywhere.": {
+    "es": "Copiada. Ahora solo pégala donde quieras.",
+    "pt-BR": "Copiada. Agora é só colar onde quiser."
+  },
+  "The Jarvis panel, sorted by color": {
+    "es": "El panel de Jarvis, separado por color",
+    "pt-BR": "O painel do Jarvis, separado por cor"
+  },
+  "Red waits for a reply, blue has just arrived, yellow went wrong and green is for you to do.": {
+    "es": "Rojo espera respuesta, azul acaba de llegar, amarillo dio error y verde es para que lo hagas tú.",
+    "pt-BR": "Vermelho espera retorno, azul chegou agora, amarelo deu erro e verde é para você fazer."
+  },
+  "Click a color to see its list, and a line to settle it.": {
+    "es": "Haz clic en un color para ver la lista y en una línea para resolverla.",
+    "pt-BR": "Clique em uma cor para ver a lista, e em uma linha para resolver."
+  },
+  "Voice messages, written down": {
+    "es": "Audio con transcripción",
+    "pt-BR": "Áudio com transcrição"
+  },
+  "Listen without leaving what you are doing.": {
+    "es": "Escucha el audio sin dejar lo que estás haciendo.",
+    "pt-BR": "Ouça o áudio sem sair do que você está fazendo."
+  },
+  "And read what was said, right below.": {
+    "es": "Y lee lo que se dijo, justo debajo.",
+    "pt-BR": "E leia o que foi dito, logo abaixo."
+  },
+  "Files on the card": {
+    "es": "Archivos en la tarjeta",
+    "pt-BR": "Arquivos no cartão"
+  },
+  "See which file arrived. One click copies it.": {
+    "es": "Mira qué archivo llegó. Un clic lo copia.",
+    "pt-BR": "Veja qual arquivo chegou. Um clique copia."
+  },
+  "Loose mascots, smaller eyes": {
+    "es": "Mascotas sueltas y ojos más pequeños",
+    "pt-BR": "Mascotes soltos e olhos menores"
+  },
+  "In the radial menu they stand on their own now, with no square, and a little bigger.": {
+    "es": "En el menú radial ahora van sueltas, sin cuadrado y un poco más grandes.",
+    "pt-BR": "No menu radial agora eles ficam soltos, sem quadrado e um pouco maiores."
+  },
+  "On the side tab the eyes are smaller, and you see more of each face.": {
+    "es": "En la pestaña lateral los ojos son más pequeños y la cara se ve mejor.",
+    "pt-BR": "No menu lateral os olhos ficaram menores, e o rosto aparece melhor."
+  },
+  "Reply with emoji": {
+    "es": "Responde con emoji",
+    "pt-BR": "Responda com emoji"
+  },
+  "The emoji you use most are right below the reply.": {
+    "es": "Los emojis más usados están justo debajo de la respuesta.",
+    "pt-BR": "Os emojis mais usados ficam logo abaixo da resposta."
+  },
+  "Want another one? Open them all and search by name.": {
+    "es": "¿Quieres otro? Abre todos y busca por el nombre.",
+    "pt-BR": "Quer outro? Abra todos e procure pelo nome."
+  },
+  "The green light tells you it was sent.": {
+    "es": "La luz verde confirma que se envió.",
+    "pt-BR": "A luz verde confirma que foi enviada."
+  },
+  "Click the name to open the whole conversation.": {
+    "es": "Haz clic en el nombre para abrir la conversación completa.",
+    "pt-BR": "Clique no nome para abrir a conversa inteira."
+  },
+  "Write to someone, on the same screen": {
+    "es": "Escríbele a alguien, en la misma pantalla",
+    "pt-BR": "Escreva para alguém, na mesma tela"
+  },
+  "Want to write first? Open the radial menu with the middle mouse button.": {
+    "es": "¿Quieres escribir primero? Abre el menú radial con el botón central del ratón.",
+    "pt-BR": "Quer chamar alguém primeiro? Abra o menu radial, com o botão do meio do mouse."
+  },
+  "Want to write first? Open the radial menu.": {
+    "es": "¿Quieres escribir primero? Abre el menú radial.",
+    "pt-BR": "Quer chamar alguém primeiro? Abra o menu radial."
+  },
+  "Turn it on in Settings › Radial menu.": {
+    "es": "Actívalo en Ajustes › Menú radial.",
+    "pt-BR": "Ligue em Configurações › Menu radial."
+  },
+  "Point at Ato, or at Mattermost, and choose the person.": {
+    "es": "Pasa por Ato, o por Mattermost, y elige a la persona.",
+    "pt-BR": "Passe pelo Ato, ou pelo Mattermost, e escolha a pessoa."
+  },
+  "It is the same screen as a reply, with files, voice and emoji.": {
+    "es": "Es la misma pantalla de la respuesta, con archivo, audio y emoji.",
+    "pt-BR": "É a mesma tela da resposta, com arquivo, áudio e emoji."
+  },
+  "Every button opens smoothly": {
+    "es": "Cada botón se abre sin tirones",
+    "pt-BR": "Cada botão abre sem tranco"
+  },
+  "The buttons around it now open at the same pace as Now Playing.": {
+    "es": "Los botones de alrededor ahora se abren al mismo ritmo que Reproduciendo.",
+    "pt-BR": "Os botões em volta agora crescem no mesmo ritmo do Tocando agora."
+  },
+  "And they close the same way.": {
+    "es": "Y se cierran igual.",
+    "pt-BR": "E fecham do mesmo jeito."
+  },
+  "// The walkthrough's made-up day": "",
+  "Good afternoon! I have sent the student spreadsheet. Can we book the call?": {
+    "es": "¡Buenas tardes! Ya envié la planilla de alumnos. ¿Podemos agendar la llamada?",
+    "pt-BR": "Boa tarde! Já enviei a planilha de alunos. Podemos marcar a conversa?"
+  },
+  "Sure! Tomorrow at 10?": {
+    "es": "¡Claro! ¿Mañana a las 10?",
+    "pt-BR": "Podemos sim! Amanhã às 10h?"
+  },
+  "Here is the spreadsheet you asked for.": {
+    "es": "Aquí está la planilla que pediste.",
+    "pt-BR": "Segue a planilha que você pediu."
+  },
+  "I uploaded the final version of the contract. Shall we look at it together at 3?": {
+    "es": "Subí la versión final del contrato. ¿La vemos juntos a las 15?",
+    "pt-BR": "Subi a versão final do contrato. Vemos juntos às 15h?"
+  },
+  "Deal, at 3!": {
+    "es": "¡Hecho, a las 15!",
+    "pt-BR": "Combinado, às 15h!"
+  },
+  "Perfect, see you soon! 😊": {
+    "es": "¡Perfecto, hasta luego! 😊",
+    "pt-BR": "Perfeito, até já! 😊"
+  },
+  "coffee": {
+    "es": "café",
+    "pt-BR": "café"
+  },
+  "Hi, Bruno! Your access is ready.": {
+    "es": "¡Hola, Bruno! Tu acceso ya está listo.",
+    "pt-BR": "Oi, Bruno! Seu acesso já está pronto."
+  },
+  "Browser": {
+    "es": "Navegador",
+    "pt-BR": "Navegador"
+  },
+  "Calendar": {
+    "es": "Calendario",
+    "pt-BR": "Calendário"
+  },
+  "Notes": {
+    "es": "Notas",
+    "pt-BR": "Notas"
+  },
+  "Mail": {
+    "es": "Correo",
+    "pt-BR": "Mail"
+  },
+  "Camera": {
+    "es": "Cámara",
+    "pt-BR": "Câmera"
+  },
+  "Music": {
+    "es": "Música",
+    "pt-BR": "Música"
+  },
+  "You": {
+    "es": "Tú",
+    "pt-BR": "Você"
+  },
+  "Mattermost, conversation with %@": {
+    "es": "Mattermost, conversación con %@",
+    "pt-BR": "Mattermost, conversa com %@"
+  },
+  "Good morning": {
+    "es": "Buen día",
+    "pt-BR": "Bom dia"
+  },
+  "Good morning! How are you? How can I help?": {
+    "es": "¡Buen día! ¿Cómo estás? ¿En qué puedo ayudar?",
+    "pt-BR": "Bom dia! Tudo bem? Em que posso ajudar?"
+  },
+  "Access": {
+    "es": "Acceso",
+    "pt-BR": "Acesso"
+  },
+  "Hello! Your access is now available.": {
+    "es": "¡Hola! Tu acceso ya está disponible.",
+    "pt-BR": "Olá! Seu acesso já está disponível."
+  },
+  "Meeting": {
+    "es": "Reunión",
+    "pt-BR": "Reunião"
+  },
+  "Can we book the call for tomorrow at 10?": {
+    "es": "¿Podemos agendar la llamada para mañana a las 10?",
+    "pt-BR": "Podemos marcar a conversa para amanhã às 10h?"
+  },
+  "Spreadsheet": {
+    "es": "Planilla",
+    "pt-BR": "Planilha"
+  },
+  "Could you send me the student spreadsheet, please?": {
+    "es": "¿Me envías la planilla de alumnos, por favor?",
+    "pt-BR": "Pode me enviar a planilha de alunos, por favor?"
+  },
+  "Thanks": {
+    "es": "Gracias",
+    "pt-BR": "Obrigado"
+  },
+  "Thank you for getting in touch, have a great day!": {
+    "es": "Gracias por tu contacto, ¡que tengas un gran día!",
+    "pt-BR": "Obrigado pelo contato, tenha um ótimo dia!"
+  },
+  "Reply later": {
+    "es": "Te aviso",
+    "pt-BR": "Retorno"
+  },
+  "I'll check and get back to you.": {
+    "es": "Voy a verificar y ya te respondo.",
+    "pt-BR": "Vou verificar e já te retorno."
+  },
+  "Wrap up": {
+    "es": "Cerrar",
+    "pt-BR": "Encerrar"
+  },
+  "May I close this ticket?": {
+    "es": "¿Puedo cerrar esta atención?",
+    "pt-BR": "Posso encerrar este atendimento?"
+  },
+  "Waiting": {
+    "es": "En espera",
+    "pt-BR": "Aguardo"
+  },
+  "I'll wait for you. Any questions, just write.": {
+    "es": "Quedo a la espera, cualquier duda escríbeme.",
+    "pt-BR": "Fico no aguardo, qualquer dúvida é só chamar."
+  },
+  "Manual": {
+    "es": "Manual",
+    "pt-BR": "Manual"
+  },
+  "Here is the step-by-step manual.": {
+    "es": "Aquí va el manual con el paso a paso.",
+    "pt-BR": "Segue o manual com o passo a passo."
+  },
+  "Invoice": {
+    "es": "Factura",
+    "pt-BR": "Boleto"
+  },
+  "Here is a second copy of the invoice.": {
+    "es": "Aquí va la segunda copia de la factura.",
+    "pt-BR": "Segue a segunda via do boleto."
+  },
+  "This step didn't come up whole. Click the arrow to see it again.": {
+    "es": "Este paso no apareció entero. Haz clic en la flecha para verlo de nuevo.",
+    "pt-BR": "Esta etapa não apareceu inteira. Clique na seta para ver de novo."
   }
 }

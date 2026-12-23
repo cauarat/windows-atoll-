@@ -2,6 +2,7 @@
 // minibots.ts is for the pills. He keeps no ticker, so a hidden island draws
 // none of him, and a card that is not the one up costs nothing either.
 
+import { JARVIS_COLOR_HEX, type JarvisColor } from "../core/jarvisBoard";
 import { Jarvis } from "../core/jarvisStore";
 import { JarvisLooks } from "../core/jarvisLooks";
 import type { BotStateName } from "../core/layout";
@@ -11,6 +12,9 @@ interface Live {
   mascot: JarvisMascot;
   mood: () => BotStateName;
   shown: () => boolean;
+  /** A view's own: it keeps him while another of its pages is up, and he is
+   *  not in the document. */
+  kept: boolean;
 }
 
 const live = new Map<HTMLCanvasElement, Live>();
@@ -23,11 +27,11 @@ const live = new Map<HTMLCanvasElement, Live>();
  */
 export function createJarvis(
   size: number, mood: () => BotStateName,
-  { mini = false, shown = () => true }: { mini?: boolean; shown?: () => boolean } = {},
+  { mini = false, eyeTrim = 1, shown }: { mini?: boolean; eyeTrim?: number; shown?: () => boolean } = {},
 ): HTMLCanvasElement {
-  const mascot = new JarvisMascot({ size, mini, look: JarvisLooks.worn });
+  const mascot = new JarvisMascot({ size, mini, eyeTrim, look: JarvisLooks.worn });
   mascot.el.style.pointerEvents = "none";
-  live.set(mascot.el, { mascot, mood, shown });
+  live.set(mascot.el, { mascot, mood, shown: shown ?? (() => true), kept: shown != null });
   return mascot.el;
 }
 
@@ -37,18 +41,43 @@ const HEADSET_ROOM = 0.9;
 
 /** Him in a slot of the tab, or on his row of the "+" card: `body` px of him in
  *  a `body` px box, his canvas over its edges — `JarvisTabMascot`. */
-export function jarvisSlot(body: number): HTMLElement {
+export function jarvisSlot(body: number, eyeTrim = 1): HTMLElement {
   const slot = document.createElement("span");
   slot.className = "jv-slot";
   slot.style.width = slot.style.height = `${body}px`;
   slot.append(createJarvis((body / 0.6) * HEADSET_ROOM,
-    () => (Jarvis.busy ? "working" : Jarvis.link === "down" ? "sleeping" : "idle"), { mini: true }));
+    () => (Jarvis.busy ? "working" : Jarvis.link === "down" ? "sleeping" : "idle"), { mini: true, eyeTrim }));
   return slot;
 }
 
-/** Forgets every one no longer in the page: views are rebuilt wholesale. */
+let waiting: readonly JarvisColor[] = [];
+
+function fillDots(el: Element) {
+  el.replaceChildren(...waiting.map((c) => {
+    const spot = document.createElement("i");
+    spot.style.background = JARVIS_COLOR_HEX[c];
+    return spot;
+  }));
+}
+
+/** Under him in the tab: a dot for each colour with something waiting — `JarvisDots`. */
+export function jarvisDots(): HTMLElement {
+  const el = document.createElement("span");
+  el.className = "jv-dots";
+  fillDots(el);
+  return el;
+}
+
+/** Which colours those are, asked at every paint of the tab. A resting copy is told. */
+export function showJarvisDots(colors: readonly JarvisColor[]) {
+  if (colors.join() === waiting.join()) return;
+  waiting = colors;
+  for (const el of document.querySelectorAll(".jv-dots")) fillDots(el);
+}
+
+/** Forgets every one no longer in the page: tabs and lists are rebuilt wholesale. */
 export function pruneJarvis() {
-  for (const el of live.keys()) if (!el.isConnected) live.delete(el);
+  for (const [el, { kept }] of live) if (!kept && !el.isConnected) live.delete(el);
 }
 
 /** One frame of the island's loop. The pointer in window coordinates, or none:

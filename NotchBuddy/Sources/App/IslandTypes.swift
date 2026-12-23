@@ -48,6 +48,9 @@ enum IslandView: String, CaseIterable {
     /// the height every notification has. Mac only — Windows and Linux have
     /// no such permission (docs/parity/README.md).
     case accessibility
+    /// "I'm back! I learned a trick": what this version brought, with a
+    /// walkthrough behind it. A notification card like the two above.
+    case news
     /// The ChatGPT website in the island. Gated out of the App Store build entirely, so a
     /// leak of the feature is a compile error rather than a shipped surprise. Safe to gate:
     /// nothing in the app constructs an IslandView from its raw value.
@@ -312,6 +315,7 @@ enum IslandConst {
         .sip:       ViewLayout(height: 160, botX: 62, botY: nil, botDiameter: 56, agentMode: .none),
         // The Accessibility card is a notification like the reminder, at their 160.
         .accessibility: ViewLayout(height: 160, botX: 62, botY: nil, botDiameter: 56, agentMode: .none),
+        .news:      ViewLayout(height: 160, botX: 62, botY: nil, botDiameter: 56, agentMode: .none),
         // The site is a screen, not a card: it takes the size the user chose
         // for large views rather than a number written here. Mochi steps out
         // of it — `botDiameter: 0`, the way greeting and media already do.
@@ -438,8 +442,9 @@ extension IslandView {
 
     /// How tall a reply card has to be to show what is attached to it.
     ///
-    /// 160 with nothing staged, which is the height the card has always had and
-    /// the one every other non-chat view keeps. A chip row is only ever one row
+    /// 160 with nothing staged, which is the height every other non-chat view
+    /// keeps — plus the emoji tray, which arrives with the overflow (see
+    /// `emojiTrayHeight`). A chip row is only ever one row
     /// — the chips scroll sideways rather than wrapping — so this is a single
     /// step, not a per-file sum, and `.prompt`'s growth-by-count is not the
     /// pattern here.
@@ -448,9 +453,10 @@ extension IslandView {
     /// copied into four files that must agree, and one of them being wrong is
     /// how Mochi ends up floating outside the card.
     ///
-    /// `bodyOverflow` is how far past those two lines the message actually
-    /// runs, measured by `MessageBodyMetrics` and zero whenever the preference
-    /// that allows it is off — so the default argument is the card that ships.
+    /// `bodyOverflow` is everything the card holds past those three rows
+    /// (`AppState.messageBodyOverflow`): how far the message runs past its two
+    /// lines, measured by `MessageBodyMetrics`, and the emoji tray under a
+    /// reply bar. Zero is a card with neither.
     /// Capped at the height the ChatGPT view takes, past which the body scrolls
     /// rather than the island growing into a window.
     static func messageHeight(attachmentCount: Int, notice: Bool,
@@ -460,8 +466,8 @@ extension IslandView {
         return min(base + chips + max(0, bodyOverflow), fullBodyCap)
     }
 
-    /// Whether a message's own body has grown the island, and so has to grow
-    /// the card inside it.
+    /// Whether what a message card holds has grown the island, and so has to
+    /// grow the card inside it.
     ///
     /// The same question `messageHeight` answers, asked as a yes or no, and
     /// kept here beside it rather than written out at the view: the two were
@@ -472,7 +478,7 @@ extension IslandView {
     /// frame that had never moved.
     ///
     /// Attachments are deliberately not counted: the view has its own, older
-    /// test for those, and this answers only for the body.
+    /// test for those, and this answers only for the body and the tray.
     static func messageBodyFillsIsland(bodyOverflow: CGFloat) -> Bool {
         messageHeight(attachmentCount: 0, notice: false, bodyOverflow: bodyOverflow)
             > (IslandConst.viewLayouts[.message]?.height ?? 160)
@@ -487,4 +493,43 @@ extension IslandView {
     static let chipRowHeight: CGFloat = 32
     /// One line of small red text, when a file was turned away.
     static let noticeHeight: CGFloat = 14
+
+    // MARK: The emoji under the reply bar
+
+    /// The row of emoji under the reply bar: 36 pt and the 8 above it. Every
+    /// card that can be answered has it, so a card is 204 at rest.
+    static let emojiTrayHeight: CGFloat = 44
+    /// What opening it adds: a line, the search field and the list of them all.
+    static let emojiTrayOpenHeight: CGFloat = 190
+
+    /// The tray's share of the card. Nothing on a card that cannot be
+    /// answered: there is no field for an emoji to go in.
+    static func emojiTrayHeight(canReply: Bool, open: Bool) -> CGFloat {
+        guard canReply else { return 0 }
+        return emojiTrayHeight + (open ? emojiTrayOpenHeight : 0)
+    }
+
+    // MARK: The card for writing to somebody
+
+    /// What that card holds past its three rows: the words being written, past
+    /// their two lines, and the emoji, which it always has — it is opened to
+    /// write, so there is always a field for one to go in.
+    static func writingOverflow(draft: CGFloat, emojisOpen: Bool) -> CGFloat {
+        max(0, draft) + emojiTrayHeight(canReply: true, open: emojisOpen)
+    }
+
+    /// How far past two lines the words themselves go: what they asked for, up
+    /// to what the cap leaves them, past which they scroll.
+    static func writingRoom(draft: CGFloat, emojisOpen: Bool, attachmentCount: Int, notice: Bool) -> CGFloat {
+        func height(_ draft: CGFloat) -> CGFloat {
+            messageHeight(attachmentCount: attachmentCount, notice: notice,
+                          bodyOverflow: writingOverflow(draft: draft, emojisOpen: emojisOpen))
+        }
+        return height(draft) - height(0)
+    }
+
+    /// The air above the name and below the tray, inside the card. A body shown
+    /// whole takes all the height it is given, and without this the tray sat on
+    /// the card's own edge. A card without a tray is centred in its frame.
+    static func replyCardMargin(canReply: Bool) -> CGFloat { canReply ? 6 : 0 }
 }

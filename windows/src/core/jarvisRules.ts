@@ -281,6 +281,9 @@ export interface JarvisCase {
   trackingStuck: boolean;
   /** What the map calls it: the client's own dot, and its copy on Standby. */
   nodes: string[];
+  /** This stay on Standby: since when, and Jarvis's name for it. */
+  standbySince: number | null;
+  standbyID: string;
   /** Every system the client is in, the main record first. */
   records: JarvisRecord[];
 }
@@ -327,8 +330,15 @@ export interface JarvisFault {
   code: string;
   message: string;
   client: string;
+  /** Epoch seconds, as Jarvis writes it. */
   last: number;
   seen: boolean;
+  /** Everyone it ever happened to, oldest first; the last time is `client`. */
+  clients: string[];
+  times: number;
+  phase: string;
+  /** What the tool was given, as written. */
+  arguments: string;
   /** Where he was looking for the client, when he said. */
   system: string;
 }
@@ -343,6 +353,27 @@ export interface JarvisMask {
 export const maskKey = (m: JarvisMask): string => `${m.client}|${m.at ?? 0}`;
 export const maskNoticeID = (m: JarvisMask): string => `mask|${maskKey(m)}`;
 
+/** A comment of his that the panel has not taken yet. */
+export interface JarvisComment {
+  id: string;
+  client: string;
+  text: string;
+  reason: string;
+  at: number | null;
+}
+
+/** A client whose tracking stopped, and why. */
+export interface JarvisTrack {
+  client: string;
+  name: string;
+  state: string;
+  at: number | null;
+  /** The carrier the invoice names, when Jarvis does not know it. */
+  carrier: string;
+  field: string;
+  sources: { name: string; says: string }[];
+}
+
 /** One reading of Jarvis. Null: that question got no answer, so nothing is
  *  concluded from its absence. */
 export interface JarvisReading {
@@ -351,11 +382,13 @@ export interface JarvisReading {
   arrivals: JarvisArrival[] | null;
   faults: JarvisFault[] | null;
   masks: JarvisMask[] | null;
+  comments: JarvisComment[] | null;
+  tracks: JarvisTrack[] | null;
   /** Case ids with today's follow-up marked. */
   contacted: Set<string> | null;
 }
 export const emptyReading = (): JarvisReading =>
-  ({ cases: [], meetings: [], arrivals: null, faults: null, masks: null, contacted: null });
+  ({ cases: [], meetings: [], arrivals: null, faults: null, masks: null, comments: null, tracks: null, contacted: null });
 
 export const caseNamed = (r: JarvisReading, code: string): JarvisCase | null =>
   code === "" ? null : r.cases.find((c) => c.codes.includes(code)) ?? null;
@@ -426,16 +459,18 @@ export function parseGraph(root: unknown): { cases: JarvisCase[]; meetings: Jarv
       };
     }
     const tracking = n.rastreio && typeof n.rastreio === "object" ? asObject(n.rastreio) : null;
+    const standby = asObject(n.standby);
     cases.push({
       id, name: asText(n.titulo) || asText(n.title), stage: asText(place.type), hex: asText(place.color) || STAGE_GRAY,
       codes: all.map((x) => x.code),
       system: asText(main.sistema), code: asText(main.id),
       profile: orNull(profile), toletus: orNull(toletus), toletusCode: orNull(asText(toletusRecord?.id)),
       owners, audit,
-      returnsAt: jarvisDate(asText(asObject(n.standby).retorno_previsto)),
+      returnsAt: jarvisDate(asText(standby.retorno_previsto)),
       tracking: tracking ? asText(tracking.estado) : null,
       trackingStuck: isTrue(tracking?.travado),
-      nodes: dots.get(id) ?? [], records: all,
+      nodes: dots.get(id) ?? [], standbySince: jarvisDate(asText(standby.desde)), standbyID: asText(standby.periodo_id),
+      records: all,
     });
   }
   const byNode = new Map<string, string>();
@@ -471,6 +506,11 @@ export function parseArrivals(root: unknown, cases: readonly JarvisCase[]): Jarv
   });
 }
 
+/** JSON with its keys in order, at every depth: as the Mac writes it. */
+const written = (v: unknown): string => JSON.stringify(v, (_, x: unknown) =>
+  x && typeof x === "object" && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x);
+
 const CASE_PREFIX = "case:";
 
 export function parseFaults(root: unknown): JarvisFault[] | null {
@@ -479,12 +519,14 @@ export function parseFaults(root: unknown): JarvisFault[] | null {
   return list(o.itens).map((e) => {
     // One failure keeps every client it ever happened to, oldest first. This
     // notice is about the last time.
-    const args = asObject(e.args), asked = asText(args.cliente), message = asText(e.mensagem);
-    const client = asText(e.ultimo_cliente) || (codesIn(message)[0] ?? "") || (texts(e.clientes).pop() ?? "") || asked;
+    const given = asObject(e.args), asked = asText(given.cliente), message = asText(e.mensagem), clients = texts(e.clientes);
+    const client = asText(e.ultimo_cliente) || (codesIn(message)[0] ?? "") || (clients.at(-1) ?? "") || asked;
     return {
       id: asText(e.id), origin: asText(e.origem), tool: asText(e.ferramenta), code: asText(e.codigo), message, client,
       last: typeof e.ultima === "number" ? e.ultima : typeof e.em === "number" ? e.em : 0,
-      seen: isTrue(e.visto), system: asked === client ? brandRecord(asText(args.sistema)).system : "",
+      seen: isTrue(e.visto), clients, times: Math.max(1, typeof e.vezes === "number" ? Math.trunc(e.vezes) : 1),
+      phase: asText(e.fase), arguments: Object.keys(given).length ? written(given) : "",
+      system: asked === client ? brandRecord(asText(given.sistema)).system : "",
     };
   });
 }
@@ -494,6 +536,32 @@ export function parseMasks(root: unknown): JarvisMask[] | null {
   if (!Array.isArray(o.mascaras)) return null;
   return list(o.mascaras).map((m) => ({ client: asText(m.cliente), at: jarvisDate(asText(m.criado_em)) }))
     .filter((m) => m.client !== "");
+}
+
+/** Some of his lists write the hour as text and some as seconds. */
+const moment = (v: unknown): number | null => (typeof v === "number" ? v * 1000 : jarvisDate(asText(v)));
+
+/** The comments still waiting for the panel, out of the tool that lists them. */
+export function parseComments(root: unknown): JarvisComment[] | null {
+  const card = asObject(asObject(root).card);
+  if (!Array.isArray(card.itens)) return null;
+  return list(card.itens).map((c) => ({
+    id: asText(c.id), client: asText(c.cliente), text: asText(c.texto), reason: asText(c.motivo), at: moment(c.em),
+  })).filter((c) => c.id !== "");
+}
+
+export function parseTracks(root: unknown): JarvisTrack[] | null {
+  const o = asObject(root);
+  // He answers an empty list when he could not look, and says so beside it.
+  if (!Array.isArray(o.itens) || asText(o.erro) !== "") return null;
+  return list(o.itens).map((x) => {
+    const split = asObject(x.divergencia);
+    return {
+      client: asText(x.cliente), name: asText(x.titulo), state: asText(x.estado), at: moment(x.em),
+      carrier: asText(x.nomeada), field: asText(split.campo),
+      sources: list(split.fontes).map((s) => ({ name: asText(s.fonte), says: asText(s.diz) })),
+    };
+  }).filter((x) => x.client !== "");
 }
 
 /** Case ids marked as followed up today, on the day itself or through a later date. */
@@ -606,7 +674,7 @@ export const notice = (id: string, kind: JarvisKind, rest: Partial<JarvisNotice>
   count: 0, profile: null, minutesURL: null, recordingURL: null, reminded: false, at: null, ...rest, id, kind,
 });
 
-// Everything of Jarvis's still waiting for him, newest first: a notice comes in
+// What Jarvis told and his panel does not list, newest first: a notice comes in
 // when it is told, or silently when it could not be, and leaves when he acts on
 // it or takes it off. Taking it off changes nothing in Jarvis.
 
@@ -617,14 +685,6 @@ export function inboxAdding(fresh: readonly JarvisNotice[], to: readonly JarvisN
   const stamped = fresh.map((n) => ({ ...n, at: n.at ?? now }));
   const kept = to.filter((old) => !stamped.some((n) => noticeReplaces(n, old)));
   return [...stamped, ...kept].slice(0, INBOX_MOST);
-}
-
-/** A mask approved or thrown away in Jarvis himself is not waiting any more.
- *  Null is Jarvis not saying, which settles nothing. */
-export function inboxSettled(all: readonly JarvisNotice[], masks: readonly JarvisMask[] | null): JarvisNotice[] {
-  if (!masks) return [...all];
-  const waiting = new Set(masks.map(maskNoticeID));
-  return all.filter((n) => n.kind !== "mask" || waiting.has(n.id));
 }
 
 /** The id without its kind. */

@@ -490,7 +490,7 @@ struct ClipboardPanelView: View {
                 } else if store.memory.isEmpty && !composing {
                     note("Write down a phrase to keep it here, then copy it whenever you need it.")
                 } else if !store.memory.isEmpty {
-                    note("Click a phrase to copy it and paste it wherever you want. Drag it to change the order: the ring shows the first eight. Phrases are kept on this computer.")
+                    note("Click a phrase to copy it and paste it wherever you want. Drag it to change the order, which the ring follows. Phrases are kept on this computer.")
                 }
             }
         }

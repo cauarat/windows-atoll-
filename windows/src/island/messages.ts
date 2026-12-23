@@ -12,11 +12,14 @@ import {
 } from "../core/bridge";
 import { Sound } from "../core/sound";
 import { SUPPORTS_ATTACHMENTS } from "../core/attachments";
+import { Guard } from "../core/tourGuard";
 import {
   INTEGRATION_AGENTS, PILL_FOR_SOURCE, SOURCE_LABEL, State, type InboxMessage,
 } from "../core/state";
 import type { Island } from "./island";
 import * as InboxPhoto from "./inboxPhoto";
+import * as VoiceText from "./voiceText";
+import { sayOnPill } from "./messagePill";
 import { SendGlow } from "./sendGlow";
 import { t } from "../core/i18n";
 
@@ -43,18 +46,11 @@ export function registerMessageHandlers(island: Island) {
   void onEvent<MessageEvent>("message", (event) => handle(island, event));
   void onEvent<MessageUpdate>("message-updated", (update) => {
     const before = State.messages.find((m) => m.id === update.id)?.body;
-    const message = State.updateMessage(update);
+    const message = State.updateMessage(update, VoiceText.untold());
     if (!message) return;
     if (message.photo) InboxPhoto.load(message.photo);
-    // The pill says what was said, the way it did when it arrived — now with
-    // the transcript where "Voice message" stood. Only while the pill is still
-    // on this message: a newer one from the same source owns it otherwise.
-    const task = State.tasks.find((t) => t.id === PILL_FOR_SOURCE[message.source]);
-    const last = task ? task.steps.length - 1 : -1;
-    if (task && task.state === "question" && last >= 0 && task.steps[last] === before) {
-      task.steps[last] = message.body;
-      State.notify();
-    }
+    sayOnPill(message, before);
+    VoiceText.consider(message);
   });
   void onEvent<ConnectionStatus>("message-status", (status) => {
     State.setMessageStatus(status.source, { state: status.state, detail: status.detail });
@@ -128,6 +124,8 @@ function handle(island: Island, event: MessageEvent) {
   // Asked for now rather than when the card draws, so the photo is usually
   // here by the time the island has finished opening onto it.
   if (event.photo) InboxPhoto.load(event.photo);
+  const taken = State.messages.find((m) => m.id === event.id);
+  if (taken) VoiceText.consider(taken);
 
   const pillId = PILL_FOR_SOURCE[event.source];
   const task = State.tasks.find((t) => t.id === pillId);
@@ -159,7 +157,7 @@ function scheduleClear(pillId: string) {
   if (existing != null) window.clearTimeout(existing);
   clearTimers.set(
     pillId,
-    window.setTimeout(() => {
+    window.setTimeout(() => Guard.later(() => {
       clearTimers.delete(pillId);
       const task = State.tasks.find((t) => t.id === pillId);
       if (!task || task.state !== "question") return;
@@ -169,6 +167,6 @@ function scheduleClear(pillId: string) {
       task.pillBadge = null;
       task.name = DEFAULT_PILL_NAME[pillId] ?? task.name;
       State.notify();
-    }, CLEAR_AFTER_MS),
+    }), CLEAR_AFTER_MS),
   );
 }

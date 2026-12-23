@@ -44,6 +44,8 @@ final class JarvisStore: ObservableObject {
         /// The mask's own text, or a message ready to copy.
         case reading(String), draft(String)
         case confirm(MaskAction)
+        /// Writing his comment in the panel, asked once more.
+        case confirmComment
         /// The first message: the step it is at, and whether it can be stopped.
         case sending(String, stops: Bool)
         /// One may have reached the client already: whether to send another.
@@ -69,10 +71,21 @@ final class JarvisStore: ObservableObject {
     /// The last reading: what the Ato chip and the summaries are made of.
     @Published private(set) var reading = JarvisReading()
 
-    /// Every notice still waiting for him: what his button opens.
-    @Published private(set) var inbox: [JarvisNotice] = [] { didSet { save(inbox, Self.inboxKey) } }
-    /// The card on screen was opened out of that list, and goes back to it.
+    /// His panel, in its four colours: what his button opens.
+    @Published private(set) var board: [JarvisItem] = []
+    /// The colour whose list is open, or all four together.
+    @Published private(set) var color: JarvisColor?
+    /// The line of it whose card is on screen.
+    @Published private(set) var item: JarvisItem?
+    /// Where its list is scrolled to on the way back.
+    private(set) var lastOpened: String?
+    /// The card on screen was opened out of the panel, and goes back to it.
     @Published private(set) var fromInbox = false
+
+    /// The notices with no tab in his panel: they wait at the end of To Do.
+    private var inbox: [JarvisNotice] = [] { didSet { save(inbox, Self.inboxKey); rebuild() } }
+    /// What he marked as read here. Jarvis is not told: his own list is his.
+    private var read: Set<String> = [] { didSet { save(read, Self.readKey); rebuild() } }
 
     private var queue: [JarvisNotice] = []
     /// The morning's or the evening's summary, until the island is free for it.
@@ -102,6 +115,7 @@ final class JarvisStore: ObservableObject {
     static let settingsKey = "jarvisSettings"
     static let seenKey = "jarvisSeen"
     static let inboxKey = "jarvisInbox"
+    static let readKey = "jarvisRead"
     static let addressKey = "jarvisAddress"
     /// His button was put on the island's border once. Taken off, it stays off.
     static let buttonKey = "jarvisButtonPlaced"
@@ -137,7 +151,11 @@ final class JarvisStore: ObservableObject {
             ?? (env["NOTCHY_SEED_JARVIS"] != nil ? "http://127.0.0.1:9" : d.string(forKey: Self.addressKey)) ?? ""
         let url = URL(string: address)
         base = url?.host != nil ? url! : URL(string: "http://127.0.0.1:8420")!
-        if enabled { inbox = Self.load(Self.inboxKey) ?? [] }
+        if enabled {
+            inbox = (Self.load(Self.inboxKey) ?? []).filter { JarvisBoard.others.contains($0.kind) }
+            read = Self.load(Self.readKey) ?? []
+            rebuild()
+        }
     }
 
     private static func load<T: Decodable>(_ key: String) -> T? {
@@ -168,6 +186,13 @@ final class JarvisStore: ObservableObject {
     var holdsIsland: Bool { (current != nil || day != nil) && (pinned || isBusy) }
 
     var holdSeconds: TimeInterval { settings.hold.seconds ?? 15 }
+
+    func items(_ c: JarvisColor) -> [JarvisItem] { board.filter { $0.color == c } }
+
+    private func rebuild() {
+        let next = JarvisBoard.items(reading, inbox: inbox, read: read, settings: settings, me: me, now: Date(), calendar: calendar)
+        if next != board { board = next }
+    }
 
     // MARK: - Lifecycle
 
@@ -201,7 +226,24 @@ final class JarvisStore: ObservableObject {
     /// or a summary he has not put away, comes before the list.
     func openByHand() {
         if awaits, phase != .offer || day?.asked == false { return }
+        show(nil)
+        rebuild()
         browse()
+    }
+
+    func show(_ c: JarvisColor?) { lastOpened = nil; color = c }
+
+    /// One step back inside his panel. False on its first page: nothing here is
+    /// left to go back to.
+    func stepBack() -> Bool {
+        guard !isBusy else { return false }
+        if fromInbox {
+            switch phase {
+            case .reading, .confirm, .confirmComment: phase = .offer
+            default: browse()
+            }
+        } else if current == nil, day == nil, color != nil { color = nil } else { return false }
+        return true
     }
 
     /// Back to the list, from a notice or the summary opened out of it. Not in
@@ -227,6 +269,14 @@ final class JarvisStore: ObservableObject {
         current = n
     }
 
+    /// A line of the panel: its own card, with what can be done about it.
+    func open(_ i: JarvisItem) {
+        open(i.notice)
+        lastOpened = i.id
+        if case .notice = i.source { return }
+        item = i
+    }
+
     /// The day as it is now, made of what was already read.
     func openSummary() {
         clear()
@@ -236,8 +286,18 @@ final class JarvisStore: ObservableObject {
     }
 
     /// Off the list. Nothing changes in Jarvis.
-    func dismiss(_ n: JarvisNotice) { forget { $0.id == n.id } }
-    func dismissAll() { forget { _ in true } }
+    func dismiss(_ i: JarvisItem) { markRead([i]) }
+    func markAllRead(_ c: JarvisColor) { markRead(items(c)) }
+
+    private func markRead(_ items: [JarvisItem]) {
+        let gone = Set(items.filter(\.canBeRead).map(\.id)), listed = Set(inbox.map(\.id))
+        // His own list says when the others end; the rest only this mark hides.
+        read.formUnion(gone.subtracting(listed))
+        answered.formUnion(gone)
+        forget { gone.contains($0.id) }
+    }
+
+    private func dismiss(_ n: JarvisNotice) { forget { $0.id == n.id } }
 
     private func forget(_ gone: (JarvisNotice) -> Bool) {
         for n in inbox where gone(n) { answered.insert(n.id) }
@@ -266,7 +326,8 @@ final class JarvisStore: ObservableObject {
         } else {
             poll?.cancel(); poll = nil
             listener?.cancel(); listener = nil; mark = nil
-            queue = []; inbox = []; nextDay = nil; link = .off; reading = JarvisReading(); searchesAlone = nil
+            queue = []; nextDay = nil; link = .off; reading = JarvisReading(); searchesAlone = nil
+            inbox = []; read = []; color = nil
             clear()
         }
     }
@@ -277,6 +338,7 @@ final class JarvisStore: ObservableObject {
         guard next != settings else { return }
         settings = next
         save(next, Self.settingsKey)
+        rebuild()
     }
 
     func setTerm(_ kind: JarvisKind, _ term: JarvisSettings.Term) {
@@ -312,7 +374,10 @@ final class JarvisStore: ObservableObject {
             async let faults = try? client.get("/api/erros")
             async let masks = try? client.get("/api/mascaras")
             async let contacted = try? client.get("/api/acompanhamentos")
-            let answers = await (map, new, faults, masks, contacted)
+            async let tracks = try? client.get("/api/rastreio")
+            // He lists these through a tool, and only lists: nothing is written.
+            async let comments = try? client.post("/api/tool", Self.json(["name": "comentarios_pendentes", "acao": "listar"]), timeout: 10)
+            let answers = await (map, new, faults, masks, contacted, tracks, comments)
             // Over a megabyte of map: read away from the island's own thread.
             let reading = await Task.detached(priority: .utility) { () -> JarvisReading? in
                 guard let data = answers.0, let g = JarvisParse.graph(data, calendar: calendar) else { return nil }
@@ -320,6 +385,8 @@ final class JarvisStore: ObservableObject {
                                      arrivals: answers.1.flatMap { JarvisParse.arrivals($0, cases: g.cases, calendar: calendar) },
                                      faults: answers.2.flatMap(JarvisParse.faults),
                                      masks: answers.3.flatMap { JarvisParse.masks($0, calendar: calendar) },
+                                     comments: answers.6.flatMap { JarvisParse.comments($0, calendar: calendar) },
+                                     tracks: answers.5.flatMap { JarvisParse.tracks($0, calendar: calendar) },
                                      contacted: answers.4.flatMap(JarvisParse.contacted))
             }.value
             await self?.heard(reading, mark: mark)
@@ -368,7 +435,7 @@ final class JarvisStore: ObservableObject {
         if me.isEmpty || searchesAlone == nil { await askSettings() }
         guard enabled else { return }
         link = .up
-        reading = next
+        reading = next.filled(from: reading)
         let now = Date()
         var after = seen
         let news = JarvisRules.news(next, seen: &after, settings: settings, me: me, now: now, calendar: calendar)
@@ -383,11 +450,10 @@ final class JarvisStore: ObservableObject {
             return true
         }
         let cards = news.cards.filter(isNew)
-        let settled = JarvisInbox.settled(inbox, masks: next.masks).map { JarvisRules.repaired($0, next) }
-        let list = JarvisInbox.adding(cards + news.quiet.filter(isNew), to: settled, now: now)
-        if list != inbox { inbox = list }
+        keep(cards + news.quiet.filter(isNew), now: now, known: inbox.map { JarvisRules.repaired($0, next) })
+        read = JarvisBoard.pruned(read, by: next, now: now, calendar: calendar)
         queue = queue.map { JarvisRules.repaired($0, next) }
-        queue += cards.filter { n in current?.id != n.id && !queue.contains { $0.id == n.id } }
+        queue += cards.filter { n in !read.contains(n.itemID) && current?.id != n.id && !queue.contains { $0.id == n.id } }
         refreshCurrent()
         showNext()
         // The calendar takes a second or more for each meeting, and no card
@@ -418,6 +484,12 @@ final class JarvisStore: ObservableObject {
         }
         save(seen, Self.seenKey)
         if nextDay != nil { showNext() }
+    }
+
+    /// What his panel has a tab for is already there; the rest waits in the list.
+    private func keep(_ new: [JarvisNotice], now: Date, known: [JarvisNotice]? = nil) {
+        let list = JarvisInbox.adding(new.filter { JarvisBoard.others.contains($0.kind) }, to: known ?? inbox, now: now)
+        if list != inbox { inbox = list }
     }
 
     /// Whose machine it is, and Jarvis's own switch.
@@ -480,7 +552,7 @@ final class JarvisStore: ObservableObject {
             n.minutesURL = "https://docs.google.com/document/d/\(id)"
             n.recordingURL = recording
             n = JarvisRules.repaired(n, reading)
-            inbox = JarvisInbox.adding([n], to: inbox, now: now)
+            keep([n], now: now)
             if settings.isOpenHour(now, calendar: calendar), !settings.isPaused(at: now) {
                 queue.append(n)
                 showNext()
@@ -581,7 +653,7 @@ final class JarvisStore: ObservableObject {
 
     private func clear() {
         work += 1
-        current = nil; day = nil; mask = nil
+        current = nil; day = nil; item = nil; mask = nil
         phase = .offer; pinned = false; copied = false
         fromInbox = false; browsing = false
     }
@@ -715,7 +787,7 @@ final class JarvisStore: ObservableObject {
             if !n.caseID.isEmpty { self.auditedHere[n.caseID] = Date() }
             self.dismiss(n)
             self.answered.insert(n.id)
-            self.inbox = JarvisInbox.adding([next], to: self.inbox, now: Date())
+            if self.enabled { self.keep([next], now: Date()) }
             guard isOpen else { return }
             self.current = next
             self.settle(.offer)
@@ -764,9 +836,13 @@ final class JarvisStore: ObservableObject {
 
     func copyDraft() {
         guard case .draft(let text) = phase else { return }
+        copy(text)
+        resolve()
+    }
+
+    func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-        resolve()
         copied = true
     }
 
@@ -968,9 +1044,41 @@ final class JarvisStore: ObservableObject {
             return false
         }
         mask = nil
-        resolve()
+        settled()
         if tellsSuccess { say(reply.says.isEmpty ? L("Done.") : reply.says, good: true) }
         return true
+    }
+
+    /// Dealt with in Jarvis: off the panel now, and he is asked again for the rest.
+    private func settled() {
+        if let current { read.insert(current.itemID) }
+        resolve()
+        arm(after: 2)
+    }
+
+    /// The follow-up of a client on Standby. Jarvis says himself when he cannot:
+    /// it is prepared there, and sent from there.
+    func followUp() {
+        guard let n = current else { return }
+        runSimple("preparar_follow_pendencia", ["cliente": n.code], L("Preparing the follow-up"))
+    }
+
+    func askComment() {
+        pinned = true
+        phase = .confirmComment
+    }
+
+    func confirmComment() {
+        guard case .confirmComment = phase, case .comment(let c) = item?.source else { return }
+        let ticket = begin(work: L("Trying again"))
+        Task { [weak self] in
+            let reply = await self?.tool("comentarios_pendentes", ["acao": "tentar", "id": c.id])
+            guard let self, self.work == ticket else { return }
+            guard let reply else { return self.noAnswer() }
+            let went = (reply.card["tentativa"] as? [String: Any])?["ok"] as? Bool ?? false
+            if went { self.settled() }
+            self.say(reply.says.isEmpty ? (went ? L("Done.") : L("Jarvis could not do this.")) : reply.says, good: went)
+        }
     }
 
     func restoreSession() { runSimple("restaurar_sessoes", [:], L("Restoring the session")) }
@@ -1132,12 +1240,16 @@ final class JarvisStore: ObservableObject {
         present()
     }
 
-    /// The list itself, or nothing in it, or Jarvis away.
-    func previewList(_ list: [JarvisNotice], down: Bool = false) {
+    /// The panel itself, one of its colours, or a line of it opened.
+    func previewBoard(_ r: JarvisReading, _ list: [JarvisNotice] = [], color c: JarvisColor? = nil, opening id: String? = nil, down: Bool = false) {
         guard previewing else { return }
+        reading = r
         inbox = list
         if down { link = .down }
+        show(c)
         browse()
+        if let id, let i = board.first(where: { $0.id.hasPrefix(id) }) { open(i) }
+        present()
     }
 }
 

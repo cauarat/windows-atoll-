@@ -21,6 +21,15 @@ struct IslandPlacement: Equatable {
     var carriedCentre: CGPoint? = nil
     /// While it is carried over a side strip: the tab it would dock as.
     var carriedForm: IslandAnchor.Form? = nil
+    /// While it is carried over a side strip: the side it would dock on.
+    var carriedBezel: IslandAnchor.Bezel? = nil
+    /// How far the island is off its bezel, from 0 pressed against it to
+    /// `loose`, where it is off it for good. What melts its outline into the
+    /// edge of the screen is there only while it touches (`IslandShape.gap`).
+    var gap: CGFloat = 0
+
+    /// Off its bezel by this much, it is out in the open.
+    static let loose: CGFloat = 14
 
     /// The notch, before any display has been measured.
     static let notch: IslandPlacement = {
@@ -46,6 +55,20 @@ struct IslandPlacement: Equatable {
     /// out in the open, so it is rounded all the way round.
     var squareEdge: IslandAnchor.Bezel? {
         isCarried ? nil : IslandAnchor.squareEdge(anchor)
+    }
+
+    /// The bezel the island is drawn against: the one it rests on, and in the
+    /// hand the one it was picked up from, or would dock on.
+    var bezel: IslandAnchor.Bezel? {
+        (isCarried ? carriedBezel : nil) ?? IslandAnchor.squareEdge(anchor)
+    }
+
+    /// Out of the hand, and pressed against whatever bezel it rests on.
+    mutating func putDown() {
+        carriedCentre = nil
+        carriedForm = nil
+        carriedBezel = nil
+        gap = 0
     }
 
     /// The island's top-left inside the panel, for an island `w` × `h`.

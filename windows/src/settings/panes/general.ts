@@ -26,7 +26,7 @@ import { applyLanguage, boot, save, setStatus, settings, subscribe } from "../st
 import { rerenderAll } from "../shell";
 import {
   checkbox, disable, groupBox, hint, hugBoxes, inlineRow, label, numberField, popup,
-  pushButton, shortcutRecorder, slider, spacer, stack, textField,
+  pushButton, shortcutRecorder, slider, stack, textField,
 } from "../controls";
 
 /**
@@ -444,8 +444,23 @@ function updatesGroup(): { el: HTMLElement; paint(next: UpdateState): void; sync
   };
   paint(state);
 
+  // Gone, not greyed, with a version that has nothing to show.
+  const news = boot.news
+    ? pushButton(t("See what's new in this version"), () => void Bridge.whatsNewShow()) : null;
+  const sync = () => {
+    automatic.set(settings.autoUpdate);
+    news?.setDisabled(!settings.enabled);
+  };
+  sync();
+
+  // The option goes beside the number while the words fit there, and under it
+  // when the language or the window leaves no room.
+  const row = inlineRow(
+    h("div", { class: "gen-version" }, label(`Notchy ${boot.version}`), news), action);
+  row.classList.add("gen-version-row");
+
   const el = groupBox({ title: t("Updates"), gap: 10 },
-    inlineRow(label(`Notchy ${boot.version}`), spacer(), action),
+    row,
     where,
     automatic,
     // Not the Mac's sentence: there the Install button is in Sparkle's window,
@@ -456,7 +471,7 @@ function updatesGroup(): { el: HTMLElement; paint(next: UpdateState): void; sync
       + "you click Update now. Every package is signed, and one that does not match "
       + "is refused before it runs.")),
   );
-  return { el, paint, sync: () => automatic.set(settings.autoUpdate) };
+  return { el, paint, sync };
 }
 
 // ── The pane ──────────────────────────────────────────────────────────────────

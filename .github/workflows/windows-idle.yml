@@ -68,6 +68,9 @@ jobs:
         env:
           CARGO_PROFILE_RELEASE_LTO: 'false'
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          # Nothing here listens to a voice message, and at rest the engine is
+          # a file on disk.
+          NOTCHY_VOICE: skip
         run: |
           npm ci
           cargo build --release -p coucou-hook

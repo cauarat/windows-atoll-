@@ -1,16 +1,19 @@
-// Jarvis on the island: a notice with its buttons, the day's summary, and the
-// list his button opens — ports of JarvisNoticeView.swift and
-// JarvisInboxView.swift, to the same measures.
+// Jarvis on the island: a notice with its buttons, the day's summary, and what
+// his button opens, his own notices panel in its four colours — ports of
+// JarvisNoticeView.swift and JarvisInboxView.swift, to the same measures.
 //
 // What a card says and offers is described once (`describe`) and read twice: by
 // the view that draws it, and by the island, which has to be tall enough
 // before it does.
 
 import { Jarvis, type JarvisDay, type JarvisDayColumn, type JarvisDayRow, type JarvisMaskAction } from "../core/jarvisStore";
-import { READ_ONLY_TOOLS, STAGE_STANDBY, tabIn, type JarvisNotice } from "../core/jarvisRules";
+import {
+  JARVIS_COLORS, JARVIS_COLOR_HEX, canBeRead, clears, itemHex, type JarvisColor, type JarvisItem,
+} from "../core/jarvisBoard";
+import { READ_ONLY_TOOLS, STAGE_STANDBY, dayStart, tabIn, type JarvisNotice, type JarvisTrack } from "../core/jarvisRules";
 import type { BotStateName } from "../core/layout";
 import { State } from "../core/state";
-import { t } from "../core/i18n";
+import { language, t } from "../core/i18n";
 import { createJarvis } from "../mochi/jarvisLive";
 import { clear, dot, h, measureBodyHeight, svg } from "./dom";
 import { ICONS } from "./icons";
@@ -50,9 +53,19 @@ function maskRows(armed: JarvisMaskAction | null): Action[][] {
   ];
 }
 
+/** His tools are named in Portuguese without its accents. */
+const ACCENTS: Record<string, string> = {
+  mascara: "máscara", mascaras: "máscaras", descricao: "descrição", sessao: "sessão", sessoes: "sessões",
+  conexao: "conexão", pendencia: "pendência", pendencias: "pendências", comentario: "comentário",
+  comentarios: "comentários", reuniao: "reunião", reunioes: "reuniões", gravacao: "gravação",
+  historico: "histórico", implantacao: "implantação", aprovacao: "aprovação",
+};
+const capitalized = (words: string) => words.slice(0, 1).toUpperCase() + words.slice(1);
+
 /** Jarvis's name for a tool, readable: "copiar_mascara" → "Copy mask". */
 export function taskName(tool: string): string {
   switch (tool) {
+    case "": return "Jarvis";
     case "criar_gem": return t("Create mask");
     case "enviar_whatsapp": return t("Send WhatsApp");
     case "preparar_registros": return t("Fill in the panel");
@@ -66,8 +79,170 @@ export function taskName(tool: string): string {
     case "reunioes_descricao": return t("Read meetings");
     case "comentar_tag": return t("Comment with a tag");
   }
-  const words = tool.replaceAll("_", " ");
-  return words.slice(0, 1).toUpperCase() + words.slice(1);
+  return capitalized(tool.split("_").map((word) => ACCENTS[word] ?? word).join(" "));
+}
+
+// ── The words of his panel ────────────────────────────────────────────────────
+
+function colorName(c: JarvisColor): string {
+  switch (c) {
+    case "standby": return STAGE_STANDBY;
+    case "arrived": return t("New arrivals");
+    case "fault": return t("Errors");
+    case "todo": return t("To Do");
+  }
+}
+
+const daysTo = (at: number) => Math.round((dayStart(at) - dayStart(Date.now())) / 86_400_000);
+/** In the island's language, not the system's. */
+const written = (at: number) => new Intl.DateTimeFormat(language(), { day: "2-digit", month: "2-digit" }).format(at);
+/** "yesterday" and "tomorrow" have a name; "the day before yesterday" is longer
+ *  than its number. */
+const relative = (days: number) =>
+  new Intl.RelativeTimeFormat(language(), { style: "short", numeric: Math.abs(days) <= 1 ? "auto" : "always" }).format(days, "day");
+
+/** The heading its line is under. */
+function heading({ group }: JarvisItem): string {
+  if (group.startsWith("stage|")) return group.slice(6);
+  if (group.startsWith("day|")) {
+    const day = Number(group.slice(4)), ago = daysTo(day);
+    return ago === 0 || ago === -1 ? capitalized(relative(ago)) : written(day);
+  }
+  switch (group) {
+    case "late": return t("Overdue returns");
+    case "soon": return t("Upcoming returns");
+    case "masks": return t("Mask waiting for approval");
+    case "comments": return t("Comments waiting for the panel");
+    case "tracking": return t("Tracking stuck");
+    default: return t("Other notices");
+  }
+}
+
+/** Beside the name, in small. */
+function matter(i: JarvisItem): string {
+  switch (i.source.kind) {
+    case "standby":
+      return i.at === null ? "" : i.group === "late" ? t("was due %@", written(i.at)) : t("due %@", written(i.at));
+    case "arrival": return t("new client");
+    case "fault": return taskName(i.source.of.tool);
+    case "mask": return t("mask");
+    case "comment": return t("comment");
+    case "track": return t("tracking");
+    case "notice": return noticeMatter(i.source.of);
+  }
+}
+
+/** What happened, in one line. The card repeats it. */
+function line(i: JarvisItem): string {
+  switch (i.source.kind) {
+    case "standby": return i.group === "late" ? t("Past the return date.") : t("Return booked, still within the time.");
+    case "arrival":
+      return i.trouble === "audit" ? t("Entered the stage, but the audit failed.")
+        : i.trouble === "error" ? t("Entered the stage, but there was an error.") : t("Entered %@.", i.source.of.stage);
+    case "fault": return i.source.of.message || i.source.of.code;
+    case "mask":
+      return i.trouble ? t("Ready to read, but there was an error with this client.") : t("Ready for you to read and approve.");
+    case "comment": return t("The comment did not reach the panel.");
+    case "track": return trackLine(i.source.of);
+    case "notice": return noticeLine(i.source.of);
+  }
+}
+
+/** Beside the name on its card. */
+function note(i: JarvisItem): string {
+  switch (i.source.kind) {
+    case "standby": {
+      if (i.group !== "late") return t("Standby, on time");
+      const since = i.source.of.standbySince;
+      return since === null ? STAGE_STANDBY : t("Standby, entered %@", relative(daysTo(since)));
+    }
+    case "arrival": return t("New in %@", i.source.of.stage);
+    case "fault": {
+      const what = taskName(i.source.of.tool), { times } = i.source.of;
+      return times === 1 ? t("Error in “%@”, happened once", what) : t("Error in “%@”, %lld times", what, times);
+    }
+    case "mask": return t("Mask waiting for approval");
+    case "comment": return t("Comment waiting for the panel");
+    case "track": return t("Tracking stuck");
+    case "notice": return i.source.of.about;
+  }
+}
+
+/** The line, and for what stopped, Jarvis's own reason. */
+function story(i: JarvisItem): string {
+  if (i.source.kind === "comment" && i.source.of.reason) return `${line(i)} ${i.source.of.reason}`;
+  if (i.source.kind === "track" && i.source.of.sources.length) {
+    return `${line(i)} ${i.source.of.sources.map((s) => `${s.name}: ${s.says}`).join(" · ")}`;
+  }
+  return line(i);
+}
+
+const COLOR_MOOD: Record<JarvisColor, BotStateName> = {
+  standby: "idle", arrived: "finished", fault: "error", todo: "approval",
+};
+
+/** "35 min ago", "yesterday", "in 3 days". */
+function when(i: JarvisItem): string {
+  if (i.at === null) return "";
+  const now = Date.now(), days = daysTo(i.at);
+  if (i.color === "standby") {
+    if (days !== 0 || i.at <= now) return relative(days);
+    const minutes = Math.max(1, Math.floor((i.at - now) / 60_000));
+    const say = new Intl.RelativeTimeFormat(language(), { style: "short", numeric: "always" });
+    return minutes < 60 ? say.format(minutes, "minute") : say.format(Math.floor(minutes / 60), "hour");
+  }
+  return days === 0 || now - i.at < 86_400_000 ? messageAgo(i.at) : relative(days);
+}
+
+/** What goes to whoever looks after Jarvis. */
+function details(i: JarvisItem): string {
+  if (i.source.kind !== "fault") return "";
+  const f = i.source.of;
+  const at = new Intl.DateTimeFormat(language(),
+    { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(f.last * 1000);
+  const rows: [string, string][] = [
+    [t("Tool"), f.tool], [t("Code"), f.code], [t("Phase"), f.phase],
+    [t("Clients"), (f.clients.length ? f.clients : [f.client]).filter((c) => c !== "").join(", ")],
+    [t("When"), f.times === 1 ? at : `${at} (${f.times}×)`], [t("Message"), f.message], [t("Arguments"), f.arguments],
+  ];
+  return rows.filter(([, value]) => value !== "").map(([name, value]) => `${name}: ${value}`).join("\n");
+}
+
+function trackLine({ state, carrier }: JarvisTrack): string {
+  switch (state) {
+    case "divergente": return t("The invoice and the comment name different products.");
+    case "nota_a_conferir": return t("The invoice is attached, waiting for your check.");
+    case "nota_inconsistente": return t("The invoice is marked as inconsistent.");
+    case "sem_numero": return t("The carrier is known, but the invoice has no number.");
+    case UNKNOWN_CARRIER:
+      return carrier === "" ? t("The carrier was not recognized.") : t("“%@” is not in Jarvis's list of carriers.", carrier);
+    default: return t("Tracking stopped and did not move on.");
+  }
+}
+
+/** The notices his panel has no tab for keep the words they were told in. */
+function noticeMatter(n: JarvisNotice): string {
+  switch (n.kind) {
+    case "audit": return t("audit");
+    case "stage": return t("stage");
+    case "minutes": return t("minutes");
+    case "recording": return t("recording");
+    case "tracking": return t("tracking");
+    default: return "";
+  }
+}
+
+function noticeLine(n: JarvisNotice): string {
+  switch (n.kind) {
+    case "audit":
+      return n.good ? t("Passed, nothing pending.")
+        : n.reasons.length ? t("Failed: %@", n.reasons.join(" · ")) : t("Audit failed");
+    case "stage": return t("Left %@, now in %@.", n.detail, n.about);
+    case "minutes": return t("The meeting's minutes are in Drive.");
+    case "recording": return t("The recording and the minutes are ready.");
+    case "tracking": return trackingText(n);
+    default: return n.about;
+  }
 }
 
 const REASON_LINES = 5;
@@ -82,6 +257,34 @@ function reasonsHeight(reasons: string[], hasBody: boolean): number {
   // Header row, buttons and the paddings around them.
   const natural = 62 + 8 + 15 + lists + 6 + 29 + (hasBody ? 22 : 0);
   return natural <= 152 ? 160 : Math.min(natural + 20, 620);
+}
+
+/** A line of his panel: what it says there, and what can be done from here. */
+function dress(c: JarvisCard, i: JarvisItem) {
+  Object.assign(c, {
+    hex: itemHex(i), who: i.name, about: note(i), body: story(i), mood: i.trouble ? "error" : COLOR_MOOD[i.color],
+    reasons: [], link: null, height: 160,
+  });
+  // He has no address for one client's sheet: the map opens whole.
+  const map = (look?: "primary"): Action => ({ title: t("See on the map"), look, run: () => Jarvis.openJarvis() });
+  switch (i.source.kind) {
+    case "standby":
+      c.rows = [[{ title: t("Ask for what's pending"), look: "primary", run: () => Jarvis.followUp() }, map()]];
+      break;
+    case "fault":
+      c.rows = [[{ title: Jarvis.copied ? t("Copied") : t("Copy details"), look: "primary", run: () => Jarvis.copy(details(i)) },
+        map()]];
+      break;
+    case "mask":
+      c.rows = [[{ title: t("Read and approve"), look: "primary", run: () => Jarvis.readMask() },
+        { title: t("Discard"), run: () => Jarvis.askMask("discard") }]];
+      break;
+    case "comment":
+      c.rows = [[{ title: t("Try again"), look: "primary", run: () => Jarvis.askComment() }]];
+      break;
+    default:
+      c.rows = [[map("primary")]];
+  }
 }
 
 /** What a card says and offers now: the notice, and how far he is with it. */
@@ -179,18 +382,20 @@ export function describe(n: JarvisNotice): JarvisCard {
       break;
   }
 
+  const { item, phase } = Jarvis;
+  if (item) dress(c, item);
   const back = (title: string): Action => ({ title, run: () => Jarvis.back() });
-  const phase = Jarvis.phase;
   switch (phase.kind) {
     case "offer":
       break;
     case "working":
       Object.assign(c, { about: phase.label, mood: "working", reasons: [], link: null, rows: [], height: 160 });
-      c.body = n.kind === "mask" || n.kind === "session" || n.kind === "task"
+      c.body = n.kind === "mask" || n.kind === "session" || n.kind === "task" || n.kind === "standby"
         ? t("One moment.") : t("Reading only, nothing is changed.");
       break;
     case "reading":
       Object.assign(c, { body: null, text: phase.text, height: 330, link: back(t("Collapse")) });
+      c.rows = maskRows(null);
       break;
     case "draft":
       Object.assign(c, { about: t("Message ready"), mood: "finished", body: null, text: phase.text, height: 300, link: null });
@@ -203,7 +408,17 @@ export function describe(n: JarvisNotice): JarvisCard {
           : t("The draft will be thrown away. Confirm?");
       c.link = back(t("Back"));
       c.rows = maskRows(phase.action);
+      c.height = 206;
       break;
+    case "confirmComment": {
+      if (item?.source.kind !== "comment") break;
+      const words = item.source.of.text || item.source.of.client;
+      c.body = t("Jarvis will write “%@” in the panel. Confirm?", words.length > 90 ? `${words.slice(0, 90)}…` : words);
+      c.link = back(t("Back"));
+      c.rows = [[{ title: t("Confirm"), look: "hot", run: () => void Jarvis.confirmComment() }]];
+      c.height = 206;
+      break;
+    }
     case "sending":
       c.about = n.system === "" ? t("Sending the 1st message") : t("Sending the 1st message, %@", n.system);
       c.body = phase.step === "" ? t("One moment.") : phase.step.slice(0, 1).toUpperCase() + phase.step.slice(1);
@@ -232,7 +447,7 @@ export function describe(n: JarvisNotice): JarvisCard {
         hex: phase.good ? "#49B47F" : "#F4505E",
       });
       c.rows = [[first(openJarvis)]];
-      if (n.kind !== "standby" && n.kind !== "session" && !phase.good) c.rows[0].push(back(t("Back")));
+      if ((n.kind !== "standby" || item) && n.kind !== "session" && !phase.good) c.rows[0].push(back(t("Back")));
       // His whole sentence: what to check is often at its end.
       c.bodyLines = Math.min(5, Math.max(2, Math.round(measureBodyHeight(phase.text, 640 - 20 - 116 - 16) / REASON_LINE)));
       c.height += Math.ceil((c.bodyLines - 2) * REASON_LINE);
@@ -244,14 +459,14 @@ export function describe(n: JarvisNotice): JarvisCard {
 }
 
 const DAY_HEIGHT = 400;
-const ROW = 36, GAP = 3, MOST = 5;
-/** The other lists' 240, and more only when five of his need it. */
-const listHeight = (n: number) => (n === 0 ? 160 : Math.max(240, 136 + Math.min(n, MOST) * (ROW + GAP)));
+/** One height for the four together and for each of them: nothing jumps on the
+ *  way in and out. */
+const panelHeight = (n: number) => (n === 0 ? 160 : 340);
 
 /** How much taller than the usual 160 what he shows is — `JarvisStore.extraHeight`. */
 export function jarvisExtraHeight(): number {
   if (Jarvis.day) return DAY_HEIGHT - 160;
-  return (Jarvis.current ? describe(Jarvis.current).height : listHeight(Jarvis.inbox.length)) - 160;
+  return (Jarvis.current ? describe(Jarvis.current).height : panelHeight(Jarvis.board.length)) - 160;
 }
 
 // ── Drawing ───────────────────────────────────────────────────────────────────
@@ -269,47 +484,27 @@ function corner(): HTMLElement | null {
   return Jarvis.pinned ? h("span", { class: "jv-stays", text: t("Stays until you close it") }) : null;
 }
 
-/** One line for each notice: whose, what about, and what happened. */
-function rowTexts(n: JarvisNotice): { who: string; matter: string; line: string } {
-  const who = n.kind === "standby" ? STAGE_STANDBY : n.kind === "session" && n.about ? n.about : n.name || "Jarvis";
-  switch (n.kind) {
-    case "arrival": return { who, matter: t("new client"), line: t("Entered %@.", n.about) };
-    case "audit": return {
-      who, matter: t("audit"),
-      line: n.good ? t("Passed, nothing pending.")
-        : n.reasons.length ? t("Failed: %@", n.reasons.join(" · ")) : t("Audit failed"),
-    };
-    case "stage": return { who, matter: t("stage"), line: t("Left %@, now in %@.", n.detail, n.about) };
-    case "minutes": return { who, matter: t("minutes"), line: t("The meeting's minutes are in Drive.") };
-    case "mask": return { who, matter: t("mask"), line: t("The draft is ready, waiting for your approval.") };
-    case "standby": return { who, matter: t("overdue"), line: overdueText(n.count) };
-    case "recording": return { who, matter: t("recording"), line: t("The recording and the minutes are ready.") };
-    case "session": return { who, matter: t("sign-in"), line: t("The session expired. Audits will fail.") };
-    case "task": return {
-      who, matter: t("task"), line: n.detail === "" ? taskName(n.about) : `${taskName(n.about)}: ${n.detail}`,
-    };
-    case "tracking": return { who, matter: t("tracking"), line: trackingText(n) };
-    case "ato": return { who, matter: "Ato", line: n.about };
-  }
-}
-
-/** The message list's row, with a notice in it. */
-function listRow(n: JarvisNotice): HTMLElement {
-  const { who, matter, line } = rowTexts(n);
-  const el = h("div", { class: "msg-row", onclick: () => Jarvis.open(n) },
+/** The message list's row, with a line of the panel in it. The X is only in a
+ *  colour's own list, and only on what leaves one by one. */
+function boardRow(i: JarvisItem, inList: boolean): HTMLElement {
+  const hex = itemHex(i);
+  const el = h("div", { class: "msg-row", onclick: () => Jarvis.openItem(i) },
     h("div", { class: "msg-row-head" },
-      dot(n.hex, 5),
-      h("b", { text: who }),
-      h("span", { class: "msg-where", text: `Jarvis · ${matter}` }),
-      h("span", { class: "msg-age", text: n.at === null ? "" : messageAgo(n.at) }),
-      h("button", {
+      dot(hex, 5),
+      h("b", { text: i.name }),
+      i.trouble ? h("span", { class: "msg-where jv-wrong", text: t("went wrong") })
+        : h("span", { class: "msg-where", text: matter(i) }),
+      h("span", { class: "msg-age", text: when(i) }),
+      inList && clears(i) ? h("button", {
         class: "msg-clear", title: t("Take off the list"),
-        onclick: (e: Event) => { e.stopPropagation(); Jarvis.dismiss(n); },
-      }, svg(ICONS.xmark, 8))),
-    h("div", { class: "msg-body", text: line }));
-  el.style.setProperty("--accent", n.hex);
+        onclick: (e: Event) => { e.stopPropagation(); Jarvis.dismissItem(i); },
+      }, svg(ICONS.xmark, 8)) : null),
+    h("div", { class: "msg-body", text: line(i) }));
+  el.style.setProperty("--accent", hex);
   return el;
 }
+
+const nothing = () => h("div", { class: "jv-nothing", text: t("Nothing waiting") });
 
 export function buildJarvis(actions: ViewActions): ViewHost {
   const el = h("div", { class: "view jarvis" });
@@ -374,70 +569,120 @@ export function buildJarvis(actions: ViewActions): ViewHost {
         toJarvis(t("Who is missing"), "aba=standby")));
   }
 
-  // Everything still waiting, drawn to the message list's own measures.
+  // His panel, drawn to the message list's own measures.
   const listSeat = h("div", { class: "jv-seat" }, mascot(40, true));
   const stateDot = dot("#49B47F", 7);
   const count = h("span", { class: "msg-count" });
+  const head = h("div", { class: "msg-head" },
+    h("button", {
+      class: "tab", title: t("Back"),
+      onclick: () => {
+        if (Jarvis.color !== null && Jarvis.board.length) return Jarvis.show(null);
+        Jarvis.leaveList();
+        actions.setView("overview");
+      },
+    }, svg(ICONS.chevronLeft, 12, { stroke: 2 })),
+    listSeat, stateDot, h("b", { text: "Jarvis" }), count);
+  const none = h("div");
+  const grid = h("div", { class: "jv-grid" });
+  const chips = h("div", { class: "jv-chips" });
   const list = h("div", { class: "msg-list" });
   const footer = h("div", { class: "jv-foot" });
-  const listStack = stack(12, 12,
-    h("div", { class: "msg-head" },
-      h("button", {
-        class: "tab", title: t("Back"),
-        onclick: () => {
-          Jarvis.leaveList();
-          actions.setView("overview");
-        },
-      }, svg(ICONS.chevronLeft, 12, { stroke: 2 })),
-      listSeat, stateDot, h("b", { text: "Jarvis" }), count),
-    list, footer);
+  const listStack = stack(12, 12);
   listStack.classList.add("jv-list");
   const listEl = card("indigo", listStack);
 
-  function drawList() {
-    const down = Jarvis.link === "down", all = Jarvis.inbox;
+  const tinted = (el: HTMLElement, c: JarvisColor) => {
+    el.style.setProperty("--c", JARVIS_COLOR_HEX[c]);
+    return el;
+  };
+
+  /** One colour's name and how many it has, over its first two lines. */
+  function box(c: JarvisColor): HTMLElement {
+    const items = Jarvis.items(c);
+    return tinted(h("div", { class: "jv-box" },
+      h("button", { class: "jv-heading", onclick: () => Jarvis.show(c) },
+        h("b", { text: colorName(c) }), h("i", { text: items.length }),
+        h("span", {}, t("See all"), svg(ICONS.chevronRight, 9, { stroke: 2.4 }))),
+      ...items.slice(0, 2).map((i) => boardRow(i, false)),
+      items.length ? null : nothing()), c);
+  }
+
+  function chip(c: JarvisColor): HTMLElement {
+    const el = h("button", { class: Jarvis.color === c ? "on" : "", onclick: () => Jarvis.show(c) },
+      dot(JARVIS_COLOR_HEX[c], 5), h("b", { text: colorName(c) }), h("i", { text: Jarvis.items(c).length }));
+    el.setAttribute("aria-pressed", String(Jarvis.color === c));
+    return tinted(el, c);
+  }
+
+  function drawColor(c: JarvisColor, fresh: boolean) {
+    const items = Jarvis.items(c), at = list.scrollTop;
+    let last: HTMLElement | null = null;
+    chips.replaceChildren(...JARVIS_COLORS.map(chip));
+    clear(list);
+    items.forEach((i, n) => {
+      if (items[n - 1]?.group !== i.group) list.append(h("div", { class: "jv-group", text: heading(i) }));
+      const row = boardRow(i, true);
+      if (i.id === Jarvis.lastOpened) last = row;
+      list.append(row);
+    });
+    if (!items.length) list.append(nothing());
+    // Back from a card, the list is where he left it.
+    const row = last as HTMLElement | null;
+    list.scrollTop = !fresh ? at : row ? row.offsetTop - list.offsetTop - (list.clientHeight - row.offsetHeight) / 2 : 0;
+  }
+
+  let drawnPage = "";
+  /** @param entering his panel was not what was up: a list has lost its place. */
+  function drawPanel(entering: boolean) {
+    const down = Jarvis.link === "down", all = Jarvis.board, color = all.length ? Jarvis.color : null;
     mood = down ? "sleeping" : "idle";
     stateDot.style.background = down ? "#6B7079" : "#49B47F";
     count.textContent = all.length ? t("%lld waiting", all.length) : "";
-    const at = list.scrollTop;
-    clear(list);
-    if (all.length) list.append(...all.map(listRow));
-    else {
-      list.append(h("div", {
-        class: down ? "sub jv-none down" : "sub jv-none",
-        text: down ? t("Jarvis did not answer. The notices come back by themselves.") : t("No notices waiting."),
-      }));
+    const page = !all.length ? "none" : color ?? "all", turned = page !== drawnPage;
+    if (turned) {
+      drawnPage = page;
+      listStack.replaceChildren(head, ...(!all.length ? [none] : color ? [chips, list] : [grid]), footer);
     }
-    list.scrollTop = at;
+    if (color) drawColor(color, entering || turned);
+    else if (all.length) grid.replaceChildren(...JARVIS_COLORS.map(box));
+    else {
+      none.className = down ? "sub jv-none down" : "sub jv-none";
+      none.textContent = down ? t("Jarvis did not answer. The notices come back by themselves.")
+        : Jarvis.link === "up" ? t("No notices waiting.") : t("One moment.");
+    }
     // The summary is made of the last reading: without one there is none.
     footer.replaceChildren(button(Jarvis.link === "up"
       ? { title: t("See the day's summary"), run: () => Jarvis.openSummary() }
       : { title: t("Open Jarvis"), run: () => Jarvis.openJarvis() }));
-    if (all.length) {
+    if (color && Jarvis.items(color).some(canBeRead)) {
       footer.append(h("button", {
-        class: "jv-clear", text: t("Clear all"), title: t("Takes every notice off this list. Nothing changes in Jarvis."),
-        onclick: () => Jarvis.dismissAll(),
+        class: "jv-read", text: t("Mark all as read"),
+        title: t("Takes these off the island. Masks stay until you approve or discard them, and nothing changes in Jarvis."),
+        onclick: () => Jarvis.markAllRead(color),
       }));
     }
   }
 
   let drawn = "";
+  let drawnBoard: JarvisItem[] | null = null;
   return {
     el,
     sync() {
-      const { day, current } = Jarvis;
+      const { day, current, board } = Jarvis;
       // Only when something of it changed: this runs whenever the island does,
       // and rows made again under the pointer lose the click they were getting.
       const minute = Math.floor(Date.now() / 60_000);
-      const key = JSON.stringify([day, current, Jarvis.phase, Jarvis.pinned, Jarvis.copied, Jarvis.fromInbox,
-        day || current ? null : [Jarvis.inbox, Jarvis.link, minute]]);
-      if (key === drawn) return;
+      const key = JSON.stringify([day, current, Jarvis.item?.id, Jarvis.phase, Jarvis.pinned, Jarvis.copied, Jarvis.fromInbox,
+        day || current ? null : [Jarvis.color, Jarvis.link, minute]]);
+      if (key === drawn && (day || current || board === drawnBoard)) return;
       drawn = key;
-      const page = day ? dayEl : current ? cardEl : listEl;
-      if (el.firstChild !== page) el.replaceChildren(page);
+      drawnBoard = board;
+      const page = day ? dayEl : current ? cardEl : listEl, entering = el.firstChild !== page;
+      if (entering) el.replaceChildren(page);
       if (day) drawDay(day);
       else if (current) drawCard(describe(current));
-      else drawList();
+      else drawPanel(entering);
     },
   };
 }

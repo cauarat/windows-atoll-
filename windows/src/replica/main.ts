@@ -15,14 +15,14 @@ async function main() {
   if (!root) return;
   // Passive: the live island already plays every sound once.
   Sound.setEnabled(false);
-  // Read, never asked: his mascot sleeps on this tab too while he is away.
-  Jarvis.load("settings");
   const replica = new Replica(root, (shown) => void Bridge.replicaShown(shown));
   let booted = false;
+  let rest = { x: 0, y: 0 };
 
   // Listened to before asking where it is, so nothing sent in between is
   // missed; what arrives before the answer is drawn again from the answer.
   await onOwnEvent<ReplicaLayout>("replica-layout", (layout) => {
+    rest = layout.rest;
     if (booted) replica.setLayout(layout);
   });
   await onOwnEvent<RestingState>("replica-state", (resting) => {
@@ -37,16 +37,23 @@ async function main() {
   // Not wanted any more: destroyed while it loaded.
   if (!boot) return;
   State.settings = { ...State.settings, ...boot.settings };
+  // Read, never asked: his mascot sleeps on this tab too while he is away.
+  Jarvis.load("settings", boot.jarvis);
+  rest = boot.layout.rest;
   replica.boot(boot.layout, boot.resting ?? QUIET);
   booted = true;
 
   // A click anywhere on it brings the live island over and opens it there —
-  // the left button, as IslandReplicaClickView takes `mouseDown`. Nothing else
-  // answers: no menu, no keyboard (the window never takes it).
+  // the left button, as IslandReplicaClickView takes `mouseDown`. The right one
+  // asks which displays it is on, where it was clicked. No keyboard: the window
+  // never takes it.
   document.addEventListener("pointerdown", (e) => {
     if (e.button === 0) void Bridge.claimDisplay();
   });
-  document.addEventListener("contextmenu", (e) => e.preventDefault());
+  document.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    void Bridge.replicaMenu(rest.x + e.clientX, rest.y + e.clientY);
+  });
 }
 
 void main();

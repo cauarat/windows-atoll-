@@ -198,19 +198,639 @@ body {
   box-shadow: inset 0 0 0 2.5px #3b9eff;
 }
 
-/* Where the island would land: its silhouette, inside the lit zone. Its corner
-   is set inline — 10, or half the shorter side. A side's follows the pointer
-   up and down it. */
+/* Where the island would land: the outline it takes there, and nothing inside
+   it. Its strength is set inline, from how far the island still has to go, so
+   the line is gone under it by the time it arrives. */
 #drop-landing {
   position: absolute;
-  background: rgba(0, 0, 0, 0.6);
-  box-shadow: inset 0 0 0 1.5px #3b9eff;
+  left: 0;
+  top: 0;
+  overflow: visible;
   opacity: 0;
-  transition: left 0.08s ease-out, top 0.08s ease-out, opacity 0.12s ease-out;
+  transition: opacity 0.12s ease-out;
 }
 
 #drop-landing.on {
   opacity: 1;
+  transition: left 0.08s ease-out, top 0.08s ease-out, opacity 0.12s ease-out;
+}
+
+#drop-landing path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.5px;
+}
+
+/* Alt with the island in the hand: the half that goes back to where it was
+   picked up, under the island, and what is said about it, over everything —
+   island/twin.ts, the Mac's IslandCarryOverlay. */
+#carry-twin,
+#carry-over {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.carry-goo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.carry-half {
+  position: absolute;
+}
+
+.carry-half-inner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+/* The display that can take the copy, and brighter once the hand is on it. */
+#carry-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2.5px rgba(48, 209, 88, 0.45);
+  opacity: 0;
+  transition: opacity 0.15s ease-out, box-shadow 0.15s ease-out;
+}
+
+#carry-ring.on {
+  opacity: 1;
+}
+
+#carry-ring.hot {
+  box-shadow: inset 0 0 0 4px #30d158, inset 0 0 26px rgba(48, 209, 88, 0.35);
+}
+
+#carry-hint {
+  position: absolute;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 4px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 20, 27, 0.92);
+  color: #cfd6e4;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 14px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+
+#carry-hint.on {
+  opacity: 1;
+}
+
+#carry-hint.here {
+  color: #e8fff0;
+  border-color: #30d158;
+}
+
+/* A copy over a display that has one already: it cannot stay there. */
+.stray > #island,
+.stray > #tab-slots {
+  opacity: 0.7;
+  transition: opacity 0.1s linear;
+}
+
+/* The walkthrough of "take me anywhere" (island/dragTour.ts, tourStage.ts): a
+   pointer nobody is holding, the key it presses and the paper at the end, over
+   everything; and the white light on the island when it is the user's turn. */
+#tour-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#tour-pointer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+
+#tour-press {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+#tour-key {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 56px;
+  height: 40px;
+  border-radius: 9px;
+  background: rgb(201, 206, 216);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+#tour-key > div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 56px;
+  height: 36px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: rgb(21, 23, 27);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tour-paper {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 7px;
+  height: 4px;
+  margin: -2px 0 0 -3.5px;
+  border-radius: 1px;
+}
+
+/* The words of it, low on the display — DragTourCaption, src/aside/caption.ts.
+   In a window of its own in the app (src/aside/main.ts); a plain browser has
+   it on the page, and the map and the menu below as well. */
+.page-aside {
+  position: fixed;
+  z-index: 30;
+}
+
+.tour-caption {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px 12px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 22px;
+  background: rgba(6, 7, 9, 0.95);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 6px 20px rgba(0, 0, 0, 0.35);
+  text-align: left;
+  user-select: none;
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+  transition: opacity 0.25s ease-in, transform 0.25s ease-in;
+}
+
+.tour-caption.on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition: opacity 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tc-bars {
+  display: flex;
+  gap: 4px;
+  padding: 2px 78px 0 0;
+}
+
+.tc-bar {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.tc-bar > i {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+}
+
+.tc-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.tc-words {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+}
+
+.tc-title {
+  color: #f5f6f8;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 19px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tc-text {
+  margin-top: 1px;
+  color: #b2b7c0;
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.tc-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tour-caption button {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tour-caption button:focus-visible {
+  outline: 2px solid #3b9eff;
+  outline-offset: 1px;
+}
+
+.tour-caption .tc-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #d5d8de;
+}
+
+.tour-caption .tc-icon:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.tour-caption .tc-icon:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.tour-caption .tc-next {
+  height: 34px;
+  margin-left: 4px;
+  padding: 0 16px;
+  border-radius: 17px;
+  background: #f5f6f8;
+  color: #0b0c0e;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* All of the step has been shown: this is the way on. */
+.tour-caption .tc-next.calls {
+  animation: tc-calls 1.2s ease-in-out infinite;
+}
+
+@keyframes tc-calls {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.55), 0 0 0 rgba(255, 255, 255, 0);
+  }
+  45% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.16), 0 0 18px rgba(255, 255, 255, 0.6);
+  }
+}
+
+.tour-caption .tc-skip {
+  position: absolute;
+  top: 4px;
+  right: 16px;
+  height: 24px;
+  color: #a2a7b0;
+  font-size: 12px;
+}
+
+.tour-caption .tc-skip:hover {
+  color: #f5f6f8;
+}
+
+/* The white light of "now it's up to you", on the edge of the words too: the
+   same two and a half seconds as on the island (PULSE in core/dragTour.ts). */
+.tc-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease-in-out;
+}
+
+.tc-edge::before,
+.tc-edge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.tc-edge::before {
+  border: 7px solid rgba(255, 255, 255, 0.5);
+  filter: blur(6px);
+}
+
+.tc-edge::after {
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+}
+
+.lit > .tc-edge {
+  opacity: 1;
+}
+
+.lit > .tc-edge::before,
+.lit > .tc-edge::after {
+  animation: tc-lit 2.4s ease-in-out infinite;
+}
+
+@keyframes tc-lit {
+  0%,
+  66.7%,
+  100% {
+    opacity: 0.5;
+  }
+  16.7%,
+  33% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-caption {
+    transform: none;
+  }
+
+  /* Standing still: a ring round the button instead of the pulse. */
+  .tour-caption .tc-next.calls {
+    animation: none;
+    box-shadow: 0 0 0 2px rgba(6, 7, 9, 0.95), 0 0 0 4px rgba(255, 255, 255, 0.85);
+  }
+
+  .lit > .tc-edge::before,
+  .lit > .tc-edge::after {
+    animation: none;
+    opacity: 0.85;
+  }
+}
+
+/* The map of the displays, beside an island that has just been put down —
+   IslandDisplayChipView, src/aside/map.ts. Dark on every theme, as it is. */
+.display-map {
+  width: max-content;
+  padding: 7px 10px 6px;
+  border-radius: 14px;
+  background: rgba(22, 24, 31, 0.96);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 6px 20px rgba(0, 0, 0, 0.35);
+  user-select: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease-in;
+}
+
+.display-map.on {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.18s ease-out;
+}
+
+.dm-title {
+  margin-bottom: 5px;
+  font-size: 10.5px;
+  line-height: 13px;
+  color: #9aa1ae;
+}
+
+.dm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dm-tile,
+.dm-all {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dm-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dm-frame {
+  position: relative;
+}
+
+/* The one the map is on. */
+.dm-tile.here .dm-frame::before {
+  content: "";
+  position: absolute;
+  inset: -2.5px;
+  border-radius: 7px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+}
+
+.dm-picture {
+  position: relative;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #0e1016;
+}
+
+/* Its edge: solid where Notchy is, a dashed outline where it is not. */
+.dm-picture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+}
+
+.dm-tile:hover .dm-picture::after { border-color: #3b9eff; }
+.dm-tile.on .dm-picture::after { border: 1.5px solid #3b9eff; }
+
+.dm-wall {
+  position: absolute;
+  inset: 0;
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+
+.dm-tile.on .dm-wall { opacity: 0.95; }
+
+.dm-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.dm-mini {
+  position: absolute;
+  opacity: 0.12;
+  background: linear-gradient(#8b5cf6, #6d3fe0);
+  outline: 1px dashed rgba(196, 170, 255, 0.8);
+  outline-offset: -1px;
+  transition: opacity 0.2s, transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.dm-tile:hover .dm-mini { opacity: 0.55; }
+
+.dm-tile.on .dm-mini {
+  opacity: 1;
+  outline-color: transparent;
+  box-shadow: 0 0 6px rgba(139, 92, 246, 0.55);
+}
+
+.dm-name {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 9.5px;
+  line-height: 12px;
+  color: #8a92a4;
+}
+
+.dm-rule {
+  width: 1px;
+  height: 46px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* As wide with its tick as without: what stands beside it stays where it is. */
+.dm-all {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 9px 0;
+  height: 28px;
+  padding: 0 18px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #dfe5ef;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.dm-all:hover { background: rgba(255, 255, 255, 0.12); }
+
+.dm-all.on {
+  padding: 0 10px;
+  color: #fff;
+  background: rgba(59, 158, 255, 0.22);
+  box-shadow: inset 0 0 0 1px #3b9eff;
+}
+
+/* The menu of a right click on the island — src/aside/menu.ts. The plate and
+   the rows are the ring's own menu's (appRing/appRing.css). */
+.display-menu {
+  width: max-content;
+  min-width: 200px;
+  padding: 5px;
+  border-radius: 8px;
+  background: rgba(38, 38, 40, 0.97);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.16);
+  color: #f2f2f4;
+  font-size: 13px;
+  user-select: none;
+  cursor: default;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease-in;
+}
+
+.display-menu.on {
+  opacity: 1;
+  pointer-events: auto;
+  transition: none;
+}
+
+.dn-head {
+  padding: 4px 10px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.dn-item {
+  appearance: none;
+  border: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px 0 4px;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+
+div.dn-item { padding-left: 10px; }
+.dn-item.off { color: rgba(255, 255, 255, 0.36); }
+.dn-item:not(.off):hover,
+.dn-item:not(.off):focus-visible { background: #0a84ff; color: #fff; outline: none; }
+
+.dn-tick {
+  flex: 0 0 18px;
+  text-align: center;
+  font-size: 11px;
+}
+
+.dn-title { flex: 1; }
+
+.dn-badge {
+  margin-left: 18px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.dn-item:hover .dn-badge { color: #fff; }
+
+.dn-rule {
+  height: 1px;
+  margin: 5px 9px;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 /* The handle under a docked tab — IslandDockHandle: black, 4 wide, round caps,
@@ -639,35 +1259,6 @@ body {
 
 .btn.secondary:hover {
   background: rgba(255, 255, 255, 0.15);
-}
-
-/* Copy on a message card: every face in one grid cell, only one visible, so
-   the button is as wide as its widest face — `CopyMessageButton` on the Mac. */
-.btn.copy-btn {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-}
-
-.copy-btn > .copy-face {
-  grid-area: 1 / 1;
-  visibility: hidden;
-}
-
-.copy-btn > .copy-face.on {
-  visibility: visible;
-}
-
-.copy-btn .copy-done {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.copy-btn .copy-spin {
-  display: block;
-  width: 10px;
-  height: 10px;
 }
 
 .btn .kbd {
@@ -1942,6 +2533,11 @@ input[type="range"]::-webkit-slider-thumb {
   padding: 4px 7px 4px 5px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
+  /* The context pill lands with a white edge and slightly large, and settles.
+     These do not land, so they start settled: kept large, the first one had its
+     left end cut off by the row. */
+  border-color: transparent;
+  transform: none;
 }
 
 .att-chip:hover {
@@ -2062,12 +2658,15 @@ input[type="range"]::-webkit-slider-thumb {
    clock is drawn from code, frame by frame; only what stands aside for it is
    timed here, and nothing here moves while there is nothing to say. */
 .send-wash,
-.send-halo {
+.send-halo,
+.tour-wash,
+.tour-halo {
   position: absolute;
   pointer-events: none;
 }
 /* Behind the island and exactly under it: only its shadow is ever seen. */
-.send-halo > div {
+.send-halo > div,
+.tour-halo > div {
   position: absolute;
   background: #000;
 }
@@ -2121,6 +2720,293 @@ input[type="range"]::-webkit-slider-thumb {
 #island.glow-covered .card.wash::after { opacity: 0; transition-duration: 0.35s; }
 #island.glow-lit .glow-ink { filter: brightness(1); transition: filter 0.55s ease-in-out; }
 #island.glow-covered .glow-ink { filter: brightness(1.65); transition-duration: 0.3s; }
+
+/* ── Writing on a message card (views/messageBar.ts, origin.ts, emojiTray.ts) ─
+   MessageReplySection.swift, MessageOriginButton.swift and EmojiTray.swift.
+   One look for the card a message arrives on and the one for writing to
+   somebody. The bar and its buttons are the chat's and "New message"'s too, so
+   everything here is said of these cards alone. */
+
+/* Whose it is, and the way to their conversation. The pill is drawn around the
+   words, which keep their place. */
+.who-open {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: -3px 0 -3px -8px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: normal;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s ease-out;
+}
+.who-open:disabled { cursor: default; }
+.who-open .dot { flex: 0 0 auto; }
+.who-open .n,
+.who-open .w {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who-open .n { flex: 0 1 auto; }
+.who-open .w { flex: 0 2 auto; }
+.who-open > svg {
+  flex: 0 0 auto;
+  margin-left: -2px;
+  opacity: 0.6;
+  transition: opacity 0.16s ease-out, transform 0.16s ease-out;
+}
+.who-open:disabled > svg { display: none; }
+.who-open:enabled:hover { background: rgba(255, 255, 255, 0.12); }
+.who-open:enabled:hover > svg { opacity: 1; transform: translate(1px, -1px); }
+
+.who-aside {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font: 400 11px var(--font);
+  color: var(--dim-3);
+}
+
+/* What came is files the card does not draw: the line that says so stands for
+   them, and a click copies them. */
+.msg-words.copyable { user-select: none; cursor: pointer; }
+.msg-words.copyable:hover { color: #c6cbd4; }
+
+/* The rows from the top, and only the emoji give way: the message, the bar and
+   the ten stay where they are while the card grows under them. */
+/* Never scrolled, as `#island-clip` is not: words typed before the card has
+   grown to its field would push the name off the top of it, for good. */
+.card:has(> .reply-stack) { overflow: clip; }
+
+.reply-stack { justify-content: flex-start; }
+.reply-stack > * { flex-shrink: 0; }
+
+.reply-row { align-items: center; }
+
+.chat-bar.reply-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  box-sizing: border-box;
+  gap: 0;
+  padding: 0 5px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.09);
+  cursor: text;
+}
+.reply-bar.focused { background: rgba(255, 255, 255, 0.14); }
+
+.reply-in {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+/* It stands in for the whole bar, so it starts where the bar's words do. */
+.reply-bar .send-said {
+  left: 11px;
+  right: 11px;
+  font-size: 13px;
+}
+/* Pressing what the words are lying over would be pressing it blind. */
+.reply-bar .send-field.covered .clip-btn { pointer-events: none; }
+.chat-bar.reply-bar.recording .send-field { display: flex; }
+
+.reply-bar .reply-mid { padding: 0 5px; }
+.reply-bar .reply-mid.alone { padding: 0 9px; }
+.reply-bar .chat-input::placeholder,
+.em-search .chat-input::placeholder { color: #7b808a; }
+
+.reply-bar .clip-btn {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 50%;
+  color: var(--dim-2);
+}
+.reply-bar .clip-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+}
+.reply-bar .mic-btn.on { color: #ff8d97; }
+.reply-bar .mic-row { padding-left: 5px; }
+.reply-bar .mic-level { background: #ff8d97; }
+.reply-bar .mic-row .clip-btn { margin-left: auto; }
+
+.send-btn.plane {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  background: rgba(255, 255, 255, 0.11);
+  color: rgba(255, 255, 255, 0.42);
+  cursor: default;
+}
+.send-btn.plane:hover { background: rgba(255, 255, 255, 0.18); }
+.send-btn.plane.ready {
+  background: linear-gradient(#2b9bff, #0a78f0);
+  color: #fff;
+  cursor: pointer;
+}
+.send-btn.plane:disabled { cursor: default; }
+.send-btn.plane:enabled:active { transform: scale(0.93); }
+.send-btn.plane .send-mark { color: #fff; }
+/* The plane's weight sits up and to the right of its box. */
+.send-btn.plane > svg,
+.send-btn.plane .send-mark > svg:last-child { margin: 1px 1px 0 0; }
+
+/* The emoji. */
+.em-tray {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 36px;
+  margin-top: 3px;
+  overflow: clip;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.reply-stack > .em-tray { flex-shrink: 1; }
+
+/* Eleven columns evenly apart, the first centred under the bar's paperclip (19
+   in) and the last under the send button (18 in): the outer two reach half a
+   column past those, which is what the margins take off. */
+.em-row {
+  --apart: calc((100% - 37px) / 10);
+  flex: 0 0 36px;
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  margin: 0 calc(18px - var(--apart) / 2) 0 calc(19px - var(--apart) / 2);
+}
+
+.em-cell,
+.em-more {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.em-cell > span {
+  font: 20px/1 "Segoe UI Emoji", "Noto Color Emoji", "Apple Color Emoji", var(--font);
+  transition: transform 0.24s cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+.em-cell:hover > span { transform: scale(1.22); }
+.em-cell:active > span { transform: scale(0.9); transition: transform 0.08s ease-out; }
+
+.em-disc {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #d5d7dc;
+  transition: background 0.16s ease-out;
+}
+.em-more:hover .em-disc { background: rgba(255, 255, 255, 0.22); }
+.em-disc > svg { transition: transform 0.26s ease-out; }
+.em-tray.open .em-disc > svg { transform: rotate(180deg); }
+
+.em-panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  opacity: 0;
+  transition: opacity 0.18s ease-out;
+}
+.em-tray.open .em-panel { opacity: 1; }
+.em-tray:not(.open) .em-panel { pointer-events: none; }
+
+.em-search {
+  flex: 0 0 28px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 6px 6px;
+  padding: 0 5px 0 7px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--dim-2);
+  cursor: text;
+}
+.em-search:focus-within { background: rgba(255, 255, 255, 0.14); }
+.em-search > svg { flex: 0 0 auto; }
+.em-search .chat-input { font-size: 12px; }
+
+.em-wipe {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.em-wipe > span {
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--dim-2);
+  color: #24262b;
+}
+
+/* No scrollbar: at the edge it would push the columns off their axis, and the
+   lines fading out at the bottom are what say there is more. */
+.em-list {
+  flex: 0 1 147px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+}
+.em-list::-webkit-scrollbar { display: none; }
+/* Clipped, or half a column past the edge would scroll sideways. */
+.em-sheet { position: relative; overflow-x: clip; }
+.em-sheet > * {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.em-sheet .em-cell { height: 32px; }
+.em-title {
+  padding: 6px 12px 1px;
+  font: 600 11px/16px var(--font);
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.em-none {
+  padding: 44px 26px 0;
+  font: 400 12px/1.35 var(--font);
+  color: var(--dim);
+  text-align: center;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 
 /* ── Drop zone ──────────────────────────────────────────────────────────── */
 
@@ -3400,6 +4286,23 @@ img.np-img {
   flex: none;
 }
 
+/* A dot for each colour of his panel with something waiting, under him. */
+.jv-dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 38px;
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+}
+
+.jv-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+
 .tab-slot.hover .jv-slot,
 .tab-slot.drag .jv-slot {
   transform: scale(1.08);
@@ -3681,7 +4584,7 @@ img.np-img {
 }
 
 .jv-back:hover,
-.jv-clear:hover {
+.jv-read:hover {
   color: #f5f6f8;
 }
 
@@ -3885,7 +4788,7 @@ button.jv-day-row:hover .jv-day-text {
   color: #8e939c;
 }
 
-/* The list */
+/* His panel: four boxes, then one colour whole. */
 
 .jv-list {
   justify-content: flex-start;
@@ -3915,6 +4818,151 @@ button.jv-day-row:hover .jv-day-text {
   position: relative;
 }
 
+.jv-list .msg-row {
+  height: 36px;
+  box-sizing: border-box;
+  justify-content: center;
+}
+
+/* The name gives way last. */
+.jv-list .msg-where {
+  flex: 0 1000 auto;
+  min-width: 0;
+}
+
+.jv-list .msg-row-head b {
+  min-width: 0;
+}
+
+.jv-list .msg-where.jv-wrong {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.jv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 12px;
+  padding-top: 2px;
+}
+
+/* As tall with one line, or none, as with two. */
+.jv-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  height: 96px;
+  min-width: 0;
+}
+
+.jv-heading,
+.jv-chips button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  border: 0;
+  background: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.jv-heading {
+  height: 18px;
+  padding: 0 8px;
+}
+
+.jv-heading b,
+.jv-chips b {
+  font: 600 11px var(--font);
+}
+
+.jv-heading i,
+.jv-chips i {
+  font: 400 11px var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.jv-heading b {
+  color: var(--c);
+}
+
+.jv-heading i {
+  color: color-mix(in srgb, var(--c) 70%, transparent);
+}
+
+.jv-heading span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  font: 400 10px var(--font);
+  color: #6b7079;
+}
+
+.jv-heading:hover span {
+  color: #f5f6f8;
+}
+
+.jv-chips {
+  display: flex;
+  gap: 6px;
+  padding: 2px 0;
+  flex: 0 0 auto;
+}
+
+.jv-chips button {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.jv-chips button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.jv-chips b {
+  color: #9398a1;
+}
+
+.jv-chips i {
+  color: #6b7079;
+}
+
+.jv-chips button.on {
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+}
+
+.jv-chips .on b {
+  color: #f5f6f8;
+}
+
+.jv-chips .on i {
+  color: #c5c8cd;
+}
+
+.jv-group {
+  flex: 0 0 auto;
+  height: 16px;
+  padding: 0 8px;
+  font: 600 10px var(--font);
+  line-height: 16px;
+  color: #6b7079;
+}
+
+.jv-group:not(:first-child) {
+  margin-top: 5px;
+}
+
+.jv-nothing {
+  flex: 0 0 auto;
+  padding: 0 8px;
+  font: 400 10.5px var(--font);
+  line-height: 20px;
+  color: #6b7079;
+}
+
 .jv-none {
   padding-top: 2px;
   color: #8e939c;
@@ -3927,12 +4975,14 @@ button.jv-day-row:hover .jv-day-text {
 .jv-foot {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  margin-top: auto;
   padding-top: 4px;
   flex: 0 0 auto;
 }
 
-.jv-clear {
+.jv-read {
   margin-left: auto;
   padding: 5px 8px;
   border: 0;
@@ -3959,7 +5009,7 @@ button.jv-day-row:hover .jv-day-text {
    are not typing while you talk. */
 .chat-bar.recording .send-field,
 .chat-bar.recording .chat-input,
-.chat-bar.recording .clip-btn:not(.mic-btn) { display: none; }
+.chat-bar.recording > .clip-btn:not(.mic-btn) { display: none; }
 
 .mic-row {
   display: none;
@@ -4116,6 +5166,99 @@ button.jv-day-row:hover .jv-day-text {
   font-style: italic;
   color: var(--dim-3);
 }
+
+/* "Try again", after "Couldn't transcribe it just now." */
+.vn-again {
+  padding: 0;
+  margin-left: 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-style: normal;
+  font-weight: 600;
+  color: #c9cdd4;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.vn-again:hover { color: var(--ink); }
+
+/* One line, cut in the middle: the start gives way to an ellipsis and the
+   end — where a file's name says what it is — stays. */
+.mid-ellipsis {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  white-space: pre;
+}
+.mid-head {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mid-tail {
+  flex: 0 0 auto;
+}
+
+/* ── The files a message came with ─────────────────────────────────────────
+   On the message card and Home (views/message.ts) — InboxFileRow on the Mac:
+   the first file's kind, its name over its type and size, and what was
+   written with them under it. */
+.fr {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.fr-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.fr-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.09);
+  color: #f1f2f4;
+}
+
+.fr-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fr-name {
+  display: flex;
+  min-width: 0;
+  font: 400 12px var(--font);
+  line-height: 1.2;
+  color: #f1f2f4;
+}
+
+.fr-detail {
+  font: 400 10px var(--font);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--dim-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fr-row.copyable { cursor: pointer; }
+.fr-row.copyable:hover .fr-icon { background: rgba(255, 255, 255, 0.14); }
+.fr-row.copyable:hover .fr-name { color: #ffffff; }
 
 /* ── A received photo ─────────────────────────────────────────────────────
    On the message card (views/message.ts) — InboxPhotoView on the Mac. The
@@ -5603,7 +6746,8 @@ button.jv-day-row:hover .jv-day-text {
 .compose .send-btn:disabled { opacity: 0.4; }
 
 /* ── Writing to one person, on the message card's shape (views/direct.ts) ──
-   `DirectMessageView` on the Mac. The rows are the message card's; the body
+   `DirectMessageView` on the Mac. The rows are the message card's, bar and
+   emoji included, with nothing said of them here; the body
    is the field, which grows the card a line at a time and, past the cap,
    scrolls with a slim bar that stays drawn — a custom one, because a page's
    own scroll bar fades on some systems and the owner asked for one to see. */
@@ -5637,15 +6781,14 @@ button.jv-day-row:hover .jv-day-text {
 .direct-hint {
   flex: 1 1 auto;
   min-width: 0;
-  font: 400 11px var(--font);
-  color: var(--dim-3);
+  font: 400 13px var(--font);
+  color: #7b808a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: text;
 }
 .chat-bar.recording .direct-hint { display: none; }
-.direct .chat-bar.focused { background: rgba(255, 255, 255, 0.12); }
 .direct-detail,
 .direct-problem {
   margin-left: auto;

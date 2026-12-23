@@ -12,6 +12,8 @@ import SwiftUI
 /// that always fails is worse than no button.
 struct VoiceRecordButton: View {
     @ObservedObject var state: AppState
+    /// On a message card: a round 28 to click, lit under the pointer.
+    var round = false
     @ObservedObject private var recorder = VoiceRecorder.shared
     @State private var hovering = false
 
@@ -20,10 +22,12 @@ struct VoiceRecordButton: View {
             Image(systemName: recorder.isRecording ? "stop.fill" : "mic.fill")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(colour)
+                .roundHitArea(round, lit: hovering)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(recorder.isRecording ? L("Stop recording") : L("Record a voice message"))
+        .accessibilityLabel(Text(verbatim: recorder.isRecording ? L("Stop recording") : L("Record a voice message")))
         // The cap ran out while the card was open: the clip is finished and
         // real, and it should land in the row as if stop had been pressed.
         .onReceive(NotificationCenter.default.publisher(for: .voiceNoteFinished)) { note in
@@ -71,6 +75,9 @@ struct VoiceRecordButton: View {
 /// steps aside, which costs nothing — you are not typing while you talk.
 struct RecordingStrip: View {
     @ObservedObject var state: AppState
+    /// On a message card: a round 28 to click, lit under the pointer.
+    var round = false
+    @State private var hovering = false
     @ObservedObject private var recorder = VoiceRecorder.shared
 
     var body: some View {
@@ -95,10 +102,13 @@ struct RecordingStrip: View {
             Button { recorder.cancel() } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 9, weight: .bold))
-                    .foregroundColor(Color(hex: "#8E939C"))
+                    .foregroundColor(Color(hex: hovering ? "#F5F6F8" : "#8E939C"))
+                    .roundHitArea(round, lit: hovering)
             }
             .buttonStyle(.plain)
+            .onHover { hovering = $0 }
             .help(L("Discard recording"))
+            .accessibilityLabel(Text(verbatim: L("Discard recording")))
         }
     }
 }

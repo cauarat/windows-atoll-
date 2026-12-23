@@ -218,11 +218,7 @@ struct JarvisRulesTests {
         check("today's Standby takes yesterday's place", JarvisInbox.adding([item(.standby, "2026-12-22", client: "")], to: [item(.standby, "2026-12-21", client: "")], now: at(9)).count == 1)
         check("a notice with no client replaces nobody's", JarvisInbox.adding([item(.stage, "e", client: "")], to: [item(.stage, "f", client: "")], now: at(9)).count == 2)
         check("it does not grow for ever", JarvisInbox.adding((0..<80).map { item(.stage, "\($0)", client: "\($0)") }, to: list, now: at(9)).count == JarvisInbox.most)
-        let draft = JarvisMask(client: "XX1", at: at(9)), other = JarvisMask(client: "XX1", at: at(12))
-        var waiting = item(.mask, "x"); waiting.id = draft.noticeID
-        check("a mask still in Jarvis stays", JarvisInbox.settled([waiting] + list, masks: [draft]).count == 4)
-        check("one settled there leaves, and only it", ids(JarvisInbox.settled([waiting] + list, masks: [])) == ids(list) && ids(JarvisInbox.settled([waiting], masks: [other])).isEmpty)
-        check("Jarvis not saying settles nothing", JarvisInbox.settled([waiting], masks: nil).count == 1)
+        let draft = JarvisMask(client: "XX1", at: at(9))
         var maskSeen = JarvisSeen(); maskSeen.masksStarted = true; maskSeen.standbyDay = "2026-12-22"
         let maskReading = JarvisReading(cases: [one("1")], masks: [draft])
         check("the notice of a mask is found by its draft", news(maskReading, &maskSeen).map(\.id) == [draft.noticeID])
@@ -243,6 +239,7 @@ struct JarvisRulesTests {
         check("a kind switched off is not in the list either", quiet(s, now: at(21)) == .init())
         let burstNews = quiet(.init(), now: at(15), moving: 9)
         check("of nine at once, four are only in the list", burstNews.cards.count == 5 && burstNews.quiet.count == 4)
+        board()
 
         print("Jarvis rules — whom a button asks about")
         // One client in two systems, the second of them turned down.

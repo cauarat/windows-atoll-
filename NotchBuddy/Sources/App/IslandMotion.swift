@@ -110,6 +110,21 @@ enum IslandMotion {
     /// How long a card takes to grow out of a tab or fold back into one, near
     /// enough for the spring to have settled, seconds.
     static let tabMorphDuration: Double = 0.6
+
+    // MARK: In the hand
+
+    /// Everything the island does in a hand, and on its way out of it: the bar
+    /// standing up as a tab and lying back down, the ears and shoulders it
+    /// grows as it is put down, the glide into its spot. One spring for all of
+    /// it, so the shape and what it holds arrive together, and without a
+    /// bounce, which at a bezel read as the island missing its place.
+    static let carryMorph: Animation = .spring(response: 0.43, dampingFraction: 1.0)
+
+    /// 0 up to `a`, 1 from `b`, and an S between.
+    static func smooth(_ a: CGFloat, _ b: CGFloat, _ x: CGFloat) -> CGFloat {
+        let t = min(1, max(0, (x - a) / (b - a)))
+        return t * t * (3 - 2 * t)
+    }
 }
 
 // MARK: - Animating a change on an ObservableObject

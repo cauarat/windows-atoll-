@@ -14,7 +14,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
-  DEFAULT_SECTION, PENDING, SETTINGS_SECTIONS, sectionId, visibleSections,
+  DEFAULT_SECTION, PENDING, SETTINGS_SECTIONS, sectionId, setJarvisHere, visibleSections,
 } from "../windows/src/settings/sections.ts";
 import { SYMBOL_NAMES } from "../windows/src/settings/icons.ts";
 
@@ -68,7 +68,12 @@ check(
   pending.join(",") === [...NOT_PORTED].sort().join(","),
   `pending: ${NOT_PORTED.join(", ")}${pending.join(",") === [...NOT_PORTED].sort().join(",") ? "" : ` (Windows has ${pending.join(", ") || "none"})`}`,
 );
+// Jarvis's row is there only on a computer that has him, and then in its place.
+const without = visibleSections().map((s) => s.id);
+check(!without.includes("jarvis") && sectionId("jarvis") === null, "jarvis is neither shown nor opened by id where he is not");
+setJarvisHere(true);
 const shown = visibleSections().map((s) => s.id);
+check(without.join() === shown.filter((id) => id !== "jarvis").join(), "and that is the only row that goes with him");
 for (const s of SETTINGS_SECTIONS) {
   const isPending = PENDING.has(s.id);
   check(

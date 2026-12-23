@@ -8,6 +8,10 @@
 // here is the first one to a client whose audit passed, on the click of the
 // button that says so; and with the switch off not one request leaves.
 //
+// He is not on every computer. Rust says whether he is on this one (`allowed`,
+// from a file next to the settings: jarvis.rs), and where he is not, all of this
+// stays as it is born: off, whatever was saved, and asking nothing.
+//
 // Two windows load it. The island asks, and owns the cards. Settings only
 // writes the switch and the settings, in localStorage, and the island hears of
 // it through `storage` — as hydration does.
@@ -15,11 +19,16 @@
 import { Bridge } from "./bridge";
 import { language, t } from "./i18n";
 import {
+  JARVIS_COLORS, OTHER_KINDS, boardID, boardItems, canBeRead, filledFrom, itemNotice, prunedRead,
+  type JarvisColor, type JarvisItem,
+} from "./jarvisBoard";
+import {
   HOLD_SECONDS, JARVIS_KIND_TITLE, REMIND_SECONDS, STAGE_DONE, STAGE_GRAY,
   asObject, asText, caseNamed, channelOf, clockText, codesOf, covers, dayKey, dayStart, emptyReading, inboxAdding,
-  inboxSettled, isOpenHour, isPaused, jarvisDate, jarvisNews, lastSent, meetingKey, meetingsToCheck, mergedAudit, minuteOf,
-  newJarvisSeen, notice, overdue, pageFor, parseArrivals, parseContacted, parseFaults, parseGraph, parseJarvisSettings,
-  parseMasks, parseMessage, repaired, sendingTo, shortTime, stageOf, summaryDue, tells, termEnd, toAudit, uncontacted, whoIs,
+  isOpenHour, isPaused, jarvisDate, jarvisNews, lastSent, meetingKey, meetingsToCheck, mergedAudit, minuteOf,
+  newJarvisSeen, notice, overdue, pageFor, parseArrivals, parseComments, parseContacted, parseFaults, parseGraph,
+  parseJarvisSettings, parseMasks, parseMessage, parseTracks, repaired, sendingTo, shortTime, stageOf, summaryDue, tells,
+  termEnd, toAudit, uncontacted, whoIs,
   type JarvisKind, type JarvisMessage, type JarvisNotice, type JarvisReading, type JarvisSeen, type JarvisSettings, type JarvisTerm,
   type JarvisVerdict,
 } from "./jarvisRules";
@@ -50,6 +59,8 @@ export type JarvisPhase =
   | { kind: "reading"; text: string }
   | { kind: "draft"; text: string }
   | { kind: "confirm"; action: JarvisMaskAction }
+  /** Writing his comment in the panel, asked once more. */
+  | { kind: "confirmComment" }
   /** The first message: the step it is at, and whether it can be stopped. */
   | { kind: "sending"; step: string; stops: boolean }
   /** One may have reached the client already: whether to send another. */
@@ -65,6 +76,7 @@ const ENABLED_KEY = "jarvisEnabled";
 const SETTINGS_KEY = "jarvisSettings";
 const SEEN_KEY = "jarvisSeen";
 const INBOX_KEY = "jarvisInbox";
+const READ_KEY = "jarvisRead";
 /** His button was put on the island's border once. Taken off, it stays off. */
 const BUTTON_KEY = "jarvisButtonPlaced";
 /** Written by the island for Settings: whether he answers. */
@@ -81,6 +93,8 @@ const READS_APART_MS = 5_000;
 const TRIES_APART_MS = 30_000;
 const QUIET_POLL_MS = 5 * 60_000;
 const MEETINGS_MS = 15 * 60_000;
+/** Listing his comments is a tool, which may take minutes; the list may not. */
+const COMMENTS_MS = 10_000;
 /** How long a card nobody answered stays one hover away. */
 const REACHABLE_MS = 10 * 60_000;
 /** How often he is asked where a message is, and how long he may say nothing. */
@@ -135,6 +149,8 @@ export class JarvisReply {
 }
 
 class JarvisStore {
+  /** He is on this computer. Said once, at boot, by Rust. */
+  allowed = false;
   enabled = false;
   settings: JarvisSettings = parseJarvisSettings(null);
   link: JarvisLink = "off";
@@ -147,9 +163,15 @@ class JarvisStore {
   searchesAlone: boolean | null = null;
   /** The last reading: what the Ato chip and the summaries are made of. */
   reading: JarvisReading = emptyReading();
-  /** Every notice still waiting for him: what his button opens. */
-  inbox: JarvisNotice[] = [];
-  /** The card on screen was opened out of that list, and goes back to it. */
+  /** His panel, in its four colours: what his button opens. */
+  board: JarvisItem[] = [];
+  /** The colour whose list is open, or all four together. */
+  color: JarvisColor | null = null;
+  /** The line of it whose card is on screen. */
+  item: JarvisItem | null = null;
+  /** Where its list is scrolled to on the way back. */
+  lastOpened: string | null = null;
+  /** The card on screen was opened out of the panel, and goes back to it. */
   fromInbox = false;
 
   /** Set by main.ts: a card is ready for the island. */
@@ -159,6 +181,10 @@ class JarvisStore {
   /** Set by main.ts: whether something else has the island. */
   taken: () => boolean = () => false;
 
+  /** The notices with no tab in his panel: they wait at the end of To Do. */
+  private inbox: JarvisNotice[] = [];
+  /** What he marked as read here. Jarvis is not told: his own list is his. */
+  private marked: ReadonlySet<string> = new Set();
   private queue: JarvisNotice[] = [];
   /** The morning's or the evening's summary, until the island is free for it. */
   private nextDay: JarvisDay | null = null;
@@ -229,6 +255,13 @@ class JarvisStore {
   private setInbox(list: JarvisNotice[]) {
     this.inbox = list;
     this.write(INBOX_KEY, list);
+    this.rebuild();
+  }
+
+  private setMarked(ids: ReadonlySet<string>) {
+    this.marked = ids;
+    this.write(READ_KEY, [...ids]);
+    this.rebuild();
   }
 
   private setLink(link: JarvisLink) {
@@ -252,8 +285,13 @@ class JarvisStore {
   private readInbox(): JarvisNotice[] {
     const list = this.read(INBOX_KEY);
     if (!Array.isArray(list)) return [];
-    return list.filter((n): n is JarvisNotice => typeof n?.id === "string" && typeof n?.kind === "string")
+    return list.filter((n): n is JarvisNotice => typeof n?.id === "string" && OTHER_KINDS.has(n.kind))
       .map((n) => notice(n.id, n.kind, n));
+  }
+
+  private readMarked(): Set<string> {
+    const list = this.read(READ_KEY);
+    return new Set(Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : []);
   }
 
   // ── What the island asks ────────────────────────────────────────────────────
@@ -269,14 +307,31 @@ class JarvisStore {
   get holdsIsland(): boolean { return this.hasCard && (this.pinned || this.busy); }
   get holdSeconds(): number { return HOLD_SECONDS[this.settings.hold] ?? 15; }
 
+  items(c: JarvisColor): JarvisItem[] { return this.board.filter((i) => i.color === c); }
+
+  /** The colours with something waiting: the dots under him in the tab. */
+  get waiting(): JarvisColor[] { return JARVIS_COLORS.filter((c) => this.board.some((i) => i.color === c)); }
+
+  /** Another list only when it says something else, so who draws it can tell. */
+  private rebuild() {
+    const next = boardItems(this.reading,
+      { inbox: this.inbox, read: this.marked, settings: this.settings, me: this.me, now: Date.now() });
+    if (JSON.stringify(next) !== JSON.stringify(this.board)) this.board = next;
+  }
+
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
+  /** On, on a computer that has him, until somebody switches him off. */
+  private get switchedOn(): boolean { return this.allowed && this.read(ENABLED_KEY) !== false; }
+
   /** Once, at boot. The settings window asks nothing on its own. */
-  load(role: "island" | "settings" = "island") {
+  load(role: "island" | "settings", allowed: boolean) {
     if (this.loaded || this.previewing) return;
     this.loaded = true;
+    this.allowed = allowed;
+    if (!allowed) return;
     this.island = role === "island";
-    this.enabled = this.read(ENABLED_KEY) === true;
+    this.enabled = this.switchedOn;
     this.settings = parseJarvisSettings(this.read(SETTINGS_KEY));
     window.addEventListener("storage", (e) => this.onStorage(e.key));
     if (!this.island) return this.readShared();
@@ -286,6 +341,8 @@ class JarvisStore {
     this.seen = this.readSeen();
     if (this.enabled) {
       this.inbox = this.readInbox();
+      this.marked = this.readMarked();
+      this.rebuild();
       this.placeButton();
     }
     void Bridge.jarvisAddress().then((address) => { if (address) this.base = address; });
@@ -303,9 +360,12 @@ class JarvisStore {
   }
 
   private onStorage(key: string | null) {
-    if (this.previewing) return;
-    if (key === null || key === SETTINGS_KEY) this.settings = parseJarvisSettings(this.read(SETTINGS_KEY));
-    if (key === null || key === ENABLED_KEY) this.apply(this.read(ENABLED_KEY) === true);
+    if (this.previewing || !this.allowed) return;
+    if (key === null || key === SETTINGS_KEY) {
+      this.settings = parseJarvisSettings(this.read(SETTINGS_KEY));
+      this.rebuild();
+    }
+    if (key === null || key === ENABLED_KEY) this.apply(this.switchedOn);
     if (this.island) {
       const search = this.read(SEARCH_KEY);
       if (key === SEARCH_KEY && typeof search === "boolean") this.searchesAlone = search;
@@ -327,7 +387,7 @@ class JarvisStore {
   }
 
   setEnabled(on: boolean) {
-    if (on === this.enabled) return;
+    if (!this.allowed || on === this.enabled) return;
     this.write(ENABLED_KEY, on);
     this.apply(on);
     this.emit();
@@ -350,10 +410,12 @@ class JarvisStore {
       this.listening += 1;
       this.mark = null;
       this.queue = [];
-      this.setInbox([]);
       this.nextDay = null;
       this.setLink("off");
       this.reading = emptyReading();
+      this.setInbox([]);
+      this.setMarked(new Set());
+      this.color = null;
       this.setSearch(null);
       this.clear();
       // The ring, the tab and the card he may have been on.
@@ -367,6 +429,7 @@ class JarvisStore {
     if (JSON.stringify(next) === JSON.stringify(this.settings)) return;
     this.settings = next;
     this.write(SETTINGS_KEY, next);
+    this.rebuild();
     this.emit();
   }
 
@@ -385,7 +448,29 @@ class JarvisStore {
    */
   openByHand() {
     if (this.awaits && (this.phase.kind !== "offer" || this.day?.asked === false)) return;
+    this.lastOpened = null;
+    this.color = null;
+    this.rebuild();
     this.browse();
+  }
+
+  show(c: JarvisColor | null) {
+    this.lastOpened = null;
+    this.color = c;
+    this.emit();
+  }
+
+  /** One step back inside his panel. False on its first page: nothing here is
+   *  left to go back to. */
+  stepBack(): boolean {
+    if (this.busy) return false;
+    if (this.fromInbox) {
+      const { kind } = this.phase;
+      if (kind === "reading" || kind === "confirm" || kind === "confirmComment") this.back();
+      else this.browse();
+    } else if (!this.hasCard && this.color !== null) this.show(null);
+    else return false;
+    return true;
   }
 
   /** Back to the list, from a notice or the summary opened out of it. Not in
@@ -413,6 +498,15 @@ class JarvisStore {
     this.emit();
   }
 
+  /** A line of the panel: its own card, with what can be done about it. */
+  openItem(i: JarvisItem) {
+    this.open(itemNotice(i));
+    this.lastOpened = i.id;
+    if (i.source.kind === "notice") return;
+    this.item = i;
+    this.emit();
+  }
+
   /** The day as it is now, made of what was already read. */
   openSummary() {
     this.clear();
@@ -423,8 +517,18 @@ class JarvisStore {
   }
 
   /** Off the list. Nothing changes in Jarvis. */
-  dismiss(n: JarvisNotice) { this.forget((x) => x.id === n.id); }
-  dismissAll() { this.forget(() => true); }
+  dismissItem(i: JarvisItem) { this.markRead([i]); }
+  markAllRead(c: JarvisColor) { this.markRead(this.items(c)); }
+
+  private markRead(items: JarvisItem[]) {
+    const gone = new Set(items.filter(canBeRead).map((i) => i.id)), listed = new Set(this.inbox.map((n) => n.id));
+    // His own list says when the others end; the rest only this mark hides.
+    this.setMarked(new Set([...this.marked, ...[...gone].filter((id) => !listed.has(id))]));
+    for (const id of gone) this.answered.add(id);
+    this.forget((n) => gone.has(n.id));
+  }
+
+  private dismiss(n: JarvisNotice) { this.forget((x) => x.id === n.id); }
 
   private forget(gone: (n: JarvisNotice) => boolean) {
     for (const n of this.inbox) if (gone(n)) this.answered.add(n.id);
@@ -443,6 +547,7 @@ class JarvisStore {
 
   /** One of the questions, parsed; null when he did not answer it. */
   private async get(path: string): Promise<unknown> {
+    if (!this.allowed) return null;
     try {
       return JSON.parse(await Bridge.jarvisGet(path));
     } catch {
@@ -451,6 +556,7 @@ class JarvisStore {
   }
 
   private async post(path: string, body: Record<string, unknown>): Promise<string | null> {
+    if (!this.allowed) return null;
     try {
       return await Bridge.jarvisPost(path, body);
     } catch {
@@ -491,14 +597,18 @@ class JarvisStore {
     try {
       // Before the answers: what changes while they come is heard after.
       mark = await this.pulse();
-      const [map, fresh, faults, masks, contacted] = await Promise.all(
-        ["/api/graph", "/api/novos", "/api/erros", "/api/mascaras", "/api/acompanhamentos"].map((p) => this.get(p)));
+      const [map, fresh, faults, masks, contacted, tracks, comments] = await Promise.all([
+        ...["/api/graph", "/api/novos", "/api/erros", "/api/mascaras", "/api/acompanhamentos", "/api/rastreio"]
+          .map((p) => this.get(p)),
+        this.listComments()]);
       const graph = map === null ? null : parseGraph(map);
       await this.heard(graph && {
         ...graph,
         arrivals: fresh === null ? null : parseArrivals(fresh, graph.cases),
         faults: faults === null ? null : parseFaults(faults),
         masks: masks === null ? null : parseMasks(masks),
+        comments: comments === null ? null : parseComments(comments),
+        tracks: tracks === null ? null : parseTracks(tracks),
         contacted: contacted === null ? null : parseContacted(contacted),
       });
     } finally {
@@ -510,6 +620,12 @@ class JarvisStore {
       void this.listen();
       this.emit();
     }
+  }
+
+  /** He lists these through a tool, and only lists: nothing is written. */
+  private async listComments(): Promise<unknown> {
+    const late = new Promise<null>((done) => { window.setTimeout(() => done(null), COMMENTS_MS); });
+    return parse(await Promise.race([this.post("/api/tool", { name: "comentarios_pendentes", acao: "listar" }), late]));
   }
 
   /**
@@ -538,7 +654,7 @@ class JarvisStore {
     if (this.me === "" || this.searchesAlone === null) await this.askSettings();
     if (!this.enabled) return;
     this.setLink("up");
-    this.reading = next;
+    this.reading = filledFrom(next, this.reading);
     const now = Date.now();
     const news = jarvisNews(next, this.seen, this.settings, this.me, now);
     const today = dayKey(now);
@@ -550,10 +666,11 @@ class JarvisStore {
       !(n.kind === "audit" && now - (this.auditedHere.get(n.caseID) ?? 0) < 600_000)
       && !(n.kind === "task" && now - (this.ranHere.get(jobOf(n.about, n.code)) ?? 0) < 60_000);
     const cards = news.cards.filter(isNew);
-    const settled = inboxSettled(this.inbox, next.masks).map((n) => repaired(n, next));
-    this.setInbox(inboxAdding([...cards, ...news.quiet.filter(isNew)], settled, now));
+    this.keep([...cards, ...news.quiet.filter(isNew)], now, this.inbox.map((n) => repaired(n, next)));
+    this.setMarked(prunedRead(this.marked, next, now));
     this.queue = this.queue.map((n) => repaired(n, next));
-    this.queue.push(...cards.filter((n) => this.current?.id !== n.id && !this.queue.some((q) => q.id === n.id)));
+    this.queue.push(...cards.filter((n) =>
+      !this.marked.has(boardID(n)) && this.current?.id !== n.id && !this.queue.some((q) => q.id === n.id)));
     this.refreshCurrent();
     this.showNext();
     // The calendar takes a second or more for each meeting, and no card waits
@@ -586,6 +703,11 @@ class JarvisStore {
     }
     this.saveSeen();
     if (this.nextDay) this.showNext();
+  }
+
+  /** What his panel has a tab for is already there; the rest waits in the list. */
+  private keep(list: JarvisNotice[], now: number, known: readonly JarvisNotice[] = this.inbox) {
+    this.setInbox(inboxAdding(list.filter((n) => OTHER_KINDS.has(n.kind)), known, now));
   }
 
   /** Whose machine it is, and Jarvis's own switch. */
@@ -651,7 +773,7 @@ class JarvisStore {
         minutesURL: `https://docs.google.com/document/d/${id}`,
         recordingURL: recording,
       }), this.reading);
-      this.setInbox(inboxAdding([n], this.inbox, now));
+      this.keep([n], now);
       if (isOpenHour(s, now) && !isPaused(s, now)) {
         this.queue.push(n);
         this.showNext();
@@ -750,6 +872,7 @@ class JarvisStore {
     this.work += 1;
     this.current = null;
     this.day = null;
+    this.item = null;
     this.mask = null;
     this.phase = OFFER;
     this.pinned = false;
@@ -890,7 +1013,7 @@ class JarvisStore {
     if (n.caseID !== "") this.auditedHere.set(n.caseID, now);
     this.dismiss(n);
     this.answered.add(n.id);
-    if (this.enabled) this.setInbox(inboxAdding([next], this.inbox, now));
+    if (this.enabled) this.keep([next], now);
     if (!isOpen) return this.emit();
     this.current = next;
     this.settle(OFFER);
@@ -931,12 +1054,16 @@ class JarvisStore {
   }
 
   copyDraft() {
-    if (this.phase.kind !== "draft") return;
+    if (this.phase.kind === "draft") this.copy(this.phase.text, () => this.resolve());
+  }
+
+  copy(text: string, then: () => void = () => {}) {
     const ticket = this.work;
-    void Bridge.copyMessageText(this.phase.text).then(() => {
+    void Bridge.copyMessageText(text).then(() => {
       if (this.work !== ticket) return;
       this.copied = true;
-      this.resolve();
+      then();
+      this.emit();
     }).catch(() => {});
   }
 
@@ -1142,9 +1269,41 @@ class JarvisStore {
       return false;
     }
     this.mask = null;
-    this.resolve();
+    this.settled();
     if (tellsSuccess) this.say(reply.says || t("Done."), true);
     return true;
+  }
+
+  /** Dealt with in Jarvis: off the panel now, and he is asked again for the rest. */
+  private settled() {
+    if (this.current) this.setMarked(new Set([...this.marked, boardID(this.current)]));
+    this.resolve();
+    this.arm(2);
+  }
+
+  /** The follow-up of a client on Standby. Jarvis says himself when he cannot:
+   *  it is prepared there, and sent from there. */
+  followUp() {
+    const n = this.current;
+    if (n) this.runSimple("preparar_follow_pendencia", { cliente: n.code }, t("Preparing the follow-up"));
+  }
+
+  askComment() {
+    this.pinned = true;
+    this.phase = { kind: "confirmComment" };
+    this.emit();
+  }
+
+  async confirmComment() {
+    const source = this.item?.source;
+    if (this.phase.kind !== "confirmComment" || source?.kind !== "comment") return;
+    const ticket = this.startWork(t("Trying again"));
+    const reply = await this.tool("comentarios_pendentes", { acao: "tentar", id: source.of.id });
+    if (this.work !== ticket) return;
+    if (!reply) return this.noAnswer();
+    const went = asObject(reply.card.tentativa).ok === true;
+    if (went) this.settled();
+    this.say(reply.says || (went ? t("Done.") : t("Jarvis could not do this.")), went);
   }
 
   restoreSession() { this.runSimple("restaurar_sessoes", {}, t("Restoring the session")); }
@@ -1304,12 +1463,20 @@ class JarvisStore {
     this.bringBack();
   }
 
-  /** The list itself, or nothing in it, or Jarvis away. */
-  previewList(list: JarvisNotice[], down = false) {
+  /** The panel itself, one of its colours, or a line of it opened. */
+  previewBoard(
+    r: JarvisReading, list: JarvisNotice[] = [],
+    { color = null, opening, down = false }: { color?: JarvisColor | null; opening?: string; down?: boolean } = {},
+  ) {
     if (!this.previewing) return;
-    this.inbox = list;
+    this.reading = r;
     this.link = down ? "down" : "up";
+    this.setInbox(list);
+    this.color = color;
     this.browse();
+    const line = opening && this.board.find((i) => i.id.startsWith(opening));
+    if (line) this.openItem(line);
+    this.onDue?.();
   }
 }
 

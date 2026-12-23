@@ -9,7 +9,7 @@ process.env.TZ = "America/Sao_Paulo";
 import { readFileSync } from "node:fs";
 import {
   JARVIS_KINDS, JARVIS_KIND_TITLE, JARVIS_STAGES, READ_ONLY_TOOLS, INBOX_MOST, HOLD_SECONDS, REMIND_SECONDS,
-  clockMinutes, defaultJarvisSettings, emptyReading, inboxAdding, inboxSettled, jarvisDate, jarvisNews, dayKey,
+  clockMinutes, defaultJarvisSettings, emptyReading, inboxAdding, jarvisDate, jarvisNews, dayKey,
   maskNoticeID, meetingKey, meetingsToCheck, newJarvisSeen, notice, parseArrivals, parseContacted, parseGraph, parseJarvisSettings,
   parseMasks, shortTime, stageOf, summaryDue, tabIn, termEnd,
   UNPRESSED, auditNotice, brandRecord, channelOf, codesOf, lastSent, mergedAudit, pageFor, parseFaults, parseMessage,
@@ -31,7 +31,7 @@ const one = (id: string, o: { stage?: string; owners?: string[]; returns?: numbe
   id, name: `Academia ${id}`, stage: o.stage ?? "Aguardando contato", hex: "#5ACBE2", codes: [`XX${id}`],
   system: "Facil Fit", code: `XX${id}`, profile: null, toletus: `https://t.invalid/${id}`, toletusCode: `TT${id}`,
   owners: o.owners ?? ["Ana Souza"], audit: null as JarvisAudit | null, returnsAt: o.returns ?? null,
-  tracking: o.tracking ?? null, trackingStuck: false, nodes: [], records: [],
+  tracking: o.tracking ?? null, trackingStuck: false, nodes: [], standbySince: null, standbyID: "", records: [],
 });
 const reading = (o: Partial<JarvisReading>): JarvisReading => ({ ...emptyReading(), ...o });
 const all = (r: JarvisReading, seen: JarvisSeen, s = defaultJarvisSettings(), now = at(15)): JarvisNews =>
@@ -247,11 +247,7 @@ console.log("Jarvis rules (TypeScript) — the list");
   check("today's Standby takes yesterday's place", inboxAdding([item("standby", "2026-12-22", "")], [item("standby", "2026-12-21", "")], at(9)).length, 1);
   check("a notice with no client replaces nobody's", inboxAdding([item("stage", "e", "")], [item("stage", "f", "")], at(9)).length, 2);
   check("it does not grow for ever", inboxAdding(Array.from({ length: 80 }, (_, i) => item("stage", `${i}`, `${i}`)), list, at(9)).length, INBOX_MOST);
-  const draft: JarvisMask = { client: "XX1", at: at(9) }, other: JarvisMask = { client: "XX1", at: at(12) };
-  const waiting = { ...item("mask", "x"), id: maskNoticeID(draft) };
-  check("a mask still in Jarvis stays", inboxSettled([waiting, ...list], [draft]).length, 4);
-  check("one settled there leaves, and only it", [ids(inboxSettled([waiting, ...list], [])), ids(inboxSettled([waiting], [other]))], [ids(list), []]);
-  check("Jarvis not saying settles nothing", inboxSettled([waiting], null).length, 1);
+  const draft: JarvisMask = { client: "XX1", at: at(9) };
   check("the notice of a mask is found by its draft",
         ids(news(reading({ cases: [one("1")], masks: [draft] }), { ...seenToday(), masksStarted: true })), [maskNoticeID(draft)]);
 

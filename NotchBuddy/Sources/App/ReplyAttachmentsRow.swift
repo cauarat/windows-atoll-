@@ -156,6 +156,8 @@ struct ReplyAttachmentChip: View {
 /// a file is actually attached.
 struct AttachButton: View {
     @ObservedObject var state: AppState
+    /// On a message card: a round 28 to click, lit under the pointer.
+    var round = false
     @State private var hovering = false
 
     var body: some View {
@@ -163,9 +165,26 @@ struct AttachButton: View {
             Image(systemName: "paperclip")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(Color(hex: hovering ? "#F5F6F8" : "#8E939C"))
+                .roundHitArea(round, lit: hovering)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help("Attach files")
+        .accessibilityLabel("Attach files")
+    }
+}
+
+extension View {
+    /// The clip, the microphone and the cross in a message card's reply bar:
+    /// the same small icons, with a round 28 to click instead of the glyph.
+    @ViewBuilder
+    func roundHitArea(_ on: Bool, lit: Bool) -> some View {
+        if on {
+            frame(width: 28, height: 28)
+                .background(Circle().fill(Color.white.opacity(lit ? 0.1 : 0)))
+                .contentShape(Circle())
+        } else {
+            self
+        }
     }
 }

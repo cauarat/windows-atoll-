@@ -381,7 +381,7 @@ fn route_new_window(label: &str, url: &Url, app_origin: bool) -> Route {
 /// The parsed address alone is not enough. A `mailto:` or `tel:` address has
 /// an opaque path, and the URL parser leaves quotes and spaces in it, so
 /// `tel:x" "C:\…` would come out of `Url::parse` unchanged.
-fn for_the_system(url: &Url) -> String {
+pub(crate) fn for_the_system(url: &Url) -> String {
     const KEPT: &[u8] = b";/?:@&=+$,!'()*-._~#[]";
     let raw = url.as_str().as_bytes();
     let mut out = String::with_capacity(raw.len());
@@ -1253,7 +1253,7 @@ pub fn bring_up(win: &tauri::WebviewWindow) {
 /// `NOTCHY_SMOKE_VIEW=webchat` (or `site`, or `whatsapp`) in a debug build:
 /// once the island is up and its greeting is over, it is asked to open that
 /// view, as if its control had been pressed — for the CI run that screenshots
-/// a real runner.
+/// a real runner. `voice` has a voice message arrive instead.
 #[cfg(debug_assertions)]
 pub fn smoke(app: &AppHandle) {
     let Some(view) = std::env::var("NOTCHY_SMOKE_VIEW")
@@ -1279,6 +1279,10 @@ pub fn smoke(app: &AppHandle) {
         // loads its page.
         if view == "whatsapp" {
             crate::whatsapp::show_login(&app);
+            return;
+        }
+        if view == "voice" {
+            crate::ato::smoke_voice(&app);
             return;
         }
         let _ = app.emit_to(island::WINDOW_LABEL, "smoke-open-view", view);
@@ -2214,10 +2218,11 @@ mod tests {
     /// every webview inside it, and the island's window holds the pages — and
     /// never theirs, and it opens nothing to a remote URL.
     ///
-    /// One pattern is allowed, because its webviews are numbered as they are
-    /// built: the island's resting copies (replicas.rs), `replica-*`. Only a
-    /// prefix and a star, the copies' own prefix, which no page's label starts
-    /// with — so it can never match one.
+    /// Two patterns are allowed, because their webviews are numbered as they are
+    /// built: the island's resting copies (replicas.rs), `replica-*`, and the
+    /// window beside it (aside.rs), `aside-*`. Only a prefix and a star, each
+    /// their own, which no page's label starts with — so neither can ever match
+    /// one.
     #[test]
     fn no_capability_reaches_the_pages() {
         let capability: serde_json::Value =
@@ -2234,7 +2239,8 @@ mod tests {
         let pages: Vec<&str> = LABELS.iter().copied().chain(["whatsapp"]).collect();
         for label in webviews {
             if let Some(prefix) = label.strip_suffix('*') {
-                assert_eq!(prefix, crate::replicas::PREFIX, "a pattern could match a page: {label}");
+                assert!([crate::replicas::PREFIX, crate::aside::PREFIX].contains(&prefix),
+                    "a pattern could match a page: {label}");
                 for page in &pages {
                     assert!(!page.starts_with(prefix), "{label} would match the page {page}");
                 }

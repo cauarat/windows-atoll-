@@ -4,6 +4,7 @@ mod agenda;
 mod agenda_proto;
 mod anchor;
 mod app_ring;
+mod aside;
 mod claude;
 mod clipboard;
 mod compose;
@@ -35,9 +36,11 @@ mod shortcut;
 mod tab;
 mod tray;
 mod update;
+mod voice_text;
 mod volume;
 mod web;
 mod whatsapp;
+mod whats_new;
 
 use std::process::Command;
 use std::sync::atomic::Ordering;
@@ -433,6 +436,11 @@ pub struct BootInfo {
     /// time. The welcome's page starts from it; the island, booting under a
     /// first-run welcome, holds its greeting until "onboarding-finished".
     welcome: Option<String>,
+    /// What this version brought that can be shown — whats_new.rs. Empty, and
+    /// neither Settings nor the tray offers it.
+    news: Vec<String>,
+    /// Whether Jarvis is on this computer at all — jarvis.rs `allowed`.
+    jarvis: bool,
 }
 
 #[tauri::command]
@@ -451,6 +459,8 @@ fn boot(app: AppHandle, shared: State<Shared>) -> BootInfo {
         recovered: shared.recovered,
         account_name: platform::account_name(),
         welcome: shared.welcome.lock().unwrap().step.clone(),
+        news: whats_new::stories(),
+        jarvis: jarvis::allowed(),
     }
 }
 
@@ -663,13 +673,18 @@ fn clipboard_memory(shared: State<Shared>) -> Vec<clipboard::MemoryPhrase> {
 }
 
 #[tauri::command]
-fn clipboard_add_phrase(shared: State<Shared>, text: String) -> bool {
-    shared.clipboard.add_phrase(&text)
+fn clipboard_add_phrase(shared: State<Shared>, text: String, nickname: String) -> bool {
+    shared.clipboard.add_phrase(&text, &nickname)
 }
 
 #[tauri::command]
-fn clipboard_edit_phrase(shared: State<Shared>, id: String, text: String) -> bool {
-    shared.clipboard.edit_phrase(&id, &text)
+fn clipboard_edit_phrase(shared: State<Shared>, id: String, text: String, nickname: String) -> bool {
+    shared.clipboard.edit_phrase(&id, &text, &nickname)
+}
+
+#[tauri::command]
+fn clipboard_move_phrase(shared: State<Shared>, id: String, to: usize) -> bool {
+    shared.clipboard.move_phrase(&id, to)
 }
 
 #[tauri::command]
@@ -755,6 +770,33 @@ fn end_island_drag(app: AppHandle, x: Option<f64>, y: Option<f64>) -> Option<isl
     island::end_carry(&app, x.zip(y))
 }
 
+/// Escape with the island in the hand: back to where it was picked up. The poll
+/// hears the key on Windows; a page that has the keyboard says so itself.
+#[tauri::command]
+fn cancel_island_drag(app: AppHandle) -> Option<island::Dropped> {
+    island::cancel_carry(&app)
+}
+
+/// Alt, with the island in the hand: split in two, or joined again. `position`
+/// is where the half that stayed rests, for the walkthrough, which stores none.
+#[tauri::command]
+fn split_island_drag(app: AppHandle, split: bool, position: Option<String>) {
+    island::split_carry(&app, split, position);
+}
+
+/// The walkthrough begins, or goes on after the person moved the island: the
+/// window is a surface over the whole display until `settle_island_drag`.
+#[tauri::command]
+fn stage_island(app: AppHandle, alone: bool) -> Option<island::CarryStart> {
+    island::begin_stage(&app, alone)
+}
+
+/// The walkthrough's surface over another display.
+#[tauri::command]
+fn stage_island_on(app: AppHandle, key: String) -> Option<ScreenInfo> {
+    island::stage_onto(&app, &key)
+}
+
 /// The landing's glide is over: the window is the island's again, collapsed or
 /// not as the page now wants it.
 #[tauri::command]
@@ -773,6 +815,38 @@ fn replica_boot(shared: State<Shared>, webview: Webview) -> Option<replicas::Boo
     replicas::boot(webview.label(), settings)
 }
 
+/// The window beside the island (aside.rs): the walkthrough's words, or the
+/// map of the displays. From the island's page.
+#[tauri::command]
+fn aside_show(app: AppHandle, webview: Webview, kind: String, spot: aside::Place, state: serde_json::Value) {
+    if webview.label() == island::WINDOW_LABEL {
+        aside::show(&app, kind, spot, state);
+    }
+}
+
+#[tauri::command]
+fn aside_hide(app: AppHandle, webview: Webview, kind: String) {
+    if webview.label() == island::WINDOW_LABEL {
+        aside::hide(&app, &kind);
+    }
+}
+
+/// …and from its own page: what to draw, that it is drawn, what was pressed.
+#[tauri::command]
+fn aside_boot(webview: Webview) -> Option<aside::Shown> {
+    aside::boot(webview.label())
+}
+
+#[tauri::command]
+fn aside_drawn(app: AppHandle, webview: Webview) {
+    aside::drawn(&app, webview.label());
+}
+
+#[tauri::command]
+fn aside_press(app: AppHandle, webview: Webview, kind: String, name: String) {
+    aside::press(&app, webview.label(), &kind, &name);
+}
+
 /// Whether a resting copy has anything on screen: its window is shown once it
 /// has been placed, and hidden while the island it copies has folded into its
 /// edge and left nothing to see.
@@ -785,6 +859,13 @@ fn replica_shown(app: AppHandle, webview: Webview, shown: bool) {
 #[tauri::command]
 fn claim_display(app: AppHandle, webview: Webview) {
     replicas::claim(&app, webview.label());
+}
+
+/// A right click on a resting copy, at a point of its display in that display's
+/// logical px.
+#[tauri::command]
+fn replica_menu(app: AppHandle, webview: Webview, x: f64, y: f64) {
+    replicas::menu(&app, webview.label(), x, y);
 }
 
 /// The island, as its resting copies draw it — from the island's page, which
@@ -816,6 +897,12 @@ fn abandon_island_drag(app: AppHandle) {
             .is_some_and(|s| s.gate.collapsed.load(Ordering::Relaxed));
         island::settle_carry(&app, collapsed);
     }
+}
+
+/// Settings' "See what's new in this version" — the tray's item does the same.
+#[tauri::command]
+fn whats_new_show(app: AppHandle) {
+    whats_new::show(&app);
 }
 
 #[tauri::command]
@@ -860,6 +947,49 @@ fn open_message_service(source: String) {
             platform::open_url(&url);
         }
     }
+}
+
+/// Open the conversation a message belongs to: a click on the name at the head
+/// of its card. `MessageConversation.open` on the Mac.
+///
+/// A link is one post's address, which the service puts in the message, so it
+/// goes to the system only as a web address and escaped for a command line.
+/// WhatsApp gives a conversation no address: it is found in the page Notchy is
+/// linked with.
+#[tauri::command]
+fn open_conversation(
+    app: AppHandle,
+    source: String,
+    link: Option<String>,
+    conversation_id: Option<String>,
+    message_id: String,
+) {
+    if source == messages::WHATSAPP {
+        if let Some(chat) = conversation_id {
+            whatsapp::show_conversation(&app, &chat, message_proto::whatsapp_key(&message_id));
+        }
+        return;
+    }
+    let Some(url) = link
+        .and_then(|link| tauri::Url::parse(&link).ok())
+        .filter(web::safe_web_url)
+    else {
+        return;
+    };
+    let address = web::for_the_system(&url);
+    if source == messages::MATTERMOST {
+        let target = settings::load().mattermost_open_target;
+        let path = std::path::Path::new(&target);
+        if path.is_absolute() && path.exists() {
+            let name = path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            if let Some(address) = message_proto::mattermost_address_for(&name, &address) {
+                if platform::open_application_with(path, &address) {
+                    return;
+                }
+            }
+        }
+    }
+    platform::open_url(&address);
 }
 
 /// Launch an application the user picked in Settings, for the pill whose
@@ -1053,6 +1183,32 @@ async fn ato_voice_note(storage_file_id: String) -> Result<tauri::ipc::Response,
     ato::voice_note_bytes(storage_file_id).await.map(tauri::ipc::Response::new)
 }
 
+/// A received Mattermost voice message's audio, as raw bytes the card makes a
+/// blob of and plays — the twin of `ato_voice_note`.
+#[tauri::command]
+async fn mattermost_voice_note(file_id: String) -> Result<tauri::ipc::Response, String> {
+    mattermost::voice_note_bytes(file_id).await.map(tauri::ipc::Response::new)
+}
+
+/// What a voice message says, written down on this machine: the audio comes in
+/// as raw PCM (voice_text.rs) and never goes anywhere else.
+#[tauri::command]
+async fn write_down_voice(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<voice_text::Heard, String> {
+    let audio = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
+        // The road Tauri falls back to when the webview refuses the first one
+        // carries the same bytes as a list of numbers.
+        tauri::ipc::InvokeBody::Json(list) => {
+            serde_json::from_value(list.clone()).map_err(|_| "No audio".to_string())?
+        }
+    };
+    let language = request.headers().get("x-language").and_then(|v| v.to_str().ok()).unwrap_or("");
+    Ok(voice_text::write_down(app.path().resource_dir().ok(), audio, language).await)
+}
+
 /// When you last read each of these Ato conversations in the console, for the
 /// island to clear what has since been read there.
 #[tauri::command]
@@ -1090,10 +1246,12 @@ async fn copy_message_photo(file_id: String, name: String, mime_type: String, re
     message_copy::copy_photo(file_id, name, mime_type, remote_url).await
 }
 
-/// Copy on a message card, for an Ato voice message: the audio, as a file.
+/// Copy on a message card, for a voice message: the audio, as a file.
+/// `source` is "ato" or "mattermost"; absent means Ato, as it always did.
 #[tauri::command]
-async fn copy_message_voice(storage_file_id: String, file_name: String) -> Result<(), String> {
-    message_copy::copy_voice(storage_file_id, file_name).await
+async fn copy_message_voice(storage_file_id: String, file_name: String, source: Option<String>)
+    -> Result<(), String> {
+    message_copy::copy_voice(source.unwrap_or_else(|| "ato".to_string()), storage_file_id, file_name).await
 }
 
 /// Copy on a message card, for files the card does not draw — or a post's
@@ -1725,6 +1883,7 @@ pub fn run() {
             clipboard_memory,
             clipboard_add_phrase,
             clipboard_edit_phrase,
+            clipboard_move_phrase,
             clipboard_remove_phrase,
             clipboard_copy_phrase,
             media::media_command,
@@ -1737,15 +1896,27 @@ pub fn run() {
             monitors::displays,
             start_island_drag,
             end_island_drag,
+            cancel_island_drag,
+            split_island_drag,
+            stage_island,
+            stage_island_on,
             settle_island_drag,
             abandon_island_drag,
+            whats_new_show,
+            aside_show,
+            aside_hide,
+            aside_boot,
+            aside_drawn,
+            aside_press,
             replica_boot,
             replica_shown,
             claim_display,
+            replica_menu,
             resting_state,
             move_island_to,
             open_url,
             open_message_service,
+            open_conversation,
             open_application,
             open_in_vscode,
             quit_app,
@@ -1784,6 +1955,8 @@ pub fn run() {
             compose_send,
             compose_avatar,
             ato_voice_note,
+            mattermost_voice_note,
+            write_down_voice,
             ato_read_states,
             mattermost_photo,
             mattermost_open_photo,

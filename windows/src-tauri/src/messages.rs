@@ -164,6 +164,11 @@ pub fn emit_status(app: &AppHandle, source: &'static str, state: &'static str, d
     let status = ConnectionStatus { source, state, detail };
     let _ = app.emit_to(WINDOW_LABEL, "message-status", status.clone());
     let _ = app.emit_to(SETTINGS_LABEL, "message-status", status);
+    // An account that can bring a voice message is an account that will, so
+    // what writes it down is fetched before the first one is waiting on it.
+    if state == "connected" && matches!(source, ATO | MATTERMOST) {
+        tauri::async_runtime::spawn(crate::voice_text::prepare(app.path().resource_dir().ok()));
+    }
 }
 
 /// True when the user has this source's pill switched on.

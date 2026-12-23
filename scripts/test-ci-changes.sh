@@ -73,6 +73,7 @@ expect LICENSE
 expect .github/ISSUE_TEMPLATE/bug_report.md
 expect .github/workflows/macos-release.yml          # release only: actionlint, then a dry run
 expect .github/workflows/linux-build.yml            mac_tests tauri
+expect .github/actions/voice/action.yml            mac_tests tauri
 expect .github/workflows/android-build.yml          android mac_tests
 expect .github/workflows/ios-build.yml              iphone mac_tests
 expect .github/workflows/ci.yml                     android iphone mac mac_tests tauri

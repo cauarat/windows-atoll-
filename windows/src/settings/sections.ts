@@ -47,7 +47,16 @@ export function setRingAvailable(available: boolean): void {
   ringAvailable = available;
 }
 
-const pending = (id: string): boolean => PENDING.has(id) || (id === "radial" && !ringAvailable);
+/** Whether Jarvis is on this computer (jarvis.rs). Until Rust says so, he is not. */
+let jarvisHere = false;
+
+/** What Rust answered. Before the sidebar is drawn. */
+export function setJarvisHere(here: boolean): void {
+  jarvisHere = here;
+}
+
+const pending = (id: string): boolean =>
+  PENDING.has(id) || (id === "radial" && !ringAvailable) || (id === "jarvis" && !jarvisHere);
 
 /** Where Settings opens when nothing else is asked for. */
 export const DEFAULT_SECTION = "general";

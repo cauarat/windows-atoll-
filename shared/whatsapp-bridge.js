@@ -18,6 +18,8 @@
  *    clicked or focused, and WhatsApp's idea of what was read is untouched.
  *  - Replies. `__notchy.send(...)` opens the conversation, types the text and
  *    sends it, then attaches each file and sends that.
+ *  - Shows one conversation. `__notchy.open(...)` opens it and leaves it open,
+ *    for the window the app has just put the page in.
  *
  * WhatsApp changes its markup without notice. Every selector is in SELECTORS,
  * each with alternatives, so a break is a one-line fix here and nowhere else.
@@ -138,6 +140,8 @@
   // not send read receipts for whatever chat happens to be open.
   // ---------------------------------------------------------------------------
   let shown = false;
+  // A conversation the app opened for somebody to look at, still open.
+  let opened = false;
 
   function defineGetter(target, name, getter) {
     try {
@@ -158,6 +162,12 @@
     const next = !!value;
     if (next === shown) return;
     shown = next;
+    // The window is gone. A chat left open behind it is one WhatsApp takes for
+    // being read.
+    if (!next && opened) {
+      opened = false;
+      closeChat();
+    }
     document.dispatchEvent(new Event("visibilitychange"));
     window.dispatchEvent(new Event(next ? "focus" : "blur"));
   }
@@ -652,12 +662,36 @@
     }
   }
 
+  /// Opens a conversation and leaves it open. In line with the replies: one
+  /// being typed would be cut in half by the chat changing under it.
+  function open(request) {
+    const run = queue.then(function () { return doOpen(request || {}); });
+    queue = run.catch(function () {});
+    return run;
+  }
+
+  async function doOpen(request) {
+    try {
+      if (currentState() !== "connected") throw new Error("WhatsApp is not signed in");
+      const chat = String(request.chat || "");
+      if (!chat) throw new Error("no conversation");
+      if (!(await openChat(chat, request.key))) throw new Error("could not open " + chat);
+      // Closed again while it was being found: nobody is looking at it.
+      if (shown) opened = true;
+      else closeChat();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, reason: String((error && error.message) || error) };
+    }
+  }
+
   Object.defineProperty(window, "__notchy", {
     configurable: false,
     enumerable: false,
     writable: false,
     value: Object.freeze({
       send: send,
+      open: open,
       setShown: setShown,
       state: currentState,
       drain: drain,

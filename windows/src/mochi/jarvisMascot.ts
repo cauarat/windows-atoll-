@@ -68,6 +68,8 @@ export interface JarvisMascotOptions {
   overhang?: number;
   /** A slot on the tab: bigger eyes, and a look that wanders. Always so up to 40 px. */
   mini?: boolean;
+  /** A mini's eyes brought back down, on the tab (`EYE_TRIM` in core/tab.ts). */
+  eyeTrim?: number;
   /** What he has on, asked every frame: Settings and the season can change it while he is up. */
   look: () => JarvisLook;
 }
@@ -84,12 +86,13 @@ export class JarvisMascot {
   private since = 0;
   private phase = FRAME_S;
 
-  constructor({ size, overhang = 0, mini = false, look }: JarvisMascotOptions) {
+  constructor({ size, overhang = 0, mini = false, eyeTrim = 1, look }: JarvisMascotOptions) {
     this.size = size;
     this.height = size + overhang;
     this.look = look;
     this.el = blank(size, this.height);
     this.engine.isMini = mini || size <= 40;
+    this.engine.eyeTrim = eyeTrim;
     this.engine.particleOverhang = overhang;
   }
 

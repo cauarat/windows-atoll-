@@ -1,5 +1,7 @@
 [workspace]
 members = ["src-tauri", "hook"]
+# The speech engine is a program of its own, with its own lock: see its Cargo.toml.
+exclude = ["voice"]
 resolver = "2"
 
 [workspace.package]

@@ -232,19 +232,27 @@ struct SendGlowWash: View {
 
     private func paint(_ context: inout GraphicsContext, _ size: CGSize, _ notice: SendGlow.Notice,
                        _ now: Double) {
-        let t: Double = now - notice.times.at
-        var alpha: Double = SendGlowMotion.light(now, notice.times) * SendGlowMotion.strength
-        guard alpha > 0.001, size.width > 0, size.height > 0 else { return }
-        let colours = SendGlowMotion.palette(sent: notice.sent)
-
+        guard size.width > 0, size.height > 0 else { return }
         // The arrow's place, drawn in with the card as it folds.
         let k: CGFloat = min(1, size.width / max(1, full))
         let centre = CGPoint(x: size.width - notice.arrow.width * k,
                              y: size.height - min(notice.arrow.height * k, size.height / 2))
+        SendGlowMotion.palette(sent: notice.sent).flood(
+            &context, size, from: centre, t: now - notice.times.at,
+            light: SendGlowMotion.light(now, notice.times), still: reduceMotion)
+    }
+}
+
+extension SendGlowMotion.Palette {
+    /// The light on the black, `t` seconds after it left `centre`.
+    func flood(_ context: inout GraphicsContext, _ size: CGSize, from centre: CGPoint, t: Double, light: Double,
+               still: Bool) {
+        var alpha: Double = light * SendGlowMotion.strength
+        guard alpha > 0.001, size.width > 0, size.height > 0 else { return }
         let span: Double = SendGlowMotion.span(width: Double(size.width))
         var reach: Double = SendGlowMotion.reach(t, width: Double(size.width), height: Double(size.height))
         var arrived: Bool = SendGlowMotion.grow(t) >= 1
-        if reduceMotion {
+        if still {
             // Nothing travels: the light comes up where it is.
             alpha *= SendGlowMotion.disc(t)
             arrived = true
@@ -255,7 +263,7 @@ struct SendGlowWash: View {
         let edge: Double = arrived ? reach : max(0, reach - SendGlowMotion.feather)
         var stops: [Gradient.Stop] = []
         func stop(_ distance: Double, _ opacity: Double) {
-            let colour: Color = Color(mix(colours.near, colours.far, distance / span)).opacity(opacity)
+            let colour: Color = Color(mix(near, far, distance / span)).opacity(opacity)
             stops.append(Gradient.Stop(color: colour, location: CGFloat(distance / reach)))
         }
         stop(0, edge > 0 ? 1 : reach / SendGlowMotion.feather)
@@ -305,23 +313,25 @@ struct SendArrowButton: View {
     let key: String
     let sending: Bool
     let canSend: Bool
+    var look: SendButtonLook = .arrow
     let action: () -> Void
     @ObservedObject private var glow = SendGlow.shared
+    @State private var hovering = false
 
     var body: some View {
         let closing: Bool = glow.isClosing(key)
         Button(action: action) {
-            Image(systemName: "arrow.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(Color(hex: "#0B0C0E"))
+            SendButtonIcon(look: look)
         }
-        .buttonStyle(SendButtonStyle())
+        .buttonStyle(SendButtonStyle(look: look, ready: canSend, lit: hovering))
+        .onHover { hovering = $0 }
         .accessibilityLabel(Text(verbatim: L("Send")))
+        .help(look == .plane ? L("Send") : "")
         .disabled(!canSend || sending || closing)
         .opacity(sending && !closing ? 0.4 : 1)
         .overlay {
             if let notice = glow.notice, notice.key == key {
-                TimelineView(.animation) { _ in SendArrowMark(notice: notice, now: SendGlow.now) }
+                TimelineView(.animation) { _ in SendArrowMark(notice: notice, now: SendGlow.now, look: look) }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -342,6 +352,42 @@ struct SendArrowButton: View {
     }
 }
 
+/// The two ways the button that sends is drawn.
+enum SendButtonLook {
+    /// A small white disc inside the field, on the cards that write to
+    /// somebody new.
+    case arrow
+    /// A paper plane beside the reply bar, as tall as it is, blue once there
+    /// is something to send.
+    case plane
+
+    var side: CGFloat { self == .arrow ? 28 : 36 }
+    /// The disc the tick or the cross takes over from.
+    var disc: SendGlowMotion.RGB {
+        self == .arrow ? .init(r: 245, g: 246, b: 248) : .init(r: 27, g: 141, b: 248)
+    }
+}
+
+private struct SendButtonIcon: View {
+    let look: SendButtonLook
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        switch look {
+        case .arrow:
+            Image(systemName: "arrow.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Color(hex: "#0B0C0E"))
+        case .plane:
+            // Nudged by eye: the glyph's weight sits up and to the right.
+            Image(systemName: "paperplane.fill")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(.white.opacity(enabled ? 1 : 0.42))
+                .offset(x: 0.3, y: 0.3)
+        }
+    }
+}
+
 /// The island's own space, for finding where on it an arrow is.
 enum SendGlowSpace {
     static let island = "notchy.island"
@@ -350,19 +396,21 @@ enum SendGlowSpace {
 private struct SendArrowMark: View {
     let notice: SendGlow.Notice
     let now: Double
+    let look: SendButtonLook
 
     var body: some View {
         let t: Double = now - notice.times.at
         // On a card that closes, the tick goes with it.
         let light: Double = notice.closes && notice.times.cutAt == nil ? 1 : SendGlowMotion.light(now, notice.times)
         let ok: Double = SendGlowMotion.disc(t) * light
-        let disc = mix(.init(r: 245, g: 246, b: 248), SendGlowMotion.palette(sent: notice.sent).disc, ok)
+        let disc = mix(look.disc, SendGlowMotion.palette(sent: notice.sent).disc, ok)
         ZStack {
             Circle().fill(Color(disc))
-            Image(systemName: "arrow.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(Color(hex: "#0B0C0E"))
-                .offset(x: CGFloat(SendGlowMotion.flight * ok))
+            // Off the way it points: the plane is climbing.
+            SendButtonIcon(look: look)
+                .environment(\.isEnabled, true)
+                .offset(x: CGFloat(SendGlowMotion.flight * ok),
+                        y: look == .plane ? -CGFloat(SendGlowMotion.flight * ok) : 0)
                 .opacity(1 - ok)
             SendMarkShape(sent: notice.sent)
                 .trim(from: 0, to: CGFloat(SendGlowMotion.stroke(t)))
@@ -371,7 +419,7 @@ private struct SendArrowMark: View {
             Circle()
                 .stroke(Color.white.opacity(0.9), lineWidth: CGFloat(1.5 * ok))
         }
-        .frame(width: 28, height: 28)
+        .frame(width: look.side, height: look.side)
         .scaleEffect(CGFloat(SendGlowMotion.swell(t)))
     }
 }
@@ -401,10 +449,11 @@ private struct SendMarkShape: Shape {
 /// "Sent to Ana", where the words were.
 private struct SendGlowLabel: View {
     let notice: SendGlow.Notice
+    let size: CGFloat
 
     var body: some View {
         Text(verbatim: notice.sent ? L("Sent to \(notice.name)") : L("Not sent to \(notice.name)"))
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: size, weight: .semibold))
             .foregroundColor(.white)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -417,6 +466,9 @@ private struct SendGlowLabel: View {
 struct SendGlowField: ViewModifier {
     let key: String
     var alignment: Alignment = .leading
+    /// How large the words are, and how far in from where the field starts.
+    var size: CGFloat = 12
+    var inset: CGFloat = 0
     @ObservedObject private var glow = SendGlow.shared
 
     func body(content: Content) -> some View {
@@ -431,7 +483,8 @@ struct SendGlowField: ViewModifier {
             .overlay(alignment: alignment) {
                 ZStack(alignment: .leading) {
                     if let notice {
-                        SendGlowLabel(notice: notice)
+                        SendGlowLabel(notice: notice, size: size)
+                            .padding(.leading, inset)
                             .transition(.asymmetric(
                                 insertion: .opacity.animation(.easeInOut(duration: 0.2).delay(0.06)),
                                 removal: .opacity.animation(.easeInOut(duration: SendGlowMotion.fade * 0.6))))
