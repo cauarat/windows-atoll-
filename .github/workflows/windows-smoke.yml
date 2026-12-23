@@ -452,7 +452,7 @@ jobs:
           }
           '@
           $AE = [System.Windows.Automation.AutomationElement]
-          $Tree = [System.Windows.Automation.TreeScope]::Descendants
+          $Deep = [System.Windows.Automation.TreeScope]::Descendants
 
           # An element of any of the app's windows, by its name, now.
           function Look([string]$name) {
@@ -462,7 +462,14 @@ jobs:
                 $cond = New-Object System.Windows.Automation.AndCondition(
                   (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $name)),
                   (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)))
-                foreach ($el in $root.FindAll($Tree, $cond)) { if ($el.Current.BoundingRectangle.Width -gt 0) { return $el } }
+                $w = [Win]::RectOf($h)
+                foreach ($el in $root.FindAll($Deep, $cond)) {
+                  # On screen, not only on the page: a card that is put away
+                  # keeps its buttons, outside its window.
+                  $b = $el.Current.BoundingRectangle
+                  $x = $b.X + $b.Width / 2; $y = $b.Y + $b.Height / 2
+                  if ($b.Width -gt 0 -and $x -gt $w.L -and $x -lt $w.R -and $y -gt $w.T -and $y -lt $w.B) { return $el }
+                }
               } catch { }
             }
             return $null
@@ -494,7 +501,7 @@ jobs:
             $poked = $false
             while (((Get-Date) - $t0).TotalSeconds -lt $secs) {
               $s = ((Get-Date) - $t0).TotalSeconds
-              Shot ('{0}-{1:00.0}' -f $tag, $s) | Out-Null
+              if (-not $script:quiet) { Shot ('{0}-{1:00.0}' -f $tag, $s) | Out-Null }
               if ($poke -and -not $poked -and $s -gt 2.2) {
                 $poked = $true
                 $c = [System.Windows.Forms.Cursor]::Position
@@ -534,175 +541,130 @@ jobs:
             Start-Sleep -Seconds 5
             [Win]::SetCursorPos(5, 700) | Out-Null
           }
-
-          # A second display, which this machine does not have: the open-source
-          # virtual one, at fixed versions, checked before it is used.
-          $vdd = Join-Path $env:RUNNER_TEMP 'vdd'
-          New-Item -ItemType Directory -Force -Path $vdd, 'C:\VirtualDisplayDriver' | Out-Null
-          function Fetch([string]$url, [string]$sha, [string]$to) {
-            $zip = "$to.zip"
-            Invoke-WebRequest -UseBasicParsing $url -OutFile $zip
-            if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw "not what was expected: $url" }
-            Expand-Archive $zip $to -Force
-          }
-          try {
-            Fetch 'https://github.com/VirtualDrivers/Virtual-Display-Driver/releases/download/26.12.3/VirtualDisplayDriver-x64.Driver.Only.zip' '9238068C6288E05445381E7BFB111D71E1A554D44F5F9293D5156D181C83C066' "$vdd\driver"
-            Fetch 'https://github.com/nefarius/nefcon/releases/download/v1.21.1/nefcon_v1.21.1.zip' '28292F4B1417484DB6AD23C47FFC18EA99D3DE3BDB3BBBE60C8ED11703A3780A' "$vdd\nefcon"
-            $xml = [System.IO.File]::ReadAllText("$vdd\driver\vdd_settings.xml")
-            $xml = $xml -replace '(?s)<resolutions>.*?</resolutions>', '<resolutions><resolution><width>1280</width><height>800</height><refresh_rate>60</refresh_rate></resolution></resolutions>'
-            $xml = $xml -replace '<g_refresh_rate>(90|120|144|165|240)</g_refresh_rate>', ''
-            $xml = $xml -replace '<D3D12SwapChain>true', '<D3D12SwapChain>false'
-            $xml = $xml -replace '<HardwareCursor>true', '<HardwareCursor>false'
-            [System.IO.File]::WriteAllText('C:\VirtualDisplayDriver\vdd_settings.xml', $xml)
-            $sig = Get-AuthenticodeSignature "$vdd\driver\MttVDD.cat"
-            Note "driver signed by $($sig.SignerCertificate.Subject) | $($sig.Status)"
-            foreach ($where in 'TrustedPublisher', 'Root') {
-              $store = New-Object System.Security.Cryptography.X509Certificates.X509Store($where, 'LocalMachine')
-              $store.Open('ReadWrite'); $store.Add($sig.SignerCertificate); $store.Close()
+          # Whether the card comes by itself in $secs, looked for all along.
+          function Comes([string]$tag, [double]$secs) {
+            $t0 = Get-Date; $came = $false; $next = 5
+            while (((Get-Date) - $t0).TotalSeconds -lt $secs) {
+              if (Look 'Me mostra') { $came = $true }
+              $s = ((Get-Date) - $t0).TotalSeconds
+              if ($s -ge $next) { Shot ('{0}-{1:00}s' -f $tag, $s) | Out-Null; $next += 4 }
+              Start-Sleep -Milliseconds 400
             }
-            & "$vdd\nefcon\x64\nefconc.exe" --create-device-node --hardware-id 'Root\MttVDD' --class-name Display --class-guid '4d36e968-e325-11ce-bfc1-08002be10318'
-            & pnputil /add-driver "$vdd\driver\MttVDD.inf" /install
-            Start-Sleep -Seconds 8
-          } catch { Note "display: $_" }
-          Get-PnpDevice -Class Display -ErrorAction SilentlyContinue | Format-Table Status, Problem, FriendlyName, InstanceId -AutoSize | Out-String -Width 200
-          function Displays {
-            Add-Type -TypeDefinition @'
-          using System; using System.Collections.Generic; using System.Runtime.InteropServices;
-          public static class Mon {
-            delegate bool P(IntPtr m, IntPtr dc, ref R r, IntPtr d);
-            [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, Ri, B; }
-            [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, P p, IntPtr d);
-            public static List<int[]> All() {
-              var l = new List<int[]>();
-              EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr m, IntPtr dc, ref R r, IntPtr d) => { l.Add(new[] { r.L, r.T, r.Ri, r.B }); return true; }, IntPtr.Zero);
-              return l;
-            }
+            Note "$tag | the card came by itself: $came"
           }
-          '@ -ErrorAction SilentlyContinue
-            return ,([Mon]::All())
-          }
-          $all = Displays
-          if ($all.Count -lt 2) { & DisplaySwitch.exe /extend; Start-Sleep -Seconds 6; $all = Displays }
-          foreach ($m in $all) { Note "display $($m -join ',')" }
-          # The whole desk in one photograph, whatever the number of displays.
-          function Shot([string]$name) {
-            [Trace]::Mark("shot $name")
-            $v = [Hand]::Desk()
-            $bmp = New-Object System.Drawing.Bitmap $v[2], $v[3]
-            $g = [System.Drawing.Graphics]::FromImage($bmp)
-            $g.CopyFromScreen($v[0], $v[1], 0, 0, (New-Object System.Drawing.Size $v[2], $v[3]))
-            $bmp.Save((Join-Path $shots "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
-            $g.Dispose(); $bmp.Dispose()
-            "shot $name"
-          }
-          Shot '00-the-desk'
-          if ($all.Count -lt 2) { Note 'WRONG: still one display'; exit 0 }
-          $two = $all | Where-Object { $_[0] -ne 0 -or $_[1] -ne 0 } | Select-Object -First 1
-          $cx = [int](($two[0] + $two[2]) / 2); $cy = [int](($two[1] + $two[3]) / 2)
 
-          Fresh 'pt-BR' $true
+          # 0. Somebody meeting Notchy: the welcome, then no card at all.
+          Fresh 'pt-BR' $false
           Launch ''
           Start-Sleep -Seconds 20
+          Shot '01-first-run'
           Quit
           [Win]::MinimizeConsoles(); Away
-          Forget
+          Fresh 'pt-BR' $true
           Launch ''
-          $null = Wait-Look 'Me mostra' 30
-          Start-Sleep -Seconds 9
-          Shot '10-card'
+          Comes '02-first-install' 20
+          OpenSettings
+          Note "first run: the option is there: $([bool](Look (U 'Ver as novidades desta vers\u00e3o')))"
+          Quit
+
+          # 1. Updated: the card by itself, and "Not now" once it can be read.
+          Forget
+          Away
+          Launch ''
+          Comes '10-updated' 14
+          $null = Press (U 'Agora n\u00e3o')
+          Start-Sleep -Milliseconds 700
+          Away
+          Start-Sleep -Seconds 2
+          Shot '11-not-now'
+          Start-Sleep -Seconds 10
+          Quit
+          Launch ''
+          Comes '12-after-not-now' 22
+
+          # 2. The icon by the clock.
+          function Desk([string]$like) {
+            $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+            foreach ($cls in 'Shell_TrayWnd', 'TopLevelWindowForOverflowXamlIsland', 'NotifyIconOverflowWindow') {
+              $h = [Win]::FindByClass($cls)
+              if ($h -eq [IntPtr]::Zero) { continue }
+              foreach ($el in $AE::FromHandle($h).FindAll($Deep, $cond)) {
+                if ($el.Current.Name -like $like -and $el.Current.BoundingRectangle.Width -gt 0) { return $el }
+              }
+            }
+            return $null
+          }
+          function At($el) { $r = $el.Current.BoundingRectangle; return @([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
+          $icon = Desk 'Notchy*'
+          if (-not $icon) {
+            $more = Desk '*idden*'
+            if ($more) { $p = At $more; [Win]::Click($p[0], $p[1]); Start-Sleep -Seconds 2 } else { Note 'no arrow for the hidden icons' }
+            $icon = Desk 'Notchy*'
+          }
+          Shot '13-tray'
+          if ($icon) {
+            $p = At $icon
+            [Win]::SetCursorPos($p[0], $p[1]) | Out-Null
+            Start-Sleep -Milliseconds 400
+            [Hand]::Right()
+            Start-Sleep -Seconds 1
+            Shot '14-tray-menu'
+            # The second line of the menu, by the keyboard, as in any menu.
+            foreach ($k in 0x28, 0x28, 0x0D) { [Hand]::KeyDown($k); Start-Sleep -Milliseconds 60; [Hand]::KeyUp($k); Start-Sleep -Milliseconds 250 }
+            Away
+            Start-Sleep -Seconds 3
+            Shot '15-from-the-tray'
+            Note "the tray brought the card: $([bool](Look 'Me mostra'))"
+          } else { Note 'no Notchy icon found by the clock' }
+
+          $script:quiet = $true
+          # 3. The walkthrough with Windows' animations on, watched closely.
+          if (-not (Look 'Me mostra')) {
+            OpenSettings
+            $null = Press (U 'Ver as novidades desta vers\u00e3o') 8
+            Start-Sleep -Seconds 2
+          }
           if (Press 'Me mostra' 10) {
             Away
-            $n = 20
-            foreach ($step in 'side', 'sides', 'display', 'twin', 'escape') {
-              Film "$n-$step" (U 'Pr\u00f3xima') 45 $false
-              Shot "$n-$step-shown"
-              $null = Press (U 'Pr\u00f3xima'); Away
-              Start-Sleep -Milliseconds 600
-              $n++
-            }
+            Film '20-side' (U 'Pr\u00f3xima') 40 $false
+            foreach ($i in 1..7) { Shot "21-pulse-$i"; Start-Sleep -Milliseconds 120 }
+            $null = Press (U 'Pr\u00f3xima'); Away
+            Start-Sleep -Milliseconds 600
+            Film '22-sides' (U 'Pr\u00f3xima') 40 $false
+            $null = Press (U 'Pr\u00f3xima'); Away
+            Start-Sleep -Milliseconds 600
+            Film '23-escape' (U 'Pr\u00f3xima') 40 $false
+            $null = Press (U 'Pr\u00f3xima'); Away
             Start-Sleep -Seconds 3
-            Shot '26-yours'
+            foreach ($i in 1..5) { Shot "24-yours-$i"; Start-Sleep -Milliseconds 350 }
             [Win]::Down(512, 14)
-            [Hand]::Glide(512, 14, 700, 300, 20)
-            [Hand]::Glide(700, 300, $cx, $cy, 40)
-            Shot '27-over-the-other'
-            [Hand]::Glide($cx, $cy, $two[2] - 8, $cy, 20)
+            [Win]::Glide(512, 14, 700, 300)
+            [Win]::Glide(700, 300, 1015, 330)
             Start-Sleep -Milliseconds 500
-            Shot '28-its-side'
             [Win]::Up()
-            foreach ($i in 1..12) { Shot ('29-done-{0:00}' -f $i); Start-Sleep -Milliseconds 200 }
-            $null = Press 'Concluir'
-            [Win]::SetCursorPos($cx, $cy) | Out-Null
+            foreach ($i in 1..14) { Shot ('25-done-{0:00}' -f $i); Start-Sleep -Milliseconds 90 }
+            $null = Press 'Concluir'; Away
             Start-Sleep -Seconds 3
-            Shot '30-kept'
+            Shot '26-kept'
             Spots 'after finishing'
           }
-
-          # For real, after the walkthrough: carried to the first display, the
-          # map; carried with Alt, one on each; and the right click.
-          function Hold {
-            $r = IslandRect
-            if (-not $r) { Note 'no island'; return $null }
-            [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2))
-            Start-Sleep -Seconds 2
-            $c = FindButton 'Fechar'
-            if (-not $c) { Note 'no Fechar on the open card'; return $null }
-            $x = [int]($c[0] - 180); $y = [int]$c[1]
-            Note "header at $x,$y" | Out-Host
-            [Win]::Down($x, $y)
-            [Hand]::Glide($x, $y, $x - 12, $y + 12, 5)
-            Start-Sleep -Milliseconds 800
-            return @(($x - 12), ($y + 12))
-          }
-          $p = Hold
-          if ($p) {
-            [Hand]::Glide($p[0], $p[1], 512, 300, 40)
-            Shot '40-carried-across'
-            [Hand]::Glide(512, 300, 512, 6, 20)
-            Start-Sleep -Milliseconds 400
-            [Win]::Up()
-            foreach ($i in 1..10) { Shot ('41-map-{0:00}' -f $i); Start-Sleep -Milliseconds 350 }
-            Spots 'after carrying across'
-          }
-          Away
-          Start-Sleep -Seconds 6
-          $p = Hold
-          if ($p) {
-            [Hand]::Glide($p[0], $p[1], 512, 320, 20)
-            Shot '50-in-the-hand'
-            [Hand]::KeyDown(0x12)
-            Start-Sleep -Milliseconds 300
-            Shot '51-alt-1'
-            Start-Sleep -Milliseconds 500
-            Shot '51-alt-2'
-            [Hand]::Glide(512, 320, $cx, $cy, 40)
-            Shot '52-the-copy'
-            [Hand]::Glide($cx, $cy, $cx, $two[1] + 6, 20)
-            Start-Sleep -Milliseconds 400
-            [Win]::Up()
-            Start-Sleep -Milliseconds 200
-            [Hand]::KeyUp(0x12)
-            foreach ($i in 1..8) { Shot ('53-one-on-each-{0:00}' -f $i); Start-Sleep -Milliseconds 400 }
-            Spots 'after duplicating'
-          }
-          Away
-          Start-Sleep -Seconds 6
-          Shot '60-at-rest'
-          foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) { Note "window: $([Win]::Describe($h))" }
-          $r = IslandRect
-          if ($r) {
-            [Win]::SetCursorPos([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) | Out-Null
-            Start-Sleep -Milliseconds 900
-            [Hand]::Right()
-            Start-Sleep -Milliseconds 700
-            Shot '61-right-click'
-            Start-Sleep -Seconds 1
-            Shot '62-right-click'
-          }
           Quit
+
+          # 4. A version with nothing to show: no card, no option.
+          Fresh 'pt-BR' $true
+          $env:NOTCHY_NEWS_VERSION = '9.9.9'
+          Launch ''
+          Comes '29-nothing-to-show' 18
+          OpenSettings
+          $check = Look (U 'Procurar atualiza\u00e7\u00f5es')
+          if ($check) { try { $check.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch { }; Start-Sleep -Seconds 1 }
+          Shot '30-nothing-to-show'
+          Note "nothing to show: Settings is open: $([bool]$check), the option is there: $([bool](Look (U 'Ver as novidades desta vers\u00e3o')))"
+          Quit
+          $env:NOTCHY_NEWS_VERSION = ''
+
           Copy-Item (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') $shots -ErrorAction SilentlyContinue
           Get-ChildItem $shots | Format-Table Name, Length
-          $global:LASTEXITCODE = 0
 
       - uses: actions/upload-artifact@v7
         if: always()
