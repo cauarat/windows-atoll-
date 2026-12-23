@@ -22,8 +22,15 @@ const exe = process.platform === "win32" ? ".exe" : "";
  * How long eleven seconds of speech may take, on the slowest machine CI has.
  * An engine the compiler was not told to optimise still gets every word
  * right, six times slower than it is spoken: only the clock gives it away.
+ *
+ * The first one is what catches that, for both: they are built with the same
+ * flags. The basic one takes ten times as long as it on any machine, 50 s on
+ * most of CI's and 99 s on the slowest seen, so its limit only has to stay
+ * well inside the five minutes the app waits (`patience` in voice_text.rs).
  */
-const PATIENCE = { "coucou-voice": 40, "coucou-voice-basic": 90 };
+const PATIENCE = { "coucou-voice": 40, "coucou-voice-basic": 180 };
+/** When an engine is stuck, and is stopped so that the check can say so. */
+const STUCK = 240_000;
 
 let failed = 0;
 function check(what, ok, detail = "") {
@@ -81,7 +88,7 @@ for (const name of ["coucou-voice", "coucou-voice-basic"]) {
   const hear = (audio, lang) => {
     const began = Date.now();
     const run = spawnSync(path, ["--model", speech, "--vad", detector, "--lang", lang], {
-      input: audio, encoding: "utf8", timeout: 120_000, windowsHide: true,
+      input: audio, encoding: "utf8", timeout: STUCK, windowsHide: true,
     });
     const seconds = (Date.now() - began) / 1000;
     const took = `${seconds.toFixed(1)} s`;
