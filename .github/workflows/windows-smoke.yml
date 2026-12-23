@@ -609,10 +609,18 @@ jobs:
           # 6. Esc with it in the hand, and a right click, for real.
           $r = IslandRect
           if ($r) {
-            $x = [int](($r.L + $r.R) / 2); $y = [int]($r.B - 8)
-            Note "handle at $x,$y"
+            # Open, by the empty middle of its header, the way the stock carry
+            # does it: resting the mouse on it opens it before the press.
+            [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2))
+            Start-Sleep -Seconds 2
+            $c = FindButton 'Fechar'
+            if (-not $c) { Note 'WRONG: no Fechar on the open card'; $c = @(999, 583) }
+            $x = [int]($c[0] - 180); $y = [int]$c[1]
+            Note "header at $x,$y"
             [Win]::Down($x, $y)
-            [Win]::Glide($x, $y, 560, 420)
+            [Win]::Glide($x, $y, $x + 10, $y + 10)
+            Start-Sleep -Milliseconds 900
+            [Win]::Glide($x + 10, $y + 10, 560, 420)
             Start-Sleep -Milliseconds 700
             Shot '40-carried'
             [Hand]::KeyDown(0x1B); Start-Sleep -Milliseconds 120; [Hand]::KeyUp(0x1B)

@@ -459,22 +459,23 @@ struct SettingsView: View {
         #if !APPSTORE
         GroupBox("Updates") {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Text("Notchy \(updater.currentVersion)")
-                    // Gone, not greyed, with a version that has nothing to show.
-                    if WhatsNew.shared.has {
-                        Button("See what's new in this version") { AppDelegate.shared?.showWhatsNew() }
-                            .disabled(!state.isEnabled)
+                // Beside the number while the words fit there, under it when
+                // the language or the window leaves no room: cut short, the
+                // button would not say what it shows.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        Text("Notchy \(updater.currentVersion)")
+                        whatsNewButton
+                        Spacer(minLength: 8)
+                        updateButton
                     }
-                    Spacer()
-                    // A version already waiting is the one thing worth
-                    // offering here — the same click as the notch card's.
-                    if let offer = updater.offer {
-                        Button("Update to \(offer.version)") { updater.install() }
-                            .disabled(offer == .restarting(version: offer.version))
-                    } else {
-                        Button("Check for updates") { updater.check() }
-                            .disabled(!updater.canCheck)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text("Notchy \(updater.currentVersion)")
+                            Spacer(minLength: 8)
+                            updateButton
+                        }
+                        whatsNewButton
                     }
                 }
                 Toggle("Check automatically", isOn: $updater.automatic)
@@ -493,6 +494,31 @@ struct SettingsView: View {
         }
         #endif
     }
+
+    #if !APPSTORE
+    /// Gone, not greyed, with a version that has nothing to show.
+    @ViewBuilder private var whatsNewButton: some View {
+        if WhatsNew.shared.has {
+            Button("See what's new in this version") { AppDelegate.shared?.showWhatsNew() }
+                .fixedSize()
+                .disabled(!state.isEnabled)
+        }
+    }
+
+    /// A version already waiting is the one thing worth offering here — the
+    /// same click as the notch card's.
+    @ViewBuilder private var updateButton: some View {
+        if let offer = updater.offer {
+            Button("Update to \(offer.version)") { updater.install() }
+                .fixedSize()
+                .disabled(offer == .restarting(version: offer.version))
+        } else {
+            Button("Check for updates") { updater.check() }
+                .fixedSize()
+                .disabled(!updater.canCheck)
+        }
+    }
+    #endif
 
     // MARK: - Active pills section
 

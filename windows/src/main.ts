@@ -45,7 +45,10 @@ async function main() {
   // Before the first paint, so no card is drawn in English and corrected a
   // frame later. Rust is told too: its tray cannot read the system language on
   // Windows, and navigator.language can.
-  setLanguage(State.settings.language);
+  //
+  // The island was built above, before the settings were read, and a view keeps
+  // the words it was built with: anything but English is built again here.
+  if (setLanguage(State.settings.language)) island.rebuildViews();
   void Bridge.setLanguage(resolve(State.settings.language));
   island.applySettings();
   State.loadIntegrationTasks();
