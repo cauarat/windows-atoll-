@@ -749,7 +749,7 @@ struct SettingsView: View {
                         Spacer()
                         connectionLabel(mattermost.state)
                     }
-                    TextField("Server URL  (https://chat.example.com)", text: $mattermostURL)
+                    TextField("Server URL  (https://team.actuar.group)", text: $mattermostURL)
                         .textFieldStyle(.roundedBorder)
                     TextField("Username or email", text: $mattermostLogin)
                         .textFieldStyle(.roundedBorder)
@@ -760,11 +760,12 @@ struct SettingsView: View {
                     signInRow(
                         isConnected: mattermost.state.isConnected,
                         isConnecting: mattermost.state == .connecting,
-                        canSignIn: !mattermostURL.trimmed.isEmpty
-                            && !mattermostLogin.trimmed.isEmpty
+                        canSignIn: !mattermostLogin.trimmed.isEmpty
                             && !mattermostPassword.isEmpty,
                         signIn: {
-                            MattermostSettings.serverURL = mattermostURL.trimmed
+                            MattermostSettings.serverURL = mattermostURL
+                            // Emptied, it is the default again: say so.
+                            mattermostURL = MattermostSettings.serverURL
                             MattermostTokenStore.shared.setCredentials(
                                 loginID: mattermostLogin, password: mattermostPassword
                             )

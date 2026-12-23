@@ -541,6 +541,23 @@ export const SETTINGS_RANGES = {
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>;
 
 /**
+ * The Mattermost server Notchy signs in to until another address is saved —
+ * the Mac's `SettingsDefaults.mattermostServerURL`, and `MATTERMOST_DEFAULT_URL`
+ * in messages.rs, which is the one that connects. Not a setting: the address
+ * is kept with the credentials.
+ */
+export const MATTERMOST_DEFAULT_URL = "https://team.actuar.group/";
+
+/**
+ * What to keep of a typed address: "" when it is empty or the preset itself,
+ * so that only somebody with a server of their own is tied to what they typed.
+ */
+export function addressToKeep(typed: string, preset: string): string {
+  const bare = (address: string) => address.trim().replace(/\/+$/, "");
+  return bare(typed) === "" || bare(typed) === bare(preset) ? "" : typed.trim();
+}
+
+/**
  * The buttons on the island's border: the stored choice, or — while nothing
  * has been chosen — a ring dealt from the pills that are on.
  *

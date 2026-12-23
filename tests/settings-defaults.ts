@@ -16,7 +16,7 @@ import { join } from "node:path";
 import * as State from "../windows/src/core/state.ts";
 // Named, not read off the module: an export renamed or gone fails here, at
 // load, rather than skipping the check below.
-import { SETTINGS_RANGES } from "../windows/src/core/state.ts";
+import { MATTERMOST_DEFAULT_URL, SETTINGS_RANGES, addressToKeep } from "../windows/src/core/state.ts";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -28,6 +28,7 @@ interface Fixture {
   defaults: Record<string, unknown>;
   ranges: Record<string, [number, number]>;
   settingsWindow: Record<string, number>;
+  mattermost: { serverURL: string; kept: [string, string][] };
   platformForced: Record<string, { mac: unknown; windows: unknown; why: string }>;
 }
 const fixture = JSON.parse(
@@ -64,6 +65,26 @@ for (const [key, [min, max]] of Object.entries(fixture.ranges)) {
   const same = got !== undefined && got[0] === min && got[1] === max;
   check(same, `${key} takes ${min}…${max}${same ? "" : ` (Windows: ${got ? got.join("…") : "missing"})`}`);
 }
+
+console.log("\nThe Mattermost server");
+const { serverURL, kept } = fixture.mattermost;
+check(MATTERMOST_DEFAULT_URL === serverURL, `a new install signs in to ${serverURL}`);
+check(kept.length > 0, `the fixture lists ${kept.length} addresses to keep`);
+for (const [typed, want] of kept) {
+  const got = addressToKeep(typed, MATTERMOST_DEFAULT_URL);
+  check(got === want, `${show(typed)} keeps ${show(want)}${got === want ? "" : ` (kept ${show(got)})`}`);
+}
+// The address comes filled in, so it must not be what a pill waits for, nor
+// what Sign In does: only a login and a password can be missing.
+const source = (path: string) => readFileSync(join(import.meta.dirname, "..", path), "utf8");
+check(
+  /integration_mattermost: "mattermost-login"/.test(source("windows/src/island/integrations.ts")),
+  "the Mattermost pill is set up once a login is saved, not an address",
+);
+check(
+  /key: "mattermost-url"[^}]*preset: MATTERMOST_DEFAULT_URL/.test(source("windows/src/settings/panes/integrations.ts")),
+  "the address field starts with the default in it",
+);
 
 // The front end writes the whole object back through save_settings, so a
 // field one side has and the other does not is either dropped on every save or

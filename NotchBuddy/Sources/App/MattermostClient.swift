@@ -15,9 +15,13 @@ import AppKit
 /// The non-secret half of the Mattermost configuration. The password and the
 /// session token live in the Keychain; these do not.
 enum MattermostSettings {
+    /// Never empty: Actuar's server until another address is typed.
     static var serverURL: String {
-        get { UserDefaults.standard.string(forKey: "mattermostServerURL") ?? "" }
-        set { UserDefaults.standard.set(newValue, forKey: "mattermostServerURL") }
+        get { SettingsDefaults.mattermostServerURL(kept: UserDefaults.standard.string(forKey: "mattermostServerURL")) }
+        set {
+            // `set(nil, …)` removes the key.
+            UserDefaults.standard.set(SettingsDefaults.mattermostServerURLToKeep(newValue), forKey: "mattermostServerURL")
+        }
     }
 
     static var username: String {
@@ -144,9 +148,10 @@ final class MattermostClient: ObservableObject {
 
     var hasCredentials: Bool { MattermostTokenStore.shared.hasCredentials }
 
-    /// Connects only if a server and credentials have been entered. Called on
-    /// launch and whenever the MerMotion toggles change, so it stays quiet when
-    /// the feature is unconfigured.
+    /// Connects only if credentials have been entered: the server has a
+    /// default, a username and a password do not. Called on launch and whenever
+    /// the MerMotion toggles change, so it stays quiet when the feature is
+    /// unconfigured.
     func connectIfConfigured() {
         guard Self.normalizedBaseURL(MattermostSettings.serverURL) != nil,
               MattermostTokenStore.shared.hasCredentials
