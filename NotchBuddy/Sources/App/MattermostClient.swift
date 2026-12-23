@@ -527,7 +527,12 @@ final class MattermostClient: ObservableObject {
             photo = written.photo
             caption = written.text ?? ""
         }
-        guard let body = photo.map(Self.cardBody(for:)) ?? Self.body(for: post) else { return }
+        // A voice message, or any audio file, gets the player — the photo
+        // wins when a post carries both, as it does on the copy.
+        let audio = photo == nil ? InboxAudio.mattermost(files: post.metadata?.files ?? []) : nil
+        guard let body = photo.map(Self.cardBody(for:))
+                ?? audio.map(Self.cardBody(for:))
+                ?? Self.body(for: post) else { return }
 
         let sender = post.props?.override_username?.nilIfBlank
             ?? payload.sender_name?.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).nilIfBlank
@@ -546,6 +551,7 @@ final class MattermostClient: ObservableObject {
             // Mattermost stamps in milliseconds.
             timestamp: Date(timeIntervalSince1970: TimeInterval(post.create_at) / 1000),
             link: permalink(teamID: payload.team_id, postID: post.id),
+            audio: audio,
             photo: photo,
             text: caption.isEmpty ? nil : caption,
             files: InboxFile.mattermost(files: post.metadata?.files ?? [])
@@ -568,6 +574,30 @@ final class MattermostClient: ObservableObject {
         photo.caption.map { "📷 " + $0 } ?? "📷 " + (photo.isGIF ? L("GIF") : L("Photo"))
     }
 
+    /// What the list, the pill and the banner say for a voice message —
+    /// Ato's words, with no transcript to show instead.
+    nonisolated static func cardBody(for audio: InboxAudio) -> String {
+        "🎤 " + L("Voice message")
+    }
+
+    /// The audio itself, for the card's player. Kept for the few most recent,
+    /// so a second press does not download it again.
+    func voiceNoteData(_ audio: InboxAudio) async throws -> Data {
+        if let cached = voiceNoteCache.first(where: { $0.id == audio.storageFileID }) {
+            return cached.data
+        }
+        guard InboxPhoto.isMattermostID(audio.storageFileID) else {
+            throw ClientError(L("Couldn't load the audio"))
+        }
+        let data = try await authorizedGET("api/v4/files/\(audio.storageFileID)", timeout: 120,
+                                           limit: Self.maxFileBytes)
+        voiceNoteCache.insert((audio.storageFileID, data), at: 0)
+        if voiceNoteCache.count > 6 { voiceNoteCache.removeLast() }
+        return data
+    }
+
+    private var voiceNoteCache: [(id: String, data: Data)] = []
+
     private func lookUpFiles(postID: String, fileIDs: [String], caption: String) {
         Task { [weak self] in
             guard let self else { return }
@@ -581,11 +611,15 @@ final class MattermostClient: ObservableObject {
             let files = InboxFile.mattermost(files: infos)
             guard !files.isEmpty else { return }
             let photo = InboxPhoto.mattermost(files: infos, caption: caption)
+            let audio = photo == nil ? InboxAudio.mattermost(files: infos) : nil
             MessageInbox.shared.update(postID) { message in
                 message.files = files
                 if let photo {
                     message.photo = photo
                     message.body = Self.cardBody(for: photo)
+                } else if let audio {
+                    message.audio = audio
+                    message.body = Self.cardBody(for: audio)
                 }
             }
         }

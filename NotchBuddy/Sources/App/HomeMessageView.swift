@@ -42,9 +42,10 @@ struct HomeMessageView: View {
                                 audio: message.audio,
                                 source: message.source,
                                 photo: message.photo,
+                                files: message.files,
+                                caption: message.text,
                                 hideCharacters: state.hideCharacters,
                                 onCopy: copier.clickToCopy(message, unless: problem),
-                                copiesFiles: message.copyContent?.isFiles == true,
                                 copyStatus: problem == nil ? copier.status(for: message.id) : nil,
                                 animates: state.mode == .expanded && state.view == .overview)
                         .modifier(SendGlowInk())

@@ -4374,6 +4374,91 @@ button.jv-day-row:hover .jv-day-text {
   color: var(--dim-3);
 }
 
+/* A voice message from a service that does not transcribe: its file's name,
+   quiet, on one line — VoiceNoteRow's `.none where source != .ato`. */
+.vn-transcript.vn-named {
+  color: var(--dim-3);
+  overflow: hidden;
+}
+
+/* One line, cut in the middle: the start gives way to an ellipsis and the
+   end — where a file's name says what it is — stays. */
+.mid-ellipsis {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  white-space: pre;
+}
+.mid-head {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mid-tail {
+  flex: 0 0 auto;
+}
+
+/* ── The files a message came with ─────────────────────────────────────────
+   On the message card and Home (views/message.ts) — InboxFileRow on the Mac:
+   the first file's kind, its name over its type and size, and what was
+   written with them under it. */
+.fr {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.fr-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.fr-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.09);
+  color: #f1f2f4;
+}
+
+.fr-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fr-name {
+  display: flex;
+  min-width: 0;
+  font: 400 12px var(--font);
+  line-height: 1.2;
+  color: #f1f2f4;
+}
+
+.fr-detail {
+  font: 400 10px var(--font);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--dim-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fr-row.copyable { cursor: pointer; }
+.fr-row.copyable:hover .fr-icon { background: rgba(255, 255, 255, 0.14); }
+.fr-row.copyable:hover .fr-name { color: #ffffff; }
+
 /* ── A received photo ─────────────────────────────────────────────────────
    On the message card (views/message.ts) — InboxPhotoView on the Mac. The
    frame spans the card's width so its edges meet the caption's and the reply

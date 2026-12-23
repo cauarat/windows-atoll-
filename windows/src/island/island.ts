@@ -22,6 +22,7 @@ import {
 import {
   EXPANDED_CORNER, EXPANDED_W, MESSAGE_BODY_TWO_LINES, emojiTrayHeight, messageBodyWidth,
   VOICE_GAP, VOICE_PLAYER_HEIGHT, VOICE_SCROLLER_ROOM, PHOTO_CAPTION_GAP, photoColumnWidth, photoDisplaySize,
+  FILE_ROW_HEIGHT,
   DOCK_STRIP_W, NOTCH_W, PANEL_H, PANEL_W, TAB_W,
   ROUNDED_CORNER, VIEW_LAYOUTS, WAKE_STRIP_H, WAKE_STRIP_W,
   botGlowColor, botGlowOpacity, botPosition, chatPromptHeight,
@@ -71,6 +72,7 @@ import { NowPlayingControls } from "../views/nowplaying";
 import { Composer } from "./composer";
 import { holdsCard, writesOnCard } from "../core/compose";
 import * as VoiceNote from "./voiceNote";
+import { messageMedia } from "../core/messageMedia";
 import { isFestiveSeason } from "../mochi/character";
 import { t } from "../core/i18n";
 import { GREETING_KEYS, dayPeriod, greetingName } from "../core/greetingName";
@@ -2120,11 +2122,14 @@ export class Island {
     const hidden = State.settings.hideCharacters;
     const voice = message?.audio != null;
     const photo = message?.photo ?? null;
+    const media = message ? messageMedia(message) : "";
+    const caption = message?.text ?? null;
     // The body is in the key because a voice message keeps its id while its
     // transcript arrives and grows it; the photo, because one can be put on a
-    // message after it arrived.
+    // message after it arrived; the media, because a server that left the
+    // files out of the post adds them later.
     const key = `${message?.id ?? "-"}|${message?.body.length ?? 0}|${voice}|${photo?.fileId ?? ""}`
-      + `|${full}|${hidden}`;
+      + `|${media}|${caption?.length ?? 0}|${full}|${hidden}`;
     if (this.bodyOverflowMemo?.key === key) return this.bodyOverflowMemo.value;
     let value: number;
     if (photo && !voice) {
@@ -2148,6 +2153,16 @@ export class Island {
                    measureBodyHeight(message.body, messageBodyWidth(hidden) - VOICE_SCROLLER_ROOM))
         : MESSAGE_BODY_TWO_LINES;
       value = VOICE_PLAYER_HEIGHT + VOICE_GAP + words - MESSAGE_BODY_TWO_LINES;
+    } else if (media === "files") {
+      // The files row takes the two lines' place, and what was written with
+      // the files goes under it: two lines at rest, all of it when the card
+      // may grow — `MessageBodyMetrics.overflow`'s `files`.
+      let words = 0;
+      if (caption) {
+        const tall = measureBodyHeight(caption, photoColumnWidth(hidden));
+        words = VOICE_GAP + (full ? tall : Math.min(tall, MESSAGE_BODY_TWO_LINES));
+      }
+      value = FILE_ROW_HEIGHT + words - MESSAGE_BODY_TWO_LINES;
     } else {
       const body = full ? message?.body : null;
       const tall = body ? measureBodyHeight(body, messageBodyWidth(hidden)) : 0;

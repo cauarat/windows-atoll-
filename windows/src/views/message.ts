@@ -26,15 +26,40 @@ import * as VoicePlayer from "../island/voicePlayer";
 import { skipIcon } from "./nowplaying";
 import { sizeLabel } from "../core/attachments";
 import { Bridge } from "../core/bridge";
-import { copyKind } from "../core/messageCopy";
 import {
-  MESSAGE_BODY_TWO_LINES, MESSAGE_EXPANDED_CAP, PHOTO_CAPTION_GAP, VOICE_GAP, VOICE_PLAYER_HEIGHT,
-  emojiTrayHeight, messageCardHeight, photoColumnWidth, photoDisplaySize,
+  FILE_ROW_HEIGHT, MESSAGE_BODY_TWO_LINES, MESSAGE_EXPANDED_CAP, PHOTO_CAPTION_GAP, VOICE_GAP,
+  VOICE_PLAYER_HEIGHT, emojiTrayHeight, messageCardHeight, photoColumnWidth, photoDisplaySize,
 } from "../core/layout";
+import { fileDetail, fileDisplayName, fileSymbol, messageMedia, type FileSymbol } from "../core/messageMedia";
+import type { MessageSource } from "../core/bridge";
 import * as InboxPhoto from "../island/inboxPhoto";
 import * as MessageCopy from "../island/messageCopy";
 import { t } from "../core/i18n";
 import { Jarvis } from "../core/jarvisStore";
+
+/**
+ * `text` on one line, cut in the middle when it does not fit — SwiftUI's
+ * `.truncationMode(.middle)`: what is left of the start gives way to an
+ * ellipsis, and the end, where a file's name says what it is, stays.
+ */
+function middleEllipsis(text: string, cls: string): HTMLElement {
+  const keep = Math.min(10, Math.floor(text.length / 2));
+  return h("span", { class: `mid-ellipsis ${cls}`, title: text },
+           h("span", { class: "mid-head", text: text.slice(0, text.length - keep) }),
+           h("span", { class: "mid-tail", text: keep > 0 ? text.slice(-keep) : "" }));
+}
+
+/** The icon for a kind of file — the SF Symbols `InboxFileRow.symbol` picks. */
+function fileIcon(kind: FileSymbol): SVGSVGElement {
+  switch (kind) {
+    case "photo": return svg(ICONS.photo, 14);
+    case "table": return svg(ICONS.tableCells, 14, { stroke: 1.6 });
+    case "archive": return svg(ICONS.docZipper, 14, { stroke: 1.6 });
+    case "film": return svg(ICONS.film, 14, { stroke: 1.6 });
+    case "audio": return svg(ICONS.waveform, 14, { stroke: 1.8 });
+    default: return svg(ICONS.doc, 14);
+  }
+}
 
 /** Who a card says it is from: the service itself when nobody is named. */
 const senderName = (message: InboxMessage): string => message.sender || SOURCE_LABEL[message.source];
@@ -150,6 +175,8 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
 
   /** The clip on the card, by its storage id. */
   let voiceId: string | null = null;
+  /** Where the clip comes from: Ato's storage, or a file on a Mattermost post. */
+  let voiceSource: MessageSource = "ato";
   /** Ato's own measure, until the clip itself is here. */
   let voiceDuration = 0;
   /** Where the thumb is while being dragged, as a fraction of the clip. */
@@ -158,13 +185,13 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
   let wasListening = false;
 
   voicePlay.addEventListener("click", () => {
-    if (voiceId) VoicePlayer.toggle(voiceId);
+    if (voiceId) VoicePlayer.toggle(voiceId, voiceSource);
   });
   voiceBack.addEventListener("click", () => {
-    if (voiceId) VoicePlayer.skip(voiceId, -State.settings.skipBackSeconds);
+    if (voiceId) VoicePlayer.skip(voiceId, -State.settings.skipBackSeconds, voiceSource);
   });
   voiceFwd.addEventListener("click", () => {
-    if (voiceId) VoicePlayer.skip(voiceId, State.settings.skipForwardSeconds);
+    if (voiceId) VoicePlayer.skip(voiceId, State.settings.skipForwardSeconds, voiceSource);
   });
 
   function fractionAt(event: PointerEvent): number {
@@ -190,7 +217,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
   });
   const releaseBar = (event: PointerEvent) => {
     if (scrubbing == null || !voiceId) return;
-    VoicePlayer.seek(voiceId, fractionAt(event));
+    VoicePlayer.seek(voiceId, fractionAt(event), voiceSource);
     // A clip still loading takes the position when it arrives; until then
     // the thumb stays where it was let go.
     if (VoicePlayer.loaded(voiceId)) scrubbing = null;
@@ -230,6 +257,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     voice.style.display = "flex";
     if (voiceId !== audio.storageFileId) scrubbing = null;
     voiceId = audio.storageFileId;
+    voiceSource = message.source;
     voiceDuration = audio.durationSeconds ?? 0;
 
     const whole = State.settings.messageFullBody;
@@ -263,13 +291,22 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     voiceLabel.classList.toggle("bad", broken);
     voiceLabel.textContent = broken ? t("Couldn't load the audio") : t("Voice message");
 
-    transcript.classList.toggle("quiet", audio.transcriptStatus !== "ready");
+    // A service that does not transcribe — Mattermost — says which file it
+    // is instead, so the space under the player is not a blank that looks
+    // broken.
+    const named = audio.transcriptStatus === "none" && message.source !== "ato";
+    transcript.classList.toggle("quiet", audio.transcriptStatus !== "ready" && !named);
+    transcript.classList.toggle("vn-named", named);
     copyable(voiceTimes);
-    transcript.textContent =
-      audio.transcriptStatus === "ready" ? audio.transcript ?? ""
-      : audio.transcriptStatus === "pending" ? t("Transcribing…")
-      : audio.transcriptStatus === "failed" ? t("No transcript for this one")
-      : "";
+    if (named) {
+      transcript.replaceChildren(middleEllipsis(audio.fileName || t("Voice message"), "vn-file"));
+    } else {
+      transcript.textContent =
+        audio.transcriptStatus === "ready" ? audio.transcript ?? ""
+        : audio.transcriptStatus === "pending" ? t("Transcribing…")
+        : audio.transcriptStatus === "failed" ? t("No transcript for this one")
+        : "";
+    }
     paintVoiceClock();
     return true;
   }
@@ -391,13 +428,59 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     return true;
   }
 
+  // ── The files a message came with ─────────────────────────────────────────
+  //
+  // What used to be the one line "📎 Sent a file": an icon for what the first
+  // file is, its name, its type and size and how many more came with it — and
+  // what was written with them under it, two lines at rest. Exactly the
+  // heights `island.bodyOverflow` grew the card by. A click copies the files.
+  // `InboxFileRow` and `MessageBody.filesNote` on the Mac.
+  const fileIconBox = h("span", { class: "fr-icon" });
+  const fileNameLine = h("div", { class: "fr-name" });
+  const fileDetailLine = h("div", { class: "fr-detail" });
+  const fileRow = h("div", {
+    class: "fr-row", style: `height:${FILE_ROW_HEIGHT}px`,
+  }, fileIconBox, h("div", { class: "fr-text" }, fileNameLine, fileDetailLine));
+  const fileCaption = h("div", { class: "sub fr-caption msg-words" });
+  const filesBox = h("div", {
+    class: "fr glow-ink", style: `display:none;gap:${VOICE_GAP}px`,
+  }, fileRow, fileCaption);
+
+  function syncFiles(message: InboxMessage, problem: string | null, room: number): boolean {
+    const files = message.files ?? [];
+    // A failure is said in the body's place, as for words.
+    if (problem || messageMedia(message) !== "files") {
+      filesBox.style.display = "none";
+      return false;
+    }
+    filesBox.style.display = "flex";
+    const first = files[0] ?? null;
+    fileIconBox.replaceChildren(fileIcon(fileSymbol(first)));
+    fileNameLine.replaceChildren(middleEllipsis(fileDisplayName(first), "fr-name-text"));
+    fileDetailLine.textContent = fileDetail(first, Math.max(0, files.length - 1));
+    fileRow.classList.toggle("copyable", copyOnClick);
+    if (copyOnClick) fileRow.title = t("Click to copy");
+    else fileRow.removeAttribute("title");
+
+    const caption = message.text ?? "";
+    fileCaption.textContent = caption;
+    fileCaption.setAttribute(
+      "style",
+      !caption ? "display:none"
+        : State.settings.messageFullBody
+          ? `${full(Math.max(room - FILE_ROW_HEIGHT - VOICE_GAP, MESSAGE_BODY_TWO_LINES))};min-height:0`
+          : CLAMPED_CAPTION,
+    );
+    return true;
+  }
+
   // ── Click to copy ─────────────────────────────────────────────────────────
   //
-  // A click on the message's photo or its voice message's labels copies it:
-  // "clicou, copiou". Not while the body is saying what went wrong, which is
-  // not the message. The Mac's `copiesOnClick`. The words are not in it: they
-  // are selected like text anywhere (`.msg-words`), so any part of them can be
-  // copied — except the line that says files came, which stands for them.
+  // A click on the message's photo, its files' row or its voice message's
+  // labels copies it: "clicou, copiou". Not while the body is saying what went
+  // wrong, which is not the message. The Mac's `copiesOnClick`. The words are
+  // not in it: they are selected like text anywhere (`.msg-words`), so any
+  // part of them can be copied.
 
   /** Whether a click on the message copies it, as of the last sync. */
   let copyOnClick = false;
@@ -414,19 +497,15 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     else el.removeAttribute("title");
   }
 
+  fileRow.addEventListener("click", copyCurrent);
   voiceTimes.addEventListener("click", copyCurrent);
   // The island only takes the keyboard when something in it asks, so a press
   // on the words asks — otherwise Ctrl+C would go to the app behind and the
   // selection could not be copied. It is given back when the island folds,
   // as the Mac's panel stays key until then.
-  for (const words of [body, photoCaption, transcript]) {
-    words.addEventListener("mousedown", () => {
-      if (!words.classList.contains("copyable")) void actions.focusField(true);
-    });
+  for (const words of [body, photoCaption, fileCaption, transcript]) {
+    words.addEventListener("mousedown", () => void actions.focusField(true));
   }
-  body.addEventListener("click", () => {
-    if (body.classList.contains("copyable")) copyCurrent();
-  });
 
   const input = h("input", {
     type: "text",
@@ -487,7 +566,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
 
   // The pop-up is tinted by whoever wrote; Home draws its own background, like
   // every other thing Home can hold.
-  const rows = stack(116, 16, who, body, voice, photoBox, chips, notice, row, tray.el);
+  const rows = stack(116, 16, who, body, voice, photoBox, filesBox, chips, notice, row, tray.el);
   const cardEl = card(home ? null : "indigo", rows);
   const el = h("div", { class: "view" }, cardEl);
 
@@ -893,6 +972,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
         voiceId = null;
         photoBox.style.display = "none";
         shownPhoto = null;
+        filesBox.style.display = "none";
         row.style.display = "none";
         tray.el.style.display = "none";
         rows.classList.remove("reply-stack");
@@ -939,12 +1019,12 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
       // failure is said over its foot.
       const isVoice = syncVoice(message, problem, room);
       const isPhoto = !isVoice && syncPhoto(message, problem, room);
-      if (isVoice || isPhoto) body.style.display = "none";
-      body.classList.toggle("copyable", copyOnClick && copyKind(message) === "files");
-      if (body.classList.contains("copyable")) body.title = t("Click to copy");
-      else body.removeAttribute("title");
+      // Always asked, so a row that a later voice message or photo replaces goes.
+      const isFiles = syncFiles(message, problem, room);
+      if (isVoice || isPhoto || isFiles) body.style.display = "none";
       if (problem) placeCopyStatus(message, null, 0, 0);
       else if (isPhoto) placeCopyStatus(message, photoFrame, 6, 0);
+      else if (isFiles) placeCopyStatus(message, fileRow, 4, 0);
       // Beside a transcript only once there is one: "Transcribing…" is not
       // what was copied.
       else placeCopyStatus(message, isVoice ? transcript : body, 0, 2,

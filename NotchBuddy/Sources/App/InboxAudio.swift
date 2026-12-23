@@ -43,4 +43,25 @@ struct InboxAudio: Equatable, Sendable {
     /// Ato measures it while transcribing, so it can arrive after the message.
     var duration: TimeInterval?
     var transcript: Transcript
+
+    /// Extensions WhatsApp, phones and browsers record voice in, for a file
+    /// whose content type did not come through.
+    static let audioExtensions: Set<String> = [
+        "ogg", "oga", "opus", "mp3", "m4a", "aac", "wav", "amr", "weba", "caf", "flac",
+    ]
+
+    /// Whether a file is a voice message or other audio — the one rule every
+    /// source uses, so a file that plays on an Ato card plays on a Mattermost
+    /// one too.
+    static func isAudio(contentType: String?, fileName: String?) -> Bool {
+        let type = (contentType ?? "").lowercased()
+        if type.hasPrefix("audio/") { return true }
+        // A WhatsApp voice note has been seen as `video/ogg`, and some
+        // gateways send everything as octet-stream: the name decides then.
+        if !type.isEmpty, !type.hasSuffix("/ogg"), type != "application/octet-stream" {
+            return false
+        }
+        let ext = (fileName ?? "").split(separator: ".").last.map { $0.lowercased() } ?? ""
+        return audioExtensions.contains(ext)
+    }
 }

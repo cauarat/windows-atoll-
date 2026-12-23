@@ -90,6 +90,12 @@ Picking somebody on the radial menu opens their card and leaves it open for you 
 - **A message that arrives while you are writing waits its turn.** On Windows and Linux it used to take the card's place.
 - **On the Mac, the chat's field no longer takes the cursor unseen** each time the island opens: what you typed could go there instead of to the card in front of you.
 
+A voice message plays on the card again, and a file is something you can see.
+
+- **Ato voice messages have their player and transcript back.** Since Ato began writing the file's name after `[anexo]` in its preview, every voice message arrived as words, with nothing to play. Notchy now asks Ato what each message carries instead of reading the preview, so a new preview format can no longer hide one.
+- **Mattermost voice messages play on the card** — back, play, forward, and a bar to drag — with the file's name under the player. Mattermost does not transcribe, so there is no transcript to show.
+- **A PDF, a spreadsheet or any other file shows as a row** with its name, type and size, and how many more came with it, instead of the one line "📎 Sent a file". A click copies it, as a click on a photo does.
+
 ## 0.1.39 — December 1, 2026
 
 On Windows and Linux, the glass of water now leaves the side tab along with the cue you right-clicked off it. In 0.1.38 it stayed on screen, adrift below the +.
