@@ -142,6 +142,11 @@ struct IslandLandingMark: Equatable {
 
     /// The same for every spot along one strip, and different for each place.
     var place: String { isTab ? bezel.rawValue : "\(rect)" }
+
+    /// The island's silhouette there, ears and shoulders with it, from its own
+    /// top left corner.
+    @MainActor
+    var outline: Path { IslandLandingOutline.outline(self) }
 }
 
 /// What the zones panel draws. Its own object, not `AppState`: it changes at

@@ -30,6 +30,9 @@ final class IslandMitosis {
     /// The copy is over a display that cannot take it: it is drawn faded.
     private(set) var isStray = false
 
+    /// The walkthrough is up, with words of its own: no note about ⌥.
+    var quiet = false
+
     /// The carried island's own rectangle, AppKit screen coordinates.
     var hand: @MainActor () -> CGRect = { .zero }
     /// Both halves feel the neck snap: the live island's jolt.
@@ -77,7 +80,7 @@ final class IslandMitosis {
         let can = over.map(targets.contains) ?? false
         isStray = isSplit && !can && overlay.model.flight == nil
         let hint: IslandCarryOverlayModel.Hint?
-        if overlay.model.flight != nil {
+        if quiet || overlay.model.flight != nil {
             // Out of the way of the halves, which part right where it is.
             hint = nil
         } else if isSplit {
@@ -119,6 +122,13 @@ final class IslandMitosis {
         targets = []
         displays = []
         overlay.close()
+    }
+
+    /// There is a second island standing at `home` already, for the one about to
+    /// fly there to join: the walkthrough putting away the copy it made.
+    func meet(on home: NSScreen) {
+        isSplit = true
+        splitHome = home
     }
 
     // MARK: – The motions
@@ -165,6 +175,12 @@ final class IslandMitosis {
         isSplit = false
         isStray = false
         isGoingHome = true
+        // With one display a carry opens nothing to draw on (`lifted`), and the
+        // way back went by unseen: the island was here, and then it was there.
+        if displays.isEmpty {
+            displays = IslandDisplays.attached()
+            overlay.open(over: displays)
+        }
         overlay.model.update(open: [], hot: nil, hint: nil, hand: .zero)
         fly(.homeward, duration: IslandMitosisMotion.homewardDuration, home: screen,
             hand: { from }, joins: joins) { [weak self] in

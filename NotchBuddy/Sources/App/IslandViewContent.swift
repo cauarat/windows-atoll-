@@ -28,6 +28,7 @@ struct IslandViewContent: View {
         case .hydration: HydrationView(state: state)
         case .sip:       HydrationSipView(state: state)
         case .accessibility: AccessibilityCardView(state: state)
+        case .news:      WhatsNewCardView(state: state)
         case .media:     EmptyView()  // geometry only — the player is the Now Playing section
         case .messages:  MessagesListView(state: state)
         case .compose:   MessageComposeView(state: state)

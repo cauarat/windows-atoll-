@@ -1,0 +1,19 @@
+{
+  "table": {
+    "0.1.44": ["drag"],
+    "0.2.0": ["something-this-app-never-heard-of"],
+    "0.2.1": ["something-this-app-never-heard-of", "drag"]
+  },
+  "cases": [
+    { "name": "updated, not asked yet", "version": "0.1.44", "settled": null, "stories": ["drag"], "offers": true },
+    { "name": "updated from the version before", "version": "0.1.44", "settled": "0.1.43", "stories": ["drag"], "offers": true },
+    { "name": "watched it", "version": "0.1.44", "settled": "0.1.44", "stories": ["drag"], "offers": false },
+    { "name": "said Not now", "version": "0.1.44", "settled": "0.1.44", "stories": ["drag"], "offers": false },
+    { "name": "installed for the first time: the welcome settles it", "version": "0.1.44", "settled": "0.1.44", "stories": ["drag"], "offers": false },
+    { "name": "a version with nothing to show", "version": "0.1.45", "settled": "0.1.44", "stories": [], "offers": false },
+    { "name": "older than what the table tells", "version": "0.1.43", "settled": null, "stories": [], "offers": false },
+    { "name": "only a story this app does not know", "version": "0.2.0", "settled": "0.1.44", "stories": [], "offers": false },
+    { "name": "one it knows beside one it does not", "version": "0.2.1", "settled": "0.1.44", "stories": ["drag"], "offers": true },
+    { "name": "no version at all", "version": "", "settled": null, "stories": [], "offers": false }
+  ]
+}

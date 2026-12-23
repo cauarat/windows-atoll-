@@ -237,12 +237,17 @@ struct IslandContainer: View {
                                       square: square, shoulder: tabShoulder, ears: islandEars,
                                       gap: gap)
             SendGlowHalo(shape: outline, radius: state.mode == .expanded ? 17 : 8)
+            DragTourHalo(shape: outline)
 
             // Black island shape
             outline.fill(Color.black)
 
             SendGlowWash(width: islandWidth, height: islandHeight)
                 .clipShape(outline)
+            DragTourWash(width: islandWidth, height: islandHeight)
+                // Twice over: the ears only touch the body, and the hair
+                // between the two shows on white.
+                .mask { ZStack { outline.fill(); outline.fill(); outline.fill() } }
 
             // Snow on the floor, in season. Straight after the black and
             // before everything else, so every card, Mochi and the site draw

@@ -232,19 +232,27 @@ struct SendGlowWash: View {
 
     private func paint(_ context: inout GraphicsContext, _ size: CGSize, _ notice: SendGlow.Notice,
                        _ now: Double) {
-        let t: Double = now - notice.times.at
-        var alpha: Double = SendGlowMotion.light(now, notice.times) * SendGlowMotion.strength
-        guard alpha > 0.001, size.width > 0, size.height > 0 else { return }
-        let colours = SendGlowMotion.palette(sent: notice.sent)
-
+        guard size.width > 0, size.height > 0 else { return }
         // The arrow's place, drawn in with the card as it folds.
         let k: CGFloat = min(1, size.width / max(1, full))
         let centre = CGPoint(x: size.width - notice.arrow.width * k,
                              y: size.height - min(notice.arrow.height * k, size.height / 2))
+        SendGlowMotion.palette(sent: notice.sent).flood(
+            &context, size, from: centre, t: now - notice.times.at,
+            light: SendGlowMotion.light(now, notice.times), still: reduceMotion)
+    }
+}
+
+extension SendGlowMotion.Palette {
+    /// The light on the black, `t` seconds after it left `centre`.
+    func flood(_ context: inout GraphicsContext, _ size: CGSize, from centre: CGPoint, t: Double, light: Double,
+               still: Bool) {
+        var alpha: Double = light * SendGlowMotion.strength
+        guard alpha > 0.001, size.width > 0, size.height > 0 else { return }
         let span: Double = SendGlowMotion.span(width: Double(size.width))
         var reach: Double = SendGlowMotion.reach(t, width: Double(size.width), height: Double(size.height))
         var arrived: Bool = SendGlowMotion.grow(t) >= 1
-        if reduceMotion {
+        if still {
             // Nothing travels: the light comes up where it is.
             alpha *= SendGlowMotion.disc(t)
             arrived = true
@@ -255,7 +263,7 @@ struct SendGlowWash: View {
         let edge: Double = arrived ? reach : max(0, reach - SendGlowMotion.feather)
         var stops: [Gradient.Stop] = []
         func stop(_ distance: Double, _ opacity: Double) {
-            let colour: Color = Color(mix(colours.near, colours.far, distance / span)).opacity(opacity)
+            let colour: Color = Color(mix(near, far, distance / span)).opacity(opacity)
             stops.append(Gradient.Stop(color: colour, location: CGFloat(distance / reach)))
         }
         stop(0, edge > 0 ? 1 : reach / SendGlowMotion.feather)
