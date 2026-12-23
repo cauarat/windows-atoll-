@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.44 — December 22, 2026
+
+Jarvis comes to Notchy. If you run Jarvis on your computer, what he finds shows up as a card with the buttons to deal with it, and he has a face of his own: a gray Mochi with a headset, his radar turning in it.
+
+- **Notices with buttons.** A new client, an audit with its exact reasons, a change of stage, minutes and recordings, a mask waiting for approval, an overdue Standby, tracking, an expired session, a task that failed. Whatever changes something asks for a second click first.
+- **A card that waits for you.** Open a profile in the browser and the card stays where it was until you close it, ready for the next step.
+- **His button on the island** opens the list of everything still waiting, and the day's summary, whenever you want it.
+- **A summary in the morning and another at the end of the day**, at 8:30 and 17:30 or the times you choose.
+- **On an Ato message**, the client's stage beside the name.
+- **Settings → Jarvis** says what to tell and until when, which clients and stages, on which days and hours, how long a card stays, and how he dresses. Until January 6 he is in his Christmas look.
+
+**In more detail**
+
+- **It is off until you switch it on**, in Settings → Jarvis, and while it is off nothing is asked of him. Notchy talks only to the Jarvis on the same computer.
+- **He never sends a message for you.** A message he prepares is yours to copy.
+- **On the Mac, Windows and Linux.**
+
 ## 0.1.43 — December 22, 2026
 
 Send a message from Notchy and it tells you at a glance whether it went. Green for sent, red for not sent.
