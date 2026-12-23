@@ -22,8 +22,6 @@ export const JARVIS_FOR: JarvisFor = "everyone";
 export interface Scene {
   /** It is about Jarvis. */
   jarvis?: true;
-  /** It shows the ring around the pointer. */
-  ring?: true;
   /** About how long it takes, seconds: what the bar above the words fills over. */
   seconds: number;
   /** What has to be seen, in this order. A step that lost one starts again. */
@@ -34,13 +32,13 @@ export const SCENES: Record<SceneId, Scene> = {
   "jarvis-notice": { jarvis: true, seconds: 26, parts: ["notice", "text", "confirm", "filling", "done"] },
   "jarvis-day": { jarvis: true, seconds: 7, parts: ["arrived", "meetings", "waiting"] },
   "client-stage": { jarvis: true, seconds: 10, parts: ["stage", "reply", "sent"] },
-  "ring-phrases": { ring: true, seconds: 13, parts: ["ring", "phrases", "beginning", "copied", "pasted"] },
+  "ring-phrases": { seconds: 13, parts: ["ring", "phrases", "beginning", "copied", "pasted"] },
   "jarvis-panel": { jarvis: true, seconds: 12, parts: ["colours", "list", "row"] },
   "voice-text": { seconds: 8, parts: ["card", "playing", "transcribing", "words"] },
   "files": { seconds: 5, parts: ["file", "copied"] },
-  "loose-mascots": { ring: true, seconds: 12, parts: ["loose", "each", "tab", "eyes"] },
+  "loose-mascots": { seconds: 12, parts: ["loose", "each", "tab", "eyes"] },
   "emoji": { seconds: 19, parts: ["emojis", "first", "all", "search", "sent", "conversation"] },
-  "write": { ring: true, seconds: 21, parts: ["ring", "people", "screen", "text", "emoji", "sent"] },
+  "write": { seconds: 21, parts: ["ring", "people", "screen", "text", "emoji", "sent"] },
   "buttons": { seconds: 12, parts: ["mattermost", "agenda", "whatsapp", "folded"] },
 };
 
@@ -54,18 +52,13 @@ export interface Desk {
   displays: number;
   /** Jarvis answers on this computer. */
   hasJarvis: boolean;
-  /** There is a ring to open here. */
-  hasRing: boolean;
 }
 
 /** The steps for what a version has to show, in its order. Taking the island
  *  anywhere is always the last of them: it ends with the user trying it. */
 export function tourSteps(stories: readonly Story[], desk: Desk, jarvis: JarvisFor = JARVIS_FOR): TourStep[] {
-  const shows = (id: SceneId): boolean => {
-    const scene = SCENES[id];
-    if (scene.ring && !desk.hasRing) return false;
-    return !scene.jarvis || jarvis === "everyone" || (jarvis === "whoHasHim" && desk.hasJarvis);
-  };
+  const shows = (id: SceneId): boolean =>
+    !SCENES[id].jarvis || jarvis === "everyone" || (jarvis === "whoHasHim" && desk.hasJarvis);
   const scenes = stories.filter((s): s is SceneId => s !== "drag" && shows(s));
   return [...scenes, ...(stories.includes("drag") ? stepsFor(desk.displays) : [])];
 }
@@ -76,8 +69,17 @@ export interface Lines {
   lines: string[];
 }
 
-/** The words of a step. `middle`: the middle button opens the ring here. */
-export function linesOf(step: TourStep, middle = true): Lines {
+/** What opens the ring here: the middle button, something else, or nothing yet,
+ *  for it is off until somebody turns it on. */
+export type Opens = "middle" | "other" | "off";
+export const opensRing = (ring: { enabled: boolean; middleButton: boolean }): Opens =>
+  !ring.enabled ? "off" : ring.middleButton ? "middle" : "other";
+
+/** The words of a step. What the ring does is shown where it is off too, and
+ *  they say where to turn it on. */
+export function linesOf(step: TourStep, opens: Opens = "middle"): Lines {
+  const middle = opens === "middle";
+  const off = opens === "off" ? ` ${t("Turn it on in Settings › Radial menu.")}` : "";
   switch (step) {
     case "jarvis-notice": return {
       title: t("Jarvis tells you, and you settle it right there"),
@@ -103,7 +105,7 @@ export function linesOf(step: TourStep, middle = true): Lines {
       title: t("All your phrases in the radial menu"),
       lines: [
         middle ? t("Open it with the middle mouse button. Every saved phrase is there now, by its nickname.")
-          : t("Every saved phrase is in the radial menu now, by its nickname."),
+          : t("Every saved phrase is in the radial menu now, by its nickname.") + off,
         t("The beginning of the phrase shows in the middle. Click to copy it."),
         t("Copied. Now just paste it anywhere."),
       ],
@@ -143,7 +145,7 @@ export function linesOf(step: TourStep, middle = true): Lines {
       title: t("Write to someone, on the same screen"),
       lines: [
         middle ? t("Want to write first? Open the radial menu with the middle mouse button.")
-          : t("Want to write first? Open the radial menu."),
+          : t("Want to write first? Open the radial menu.") + off,
         t("Point at Ato, or at Mattermost, and choose the person."),
         t("It is the same screen as a reply, with files, voice and emoji."),
         t("The green light tells you it was sent."),

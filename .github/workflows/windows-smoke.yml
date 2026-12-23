@@ -553,43 +553,26 @@ jobs:
             Note "$tag | the card came by itself: $came"
           }
 
-          # The controls of the walkthrough, over its scenes.
-          function Until-Calls([string]$tag, [string]$name, [double]$secs) {
-            $t0 = Get-Date
+          # The whole walkthrough, once, on one display: a photograph every so
+          # often while a step plays and one once all of it has been shown.
+          function Watch([string]$tag, [string]$name, [double]$secs) {
+            $t0 = Get-Date; $next = 1.5
             while (((Get-Date) - $t0).TotalSeconds -lt $secs) {
-              if (Calls $name) { Start-Sleep -Milliseconds 400; Shot $tag | Out-Null; Note "$tag shown after $([math]::Round(((Get-Date) - $t0).TotalSeconds, 1)) s" | Out-Host; return }
+              $s = ((Get-Date) - $t0).TotalSeconds
+              if (Calls $name) {
+                Start-Sleep -Milliseconds 500
+                Shot "$tag-shown" | Out-Null
+                Note "$tag shown after $([math]::Round($s, 1)) s" | Out-Host
+                return $true
+              }
+              if ($s -ge $next) { Shot ('{0}-{1:00}s' -f $tag, $s) | Out-Null; $next = $s + 2 }
               Start-Sleep -Milliseconds 250
             }
             Shot "$tag-WRONG" | Out-Null
-            Note "WRONG: $tag never called" | Out-Host
+            Note "WRONG: $tag never called within $secs s" | Out-Host
+            return $false
           }
-          function Differences([string]$tag, $a) {
-            $b = Get-Content (Join-Path $cfg 'settings.json') -Raw | ConvertFrom-Json
-            $n = 0
-            foreach ($p in $b.PSObject.Properties.Name) {
-              $x = $a.$p | ConvertTo-Json -Compress -Depth 9; $y = $b.$p | ConvertTo-Json -Compress -Depth 9
-              if ($x -ne $y) { $n++; Note "$tag | setting changed: $p | $x -> $y" | Out-Host }
-            }
-            Note "$tag | settings changed: $n | clipboard: $(Get-Clipboard)" | Out-Host
-          }
-          function Ask-Again {
-            OpenSettings
-            $opt = $null
-            foreach ($hw in [Hand]::Tops([uint32]$script:proc.Id)) {
-              try {
-                $cond = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, (U 'Ver as novidades desta vers\u00e3o'))
-                foreach ($el in $AE::FromHandle($hw).FindAll($Deep, $cond)) { if (-not $opt) { $opt = $el } }
-              } catch { }
-            }
-            if (-not $opt) { Note 'WRONG: no option in Settings' | Out-Host; return }
-            try { $opt.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch { }
-            Start-Sleep -Seconds 1
-            $r = $opt.Current.BoundingRectangle
-            [Win]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
-            Start-Sleep -Seconds 2
-            Away
-          }
-          $next = U 'Pr\u00f3xima'
+          $clip = 'before the walkthrough'
           Fresh 'pt-BR' $true
           Launch ''
           Start-Sleep -Seconds 20
@@ -599,72 +582,41 @@ jobs:
           Launch ''
           $null = Wait-Look 'Me mostra' 30
           Start-Sleep -Seconds 9
-          Set-Clipboard -Value 'mine from before'
+          Set-Clipboard -Value $clip
+          $before = Get-Content (Join-Path $cfg 'settings.json') -Raw
           Shot '10-card'
-          $null = Press (U 'Agora n\u00e3o')
-          Start-Sleep -Milliseconds 700; Away
-          Start-Sleep -Seconds 2
-          Shot '11-not-now'
-          $before = Get-Content (Join-Path $cfg 'settings.json') -Raw | ConvertFrom-Json
-
-          Ask-Again
-          Shot '12-asked-in-settings'
           if (Press 'Me mostra' 10) {
             Away
-            Start-Sleep -Seconds 7
-            $null = Press 'Pausar'; Away
-            Start-Sleep -Milliseconds 800
-            Shot '20-paused'
-            Start-Sleep -Seconds 4
-            Shot '21-paused-later'
-            $null = Press 'Continuar'; Away
-            # The mouse in the way, and presses on what is being shown.
-            Start-Sleep -Seconds 2
-            foreach ($p in @(@(512, 14), @(512, 120), @(430, 200), @(900, 384))) { [Win]::Click($p[0], $p[1]); Start-Sleep -Milliseconds 120 }
-            Away
-            Until-Calls '22-notice-shown' $next 60
-            $null = Press 'Ver de novo'; Away
-            Start-Sleep -Seconds 4
-            Shot '23-again'
-            $null = Press $next; Away
+            $n = 11
+            foreach ($step in 'jarvis-notice', 'jarvis-day', 'client-stage', 'ring-phrases', 'jarvis-panel', 'voice-text', 'files', 'loose-mascots', 'emoji', 'write', 'buttons', 'side', 'sides', 'escape') {
+              $null = Watch "$n-$step" (U 'Pr\u00f3xima') 75
+              $null = Press (U 'Pr\u00f3xima'); Away
+              Start-Sleep -Milliseconds 700
+              $n++
+            }
+            Note "clipboard after the scenes: $(Get-Clipboard)"
             Start-Sleep -Seconds 3
-            Shot '24-next-in-the-middle'
-            $null = Press 'Voltar'; Away
-            Start-Sleep -Seconds 4
-            Shot '25-back'
-            # Quickly through them, never waiting for one to be over.
-            foreach ($i in 1..8) { $null = Press $next 6; Away; Start-Sleep -Milliseconds 1300; Shot "26-quick-$i" }
-            Until-Calls '27-after-the-rush' $next 60
-            $null = Press 'Ver de novo'; Away
-            Start-Sleep -Seconds 9
-            Shot '28-in-the-middle'
-            $null = Press 'Pular tudo'; Away
-            Start-Sleep -Milliseconds 900
-            Shot '29-skipped-1'
+            Shot '25-yours'
+            [Win]::Down(512, 14)
+            [Win]::Glide(512, 14, 700, 300)
+            [Win]::Glide(700, 300, 1015, 330)
+            Start-Sleep -Milliseconds 500
+            [Win]::Up()
+            Start-Sleep -Milliseconds 1200
+            Shot '26-yours-done'
+            Start-Sleep -Milliseconds 1200
+            Shot '27-yours-done'
+            $null = Press 'Concluir'; Away
             Start-Sleep -Seconds 3
-            Shot '30-skipped-2'
-            Differences 'after Skip all' $before
-            Spots 'after Skip all'
+            Shot '28-kept'
+            Spots 'after finishing'
+            $now = Get-Content (Join-Path $cfg 'settings.json') -Raw
+            $a = $before | ConvertFrom-Json; $b = $now | ConvertFrom-Json
+            foreach ($p in $b.PSObject.Properties.Name) {
+              $x = $a.$p | ConvertTo-Json -Compress -Depth 9; $y = $b.$p | ConvertTo-Json -Compress -Depth 9
+              if ($x -ne $y) { Note "setting changed: $p | $x -> $y" }
+            }
           }
-          # The card of the island opens as it always did.
-          $r = IslandRect
-          if ($r) { [Win]::Click([int](($r.L + $r.R) / 2), [int](($r.T + $r.B) / 2)) }
-          Start-Sleep -Seconds 2
-          Shot '31-opens-after'
-          Away; Start-Sleep -Seconds 4
-
-          # Closed in the middle of a scene: the next start is an ordinary one.
-          Ask-Again
-          if (Press 'Me mostra' 10) {
-            Away
-            Start-Sleep -Seconds 9
-            Shot '40-before-it-is-closed'
-          }
-          Quit
-          Launch ''
-          Start-Sleep -Seconds 14
-          Shot '41-next-start'
-          Differences 'after closing the app' $before
           Quit
           Copy-Item (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') $shots -ErrorAction SilentlyContinue
           Select-String -Path (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') -Pattern 'tour' -ErrorAction SilentlyContinue | ForEach-Object { Note "log: $($_.Line)" }
