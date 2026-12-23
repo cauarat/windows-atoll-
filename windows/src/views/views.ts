@@ -48,9 +48,10 @@ export interface ViewActions {
   /**
    * What is written on the card for writing to somebody, each time it changes.
    * Its words hold that card, rather than the cursor, which it has from the
-   * moment it opens — `AppState.noteDraft` on the Mac.
+   * moment it opens — `AppState.noteDraft` on the Mac. `choosing` while the
+   * emoji are open, which is writing too.
    */
-  noteDraft(words: string): void;
+  noteDraft(words: string, choosing?: boolean): void;
   /**
    * The card being written on waits for the pointer again, as it did when it
    * opened: somebody was picked on it.

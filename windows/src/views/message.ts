@@ -10,16 +10,15 @@
 // One card for every source, like MessageEvent is one shape for all of them:
 // the only thing that varies is the accent colour and where the name leads.
 
-import { h, svg, clear, dot, measureBodyHeight } from "./dom";
+import { h, svg, clear, measureBodyHeight } from "./dom";
 import { ICONS } from "./icons";
 import { messageAgo } from "./integrations";
-import { stageChip } from "./jarvis";
-import { buildEmojiTray } from "./emojiTray";
+import { buildMessageBar } from "./messageBar";
+import { buildOrigin, canOpen, messageOrigin, senderName } from "./origin";
 import { card, stack, type ViewActions, type ViewHost } from "./views";
-import { State, SOURCE_COLOR, SOURCE_LABEL, homeSource, type InboxMessage } from "../core/state";
+import { State, SOURCE_COLOR, homeSource, type InboxMessage } from "../core/state";
 import { replyToMessage } from "../island/messages";
-import { PLANE_SIZE, SendArrow, SendField, SendGlow } from "../island/sendGlow";
-import * as EmojiLibrary from "../island/emojiLibrary";
+import { SendGlow } from "../island/sendGlow";
 import * as ReplyAttachments from "../island/replyAttachments";
 import * as VoiceNote from "../island/voiceNote";
 import * as VoicePlayer from "../island/voicePlayer";
@@ -37,7 +36,6 @@ import { transcriptLine } from "../core/voiceTranscript";
 import * as InboxPhoto from "../island/inboxPhoto";
 import * as MessageCopy from "../island/messageCopy";
 import { t } from "../core/i18n";
-import { Jarvis } from "../core/jarvisStore";
 
 /**
  * `text` on one line, cut in the middle when it does not fit — SwiftUI's
@@ -61,52 +59,6 @@ function fileIcon(kind: FileSymbol): SVGSVGElement {
     case "audio": return svg(ICONS.waveform, 14, { stroke: 1.8 });
     default: return svg(ICONS.doc, 14);
   }
-}
-
-/** Who a card says it is from: the service itself when nobody is named. */
-const senderName = (message: InboxMessage): string => message.sender || SOURCE_LABEL[message.source];
-
-/**
- * Whether there is one place to go. A WhatsApp notice about several chats at
- * once has none, and neither has a message with no address.
- * `MessageConversation.canOpen` on the Mac.
- */
-function canOpen(message: InboxMessage): boolean {
-  return message.source === "whatsapp" ? message.conversationId != null : message.link != null;
-}
-
-/**
- * Who a message is from and where, at the head of its card — and the way to
- * the conversation it belongs to: a click opens that person's, not just the
- * app it is in. `MessageOriginButton` on the Mac.
- *
- * Kept from one sync to the next rather than drawn again: a press on it would
- * otherwise be let go over another button, and be no click at all.
- */
-function buildOrigin(open: () => void) {
-  const mark = dot("", 8);
-  const name = h("span", { class: "n" });
-  const where = h("span", { class: "w" });
-  const el = h("button", { class: "who-open" }, mark, name, where, svg(ICONS.arrowUpRight, 11));
-  el.addEventListener("click", open);
-  return {
-    el,
-    sync(message: InboxMessage) {
-      const service = SOURCE_LABEL[message.source];
-      mark.style.background = SOURCE_COLOR[message.source];
-      name.textContent = senderName(message);
-      // Somebody Jarvis knows: the stage of their contract, in place of where
-      // the message came from.
-      const stage = Jarvis.stageFor(message);
-      if (stage) where.replaceChildren(stageChip(stage));
-      else where.textContent = message.channel ? t("in %@", message.channel) : t("%@ · direct", service);
-      const opens = canOpen(message);
-      el.disabled = !opens;
-      el.title = opens ? t("Open the conversation in %@", service) : "";
-      if (opens) el.setAttribute("aria-label", t("Open the conversation with %@ in %@", senderName(message), service));
-      else el.removeAttribute("aria-label");
-    },
-  };
 }
 
 /**
@@ -530,49 +482,12 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     spellcheck: "false",
     autocomplete: "off",
   }) as HTMLInputElement;
-  // The only thing on the row that ends the message: beside the bar rather than
-  // in it, on the same axis as the chevron under it.
-  const send = h("button", {
-    class: "send-btn plane", title: t("Send"), "aria-label": t("Send"),
-  }, svg(ICONS.plane, PLANE_SIZE));
-  const arrow = new SendArrow(send, "plane");
-  // Inside the bar, one at either end of the field: both are "something other
-  // than words", and both go away together for a source that cannot carry one.
-  const clip = h("button", {
-    class: "clip-btn", title: t("Attach files"), "aria-label": t("Attach files"),
-  }, svg(ICONS.paperclip, 14));
-  const mic = h("button", { class: "clip-btn mic-btn" });
-  // What the bar shows instead of the field while recording. Nothing is staged
-  // yet, so there is no row to grow into.
-  const micTime = h("span", { class: "mic-time", text: "0:00" });
-  const scrap = h("button", {
-    class: "clip-btn", title: t("Discard recording"), "aria-label": t("Discard recording"),
-  }, svg(ICONS.xmark, 11));
-  const micRow = h("div", { class: "mic-row" },
-                   h("i", { class: "mic-level" }), micTime, scrap);
-  // What the whole bar says once it went, or did not.
-  const field = new SendField(h("div", { class: "reply-in" }, clip, input, micRow, mic));
-  const bar = h("div", { class: "chat-bar reply-bar" }, field.el);
-
-  mic.addEventListener("click", () => {
-    if (VoiceNote.isRecording()) {
-      void VoiceNote.stop().then(() => actions.setPinned(false));
-      return;
-    }
-    // Pinned the way the field pins on focus, and for the same reason: a
-    // click is not a focus, so without this the card folds away mid-sentence.
-    actions.setPinned(true);
-    void VoiceNote.start();
-  });
-  scrap.addEventListener("click", () => {
-    VoiceNote.cancel();
-    actions.setPinned(false);
-  });
-  const row = h("div", { class: "actions reply-row", style: "flex:0 0 auto" }, bar, send);
-  const tray = buildEmojiTray({
-    insert: insertEmoji,
-    toggle: toggleEmojis,
+  const bar = buildMessageBar(input, input, {
+    send: () => void submit(),
     wantKeyboard: () => void actions.focusField(true),
+    // Pinned the way the field pins on focus, and for the same reason: a click
+    // is not a focus, so without this the card folds away mid-sentence.
+    recording: (on) => actions.setPinned(on),
   });
 
   // Only shown once something is staged, so a text-only reply is the card at
@@ -582,7 +497,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
 
   // The pop-up is tinted by whoever wrote; Home draws its own background, like
   // every other thing Home can hold.
-  const rows = stack(116, 16, who, body, voice, photoBox, filesBox, chips, notice, row, tray.el);
+  const rows = stack(116, 16, who, body, voice, photoBox, filesBox, chips, notice, bar.row, bar.tray);
   const cardEl = card(home ? null : "indigo", rows);
   const el = h("div", { class: "view" }, cardEl);
 
@@ -748,50 +663,8 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     if (!home) dismiss(message);
   }
 
-  // ── Emoji ─────────────────────────────────────────────────────────────────
-
   /** Whether the cursor is on this card: looking for an emoji is still writing the reply. */
-  const writing = (at: Element | EventTarget | null = document.activeElement): boolean =>
-    at === input || at === tray.search;
-
-  /** Puts one in the reply where the cursor is, or was. */
-  function insertEmoji(character: string) {
-    if (!current()?.conversationId || input.disabled) return;
-    if (document.activeElement === input) {
-      // The way a keystroke arrives: it takes the place of a selection, and
-      // Ctrl+Z takes it back.
-      document.execCommand("insertText", false, character);
-      return;
-    }
-    const at = input.selectionEnd ?? input.value.length;
-    input.setRangeText(character, at, at, "end");
-    typed();
-    // Picked from a search, the next one may be too.
-    if (document.activeElement !== tray.search) backToReply();
-  }
-
-  /** The search takes the cursor when the tray opens, and the reply gets it
-   *  back, where it was, when it closes. */
-  function toggleEmojis() {
-    if (input.disabled) return;
-    const opening = !State.replyEmojisOpen;
-    State.replyEmojisOpen = opening;
-    void actions.focusField(true);
-    if (opening) {
-      tray.sync(true);
-      tray.focusSearch();
-    } else {
-      backToReply();
-      tray.sync(false);
-    }
-    State.notify();
-  }
-
-  function backToReply() {
-    if (VoiceNote.isRecording()) return;
-    void actions.focusField(true);
-    input.focus({ preventScroll: true });
-  }
+  const writing = bar.writing;
 
   /** What is being written is worth more than what is being said over it. */
   function typed() {
@@ -799,15 +672,16 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     paintSend();
   }
 
-  /** Blue once there is something to send: words or files, not necessarily both. */
   function paintSend() {
-    const ready = input.value.trim() !== "" || State.replyAttachments.length > 0;
-    const busy = sendingId != null && sendingId === shownId;
-    const closing = SendGlow.isClosing(shownId);
-    send.classList.toggle("ready", ready);
-    send.disabled = !ready || busy || closing;
-    send.style.opacity = busy && !closing ? "0.4" : "";
+    bar.paintSend(standing());
   }
+
+  /** What the bar needs to know of the reply on it. */
+  const standing = () => ({
+    ready: input.value.trim() !== "" || State.replyAttachments.length > 0,
+    key: shownId,
+    busy: sendingId != null && sendingId === shownId,
+  });
 
   async function submit() {
     const message = current();
@@ -827,7 +701,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     sendingId = id;
     error = null;
     State.replyEmojisOpen = false;
-    SendGlow.begin(id, !home, send);
+    SendGlow.begin(id, !home, bar.send);
     // Read or not, it is this card's until the card has said how it went.
     if (!home) State.answering = id;
     State.notify();
@@ -905,9 +779,6 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     return t("No messages yet.");
   }
 
-  send.addEventListener("click", () => void submit());
-  clip.addEventListener("click", () => void ReplyAttachments.pickFiles());
-
   // Tauri intercepts OS *drops* before the webview sees them, but not pastes —
   // so this is the one route a pasted screenshot can take. Plain text is left
   // alone and still reaches the field.
@@ -926,7 +797,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     } else if (e.key === "Escape") {
       e.preventDefault();
       // One thing at a time: the emoji first, then the card.
-      if (State.replyEmojisOpen) toggleEmojis();
+      if (State.replyEmojisOpen) bar.toggle();
       else {
         input.blur();
         if (!home) dismiss(current());
@@ -938,46 +809,24 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
 
   input.addEventListener("input", typed);
 
-  // Clicking into the field is a request for the keyboard, and the window has to
-  // be allowed to take it before the keystrokes can land — the island is created
-  // non-activating precisely so a card arriving never does this on its own.
-  // `mousedown` rather than `focus`: it runs before the field takes the caret.
-  // Anywhere on the bar that is not a button of its own is the field.
-  bar.addEventListener("mousedown", (e) => {
-    if ((e.target as Element).closest("button")) return;
-    void actions.focusField(true);
-    if (e.target === input) return;
-    e.preventDefault();
-    input.focus({ preventScroll: true });
-  });
-  for (const mine of [input, tray.search]) {
-    mine.addEventListener("focus", () => {
-      actions.setPinned(true);
-      paintFocus();
-    });
+  for (const mine of [input, bar.search]) {
+    mine.addEventListener("focus", () => actions.setPinned(true));
     // Letting go of the caret is not yet letting go of the keyboard: the island
     // waits out the press that took it, and keeps the keyboard if that press
     // brought up ChatGPT, the site or the chat (`letFieldGo`). From the reply to
     // the search and back, nothing is let go of at all.
     mine.addEventListener("blur", (e) => {
-      paintFocus(e.relatedTarget);
       if (writing(e.relatedTarget)) return;
       actions.setPinned(false);
       void actions.focusField(false);
     });
   }
 
-  /** `at` is where the cursor is going, while it is on its way. */
-  function paintFocus(at: Element | EventTarget | null = document.activeElement) {
-    bar.classList.toggle("focused", at === input);
-  }
-
   return {
     el,
     sync() {
       const message = current();
-      field.sync(message?.id);
-      arrow.sync(message?.id);
+      bar.syncGlow(message?.id);
       if (!message) {
         copyOnClick = false;
         copyStatus.classList.remove("on");
@@ -989,12 +838,12 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
         photoBox.style.display = "none";
         shownPhoto = null;
         filesBox.style.display = "none";
-        row.style.display = "none";
-        tray.el.style.display = "none";
+        bar.row.style.display = "none";
+        bar.tray.style.display = "none";
         rows.classList.remove("reply-stack");
         return;
       }
-      row.style.display = "";
+      bar.row.style.display = "";
       rows.classList.add("reply-stack");
 
       if (message.id !== shownId) {
@@ -1011,7 +860,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
 
       const others = State.unreadMessages.filter((m) => m.id !== message.id).length;
       const age = messageAgo(message.timestampMs);
-      origin.sync(message);
+      origin.sync(messageOrigin(message));
       aside.textContent = others > 0 ? `${others} more waiting · ${age}` : age;
       if (origin.el.parentElement !== who) who.replaceChildren(origin.el, aside);
 
@@ -1021,11 +870,10 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
       const problem = (SendGlow.covering(message.id) ? null : error) ?? MessageCopy.failureFor(message.id);
       copyOnClick = problem == null && MessageCopy.canCopy(message);
       const canReply = message.conversationId != null;
-      const emojis = State.replyEmojisOpen;
       // What the message may take of a card that has grown as far as it goes.
       const room = MESSAGE_EXPANDED_CAP + MESSAGE_BODY_TWO_LINES
         - messageCardHeight(State.replyAttachments.length, State.replyNotice != null,
-                            emojiTrayHeight(canReply, emojis));
+                            emojiTrayHeight(canReply, State.replyEmojisOpen));
       body.setAttribute("style", State.settings.messageFullBody ? full(room) : CLAMPED);
       body.textContent = problem ?? message.body;
       body.style.color = problem ? "var(--red-text)" : "";
@@ -1064,38 +912,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
         : sending
           ? t("Sending…")
           : t("Reply to %@…", senderName(message));
-      paintSend();
-
-      // Only the card on screen has an open tray; folding takes it with it.
-      if (isOpen()) EmojiLibrary.load();
-      tray.el.style.display = canReply ? "" : "none";
-      tray.sync(emojis && canReply && isOpen(), State.mode !== "expanded");
-
-      // Nothing for a source that cannot carry a file: a button that always
-      // fails is worse than no button. Hiding rather than disabling, for the
-      // microphone too — a webview with no capture at all offers nothing.
-      const catching = ReplyAttachments.replyIsCatching();
-      clip.style.display = catching ? "" : "none";
-      input.classList.toggle("alone", !catching);
-      mic.style.display = catching && VoiceNote.canRecord() ? "" : "none";
-
-      const recording = VoiceNote.isRecording();
-      bar.classList.toggle("recording", recording);
-      mic.classList.toggle("on", recording);
-      mic.title = recording ? t("Stop recording") : t("Record a voice message");
-      mic.setAttribute("aria-label", mic.title);
-      if (mic.dataset.recording !== String(recording)) {
-        mic.dataset.recording = String(recording);
-        mic.replaceChildren(svg(recording ? ICONS.stop : ICONS.mic, recording ? 14 : 15));
-      }
-      if (recording) {
-        const total = Math.floor(VoiceNote.elapsed());
-        micTime.textContent = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
-      }
-
-      // A file hovering over an open reply says so here, rather than by
-      // morphing Mochi into a bin and taking the card away.
-      bar.classList.toggle("drop-target", State.replyDragOver);
+      bar.sync(standing(), isOpen(), canReply);
 
       const staged = State.replyAttachments;
       chips.style.display = staged.length > 0 ? "" : "none";

@@ -31,19 +31,18 @@ struct MessageReplySection: View {
     private var open: Bool { showing && canReply && state.replyEmojisOpen }
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                bar
-                SendArrowButton(key: message.id, sending: sending, canSend: canSend, look: .plane, action: submit)
-            }
-            if canReply {
-                EmojiTray(open: open, focused: focused, insert: insert, toggle: toggle)
-                    .disabled(sending)
-            }
+        MessageBar(state: state, key: message.id, sending: sending, canSend: canSend,
+                   canAttach: canAttach, hasEmojis: canReply, open: open,
+                   lit: focused.wrappedValue == .reply, focused: focused,
+                   send: submit, write: write, insert: insert, toggle: toggle) {
+            TextField(placeholder, text: $text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .focused(focused, equals: .reply)
+                .disabled(sending || !canReply)
+                .onSubmit(submit)
+                .onExitCommand { if open { toggle() } }
         }
-        // Before the message: shown whole, that one takes any height there is,
-        // and an open tray sharing it evenly was left with one line of emoji.
-        .layoutPriority(1)
         // The island closes on its own timer, which knows nothing about a
         // half-written sentence. The cursor being in a field is what holds it.
         .onChange(of: focused.wrappedValue) { _, field in
@@ -61,58 +60,20 @@ struct MessageReplySection: View {
         .onChange(of: showing) { _, isShowing in
             if isShowing { EmojiLibrary.shared.load() } else { state.replyEmojisOpen = false }
         }
-        .onDisappear { state.replyEmojisOpen = false }
+        // Put away already when another card took its place, which may have the
+        // emoji open for itself by now.
+        .onDisappear { if showing { state.replyEmojisOpen = false } }
     }
 
     // MARK: The bar
 
-    private var bar: some View {
-        HStack(spacing: 0) {
-            // Nothing for a source that cannot carry a file: a button that
-            // always fails is worse than no button.
-            if canAttach {
-                AttachButton(state: state, round: true)
-            }
-
-            // While recording, the field is what steps aside: nothing is
-            // staged yet, so there is no row to grow into.
-            if recorder.isRecording {
-                RecordingStrip(state: state, round: true)
-                    .padding(.leading, 5)
-            } else {
-                TextField(placeholder, text: $text)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .focused(focused, equals: .reply)
-                    .disabled(sending || !canReply)
-                    .onSubmit(submit)
-                    .onExitCommand { if open { toggle() } }
-                    .padding(.horizontal, canAttach ? 5 : 9)
-            }
-
-            // Gone for a source that could not carry the clip anyway.
-            if canAttach {
-                VoiceRecordButton(state: state, round: true)
-            }
-        }
-        .modifier(SendGlowField(key: message.id, size: 13, inset: 11))
-        .padding(.horizontal, 5)
-        .frame(height: 36)
-        .background(Capsule().fill(Color.white.opacity(focused.wrappedValue == .reply ? 0.14 : 0.09)))
-        // A file hovering over an open reply says so here, rather than by
-        // morphing the character into a bin and taking the card away.
-        .overlay(
-            Capsule().strokeBorder(Color(hex: "#22C55E"), lineWidth: state.replyDragOver ? 1.5 : 0)
-        )
-        .contentShape(Capsule())
-        // Focus is by click, never automatic: taking it on arrival would
-        // pull the cursor out of whatever someone is typing in, for a
-        // message they did not ask for. Asking for the keyboard first, in
-        // the same turn, is what makes the click actually land.
-        .simultaneousGesture(TapGesture().onEnded {
-            NotificationCenter.default.post(name: .islandWantsKeyboard, object: nil)
-            focused.wrappedValue = .reply
-        })
+    /// Focus is by click, never automatic: taking it on arrival would pull the
+    /// cursor out of whatever someone is typing in, for a message they did not
+    /// ask for. Asking for the keyboard first, in the same turn, is what makes
+    /// the click actually land.
+    private func write() {
+        NotificationCenter.default.post(name: .islandWantsKeyboard, object: nil)
+        focused.wrappedValue = .reply
     }
 
     private var placeholder: String {
@@ -195,6 +156,91 @@ struct MessageReplySection: View {
     private static var editor: NSTextView? {
         guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isFieldEditor else { return nil }
         return editor
+    }
+}
+
+/// What a message is written with, on every card that writes one: the bar with
+/// a file, the words and a voice in it, the paper plane beside it, and the
+/// emoji underneath.
+///
+/// One view for all of them on purpose. The card for writing to somebody had a
+/// bar of its own, and when the one under a received message was drawn again it
+/// stayed as it was, so the same person looked like two different apps. What
+/// differs is only what stands in the middle of the bar: a reply is typed there,
+/// and on the other card, whose words are written above it, it says how they are
+/// sent (`DirectMessageView`).
+struct MessageBar<Middle: View>: View {
+    @ObservedObject var state: AppState
+    /// Who the light that says it went answers for: the message being replied
+    /// to, or the person being written to.
+    let key: String
+    let sending: Bool
+    let canSend: Bool
+    let canAttach: Bool
+    /// A card nobody can answer has no field for an emoji to go in.
+    let hasEmojis: Bool
+    let open: Bool
+    /// Whether the words have the cursor, wherever they are.
+    let lit: Bool
+    var focused: FocusState<ReplyFocus?>.Binding
+    let send: () -> Void
+    /// A click on the bar is a click toward writing.
+    let write: () -> Void
+    let insert: (String) -> Void
+    let toggle: () -> Void
+    @ViewBuilder let middle: () -> Middle
+
+    @ObservedObject private var recorder = VoiceRecorder.shared
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                bar
+                SendArrowButton(key: key, sending: sending, canSend: canSend, look: .plane, action: send)
+            }
+            if hasEmojis {
+                EmojiTray(open: open, focused: focused, insert: insert, toggle: toggle)
+                    .disabled(sending)
+            }
+        }
+        // Before the message: shown whole, that one takes any height there is,
+        // and an open tray sharing it evenly was left with one line of emoji.
+        .layoutPriority(1)
+    }
+
+    private var bar: some View {
+        HStack(spacing: 0) {
+            // Nothing for a source that cannot carry a file: a button that
+            // always fails is worse than no button.
+            if canAttach {
+                AttachButton(state: state, round: true)
+            }
+
+            // While recording, the field is what steps aside: nothing is
+            // staged yet, so there is no row to grow into.
+            if recorder.isRecording {
+                RecordingStrip(state: state, round: true)
+                    .padding(.leading, 5)
+            } else {
+                middle().padding(.horizontal, canAttach ? 5 : 9)
+            }
+
+            // Gone for a source that could not carry the clip anyway.
+            if canAttach {
+                VoiceRecordButton(state: state, round: true)
+            }
+        }
+        .modifier(SendGlowField(key: key, size: 13, inset: 11))
+        .padding(.horizontal, 5)
+        .frame(height: 36)
+        .background(Capsule().fill(Color.white.opacity(lit ? 0.14 : 0.09)))
+        // A file hovering over an open reply says so here, rather than by
+        // morphing the character into a bin and taking the card away.
+        .overlay(
+            Capsule().strokeBorder(Color(hex: "#22C55E"), lineWidth: state.replyDragOver ? 1.5 : 0)
+        )
+        .contentShape(Capsule())
+        .simultaneousGesture(TapGesture().onEnded { write() })
     }
 }
 

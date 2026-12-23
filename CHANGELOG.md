@@ -16,7 +16,7 @@ And every voice message can be heard and read, whoever sends it and whatever com
 
 - **A player and the words, always.** An audio from Ato or Mattermost opens a card with play, back and forward, a bar to drag, and what was said written underneath. When the service sends no transcript, your computer writes it. Lately an audio from Ato could arrive as a line of text with a file name, and nothing to play.
 - **It tells you what is going on.** "Transcribing…" while it writes, "Nothing is said in this audio" when nobody speaks, and **Try again** if it did not work. The player stays there throughout, and the card waits for the words before it folds, so there is time to read them.
-- **One bar to answer with.** The paperclip, the microphone and the send arrow sit in the bar itself, with a row of emoji under it. The arrow at its end opens all of them, with a search.
+- **One bar to answer with.** The paperclip, the microphone and the send arrow sit in the bar itself, with a row of emoji under it. The arrow at its end opens all of them, with a search. Answering a message or writing to somebody first, in Ato or in Mattermost, it is the same card.
 - **A click on the name opens the conversation**, in Mattermost, Ato or WhatsApp.
 - **A PDF, a spreadsheet or any other file shows as a row** with its name, type and size, and how many more came with it. A click copies it.
 

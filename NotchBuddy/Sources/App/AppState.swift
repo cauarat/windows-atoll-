@@ -289,7 +289,9 @@ final class AppState: ObservableObject {
     var messageBodyOverflow: CGFloat {
         // The direct card's body is what is being typed, measured as it is
         // typed rather than from a message that arrived.
-        if view == .direct { return draftOverflow }
+        if view == .direct {
+            return IslandView.writingOverflow(draft: draftOverflow, emojisOpen: replyEmojisOpen)
+        }
         #if !APPSTORE
         if view == .jarvis { return JarvisStore.shared.extraHeight }
         #endif
@@ -1131,9 +1133,11 @@ final class AppState: ObservableObject {
     /// another app; taken back to nothing, it goes back to waiting for the
     /// pointer, as it did when it opened — the card shrinks as they go, and the
     /// pointer that was on its last line would otherwise be read as leaving.
-    func noteDraft(_ words: String) {
+    ///
+    /// Looking through the emoji is writing too, before there is a word of it.
+    func noteDraft(_ words: String, choosing: Bool = false) {
         let had = composeHasDraft
-        composeHasDraft = !words.isEmpty
+        composeHasDraft = !words.isEmpty || choosing
         isPinned = composeHasDraft
         if had, !composeHasDraft {
             NotificationCenter.default.post(name: .islandAwaitsPointer, object: nil)

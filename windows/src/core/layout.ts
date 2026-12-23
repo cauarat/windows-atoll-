@@ -404,6 +404,28 @@ export function messageCardHeight(
 }
 
 /**
+ * What the card for writing to somebody holds past its three rows: the words
+ * being written, past their two lines, and the emoji, which it always has — it
+ * is opened to write, so there is always a field for one to go in.
+ * `IslandView.writingOverflow` on the Mac.
+ */
+export function writingOverflow(draft: number, emojisOpen: boolean): number {
+  return Math.max(0, draft) + emojiTrayHeight(true, emojisOpen);
+}
+
+/**
+ * How far past two lines the words themselves go: what they asked for, up to
+ * what the cap leaves them, past which they scroll. `IslandView.writingRoom`.
+ */
+export function writingRoom(
+  draft: number, emojisOpen: boolean, attachmentCount: number, notice: boolean,
+): number {
+  const height = (words: number) =>
+    messageCardHeight(attachmentCount, notice, writingOverflow(words, emojisOpen));
+  return height(draft) - height(0);
+}
+
+/**
  * Which view's layout a view is measured by — port of `IslandView.layoutTwin`.
  *
  * Home is the only one that varies: it can be holding the timer, and the timer

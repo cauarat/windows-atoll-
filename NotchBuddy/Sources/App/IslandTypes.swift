@@ -505,6 +505,25 @@ extension IslandView {
         return emojiTrayHeight + (open ? emojiTrayOpenHeight : 0)
     }
 
+    // MARK: The card for writing to somebody
+
+    /// What that card holds past its three rows: the words being written, past
+    /// their two lines, and the emoji, which it always has — it is opened to
+    /// write, so there is always a field for one to go in.
+    static func writingOverflow(draft: CGFloat, emojisOpen: Bool) -> CGFloat {
+        max(0, draft) + emojiTrayHeight(canReply: true, open: emojisOpen)
+    }
+
+    /// How far past two lines the words themselves go: what they asked for, up
+    /// to what the cap leaves them, past which they scroll.
+    static func writingRoom(draft: CGFloat, emojisOpen: Bool, attachmentCount: Int, notice: Bool) -> CGFloat {
+        func height(_ draft: CGFloat) -> CGFloat {
+            messageHeight(attachmentCount: attachmentCount, notice: notice,
+                          bodyOverflow: writingOverflow(draft: draft, emojisOpen: emojisOpen))
+        }
+        return height(draft) - height(0)
+    }
+
     /// The air above the name and below the tray, inside the card. A body shown
     /// whole takes all the height it is given, and without this the tray sat on
     /// the card's own edge. A card without a tray is centred in its frame.

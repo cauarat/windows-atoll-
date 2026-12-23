@@ -5,17 +5,47 @@ import SwiftUI
 /// the conversation it belongs to: a click opens that person's, not just the
 /// app it is in.
 struct MessageOriginButton: View {
-    let message: InboxMessage
+    private let source: MessageSource
+    private let name: String
+    private let origin: String
+    /// Whether there is one place to go.
+    private let opens: Bool
     /// Ato's own mascot, still, where the others have a dot.
-    var logo: Bool = false
+    private let logo: Bool
     /// The stage of a contract Jarvis knows, said in place of where it came from.
-    var stage: (name: String, hex: String)? = nil
-    let open: () -> Void
+    private let stage: (name: String, hex: String)?
+    private let open: () -> Void
 
     @State private var hovering = false
 
+    init(message: InboxMessage, logo: Bool = false, stage: (name: String, hex: String)? = nil,
+         open: @escaping () -> Void) {
+        source = message.source
+        name = message.senderName
+        if let channel = message.channel, !channel.isEmpty {
+            origin = L("in \(channel)")
+        } else {
+            origin = L("\(message.source.displayName) · direct")
+        }
+        opens = MessageConversation.canOpen(message)
+        self.logo = logo
+        self.stage = stage
+        self.open = open
+    }
+
+    /// Somebody being written to, headed the way a message from them is.
+    init(person: ComposeRecipient, open: @escaping () -> Void) {
+        source = person.source
+        name = person.name
+        origin = L("\(person.source.displayName) · direct")
+        opens = person.externalURL != nil
+        logo = false
+        stage = nil
+        self.open = open
+    }
+
     var body: some View {
-        if MessageConversation.canOpen(message) {
+        if opens {
             Button(action: open) {
                 label
                     .padding(.horizontal, 8).padding(.vertical, 3)
@@ -27,9 +57,9 @@ struct MessageOriginButton: View {
             .animation(.easeOut(duration: 0.16), value: hovering)
             // The pill is drawn around the words, which keep their place.
             .padding(.leading, -8).padding(.vertical, -3)
-            .help(L("Open the conversation in \(message.source.displayName)"))
+            .help(L("Open the conversation in \(source.displayName)"))
             .accessibilityLabel(Text(verbatim:
-                L("Open the conversation with \(message.senderName) in \(message.source.displayName)")))
+                L("Open the conversation with \(name) in \(source.displayName)")))
         } else {
             label
         }
@@ -37,19 +67,19 @@ struct MessageOriginButton: View {
 
     private var label: some View {
         HStack(spacing: 7) {
-            if logo, message.source == .ato {
+            if logo, source == .ato {
                 AtoLogo(side: 10)
             } else {
                 Circle()
-                    .fill(Color(hex: message.source.accentHex))
+                    .fill(Color(hex: source.accentHex))
                     .frame(width: 8, height: 8)
             }
-            Text(verbatim: message.senderName)
+            Text(verbatim: name)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Color(hex: "#F5F6F8"))
                 .lineLimit(1)
             place
-            if MessageConversation.canOpen(message) {
+            if opens {
                 Image(systemName: "arrow.up.right")
                     .font(.system(size: 8, weight: .bold))
                     .foregroundColor(Color(hex: "#8E939C"))
@@ -78,11 +108,6 @@ struct MessageOriginButton: View {
             .foregroundColor(Color(hex: "#8E939C"))
             .lineLimit(1)
     }
-
-    private var origin: String {
-        if let channel = message.channel, !channel.isEmpty { return L("in \(channel)") }
-        return L("\(message.source.displayName) · direct")
-    }
 }
 
 /// Opening the conversation a message belongs to, in the service it came from.
@@ -106,11 +131,14 @@ enum MessageConversation {
             // page Notchy is linked with, and shown in a window of its own.
             guard let chat = message.conversationID else { return }
             WhatsAppWebController.shared.showConversation(chat: chat, key: WhatsAppRules.key(fromMessageID: message.id))
-        case .mattermost:
-            if let link = message.link { openMattermost(link) }
         default:
-            if let link = message.link { NSWorkspace.shared.open(link) }
+            if let link = message.link { open(link, in: message.source) }
         }
+    }
+
+    /// A conversation by its address, the way the user reaches its service.
+    static func open(_ link: URL, in source: MessageSource) {
+        if source == .mattermost { openMattermost(link) } else { NSWorkspace.shared.open(link) }
     }
 
     /// The post in Mattermost's own app when that is what the pill opens, and

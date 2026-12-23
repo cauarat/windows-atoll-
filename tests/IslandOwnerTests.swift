@@ -90,7 +90,27 @@ enum IslandOwnerTests {
         }
     }
 
+    /// The card for writing to somebody, the same way: how tall it is, and how
+    /// much of what is written it shows before the words scroll.
+    static func dumpWriting() {
+        for open in [false, true] {
+            for attachments in [0, 1] {
+                for notice in [false, true] {
+                    for draft in [CGFloat(-20), 0, 52, 300, 10_000] {
+                        let h = IslandView.messageHeight(
+                            attachmentCount: attachments, notice: notice,
+                            bodyOverflow: IslandView.writingOverflow(draft: draft, emojisOpen: open))
+                        let room = IslandView.writingRoom(draft: draft, emojisOpen: open,
+                                                          attachmentCount: attachments, notice: notice)
+                        print("\(attachments)\t\(notice)\t\(Int(draft))\t\(open)\t\(Int(h))\t\(Int(room))")
+                    }
+                }
+            }
+        }
+    }
+
     static func main() {
+        if CommandLine.arguments.contains("--dump-writing") { dumpWriting(); return }
         if CommandLine.arguments.contains("--dump-owner") { dumpOwner(); return }
         if CommandLine.arguments.contains("--dump-wears") { dumpWears(); return }
         if CommandLine.arguments.contains("--dump") { dump(); return }
@@ -221,6 +241,27 @@ enum IslandOwnerTests {
         check("whatever the last card was left at", tray(false, true), base)
         check("a long message with them open stops at the cap",
               tray(true, true, overflow: 10_000), IslandView.fullBodyCap)
+
+        print("")
+        print("Writing to somebody is the same card")
+        // Ato's and Mattermost's people are written to on this card, and it once
+        // kept an older look than the card their messages arrive on: no emoji,
+        // and shorter by their row. The two heights are one number now.
+        func writing(_ open: Bool, files: Int = 0, draft: CGFloat = 0) -> CGFloat {
+            IslandView.messageHeight(attachmentCount: files, notice: false,
+                                     bodyOverflow: IslandView.writingOverflow(draft: draft, emojisOpen: open))
+        }
+        check("as tall at rest as the card a message arrives on", writing(false), tray(true, false))
+        check("and as tall with all the emoji open", writing(true), tray(true, true))
+        check("a file adds its chips to it as well", writing(false, files: 1), tray(true, false, files: 1))
+        check("what is written grows it by what it overruns", writing(false, draft: 52), 256)
+        func room(_ draft: CGFloat, _ open: Bool) -> CGFloat {
+            IslandView.writingRoom(draft: draft, emojisOpen: open, attachmentCount: 0, notice: false)
+        }
+        check("words that fit are all shown", room(52, false), 52)
+        check("past the cap they get what is left of it", room(10_000, false), IslandView.fullBodyCap - 204)
+        check("less with the emoji open, which take their share first",
+              room(10_000, true), IslandView.fullBodyCap - 394)
 
         print("")
         print("When the card has to fill the island")

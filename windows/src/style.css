@@ -1913,6 +1913,11 @@ input[type="range"]::-webkit-slider-thumb {
   padding: 4px 7px 4px 5px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
+  /* The context pill lands with a white edge and slightly large, and settles.
+     These do not land, so they start settled: kept large, the first one had its
+     left end cut off by the row. */
+  border-color: transparent;
+  transform: none;
 }
 
 .att-chip:hover {
@@ -2093,10 +2098,11 @@ input[type="range"]::-webkit-slider-thumb {
 #island.glow-lit .glow-ink { filter: brightness(1); transition: filter 0.55s ease-in-out; }
 #island.glow-covered .glow-ink { filter: brightness(1.65); transition-duration: 0.3s; }
 
-/* ── Answering a message card (views/message.ts, views/emojiTray.ts) ────────
+/* ── Writing on a message card (views/messageBar.ts, origin.ts, emojiTray.ts) ─
    MessageReplySection.swift, MessageOriginButton.swift and EmojiTray.swift.
-   The bar and its buttons are the chat's, "New message"'s and the direct
-   card's too, so everything here is said of this card alone. */
+   One look for the card a message arrives on and the one for writing to
+   somebody. The bar and its buttons are the chat's and "New message"'s too, so
+   everything here is said of these cards alone. */
 
 /* Whose it is, and the way to their conversation. The pill is drawn around the
    words, which keep their place. */
@@ -2191,8 +2197,8 @@ input[type="range"]::-webkit-slider-thumb {
 .reply-bar .send-field.covered .clip-btn { pointer-events: none; }
 .chat-bar.reply-bar.recording .send-field { display: flex; }
 
-.reply-bar .chat-input { padding: 0 5px; }
-.reply-bar .chat-input.alone { padding: 0 9px; }
+.reply-bar .reply-mid { padding: 0 5px; }
+.reply-bar .reply-mid.alone { padding: 0 9px; }
 .reply-bar .chat-input::placeholder,
 .em-search .chat-input::placeholder { color: #7b808a; }
 
@@ -5953,7 +5959,8 @@ button.jv-day-row:hover .jv-day-text {
 .compose .send-btn:disabled { opacity: 0.4; }
 
 /* ── Writing to one person, on the message card's shape (views/direct.ts) ──
-   `DirectMessageView` on the Mac. The rows are the message card's; the body
+   `DirectMessageView` on the Mac. The rows are the message card's, bar and
+   emoji included, with nothing said of them here; the body
    is the field, which grows the card a line at a time and, past the cap,
    scrolls with a slim bar that stays drawn — a custom one, because a page's
    own scroll bar fades on some systems and the owner asked for one to see. */
@@ -5987,15 +5994,14 @@ button.jv-day-row:hover .jv-day-text {
 .direct-hint {
   flex: 1 1 auto;
   min-width: 0;
-  font: 400 11px var(--font);
-  color: var(--dim-3);
+  font: 400 13px var(--font);
+  color: #7b808a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: text;
 }
 .chat-bar.recording .direct-hint { display: none; }
-.direct .chat-bar.focused { background: rgba(255, 255, 255, 0.12); }
 .direct-detail,
 .direct-problem {
   margin-left: auto;

@@ -22,7 +22,7 @@ import {
 import {
   EXPANDED_CORNER, EXPANDED_W, MESSAGE_BODY_TWO_LINES, emojiTrayHeight, messageBodyWidth,
   VOICE_GAP, VOICE_PLAYER_HEIGHT, VOICE_SCROLLER_ROOM, PHOTO_CAPTION_GAP, photoColumnWidth, photoDisplaySize,
-  FILE_ROW_HEIGHT,
+  FILE_ROW_HEIGHT, writingOverflow,
   DOCK_STRIP_W, NOTCH_W, PANEL_H, PANEL_W, TAB_W,
   ROUNDED_CORNER, VIEW_LAYOUTS, WAKE_STRIP_H, WAKE_STRIP_W,
   botGlowColor, botGlowOpacity, botPosition, chatPromptHeight,
@@ -623,7 +623,7 @@ export class Island {
         }
         State.notify();
       },
-      noteDraft: (words) => this.noteDraft(words),
+      noteDraft: (words, choosing) => this.noteDraft(words, choosing),
       awaitPointer: () => this.waitForPointerAgain(),
       blip: () => Sound.play("blip"),
     };
@@ -2137,7 +2137,7 @@ export class Island {
   private bodyOverflow(): number {
     // The direct card's body is what is being typed, measured by that card
     // as it is typed rather than from a message that arrived.
-    if (State.view === "direct") return Composer.draftOverflow;
+    if (State.view === "direct") return writingOverflow(Composer.draftOverflow, State.replyEmojisOpen);
     if (State.view === "jarvis") return jarvisExtraHeight();
     const message = State.view === "message"
       ? State.activeMessage
@@ -2766,11 +2766,12 @@ export class Island {
   /**
    * What is written on the card for writing to somebody. Words hold it, and pin
    * it against an Escape meant for another card; taken back to nothing, it goes
-   * back to waiting for the pointer, as it did when it opened.
+   * back to waiting for the pointer, as it did when it opened. Looking through
+   * the emoji is writing too, before there is a word of it.
    */
-  private noteDraft(words: string) {
+  private noteDraft(words: string, choosing = false) {
     const had = this.draftHeld;
-    this.draftHeld = words.length > 0;
+    this.draftHeld = words.length > 0 || choosing;
     State.isPinned = this.draftHeld;
     this.fsm.pinned = this.draftHeld;
     this.fsm.heldOpen = this.holdsOpen();
