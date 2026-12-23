@@ -17,6 +17,11 @@ const HOME: &str = "http://127.0.0.1:8420";
 const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
 const POST_TIMEOUT: Duration = Duration::from_secs(60);
 const GET_TIMEOUT: Duration = Duration::from_secs(25);
+/// Whether anything changed: he says at once, or, told the last mark, holds the
+/// question for up to 25 seconds until something does.
+const PULSE: &str = "/api/pulso";
+const PULSE_TIMEOUT: Duration = Duration::from_secs(5);
+const LISTEN_TIMEOUT: Duration = Duration::from_secs(40);
 
 /// The questions the notices are made of, and nothing else of Jarvis's.
 const READS: [&str; 7] = [
@@ -51,12 +56,26 @@ pub fn jarvis_address() -> String {
     base()
 }
 
+/// How long a question may take, and `None` for one that is not asked.
+fn patience(path: &str) -> Option<Duration> {
+    if READS.contains(&path) {
+        return Some(GET_TIMEOUT);
+    }
+    let rest = path.strip_prefix(PULSE)?;
+    if rest.is_empty() {
+        return Some(PULSE_TIMEOUT);
+    }
+    let mark = rest.strip_prefix("?desde=")?;
+    let is_mark = !mark.is_empty() && mark.len() <= 64 && mark.bytes().all(|b| b.is_ascii_alphanumeric());
+    is_mark.then_some(LISTEN_TIMEOUT)
+}
+
 #[tauri::command]
 pub async fn jarvis_get(path: String) -> Result<String, String> {
-    if !READS.contains(&path.as_str()) {
+    let Some(timeout) = patience(&path) else {
         return Err("unknown question".into());
-    }
-    answer(HTTP.get(format!("{}{path}", base())).timeout(GET_TIMEOUT)).await
+    };
+    answer(HTTP.get(format!("{}{path}", base())).timeout(timeout)).await
 }
 
 #[tauri::command]
@@ -86,7 +105,18 @@ mod tests {
         tauri::async_runtime::block_on(async {
             assert_eq!(jarvis_get("/api/tool".into()).await, Err("unknown question".into()));
             assert_eq!(jarvis_get("/api/graph/../chat".into()).await, Err("unknown question".into()));
+            assert_eq!(jarvis_get("/api/pulso?desde=a&x=/chat".into()).await, Err("unknown question".into()));
             assert_eq!(jarvis_post("/api/chat".into(), serde_json::json!({})).await, Err("unknown action".into()));
         });
+    }
+
+    #[test]
+    fn a_question_he_holds_is_waited_for() {
+        assert_eq!(patience("/api/graph"), Some(GET_TIMEOUT));
+        assert_eq!(patience("/api/pulso"), Some(PULSE_TIMEOUT));
+        assert_eq!(patience("/api/pulso?desde=0a1b2c"), Some(LISTEN_TIMEOUT));
+        for path in ["/api/pulso?desde=", "/api/pulso/x", "/api/pulsos", "/api/pulso?desde=a%2F", "/api/pulso?x=1"] {
+            assert_eq!(patience(path), None, "{path}");
+        }
     }
 }

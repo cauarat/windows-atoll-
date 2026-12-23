@@ -171,12 +171,42 @@ enum JarvisTime {
 
 // MARK: - What Jarvis answered
 
+/// A client in one of the systems: what an action of Jarvis's needs to be told.
+struct JarvisRecord: Equatable, Sendable {
+    var system: String
+    var code: String
+    var profile: String?
+
+    init(system: String, code: String, profile: String? = nil) {
+        self.system = system; self.code = code; self.profile = profile
+    }
+
+    /// Jarvis writes the two as one, "Facil Fit AB1234", and takes back only the
+    /// system on its own.
+    init(brand: String) {
+        let words = brand.split(separator: " ").map(String.init)
+        let code = words.last.flatMap { JarvisRules.codes(in: $0).first } ?? ""
+        self.init(system: (code.isEmpty ? words[...] : words.dropLast()).joined(separator: " "), code: code)
+    }
+
+    var brand: String { [system, code].filter { !$0.isEmpty }.joined(separator: " ") }
+}
+
 struct JarvisAudit: Equatable, Sendable {
     var approved: Bool
     var when: String
     var reasons: [String]
-    /// The brand the reasons are about.
+    /// The record the reasons are about, as Jarvis writes it: "Ediz AB1234".
     var brand: String
+    /// Every record that did not pass.
+    var failed: [String] = []
+}
+
+/// What one record's audit answered.
+struct JarvisVerdict: Equatable, Sendable {
+    var record: JarvisRecord
+    var approved: Bool
+    var reasons: [String]
 }
 
 struct JarvisCase: Equatable, Sendable {
@@ -201,6 +231,20 @@ struct JarvisCase: Equatable, Sendable {
     var trackingStuck: Bool
     /// What the map calls it: the client's own dot, and its copy on Standby.
     var nodes: [String] = []
+    /// Every system the client is in, the main record first.
+    var records: [JarvisRecord] = []
+
+    var main: JarvisRecord { JarvisRecord(system: system, code: code, profile: profile) }
+    private var all: [JarvisRecord] { records.isEmpty ? [main] : records }
+
+    func record(_ code: String) -> JarvisRecord? { code.isEmpty ? nil : all.first { $0.code == code } }
+
+    /// "Ediz AB1234", or "Ediz" alone.
+    func record(brand: String) -> JarvisRecord? {
+        let named = JarvisRecord(brand: brand)
+        guard named.code.isEmpty else { return record(named.code) ?? named }
+        return all.first { JarvisRules.normal($0.system) == JarvisRules.normal(named.system) }
+    }
 }
 
 struct JarvisMeeting: Equatable, Sendable {
@@ -222,6 +266,8 @@ struct JarvisArrival: Equatable, Sendable {
     var at: Date?
     /// Jarvis's name for this arrival, which is not the client's.
     var id = ""
+    /// The client's code, for one the map does not have yet.
+    var code = ""
 
     var key: String { "\(id.isEmpty ? caseID : id)|\(stage)|\(at?.timeIntervalSince1970 ?? 0)" }
 }
@@ -235,6 +281,11 @@ struct JarvisFault: Equatable, Sendable {
     var client: String
     var last: Double
     var seen: Bool
+    /// Where he was looking for the client, when he said.
+    var system = ""
+
+    /// This failure, this time.
+    var mark: String { "\(id)|\(last)" }
 }
 
 struct JarvisMask: Equatable, Sendable {
@@ -296,6 +347,14 @@ enum JarvisParse {
             }
             let toletusRecord = (records + ids).first { text($0["sistema"]).lowercased() == "toletus" }
             let toletus = text(toletusRecord?["perfil"]).isEmpty ? text(toletusRecord?["link"]) : text(toletusRecord?["perfil"])
+            var all: [JarvisRecord] = []
+            for r in [main] + records + ids {
+                let code = text(r["id"]), system = text(r["sistema"])
+                guard !code.isEmpty, !all.contains(where: { $0.code == code && $0.system == system }) else { continue }
+                let link = [r["perfil"], r["link"], ids.first { text($0["id"]) == code && text($0["sistema"]) == system }?["link"]]
+                    .map(text).first { !$0.isEmpty }
+                all.append(JarvisRecord(system: system, code: code, profile: link))
+            }
             let owners = list(n["responsaveis"]).flatMap { [text($0["nome"]), text($0["dono"])] }.filter { !$0.isEmpty }
 
             var audit: JarvisAudit?
@@ -303,13 +362,13 @@ enum JarvisParse {
                 let approved = text(a["veredito"]) == "aprovado"
                 let failing = (a["escopos"] as? Obj ?? [:]).filter { text($0.value) == "reprovado" }.keys.sorted()
                 audit = JarvisAudit(approved: approved, when: text(a["quando"]), reasons: texts(a["motivos"]),
-                                    brand: failing.first ?? text(main["sistema"]))
+                                    brand: failing.first ?? text(main["sistema"]), failed: failing)
             }
             let name = text(n["titulo"]).isEmpty ? text(n["title"]) : text(n["titulo"])
             let tracking = n["rastreio"] as? Obj
             return JarvisCase(id: id, name: name, stage: text(place["type"]),
                               hex: text(place["color"]).isEmpty ? JarvisStage.gray : text(place["color"]),
-                              codes: ids.map { text($0["id"]) }.filter { !$0.isEmpty },
+                              codes: all.map(\.code),
                               system: text(main["sistema"]), code: text(main["id"]),
                               profile: profile.isEmpty ? nil : profile, toletus: toletus.isEmpty ? nil : toletus,
                               toletusCode: toletusRecord.map { text($0["id"]) }.flatMap { $0.isEmpty ? nil : $0 },
@@ -317,7 +376,7 @@ enum JarvisParse {
                               returnsAt: JarvisTime.date(text((n["standby"] as? Obj)?["retorno_previsto"]), calendar),
                               tracking: tracking.map { text($0["estado"]) },
                               trackingStuck: tracking?["travado"] as? Bool ?? false,
-                              nodes: dots[id] ?? [])
+                              nodes: dots[id] ?? [], records: all)
         }
         let byNode = Dictionary(nodes.map { (text($0["id"]), text($0["painel_id"])) }, uniquingKeysWith: { a, _ in a })
         let meetings = list(root["agenda"]).compactMap { a -> JarvisMeeting? in
@@ -340,21 +399,32 @@ enum JarvisParse {
         guard root["chegadas"] is [Any], !(root["fonte"] is NSNull) else { return nil }
         let owner = Dictionary(cases.flatMap { c in c.nodes.map { ($0, c.id) } }, uniquingKeysWith: { a, _ in a })
         return list(root["chegadas"]).map { a in
-            JarvisArrival(caseID: owner[text(a["no"])] ?? "", name: text(a["titulo"]).isEmpty ? text(a["nome"]) : text(a["titulo"]),
-                          stage: text(a["etapa"]), hex: text(a["cor"]).isEmpty ? JarvisStage.hex(text(a["etapa"])) : text(a["cor"]),
-                          at: JarvisTime.date(text(a["em"]), calendar), id: text(a["id"]).isEmpty ? text(a["chave"]) : text(a["id"]))
+            let dot = text(a["no"]), name = text(a["titulo"]).isEmpty ? text(a["nome"]) : text(a["titulo"])
+            // The map is a moment behind at times: the dot says who it will be.
+            let id = owner[dot] ?? (dot.hasPrefix(casePrefix) ? String(dot.dropFirst(casePrefix.count)) : "")
+            return JarvisArrival(caseID: id, name: name,
+                                 stage: text(a["etapa"]), hex: text(a["cor"]).isEmpty ? JarvisStage.hex(text(a["etapa"])) : text(a["cor"]),
+                                 at: JarvisTime.date(text(a["em"]), calendar), id: text(a["id"]).isEmpty ? text(a["chave"]) : text(a["id"]),
+                                 code: texts(a["ids"]).first ?? JarvisRules.codes(in: name).first ?? "")
         }
     }
+
+    private static let casePrefix = "case:"
 
     static func faults(_ data: Data) -> [JarvisFault]? {
         let root = object(data)
         guard root["itens"] is [Any] else { return nil }
         return list(root["itens"]).map { e in
-            let client = texts(e["clientes"]).first ?? text((e["args"] as? Obj)?["cliente"])
+            // One failure keeps every client it ever happened to, oldest first.
+            // This notice is about the last time.
+            let args = e["args"] as? Obj, asked = text(args?["cliente"]), message = text(e["mensagem"])
+            let client = [text(e["ultimo_cliente"]), JarvisRules.codes(in: message).first ?? "", texts(e["clientes"]).last ?? "", asked]
+                .first { !$0.isEmpty } ?? ""
             return JarvisFault(id: text(e["id"]), origin: text(e["origem"]), tool: text(e["ferramenta"]), code: text(e["codigo"]),
-                               message: text(e["mensagem"]), client: client,
+                               message: message, client: client,
                                last: (e["ultima"] as? NSNumber ?? e["em"] as? NSNumber)?.doubleValue ?? 0,
-                               seen: e["visto"] as? Bool ?? false)
+                               seen: e["visto"] as? Bool ?? false,
+                               system: asked == client ? JarvisRecord(brand: text(args?["sistema"])).system : "")
         }
     }
 
@@ -516,22 +586,26 @@ enum JarvisRules {
                      now: Date, calendar: Calendar) -> News {
         let byID = Dictionary(reading.cases.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var found: [JarvisNotice] = []
-        func base(_ kind: JarvisKind, _ id: String, _ c: JarvisCase?) -> JarvisNotice {
-            JarvisNotice(id: "\(kind.rawValue)|\(id)", kind: kind, caseID: c?.id ?? "", code: c?.code ?? "",
-                         system: c?.system ?? "", name: c?.name ?? "", hex: c?.hex ?? JarvisStage.gray, profile: c?.profile)
+        func base(_ kind: JarvisKind, _ id: String, _ c: JarvisCase?, code: String = "") -> JarvisNotice {
+            let r = c?.record(code) ?? (code.isEmpty ? c?.main : nil)
+            return JarvisNotice(id: "\(kind.rawValue)|\(id)", kind: kind, caseID: c?.id ?? "", code: r?.code ?? code,
+                                system: r?.system ?? "", name: c?.name ?? "", hex: c?.hex ?? JarvisStage.gray, profile: r?.profile ?? c?.profile)
         }
 
         // Arrivals first: a client who just came in is that, not a change of stage.
         var arrived: Set<String> = []
         if let arrivals = reading.arrivals {
             for a in arrivals {
-                let key = a.key
+                let key = a.key, c = byID[a.caseID] ?? reading.named(a.code)
+                // Whose client it is comes from the map: not there yet, the
+                // answer waits for the next reading instead of being no.
+                if c == nil, seen.arrivalsStarted, !covers(nil, settings, me: me) { continue }
                 guard seen.arrivals.insert(key).inserted, seen.arrivalsStarted else { continue }
-                arrived.insert(a.caseID)
-                let c = byID[a.caseID]
+                arrived.insert(c?.id ?? a.caseID)
                 guard !settings.stagesOff.contains(a.stage), covers(c, settings, me: me) else { continue }
                 var n = base(.arrival, key, c)
-                n.caseID = a.caseID; n.name = c?.name ?? a.name; n.about = a.stage; n.hex = a.hex
+                n.caseID = c?.id ?? a.caseID; n.name = c?.name ?? a.name; n.about = a.stage; n.hex = a.hex
+                if c == nil { n.code = a.code }
                 found.append(n)
             }
             seen.arrivalsStarted = true
@@ -570,8 +644,8 @@ enum JarvisRules {
                 guard seen.masks.insert(key).inserted, seen.masksStarted else { continue }
                 let c = reading.named(m.client)
                 guard covers(c, settings, me: me) else { continue }
-                var n = base(.mask, key, c)
-                n.code = m.client; n.name = c?.name ?? m.client; n.hex = "#F5A524"
+                var n = base(.mask, key, c, code: m.client)
+                n.name = c?.name ?? m.client; n.hex = "#F5A524"
                 found.append(n)
             }
             seen.masks = seen.masks.filter { k in masks.contains { k.hasPrefix($0.client + "|") } }
@@ -583,15 +657,17 @@ enum JarvisRules {
                 let before = seen.faults.updateValue(f.last, forKey: f.id)
                 guard seen.faultsStarted, !f.seen, before.map({ f.last > $0 }) ?? true else { continue }
                 if f.code.hasPrefix("sessao_caiu") {
-                    var n = base(.session, "\(f.id)|\(f.last)", nil)
+                    var n = base(.session, f.mark, nil)
                     let target = f.code.split(separator: ":", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
                     n.about = target.prefix(1).uppercased() + target.dropFirst(); n.hex = "#F5A524"
                     found.append(n)
                 } else if f.origin == "corrente" || f.origin == "ferramenta" {
                     let c = reading.named(f.client)
                     guard f.client.isEmpty || covers(c, settings, me: me) else { continue }
-                    var n = base(.task, "\(f.id)|\(f.last)", c)
-                    n.code = f.client; n.name = c?.name ?? f.client; n.about = f.tool; n.detail = f.message; n.hex = "#F4505E"
+                    var n = base(.task, f.mark, c, code: f.client)
+                    n.code = f.client
+                    if f.client.isEmpty || n.system.isEmpty { n.system = f.system }
+                    n.name = c?.name ?? f.client; n.about = f.tool; n.detail = f.message; n.hex = "#F4505E"
                     found.append(n)
                 }
             }
@@ -625,9 +701,87 @@ enum JarvisRules {
     }
 
     static func auditNotice(_ c: JarvisCase, _ a: JarvisAudit) -> JarvisNotice {
-        JarvisNotice(id: "audit|\(c.id)|\(a.when)", kind: .audit, caseID: c.id, code: c.code,
-                     system: a.brand.isEmpty ? c.system : a.brand, name: c.name, about: a.brand,
-                     hex: a.approved ? "#49B47F" : "#F4505E", reasons: a.reasons, good: a.approved, profile: c.profile)
+        let r = c.record(brand: a.brand) ?? c.main
+        return JarvisNotice(id: "audit|\(c.id)|\(a.when)", kind: .audit, caseID: c.id, code: r.code,
+                            system: r.system, name: c.name, about: a.brand,
+                            hex: a.approved ? "#49B47F" : "#F4505E", reasons: a.reasons, good: a.approved, profile: r.profile ?? c.profile)
+    }
+
+    // MARK: Acting on one
+
+    /// The client a notice is about, by whatever it has that names them.
+    static func client(of n: JarvisNotice, in r: JarvisReading) -> JarvisCase? {
+        if let c = r.cases.first(where: { !n.caseID.isEmpty && $0.id == n.caseID }) { return c }
+        // An older Notchy kept the arrival's own name, which has the client's in it.
+        let parts = n.caseID.split(separator: ":").map(String.init)
+        if parts.count > 1, let c = r.cases.first(where: { parts.contains($0.id) }) { return c }
+        if let c = r.named(n.code) { return c }
+        for code in codes(in: n.name) { if let c = r.named(code) { return c } }
+        let name = normal(n.name), same = r.cases.filter { normal($0.name) == name }
+        // Two clients under one name: which of them it is, is not known.
+        return name.count >= 4 && same.count == 1 ? same[0] : nil
+    }
+
+    /// The notice with what the map knows now. One told before the client was on
+    /// it, or saved by an older Notchy, has no code or the wrong system, and
+    /// every button on it would ask Jarvis about nobody.
+    static func repaired(_ n: JarvisNotice, _ r: JarvisReading) -> JarvisNotice {
+        guard ![.standby, .session, .ato].contains(n.kind), !r.cases.isEmpty else { return n }
+        var n = n
+        if n.kind == .task, let f = r.faults?.first(where: { n.id == "\(n.kind.rawValue)|\($0.mark)" }), f.client != n.code {
+            n.code = f.client; n.caseID = ""; n.system = f.system; n.profile = nil
+            n.name = r.named(f.client)?.name ?? f.client
+        }
+        guard n.kind != .task || !n.code.isEmpty, let c = client(of: n, in: r) else { return n }
+        n.caseID = c.id
+        if n.name.isEmpty { n.name = c.name }
+        if n.kind == .tracking {
+            n.system = "Toletus"; n.code = c.toletusCode ?? c.code; n.profile = c.toletus ?? c.profile
+            return n
+        }
+        // What names its own record keeps it; the rest is about the client.
+        let brand = n.kind == .audit ? JarvisRecord(brand: n.about.isEmpty ? n.system : n.about) : nil
+        let named = brand.flatMap { $0.code.isEmpty ? nil : c.record(brand: $0.brand) } ?? c.record(n.code)
+        if named == nil, !n.code.isEmpty, [.mask, .task, .minutes, .recording].contains(n.kind) { return n }
+        let one = named ?? c.main
+        n.code = one.code; n.system = one.system; n.profile = one.profile ?? c.profile
+        return n
+    }
+
+    /// Whom to ask Jarvis about: never nobody, which he answers with "which
+    /// client?".
+    static func who(_ n: JarvisNotice) -> String { n.code.isEmpty ? n.name : n.code }
+
+    /// The records an audit from this card goes through. A client who just
+    /// arrived is audited whole; audited again, it is what had failed.
+    static func toAudit(_ n: JarvisNotice, _ r: JarvisReading) -> [JarvisRecord] {
+        let own = JarvisRecord(system: n.system, code: who(n), profile: n.profile)
+        guard let c = r.cases.first(where: { !n.caseID.isEmpty && $0.id == n.caseID }) else { return [own] }
+        switch n.kind {
+        case .arrival: return c.records.isEmpty ? [own] : c.records
+        case .audit:
+            let others = (c.audit?.failed ?? []).compactMap { c.record(brand: $0) }.filter { $0.code != own.code }
+            return [own] + others
+        default: return [own]
+        }
+    }
+
+    /// One verdict for the client, written as Jarvis writes it on the map.
+    static func merged(_ all: [JarvisVerdict], when: String) -> JarvisAudit {
+        let failing = all.filter { !$0.approved }
+        let reasons = all.count == 1 ? all[0].reasons : failing.flatMap { v in
+            v.reasons.map { $0.hasPrefix(v.record.brand) ? $0 : "\(v.record.brand): \($0)" }
+        }
+        return JarvisAudit(approved: failing.isEmpty, when: when, reasons: reasons,
+                           brand: (failing.first ?? all.first)?.record.brand ?? "", failed: failing.map(\.record.brand))
+    }
+
+    /// Where in Jarvis's page a card's "Open Jarvis" goes: the client's own
+    /// sheet, or the list the card is about.
+    static func page(for n: JarvisNotice) -> String {
+        if n.kind == .standby { return "aba=standby" }
+        let who = [n.caseID, n.code].first { !$0.isEmpty }
+        return who.map { "cliente=\($0)" } ?? ([.task, .session].contains(n.kind) ? "aba=erros" : "")
     }
 
     static func overdue(_ r: JarvisReading, _ s: JarvisSettings, me: String, now: Date, calendar: Calendar) -> [JarvisCase] {

@@ -243,6 +243,89 @@ struct JarvisRulesTests {
         check("a kind switched off is not in the list either", quiet(s, now: at(21)) == .init())
         let burstNews = quiet(.init(), now: at(15), moving: 9)
         check("of nine at once, four are only in the list", burstNews.cards.count == 5 && burstNews.quiet.count == 4)
+
+        print("Jarvis rules — whom a button asks about")
+        // One client in two systems, the second of them turned down.
+        func two(_ id: String, codes: (String, String), failed: [String] = [], stage: String = "Aguardando contato") -> [String: Any] {
+            let failing = Dictionary(uniqueKeysWithValues: failed.map { ($0, "reprovado") })
+            return ["id": "case:\(id)", "painel_id": id, "title": "Academia \(id)", "type": stage, "color": "#5ACBE2",
+                    "ids": [["id": codes.0, "sistema": "Actuar", "link": "https://a.invalid/\(id)"], ["id": codes.1, "sistema": "Facil Fit", "link": "https://f.invalid/\(id)"]],
+                    "registros": [["id": codes.0, "sistema": "Actuar", "perfil": "https://a.invalid/\(id)", "primario": true]],
+                    "auditoria": failed.isEmpty ? [:] as [String: Any] : ["veredito": "reprovado", "quando": "2026-12-22T14:00", "motivos": ["\(failed[0]): sem contrato"], "escopos": failing]]
+        }
+        let pair = JarvisParse.graph(json(["nodes": [two("p1", codes: ("AB1234", "CD5678"), failed: ["Facil Fit CD5678"]), two("p2", codes: ("EF1111", "GH2222"))]]), calendar: cal)?.cases ?? []
+        let known = JarvisReading(cases: pair)
+        check("Jarvis's brand is a system and a code", JarvisRecord(brand: "Facil Fit CD5678") == JarvisRecord(system: "Facil Fit", code: "CD5678")
+              && JarvisRecord(brand: "Facil Fit") == JarvisRecord(system: "Facil Fit", code: "") && JarvisRecord(brand: "") == JarvisRecord(system: "", code: ""))
+        check("a client keeps every record, the main one first", pair.first?.records.map(\.brand) == ["Actuar AB1234", "Facil Fit CD5678"]
+              && pair.first?.records.map(\.profile) == ["https://a.invalid/p1", "https://f.invalid/p1"], "\(String(describing: pair.first?.records))")
+        let turnedDown = JarvisRules.auditNotice(pair[0], pair[0].audit!)
+        check("a failed audit asks about the record that failed, by its system alone", turnedDown.system == "Facil Fit" && turnedDown.code == "CD5678"
+              && turnedDown.about == "Facil Fit CD5678" && turnedDown.profile == "https://f.invalid/p1", "\(turnedDown)")
+        check("audited again, only what had failed", JarvisRules.toAudit(turnedDown, known).map(\.brand) == ["Facil Fit CD5678"])
+        let newcomer = JarvisNotice(id: "arrival|x", kind: .arrival, caseID: "p2", code: "EF1111", system: "Actuar", name: "Academia p2")
+        check("one who just arrived is audited whole", JarvisRules.toAudit(newcomer, known).map(\.brand) == ["Actuar EF1111", "Facil Fit GH2222"])
+        check("and one the map does not have, by what there is", JarvisRules.toAudit(newcomer, .init()).map(\.brand) == ["Actuar EF1111"])
+
+        func verdict(_ system: String, _ code: String, _ reasons: [String]) -> JarvisVerdict {
+            JarvisVerdict(record: .init(system: system, code: code), approved: reasons.isEmpty, reasons: reasons)
+        }
+        let passed = JarvisRules.merged([verdict("Actuar", "EF1111", []), verdict("Facil Fit", "GH2222", [])], when: "1")
+        check("two that passed are one that passed", passed.approved && passed.brand == "Actuar EF1111" && passed.reasons.isEmpty)
+        let half2 = JarvisRules.merged([verdict("Actuar", "EF1111", []), verdict("Facil Fit", "GH2222", ["sem contrato", "Facil Fit GH2222: sem foto"])], when: "1")
+        check("one of two is a no, with whose reasons they are", !half2.approved && half2.brand == "Facil Fit GH2222"
+              && half2.reasons == ["Facil Fit GH2222: sem contrato", "Facil Fit GH2222: sem foto"], "\(half2)")
+        check("a single one keeps its reasons as they came", JarvisRules.merged([verdict("Ediz", "AB1234", ["x"])], when: "1").reasons == ["x"])
+
+        print("Jarvis rules — an arrival before the map has it")
+        let early: [String: Any] = ["id": "Etapa:p:p3:1766412000", "no": "case:p3", "titulo": "MARIA EXEMPLO IJ3333", "etapa": "Aguardando contato", "em": "2026-12-22T14:50:00", "ids": ["IJ3333"]]
+        let ahead = JarvisParse.arrivals(json(["fonte": "painel", "chegadas": [early]]), cases: pair, calendar: cal) ?? []
+        check("it brings the client's own id and code", ahead.map(\.caseID) == ["p3"] && ahead.map(\.code) == ["IJ3333"])
+        func arriving(_ s: JarvisSettings) -> (first: [JarvisNotice], then: [JarvisNotice]) {
+            var seen = JarvisSeen(); seen.standbyDay = "2026-12-22"
+            var r = JarvisReading(cases: pair, arrivals: [], faults: [], masks: [], contacted: [])
+            _ = news(r, &seen, s); r.arrivals = ahead
+            let first = news(r, &seen, s)
+            r.cases.append(one("p3")); r.cases[2].owners = ["Ana Souza"]
+            return (first, news(r, &seen, s))
+        }
+        let early1 = arriving(.init())
+        check("its card can be audited all the same", early1.first.map(\.code) == ["IJ3333"] && early1.then.isEmpty, "\(early1)")
+        s = JarvisSettings(); s.clients = .mine
+        let early2 = arriving(s)
+        check("only mine waits for the map to say whose", early2.first.isEmpty && early2.then.map(\.caseID) == ["p3"], "\(early2)")
+
+        print("Jarvis rules — a failure of many clients")
+        let faults = JarvisParse.faults(json(["itens": [
+            ["id": "a", "origem": "ferramenta", "ferramenta": "auditoria_comercial", "mensagem": "Não deu.", "clientes": ["AB1234", "EF1111"], "args": ["cliente": "AB1234", "sistema": "Actuar"], "ultima": 5],
+            ["id": "b", "origem": "ferramenta", "ferramenta": "auditoria_comercial", "mensagem": "Não deu.", "clientes": ["EF1111", "CD5678"], "ultimo_cliente": "EF1111", "args": ["cliente": "EF1111", "sistema": "Actuar EF1111"], "ultima": 6],
+            ["id": "c", "origem": "ferramenta", "ferramenta": "x", "mensagem": "Não achei GH2222 na lista.", "clientes": ["AB1234"], "ultima": 7],
+        ]])) ?? []
+        check("it is about the last one", faults.map(\.client) == ["EF1111", "EF1111", "GH2222"], "\(faults.map(\.client))")
+        check("and the system is only that client's", faults.map(\.system) == ["", "Actuar", ""])
+        var tasks = JarvisSeen(); tasks.standbyDay = "2026-12-22"; tasks.faultsStarted = true
+        let failedTask = news(JarvisReading(cases: pair, faults: [faults[1]]), &tasks)
+        check("its card has the client's name and system", failedTask.map(\.name) == ["Academia p2"] && failedTask.map(\.system) == ["Actuar"] && failedTask.map(\.id) == ["task|b|6.0"], "\(failedTask)")
+
+        print("Jarvis rules — a notice saved before the map knew")
+        func saved(_ kind: JarvisKind, id: String = "x", case caseID: String = "", code: String = "", system: String = "", name: String = "", about: String = "") -> JarvisNotice {
+            JarvisNotice(id: "\(kind.rawValue)|\(id)", kind: kind, caseID: caseID, code: code, system: system, name: name, about: about)
+        }
+        func fixed(_ n: JarvisNotice, _ r: JarvisReading) -> [String] { let n = JarvisRules.repaired(n, r); return [n.caseID, n.code, n.system] }
+        check("by the client's id inside the arrival's", fixed(saved(.arrival, case: "Etapa:p:p2:1766412000", name: "Academia"), known) == ["p2", "EF1111", "Actuar"])
+        check("by the code in the name", fixed(saved(.arrival, name: "MARIA GH2222"), known) == ["p2", "EF1111", "Actuar"])
+        check("by a name only one has", fixed(saved(.stage, name: "academia P1"), known) == ["p1", "AB1234", "Actuar"])
+        check("a whole brand kept as the system", fixed(saved(.audit, case: "p1", code: "AB1234", system: "Facil Fit CD5678", about: "Facil Fit CD5678"), known) == ["p1", "CD5678", "Facil Fit"])
+        check("the wrong client of a failure", fixed(saved(.task, id: "b|6.0", case: "p1", code: "AB1234", system: "Actuar"), JarvisReading(cases: pair, faults: faults)) == ["p2", "EF1111", "Actuar"])
+        check("a mask keeps its own code", fixed(saved(.mask, case: "p1", code: "CD5678"), known) == ["p1", "CD5678", "Facil Fit"])
+        let stranger = saved(.arrival, code: "ZZ9999", name: "Ninguém")
+        check("nobody found is left as it was", JarvisRules.repaired(stranger, known) == stranger && JarvisRules.repaired(saved(.arrival, case: "p1"), .init()) == saved(.arrival, case: "p1"))
+        check("twice is the same as once", [saved(.arrival, name: "MARIA GH2222"), turnedDown, newcomer].allSatisfy { let n = JarvisRules.repaired($0, known); return JarvisRules.repaired(n, known) == n })
+        check("Jarvis is never asked about nobody", JarvisRules.who(saved(.arrival, name: "MARIA")) == "MARIA" && JarvisRules.who(newcomer) == "EF1111")
+
+        print("Jarvis rules — where Open Jarvis goes")
+        check("the client, the list, or the front page", [newcomer, saved(.mask, code: "CD5678"), saved(.standby), saved(.session), saved(.task), saved(.arrival)].map(JarvisRules.page)
+              == ["cliente=p2", "cliente=CD5678", "aba=standby", "aba=erros", "aba=erros", ""])
         if failures > 0 { print("\n\(failures) failed"); exit(1) }
         print("\nall good")
     }

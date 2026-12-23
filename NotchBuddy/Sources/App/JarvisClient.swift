@@ -21,6 +21,17 @@ struct JarvisClient: Sendable {
 
     func get(_ path: String) async throws -> Data { try await send(path, body: nil, timeout: 25) }
 
+    /// Jarvis's mark for everything the notices are made of. Given the last one,
+    /// he answers when something changed, or in 25 seconds with the same mark.
+    /// Nil: he is away, or is one from before this question.
+    func pulse(since mark: String? = nil) async -> String? {
+        let last = mark?.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+        guard let data = try? await send("/api/pulso" + (last.map { "?desde=\($0)" } ?? ""), body: nil, timeout: mark == nil ? 5 : 40),
+              let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let now = o["marca"] as? String, !now.isEmpty else { return nil }
+        return now
+    }
+
     func post(_ path: String, _ body: Data, timeout: TimeInterval = 60) async throws -> Data {
         try await send(path, body: body, timeout: timeout)
     }

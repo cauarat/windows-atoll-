@@ -340,8 +340,8 @@ private struct JarvisDayView: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                PrimaryButton(L("See what's pending")) { JarvisStore.shared.openJarvis() }
-                SecondaryButton(L("Who is missing")) { JarvisStore.shared.openJarvis() }
+                PrimaryButton(L("See what's pending")) { JarvisStore.shared.openJarvis(at: "aba=todo") }
+                SecondaryButton(L("Who is missing")) { JarvisStore.shared.openJarvis(at: "aba=standby") }
             }
         }
         .padding(.horizontal, 14).padding(.bottom, 4)

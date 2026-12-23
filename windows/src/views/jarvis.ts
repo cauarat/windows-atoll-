@@ -336,7 +336,8 @@ export function buildJarvis(actions: ViewActions): ViewHost {
 
   function drawDay(day: JarvisDay) {
     mood = "idle";
-    const toJarvis = (title: string, look?: "primary") => button({ title, look, run: () => Jarvis.openJarvis() });
+    const toJarvis = (title: string, list: string, look?: "primary") =>
+      button({ title, look, run: () => Jarvis.openJarvis(list) });
     dayEl.replaceChildren(
       h("div", { class: "jv-day-head" }, dayBot,
         h("b", { text: day.asked ? t("Summary of the day") : day.evening ? t("End of day summary") : t("Morning summary") }),
@@ -345,7 +346,8 @@ export function buildJarvis(actions: ViewActions): ViewHost {
         h("div", {}, h("b", { text: n.value }), h("span", { text: n.label, title: n.label })))),
       h("div", { class: "jv-day-grid" }, ...day.columns.map((c: JarvisDayColumn) =>
         h("div", { class: "jv-day-col" }, h("b", { text: c.title }), ...c.rows.map(dayRow)))),
-      h("div", { class: "actions" }, toJarvis(t("See what's pending"), "primary"), toJarvis(t("Who is missing"))));
+      h("div", { class: "actions" }, toJarvis(t("See what's pending"), "aba=todo", "primary"),
+        toJarvis(t("Who is missing"), "aba=standby")));
   }
 
   // Everything still waiting, drawn to the message list's own measures.

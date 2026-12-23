@@ -12,6 +12,7 @@ import {
   clockMinutes, defaultJarvisSettings, emptyReading, inboxAdding, inboxSettled, jarvisDate, jarvisNews, dayKey,
   maskNoticeID, meetingKey, meetingsToCheck, newJarvisSeen, notice, parseArrivals, parseContacted, parseGraph, parseJarvisSettings,
   parseMasks, shortTime, stageOf, summaryDue, tabIn, termEnd,
+  auditNotice, brandRecord, mergedAudit, pageFor, parseFaults, recordBrand, repaired, toAudit, whoIs,
   type JarvisAudit, type JarvisCase, type JarvisFault, type JarvisKind, type JarvisMask, type JarvisMeeting,
   type JarvisNews, type JarvisNotice, type JarvisReading, type JarvisSeen, type JarvisSettings,
 } from "../windows/src/core/jarvisRules.ts";
@@ -29,7 +30,7 @@ const one = (id: string, o: { stage?: string; owners?: string[]; returns?: numbe
   id, name: `Academia ${id}`, stage: o.stage ?? "Aguardando contato", hex: "#5ACBE2", codes: [`XX${id}`],
   system: "Facil Fit", code: `XX${id}`, profile: null, toletus: `https://t.invalid/${id}`, toletusCode: `TT${id}`,
   owners: o.owners ?? ["Ana Souza"], audit: null as JarvisAudit | null, returnsAt: o.returns ?? null,
-  tracking: o.tracking ?? null, trackingStuck: false, nodes: [],
+  tracking: o.tracking ?? null, trackingStuck: false, nodes: [], records: [],
 });
 const reading = (o: Partial<JarvisReading>): JarvisReading => ({ ...emptyReading(), ...o });
 const all = (r: JarvisReading, seen: JarvisSeen, s = defaultJarvisSettings(), now = at(15)): JarvisNews =>
@@ -48,7 +49,7 @@ console.log("Jarvis rules (TypeScript) — what is news");
   let n = news(r, seen);
   check("a change of stage is told once", n.map((x) => [x.kind, x.detail, x.about]), [["stage", "Aguardando contato", "Contrato pendente"]]);
   check("and not twice", news(r, seen), []);
-  r.cases[0]!.audit = { approved: false, when: "2026-12-22T14:00", reasons: ["a", "b"], brand: "Toletus" };
+  r.cases[0]!.audit = { approved: false, when: "2026-12-22T14:00", reasons: ["a", "b"], brand: "Toletus", failed: [] };
   n = news(r, seen);
   check("an audit brings its exact reasons", [n[0]?.reasons, n[0]?.good, n[0]?.about], [["a", "b"], false, "Toletus"]);
   r.cases[1]!.tracking = "pronto";
@@ -58,14 +59,14 @@ console.log("Jarvis rules (TypeScript) — what is news");
   check("stuck tracking is told as stuck", news(r, seen)[0]?.good, false);
 
   r.cases.push(one("3"));
-  r.arrivals = [{ caseID: "3", name: "Academia 3", stage: "Aguardando contato", hex: "#5ACBE2", at: at(14, 50), id: "" }];
+  r.arrivals = [{ caseID: "3", name: "Academia 3", stage: "Aguardando contato", hex: "#5ACBE2", at: at(14, 50), id: "", code: "" }];
   check("an arrival is one card, not an arrival and a stage", kinds(news(r, seen)), ["arrival"]);
   r.masks = [{ client: "XX3", at: at(14, 55) }];
   n = news(r, seen);
   check("a mask names its client", [n[0]?.kind, n[0]?.name, n[0]?.code], ["mask", "Academia 3", "XX3"]);
 
   const fault = (id: string, origin: string, code = "", wasSeen = false): JarvisFault =>
-    ({ id, origin, tool: "copiar_mascara", code, message: "Não deu.", client: "XX3", last: 1, seen: wasSeen });
+    ({ id, origin, tool: "copiar_mascara", code, message: "Não deu.", client: "XX3", last: 1, seen: wasSeen, system: "" });
   r.faults = [fault("a", "ferramenta"), fault("b", "vigia", "sessao_caiu:toletus"), fault("c", "tela"), fault("d", "ferramenta", "", true)];
   n = news(r, seen);
   check("a failed task and a dropped session are told, the page's own errors are not", kinds(n), ["task", "session"]);
@@ -267,6 +268,91 @@ console.log("Jarvis rules (TypeScript) — the list");
   check("a kind switched off is not in the list either", quiet(s, at(21)), { cards: [], quiet: [] });
   const burst = quiet(defaultJarvisSettings(), at(15), 9);
   check("of nine at once, four are only in the list", [burst.cards.length, burst.quiet.length], [5, 4]);
+}
+
+{
+  console.log("Jarvis rules (TypeScript) — whom a button asks about");
+  // One client in two systems, the second of them turned down.
+  const two = (id: string, codes: [string, string], failed: string[] = []) => ({
+    id: `case:${id}`, painel_id: id, title: `Academia ${id}`, type: "Aguardando contato", color: "#5ACBE2",
+    ids: [{ id: codes[0], sistema: "Actuar", link: `https://a.invalid/${id}` }, { id: codes[1], sistema: "Facil Fit", link: `https://f.invalid/${id}` }],
+    registros: [{ id: codes[0], sistema: "Actuar", perfil: `https://a.invalid/${id}`, primario: true }],
+    auditoria: failed.length === 0 ? {} : {
+      veredito: "reprovado", quando: "2026-12-22T14:00", motivos: [`${failed[0]}: sem contrato`],
+      escopos: Object.fromEntries(failed.map((f) => [f, "reprovado"])),
+    },
+  });
+  const pair = parseGraph({ nodes: [two("p1", ["AB1234", "CD5678"], ["Facil Fit CD5678"]), two("p2", ["EF1111", "GH2222"])] })?.cases ?? [];
+  const known = reading({ cases: pair });
+  const brands = (l: { system: string; code: string; profile: string | null }[]) => l.map(recordBrand);
+  check("Jarvis's brand is a system and a code", ["Facil Fit CD5678", "Facil Fit", ""].map(brandRecord),
+        [{ system: "Facil Fit", code: "CD5678", profile: null }, { system: "Facil Fit", code: "", profile: null }, { system: "", code: "", profile: null }]);
+  check("a client keeps every record, the main one first", [brands(pair[0]!.records), pair[0]!.records.map((r) => r.profile)],
+        [["Actuar AB1234", "Facil Fit CD5678"], ["https://a.invalid/p1", "https://f.invalid/p1"]]);
+  const turnedDown = auditNotice(pair[0]!, pair[0]!.audit!);
+  check("a failed audit asks about the record that failed, by its system alone",
+        [turnedDown.system, turnedDown.code, turnedDown.about, turnedDown.profile], ["Facil Fit", "CD5678", "Facil Fit CD5678", "https://f.invalid/p1"]);
+  check("audited again, only what had failed", brands(toAudit(turnedDown, known)), ["Facil Fit CD5678"]);
+  const newcomer = notice("arrival|x", "arrival", { caseID: "p2", code: "EF1111", system: "Actuar", name: "Academia p2" });
+  check("one who just arrived is audited whole", brands(toAudit(newcomer, known)), ["Actuar EF1111", "Facil Fit GH2222"]);
+  check("and one the map does not have, by what there is", brands(toAudit(newcomer, emptyReading())), ["Actuar EF1111"]);
+
+  const verdict = (system: string, code: string, reasons: string[]) => ({ record: { system, code, profile: null }, approved: reasons.length === 0, reasons });
+  const passed = mergedAudit([verdict("Actuar", "EF1111", []), verdict("Facil Fit", "GH2222", [])], "1");
+  check("two that passed are one that passed", [passed.approved, passed.brand, passed.reasons], [true, "Actuar EF1111", []]);
+  const half = mergedAudit([verdict("Actuar", "EF1111", []), verdict("Facil Fit", "GH2222", ["sem contrato", "Facil Fit GH2222: sem foto"])], "1");
+  check("one of two is a no, with whose reasons they are", [half.approved, half.brand, half.reasons],
+        [false, "Facil Fit GH2222", ["Facil Fit GH2222: sem contrato", "Facil Fit GH2222: sem foto"]]);
+  check("a single one keeps its reasons as they came", mergedAudit([verdict("Ediz", "AB1234", ["x"])], "1").reasons, ["x"]);
+
+  console.log("Jarvis rules (TypeScript) — an arrival before the map has it");
+  const early = { id: "Etapa:p:p3:1766412000", no: "case:p3", titulo: "MARIA EXEMPLO IJ3333", etapa: "Aguardando contato", em: "2026-12-22T14:50:00", ids: ["IJ3333"] };
+  const ahead = parseArrivals({ fonte: "painel", chegadas: [early] }, pair)!;
+  check("it brings the client's own id and code", ahead.map((a) => [a.caseID, a.code]), [["p3", "IJ3333"]]);
+  const arriving = (s: JarvisSettings): [string[], string[]] => {
+    const seen = seenToday(), r = reading({ cases: [...pair], arrivals: [], faults: [], masks: [], contacted: new Set() });
+    news(r, seen, s);
+    r.arrivals = ahead;
+    const first = news(r, seen, s).map((n) => `${n.caseID} ${n.code}`);
+    r.cases.push(one("p3"));
+    return [first, news(r, seen, s).map((n) => `${n.caseID} ${n.code}`)];
+  };
+  check("its card can be audited all the same", arriving(defaultJarvisSettings()), [["p3 IJ3333"], []]);
+  check("only mine waits for the map to say whose", arriving({ ...defaultJarvisSettings(), clients: "mine" }), [[], ["p3 XXp3"]]);
+
+  console.log("Jarvis rules (TypeScript) — a failure of many clients");
+  const faults = parseFaults({ itens: [
+    { id: "a", origem: "ferramenta", ferramenta: "auditoria_comercial", mensagem: "Não deu.", clientes: ["AB1234", "EF1111"], args: { cliente: "AB1234", sistema: "Actuar" }, ultima: 5 },
+    { id: "b", origem: "ferramenta", ferramenta: "auditoria_comercial", mensagem: "Não deu.", clientes: ["EF1111", "CD5678"], ultimo_cliente: "EF1111", args: { cliente: "EF1111", sistema: "Actuar EF1111" }, ultima: 6 },
+    { id: "c", origem: "ferramenta", ferramenta: "x", mensagem: "Não achei GH2222 na lista.", clientes: ["AB1234"], ultima: 7 },
+  ] })!;
+  check("it is about the last one", faults.map((f) => f.client), ["EF1111", "EF1111", "GH2222"]);
+  check("and the system is only that client's", faults.map((f) => f.system), ["", "Actuar", ""]);
+  const failedTask = news(reading({ cases: pair, faults: [faults[1]!] }), { ...seenToday(), faultsStarted: true });
+  check("its card has the client's name and system", failedTask.map((n) => [n.id, n.name, n.system]), [["task|b|6", "Academia p2", "Actuar"]]);
+
+  console.log("Jarvis rules (TypeScript) — a notice saved before the map knew");
+  const saved = (kind: JarvisKind, o: Partial<JarvisNotice> = {}, id = "x") => notice(`${kind}|${id}`, kind, o);
+  const fixed = (n: JarvisNotice, r: JarvisReading) => { const x = repaired(n, r); return [x.caseID, x.code, x.system]; };
+  check("by the client's id inside the arrival's", fixed(saved("arrival", { caseID: "Etapa:p:p2:1766412000", name: "Academia" }), known), ["p2", "EF1111", "Actuar"]);
+  check("by the code in the name", fixed(saved("arrival", { name: "MARIA GH2222" }), known), ["p2", "EF1111", "Actuar"]);
+  check("by a name only one has", fixed(saved("stage", { name: "academia P1" }), known), ["p1", "AB1234", "Actuar"]);
+  check("a whole brand kept as the system",
+        fixed(saved("audit", { caseID: "p1", code: "AB1234", system: "Facil Fit CD5678", about: "Facil Fit CD5678" }), known), ["p1", "CD5678", "Facil Fit"]);
+  check("the wrong client of a failure",
+        fixed(saved("task", { caseID: "p1", code: "AB1234", system: "Actuar" }, "b|6"), reading({ cases: pair, faults })), ["p2", "EF1111", "Actuar"]);
+  check("a mask keeps its own code", fixed(saved("mask", { caseID: "p1", code: "CD5678" }), known), ["p1", "CD5678", "Facil Fit"]);
+  const stranger = saved("arrival", { code: "ZZ9999", name: "Ninguém" });
+  check("nobody found is left as it was", [repaired(stranger, known), repaired(saved("arrival", { caseID: "p1" }), emptyReading())],
+        [stranger, saved("arrival", { caseID: "p1" })]);
+  const once = [saved("arrival", { name: "MARIA GH2222" }), turnedDown, newcomer].map((n) => repaired(n, known));
+  check("twice is the same as once", once.map((n) => repaired(n, known)), once);
+  check("Jarvis is never asked about nobody", [whoIs(saved("arrival", { name: "MARIA" })), whoIs(newcomer)], ["MARIA", "EF1111"]);
+
+  console.log("Jarvis rules (TypeScript) — where Open Jarvis goes");
+  check("the client, the list, or the front page",
+        [newcomer, saved("mask", { code: "CD5678" }), saved("standby"), saved("session"), saved("task"), saved("arrival")].map(pageFor),
+        ["cliente=p2", "cliente=CD5678", "aba=standby", "aba=erros", "aba=erros", ""]);
 }
 
 console.log("Jarvis rules (TypeScript) — the same values as the Mac's");

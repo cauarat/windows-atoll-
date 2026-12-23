@@ -78,7 +78,12 @@ final class JarvisStore: ObservableObject {
     private var poll: DispatchWorkItem?
     private var advance: DispatchWorkItem?
     private var polling = false
+    /// Jarvis's mark at the last reading. Nil in one that has none to give.
+    private var mark: String?
+    private var listener: Task<Void, Never>?
+    private var readAt = Date.distantPast
     private var meetingsAsked = Date.distantPast
+    private var askingMeetings = false
     private var shownAt = Date.distantPast
     private var work = 0
     private var cancellables = Set<AnyCancellable>()
@@ -93,8 +98,13 @@ final class JarvisStore: ObservableObject {
     static let addressKey = "jarvisAddress"
     /// His button was put on the island's border once. Taken off, it stays off.
     static let buttonKey = "jarvisButtonPlaced"
-    /// How often the map is read. Jarvis's own page asks every 90 seconds.
+    /// How often everything is read with nothing heard: what changes outside
+    /// Jarvis's own files, and one from before he told of the rest.
     private static let pollEvery: TimeInterval = 90
+    /// He writes in bursts, and one reading takes in the whole of one.
+    private static let readsApart: TimeInterval = 5
+    /// He is not there: a question nobody answers costs nothing.
+    private static let triesApart: TimeInterval = 30
     private static let meetingsEvery: TimeInterval = 15 * 60
     /// How long a card nobody answered stays one hover away.
     private static let reachable: TimeInterval = 10 * 60
@@ -243,6 +253,7 @@ final class JarvisStore: ObservableObject {
             arm(after: 0.1)
         } else {
             poll?.cancel(); poll = nil
+            listener?.cancel(); listener = nil; mark = nil
             queue = []; inbox = []; nextDay = nil; link = .off; reading = JarvisReading(); searchesAlone = nil
             clear()
         }
@@ -276,11 +287,14 @@ final class JarvisStore: ObservableObject {
     private func ask() {
         guard enabled, !polling else { return }
         polling = true
+        listener?.cancel(); listener = nil
         // Once he is known to be away he stays so until he answers, instead of
         // waking on the screen for a second at every try.
         if link == .off { link = .trying }
         let client = client, calendar = calendar
         Task { [weak self] in
+            // Before the answers: what changes while they come is heard after.
+            let mark = await client.pulse()
             async let map = try? client.get("/api/graph")
             async let new = try? client.get("/api/novos")
             async let faults = try? client.get("/api/erros")
@@ -296,15 +310,46 @@ final class JarvisStore: ObservableObject {
                                      masks: answers.3.flatMap { JarvisParse.masks($0, calendar: calendar) },
                                      contacted: answers.4.flatMap(JarvisParse.contacted))
             }.value
-            await self?.heard(reading)
+            await self?.heard(reading, mark: mark)
         }
     }
 
-    private func heard(_ next: JarvisReading?) async {
+    /// Asks Jarvis to answer when something changes, so a notice comes when it
+    /// happens and not at the next round. Outside the hours nobody listens.
+    private func listen() {
+        listener?.cancel(); listener = nil
+        guard enabled, started, !previewing, link == .up, let mark, settings.isOpenHour(Date(), calendar: calendar) else { return }
+        let client = client
+        listener = Task { [weak self] in
+            while !Task.isCancelled {
+                let asked = Date(), now = await client.pulse(since: mark)
+                guard !Task.isCancelled else { return }
+                guard now != nil else {
+                    // Gone in the middle of the question: he is restarting.
+                    self?.arm(after: 10)
+                    return
+                }
+                guard now == mark else {
+                    self?.changed()
+                    return
+                }
+                // He holds the question while there is nothing. One who does not
+                // is not asked in a circle.
+                if Date().timeIntervalSince(asked) < 2 { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+            }
+        }
+    }
+
+    private func changed() { arm(after: max(0.3, Self.readsApart - Date().timeIntervalSince(readAt))) }
+
+    private func heard(_ next: JarvisReading?, mark: String?) async {
         defer {
             polling = false
-            let quiet = !settings.isOpenHour(Date(), calendar: calendar)
-            arm(after: quiet ? 5 * 60 : Self.pollEvery)
+            readAt = Date()
+            let quiet = !settings.isOpenHour(readAt, calendar: calendar)
+            arm(after: quiet ? 5 * 60 : link == .down ? Self.triesApart : Self.pollEvery)
+            self.mark = mark
+            listen()
         }
         guard enabled else { return }
         guard let next else { link = .down; return }
@@ -316,23 +361,51 @@ final class JarvisStore: ObservableObject {
         var after = seen
         let news = JarvisRules.news(next, seen: &after, settings: settings, me: me, now: now, calendar: calendar)
         seen = after
-        await askMeetings(now)
         let today = JarvisTime.day(now, calendar)
         seen.meetings = seen.meetings.filter { $0.key.hasPrefix(today) }
-        let due = JarvisRules.summaryDue(settings, seen: seen, now: now, calendar: calendar)
-        if due.evening { seen.eveningDay = today } else if due.morning { seen.morningDay = today }
         save(seen, Self.seenKey)
         func isNew(_ n: JarvisNotice) -> Bool {
             if n.kind == .audit, let here = auditedHere[n.caseID], now.timeIntervalSince(here) < 600 { return false }
+            // He read that answer on the card he asked it from.
+            if n.kind == .task, let here = ranHere[Self.job(n.about, n.code)], now.timeIntervalSince(here) < 60 { return false }
             return true
         }
         let cards = news.cards.filter(isNew)
-        let settled = JarvisInbox.settled(inbox, masks: next.masks)
+        let settled = JarvisInbox.settled(inbox, masks: next.masks).map { JarvisRules.repaired($0, next) }
         let list = JarvisInbox.adding(cards + news.quiet.filter(isNew), to: settled, now: now)
         if list != inbox { inbox = list }
+        queue = queue.map { JarvisRules.repaired($0, next) }
         queue += cards.filter { n in current?.id != n.id && !queue.contains { $0.id == n.id } }
-        if due.morning || due.evening { nextDay = summary(evening: due.evening, now: now) }
+        refreshCurrent()
         showNext()
+        // The calendar takes a second or more for each meeting, and no card
+        // waits for that.
+        Task { [weak self] in await self?.meetingsAndDay() }
+    }
+
+    /// The card on screen, with what the map knows of its client now.
+    @discardableResult private func refreshCurrent() -> JarvisNotice? {
+        guard let n = current else { return nil }
+        let now = JarvisRules.repaired(n, reading)
+        if now != n { current = now }
+        return now
+    }
+
+    /// Today's minutes, and then the summary, which counts them.
+    private func meetingsAndDay() async {
+        guard enabled, !askingMeetings else { return }
+        askingMeetings = true
+        await askMeetings(Date())
+        askingMeetings = false
+        guard enabled else { return }
+        let now = Date(), today = JarvisTime.day(now, calendar)
+        let due = JarvisRules.summaryDue(settings, seen: seen, now: now, calendar: calendar)
+        if due.morning || due.evening {
+            if due.evening { seen.eveningDay = today } else { seen.morningDay = today }
+            nextDay = summary(evening: due.evening, now: now)
+        }
+        save(seen, Self.seenKey)
+        if nextDay != nil { showNext() }
     }
 
     /// Whose machine it is, and Jarvis's own switch.
@@ -374,7 +447,8 @@ final class JarvisStore: ObservableObject {
         guard !meetings.isEmpty else { return }
         meetingsAsked = now
         for m in meetings.prefix(4) {
-            guard let reply = await tool("reunioes_descricao", ["cliente": m.code]), !reply.failed else { continue }
+            guard let reply = await tool("reunioes_descricao", ["cliente": m.code], timeout: 60), !reply.failed else { continue }
+            guard enabled else { return }
             let all = reply.card["reunioes"] as? [[String: Any]] ?? []
             guard let mine = all.first(where: { r in
                 guard let at = JarvisTime.date(r["quando"] as? String, calendar) else { return false }
@@ -384,17 +458,20 @@ final class JarvisStore: ObservableObject {
             let recording = ((mine["gravacoes"] as? [[String: Any]])?.first?["link"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             let mark = recording == nil ? "a" : "ag"
             guard seen.meetings.updateValue(mark, forKey: m.key) != mark else { continue }
+            save(seen, Self.seenKey)
             let kind: JarvisKind = recording == nil ? .minutes : .recording
             let c = reading.cases.first { $0.id == m.caseID } ?? reading.named(m.code)
             guard settings.tells(kind, at: now), JarvisRules.covers(c, settings, me: me) else { continue }
             var n = JarvisNotice(id: "\(kind.rawValue)|\(m.key)", kind: kind, caseID: c?.id ?? "", code: m.code,
-                                 system: c?.system ?? "", name: c?.name ?? m.name, hex: "#49B47F", profile: c?.profile)
+                                 name: c?.name ?? m.name, hex: "#49B47F")
             n.about = L("Today's meeting, \(JarvisTime.short(m.time))")
             n.minutesURL = "https://docs.google.com/document/d/\(id)"
             n.recordingURL = recording
+            n = JarvisRules.repaired(n, reading)
             inbox = JarvisInbox.adding([n], to: inbox, now: now)
             if settings.isOpenHour(now, calendar: calendar), !settings.isPaused(at: now) {
                 queue.append(n)
+                showNext()
             } else {
                 seen.held[kind.rawValue, default: 0] += 1
             }
@@ -413,9 +490,9 @@ final class JarvisStore: ObservableObject {
     private func showNext() {
         guard nextDay != nil || !queue.isEmpty || pinned else { return }
         // Not on top of a card being read, his or anyone's.
-        guard AppState.shared.mode != .expanded, !islandIsTaken else { return later(20) }
+        guard AppState.shared.mode != .expanded, !islandIsTaken else { return later(5) }
         if let next = nextDay {
-            guard !isBusy else { return later(20) }
+            guard !isBusy else { return later(5) }
             nextDay = nil
             show(day: next)
         } else if !pinned, !isBusy {
@@ -506,10 +583,14 @@ final class JarvisStore: ObservableObject {
 
     // MARK: - The buttons
 
-    /// The Jarvis page. He has no address for one client's sheet, so what
-    /// happens there starts from his front page.
-    func openJarvis() {
-        NSWorkspace.shared.open(base)
+    /// The Jarvis page, already at what the card is about: the client's sheet,
+    /// or the list it speaks of.
+    func openJarvis(at list: String = "") {
+        let page = refreshCurrent().map(JarvisRules.page) ?? list
+        var address = URLComponents(url: base, resolvingAgainstBaseURL: true)
+        if address?.path.isEmpty == true { address?.path = "/" }
+        if !page.isEmpty { address?.fragment = page }
+        NSWorkspace.shared.open(address?.url ?? base)
         if day == nil { finish() }
     }
 
@@ -536,7 +617,7 @@ final class JarvisStore: ObservableObject {
     }
 
     func openProfile() {
-        guard let n = current else { return }
+        guard let n = refreshCurrent() else { return }
         openProfile(n.profile, system: n.system, then: .opened)
     }
 
@@ -580,35 +661,59 @@ final class JarvisStore: ObservableObject {
     func tomorrow() { finish() }
 
     func audit() {
-        guard let n = current else { return }
-        let ticket = begin(work: L("Auditing"))
-        var args = ["cliente": n.code]
-        if !n.system.isEmpty { args["sistema"] = n.system }
+        guard let n = refreshCurrent() else { return }
+        let ticket = begin(work: L("Auditing")), records = JarvisRules.toAudit(n, reading)
+        // The map will bring these same verdicts as they come, and none of them
+        // is news.
+        if !n.caseID.isEmpty { auditedHere[n.caseID] = .distantFuture }
         Task { [weak self] in
-            let reply = await self?.tool("auditoria_comercial", args)
-            guard let self, self.work == ticket else { return }
-            guard let reply else { return self.noAnswer() }
-            let verdict = reply.text("veredito")
-            guard !reply.failed, verdict == "aprovado" || verdict == "reprovado" else {
-                return self.say(reply.says.isEmpty ? L("Jarvis did not finish the audit.") : reply.says, good: false)
+            var verdicts: [JarvisVerdict] = [], trouble: JarvisReply?
+            // One at a time: Jarvis reads each system through its one session.
+            // To the end even with the card closed: the verdict goes to the list.
+            for record in records {
+                var args = ["cliente": record.code]
+                if !record.system.isEmpty { args["sistema"] = record.system }
+                guard let self else { return }
+                guard let reply = await self.tool("auditoria_comercial", args) else {
+                    self.auditedHere[n.caseID] = nil
+                    if self.work == ticket { self.noAnswer() }
+                    return
+                }
+                let verdict = reply.text("veredito")
+                guard !reply.failed, verdict == "aprovado" || verdict == "reprovado" else { trouble = trouble ?? reply; continue }
+                verdicts.append(.init(record: record, approved: verdict == "aprovado",
+                                      reasons: (reply.card["motivos"] as? [Any] ?? []).compactMap { $0 as? String }))
             }
-            let reasons = (reply.card["motivos"] as? [Any] ?? []).compactMap { $0 as? String }
-            let audit = JarvisAudit(approved: verdict == "aprovado", when: "\(Date().timeIntervalSince1970)", reasons: reasons, brand: n.system)
+            guard let self else { return }
+            let isOpen = self.work == ticket
+            // One that was not read is not one that passed.
+            if let trouble, !verdicts.contains(where: { !$0.approved }) {
+                self.auditedHere[n.caseID] = nil
+                guard isOpen else { return }
+                return self.say(trouble.says.isEmpty ? L("Jarvis did not finish the audit.") : trouble.says, good: false)
+            }
+            let audit = JarvisRules.merged(verdicts, when: "\(Date().timeIntervalSince1970)")
             var next = n
-            next.id = "audit|\(n.caseID)|\(audit.when)"
-            next.kind = .audit; next.about = n.system; next.reasons = reasons; next.good = audit.approved
+            next.id = "audit|\(n.caseID.isEmpty ? JarvisRules.who(n) : n.caseID)|\(audit.when)"
+            next.kind = .audit; next.about = audit.brand; next.reasons = audit.reasons; next.good = audit.approved
             next.hex = audit.approved ? "#49B47F" : "#F4505E"
-            // The map will bring this same verdict on the next reading, and by
-            // then it is not news.
-            self.auditedHere[n.caseID] = Date()
-            self.resolve()
+            if let failed = verdicts.first(where: { !$0.approved })?.record {
+                next.code = failed.code; next.system = failed.system; next.profile = failed.profile ?? n.profile
+            }
+            if !n.caseID.isEmpty { self.auditedHere[n.caseID] = Date() }
+            self.dismiss(n)
+            self.answered.insert(n.id)
             self.inbox = JarvisInbox.adding([next], to: self.inbox, now: Date())
+            guard isOpen else { return }
             self.current = next
             self.settle(.offer)
         }
     }
 
     private var auditedHere: [String: Date] = [:]
+    /// What was asked from here and when, by the work and the client.
+    private var ranHere: [String: Date] = [:]
+    private static func job(_ name: String, _ client: String) -> String { "\(name)|\(client)" }
 
     func prepareTracking() {
         readTracking { [weak self] reply in
@@ -634,10 +739,10 @@ final class JarvisStore: ObservableObject {
     }
 
     private func readTracking(_ then: @escaping @MainActor (JarvisReply) -> Void) {
-        guard let n = current else { return }
+        guard let n = refreshCurrent() else { return }
         let ticket = begin(work: L("Reading the profile"))
         Task { [weak self] in
-            let reply = await self?.tool("rastreio_cliente", ["cliente": n.code])
+            let reply = await self?.tool("rastreio_cliente", ["cliente": JarvisRules.who(n)])
             guard let self, self.work == ticket else { return }
             guard let reply else { return self.noAnswer() }
             if reply.failed { return self.say(reply.says, good: false) }
@@ -660,7 +765,7 @@ final class JarvisStore: ObservableObject {
     // draft took its place meanwhile, Jarvis refuses.
 
     func readMask() {
-        guard let n = current else { return }
+        guard let n = refreshCurrent() else { return }
         withMask(n) { [weak self] m in self?.pinned = true; self?.settle(.reading(m.text)) }
     }
 
@@ -728,7 +833,9 @@ final class JarvisStore: ObservableObject {
     func restoreSession() { runSimple("restaurar_sessoes", [:], L("Restoring the session")) }
 
     func retryTask() {
-        guard let n = current else { return }
+        guard let n = refreshCurrent() else { return }
+        // An audit has a verdict to show, and its own way of being asked.
+        if n.about == "auditoria_comercial", !n.code.isEmpty { return audit() }
         runSimple(n.about, n.code.isEmpty ? [:] : ["cliente": n.code], L("Trying again"))
     }
 
@@ -757,11 +864,15 @@ final class JarvisStore: ObservableObject {
 
     private func noAnswer() { say(L("Jarvis did not answer. Is it open?"), good: false) }
 
-    private func tool(_ name: String, _ args: [String: Any]) async -> JarvisReply? {
+    private func tool(_ name: String, _ args: [String: Any], timeout: TimeInterval = 300) async -> JarvisReply? {
         var body = args
         body["name"] = name
-        guard let data = try? await client.post("/api/tool", Self.json(body), timeout: 300) else { return nil }
-        return JarvisReply(data)
+        // From the asking on: his failure is on file before his answer is here.
+        let job = Self.job(name, args["cliente"] as? String ?? "")
+        ranHere[job] = .distantFuture
+        let data = try? await client.post("/api/tool", Self.json(body), timeout: timeout)
+        ranHere[job] = Date()
+        return data.map(JarvisReply.init)
     }
 
     private static func json(_ o: [String: Any]) -> Data { (try? JSONSerialization.data(withJSONObject: o)) ?? Data("{}".utf8) }
