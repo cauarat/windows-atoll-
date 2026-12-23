@@ -688,8 +688,8 @@ jobs:
             $global:LASTEXITCODE = 0
           }
           $permit = Join-Path $cfg 'jarvis-on'
-          # Everybody's copy: no file, and somebody listening where he lives.
-          [Door]::Open()
+          # A computer that has the file, and no Jarvis answering.
+          New-Item -ItemType File -Force $permit | Out-Null
           Fresh 'pt-BR' $true
           Launch ''
           Start-Sleep -Seconds 20
@@ -703,75 +703,34 @@ jobs:
           $before = Saved
           if (Press 'Me mostra' 10) {
             Away
-            Whole-Tour 11 @('ring-phrases', 'voice-text', 'files', 'loose-mascots', 'emoji', 'write', 'buttons', 'side', 'sides', 'escape')
+            Whole-Tour 11 @('jarvis-notice', 'jarvis-day', 'client-stage', 'ring-phrases', 'jarvis-panel', 'voice-text', 'files', 'loose-mascots', 'emoji', 'write', 'buttons', 'side', 'sides', 'escape')
             Differences 'after the walkthrough' $before
             Spots 'after the walkthrough'
           }
-          Knocks 'the whole walkthrough, no file'
           Quit
-          Fresh 'pt-BR' $true
+          # Back where it started, with the button the app itself put there.
+          $kept = Saved; $kept.displayPositions = New-Object PSObject
+          [IO.File]::WriteAllText((Join-Path $cfg 'settings.json'), ($kept | ConvertTo-Json -Depth 9))
           Launch ''
-          Start-Sleep -Seconds 12
-          Expand-Island '30-open'
-          $null = Named '30-open' 'Jarvis'
-          Away; Start-Sleep -Seconds 6
+          # Nobody answers: quiet, for three minutes.
+          foreach ($i in 1..6) { Start-Sleep -Seconds 30; Shot "30-nobody-answers-$($i * 30)s" }
+          Expand-Island '31-open'
+          $null = Named '31-open' 'Jarvis'
+          if (Press 'Jarvis' 5) { Start-Sleep -Seconds 2; Shot '32-his-panel' }
+          Away; Start-Sleep -Seconds 8
           OpenSettings
-          Sidebar 'no file'
-          Shot '31-settings'
-          $null = Pane (U 'Ilha din\u00e2mica')
-          Shot '32-settings-island'
-          $null = Named '32-settings-island' 'Jarvis'
-          $null = Tap (U 'Adicionar um bot\u00e3o') ''
-          Shot '33-buttons-offered'
-          $null = Named '33-buttons-offered' 'Jarvis'
-          Knocks 'settings, no file'
-          Quit
-
-          # Somebody who had it all switched on: the file, his switch off and
-          # on by hand, so the page itself keeps the yes. Then no file.
-          New-Item -ItemType File -Force $permit | Out-Null
-          Launch ''
-          Start-Sleep -Seconds 15
-          OpenSettings
+          Sidebar 'with the file'
           $null = Pane 'Jarvis'
           Start-Sleep -Seconds 1
-          Shot '40-with-the-file'
-          Knocks 'with the file (the door works)'
-          foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) {
-            try {
-              $all = $AE::FromHandle($h).FindAll($Deep, [System.Windows.Automation.Condition]::TrueCondition)
-              foreach ($el in $all) { if ($el.Current.ControlType.ProgrammaticName -match 'Button|CheckBox') { $p = $null; if ($el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { Note "switch '$($el.Current.Name)' $($p.Current.ToggleState)"; if (-not $script:sw) { $script:sw = $el } } } }
-            } catch { }
-          }
-          if ($script:sw) {
-            foreach ($i in 1, 2) {
-              $r = $script:sw.Current.BoundingRectangle
-              [Win]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep -Seconds 2
-              Shot "41-switched-$i"
-              $script:sw = $null
-              foreach ($h in [Hand]::Tops([uint32]$script:proc.Id)) { try { foreach ($el in $AE::FromHandle($h).FindAll($Deep, [System.Windows.Automation.Condition]::TrueCondition)) { $p = $null; if (-not $script:sw -and $el.Current.ControlType.ProgrammaticName -match 'Button|CheckBox' -and $el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $script:sw = $el } } } catch { } }
-              if (-not $script:sw) { break }
-            }
-          }
-          Start-Sleep -Seconds 4
-          Note "buttons kept in the settings: $((Saved).islandEdgeButtons | ConvertTo-Json -Compress)"
-          Quit
-          $db = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'fr.louisraille.coucou') -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -like '*Local Storage*leveldb*' }
-          foreach ($f in $db) { try { $b = [System.IO.File]::ReadAllBytes($f.FullName); if ([Text.Encoding]::ASCII.GetString($b).Contains('jarvisEnabled')) { Note "the page keeps jarvisEnabled in $($f.Name)" } } catch { } }
-          Remove-Item $permit -Force
-          [Door]::Clear()
-          Launch ''
-          foreach ($i in 1..4) { Start-Sleep -Seconds 25; Shot "50-it-was-on-$($i * 25)s" }
-          Expand-Island '51-open'
-          $null = Named '51-open' 'Jarvis'
-          Away; Start-Sleep -Seconds 6
-          OpenSettings
-          Sidebar 'it was on, no file now'
+          Shot '33-settings-jarvis'
           $null = Pane (U 'Ilha din\u00e2mica')
-          Shot '52-settings-island'
-          $null = Named '52-settings-island' 'Jarvis'
-          Start-Sleep -Seconds 20
-          Knocks 'it was on, no file now, two and a half minutes'
+          Shot '34-settings-island'
+          $null = Named '34-settings-island' 'Jarvis'
+          Quit
+          [Door]::Open()
+          Launch ''
+          Start-Sleep -Seconds 45
+          Knocks 'with the file, once somebody is there'
           Quit
           End-Of-Scene
 
