@@ -328,27 +328,31 @@ enum AtoRulesTests {
               AtoRules.isAttachmentPreview("[dúvida] isso mudou na 2.0") ? "file" : "words", "words")
         check("a line that only opens a bracket is words",
               AtoRules.isAttachmentPreview("[sem fechar o colchete") ? "file" : "words", "words")
-        let fileRow = AtoMessageRow(MessageId: "m", Body: nil, AddedOnUtc: "2026-11-15T19:33:52.8123456Z",
-                                    Attachments: [])
-        let oldRow = AtoMessageRow(MessageId: "m0", Body: nil, AddedOnUtc: "2026-11-15T18:10:00Z",
-                                   Attachments: [])
-        func taken(_ row: AtoMessageRow?, _ preview: String?) -> String {
-            AtoRules.announcedRow(row, for: frame(preview: preview))?.MessageId ?? "none"
+        // Shared with the Rust twin: the same rows, the same answers.
+        let shared = try! JSONSerialization.jsonObject(
+            with: Data(contentsOf: URL(fileURLWithPath: "tests/fixtures/ato-announced-row.json"))) as! [String: Any]
+        for c in shared["cases"] as! [[String: Any]] {
+            let rows = try! JSONDecoder().decode([AtoMessageRow].self,
+                                                 from: JSONSerialization.data(withJSONObject: c["rows"]!))
+            let update = frame(at: shared["announcedAt"] as! String, preview: c["preview"] as? String)
+            check(c["what"] as! String,
+                  AtoRules.announcedRow(in: rows, for: update, settled: c["settled"] as! Bool)?.MessageId ?? "none",
+                  c["expect"] as? String ?? "none")
         }
-        check("a file's preview takes the newest message, as before", taken(oldRow, "[anexo]"), "m0")
-        check("any preview takes the message added when it was announced", taken(fileRow, "🎤 Áudio"), "m")
-        check("a preview in a format nobody has seen yet still finds the file",
-              taken(fileRow, "Arquivo: nota.mp3"), "m")
-        check("words never take an older message's file", taken(oldRow, "Oi, tudo bem?"), "none")
-        check("no row is no row", taken(nil, "[anexo]"), "none")
+        for p in shared["previews"] as! [[String: Any]] {
+            let preview = p["preview"] as? String
+            check("the file named by \(preview ?? "no preview")", AtoRules.previewedFileName(preview) ?? "none",
+                  p["file"] as? String ?? "none")
+            check("and whether it is a voice message", "\(AtoRules.previewsVoice(preview))", "\(p["voice"] as! Bool)")
+        }
         check("Ato and Mattermost share one rule for audio",
               ["nota.mp3", "x.ogg", "a.pdf"].map { "\(AtoRules.isAudio(contentType: nil, fileName: $0) == InboxAudio.isAudio(contentType: nil, fileName: $0))" }
                   .joined(separator: ","), "true,true,true")
-        check("the lookup is the newest customer message, with its files",
+        check("the lookup is the last few customer messages, with their files",
               AtoRules.latestCustomerMessageQuery(conversationID: "052278c9")
                   .map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&"),
               "$filter=ConversationId eq 052278c9 and SenderType eq 'Customer'"
-                  + "&$orderby=AddedOnUtc desc&$top=1&$expand=Attachments")
+                  + "&$orderby=AddedOnUtc desc&$top=5&$expand=Attachments")
         check("audio/ogg is audio", AtoRules.isAudio(contentType: "audio/ogg; codecs=opus", fileName: "x") ? "audio" : "not", "audio")
         check("an image is not", AtoRules.isAudio(contentType: "image/jpeg", fileName: "a.ogg") ? "audio" : "not", "not")
         check("octet-stream goes by the name",
@@ -364,7 +368,9 @@ enum AtoRulesTests {
            "StorageFileId":"s1","DurationSeconds":12.4,"TranscriptionStatusType":"Completed",
            "TranscriptText":"  Oi, meu acesso não abre  ","TranscriptionFailureReason":null}]}]}
         """#.utf8)
-        let row = AtoRules.firstMessage(inPage: page)
+        let row = AtoRules.messages(inPage: page)?.first
+        check("a page that is not one is not an empty one",
+              "\(AtoRules.messages(inPage: Data("nope".utf8))?.count ?? -1)", "-1")
         let note = row.flatMap(AtoRules.voiceNote(in:))
         check("the voice note is the audio file, not the photo", note?.storageFileID ?? "nil", "s1")
         check("its transcript is the trimmed text", note?.transcript.text ?? "nil", "Oi, meu acesso não abre")
@@ -380,12 +386,12 @@ enum AtoRulesTests {
            "StorageFileId":"s5"},
           {"MessageAttachmentId":"a6","FileName":"lost.pdf","ContentType":"application/pdf","StorageFileId":""}]}]}
         """#.utf8)
-        let pdfs = AtoRules.firstMessage(inPage: pdfPage).map(AtoRules.files(in:)) ?? []
+        let pdfs = AtoRules.messages(inPage: pdfPage)?.first.map(AtoRules.files(in:)) ?? []
         check("a PDF is a file, under its own name, by its storage id",
               pdfs.map { "\($0.fileID) \($0.name) \($0.mimeType) \($0.byteCount)" }.joined(separator: ", "),
               "s5 boleto.pdf application/pdf 80213")
         check("…and is no voice note",
-              AtoRules.firstMessage(inPage: pdfPage).flatMap(AtoRules.voiceNote(in:)) == nil ? "nil" : "note", "nil")
+              AtoRules.messages(inPage: pdfPage)?.first.flatMap(AtoRules.voiceNote(in:)) == nil ? "nil" : "note", "nil")
         check("every file comes along, the photo and the voice note too",
               (row.map(AtoRules.files(in:)) ?? []).map(\.fileID).joined(separator: ","), "s0,s1")
         check("a size Ato did not give is zero",
@@ -399,6 +405,7 @@ enum AtoRulesTests {
             case .ready(let text): return "ready:\(text)"
             case .failed: return "failed"
             case .skipped: return "skipped"
+            case .noSpeech: return "noSpeech"
             }
         }
         check("the hub's number reads the same as OData's name",

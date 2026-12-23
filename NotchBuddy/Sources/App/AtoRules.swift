@@ -752,33 +752,81 @@ enum AtoRules {
             && ext.contains(where: \.isLetter)
     }
 
-    /// The query for the newest thing the customer said in a conversation,
-    /// with its files — the console's thread query, narrowed to one row.
+    /// The file an attachment's preview names, or nil when it names none:
+    /// `[anexo] 5511… - 2026-11-30 16-14.mp3` names one, `[anexo]` does not.
+    static func previewedFileName(_ preview: String?) -> String? {
+        guard isAttachmentPreview(preview) else { return nil }
+        let text = (preview ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let close = text.firstIndex(of: "]") else { return nil }
+        let name = text[text.index(after: close)...].trimmingCharacters(in: .whitespacesAndNewlines)
+        return looksLikeFileName(name) ? name : nil
+    }
+
+    /// Whether a preview is a voice message's, before the message itself has
+    /// been seen: what lets the card say "Voice message" rather than a file
+    /// name with a phone number in it when Ato cannot be asked right away.
+    static func previewsVoice(_ preview: String?) -> Bool {
+        previewedFileName(preview).map { isAudio(contentType: nil, fileName: $0) } ?? false
+    }
+
+    /// The query for the last few things the customer said in a conversation,
+    /// with their files — the console's thread query, narrowed to five rows.
+    /// More than one because two voice messages sent back to back are two
+    /// announcements, and by the first the second is already the newest.
     static func latestCustomerMessageQuery(conversationID: String) -> [URLQueryItem] {
         [
             URLQueryItem(name: "$filter",
                          value: "ConversationId eq \(conversationID) and SenderType eq 'Customer'"),
             URLQueryItem(name: "$orderby", value: "AddedOnUtc desc"),
-            URLQueryItem(name: "$top", value: "1"),
+            URLQueryItem(name: "$top", value: "5"),
             URLQueryItem(name: "$expand", value: "Attachments"),
         ]
     }
 
-    /// The fetched message, when it is the one the update announced — or nil.
+    /// The message the update announced, among the last few — or nil when it
+    /// is not there yet.
     ///
     /// Every announced message is looked up, whatever its preview says (see
-    /// `AtoClient.handleConversationUpdate`). A preview that stands in for a
-    /// file trusts the newest customer message, as it always has. One with
-    /// words in it only takes the row when the row was added at the moment
-    /// the update says the message was — within five seconds — so a text
-    /// message never wears the PDF the customer sent an hour before.
-    static func announcedRow(_ row: AtoMessageRow?, for update: AtoConversationUpdate) -> AtoMessageRow? {
-        guard let row else { return nil }
-        if isAttachmentPreview(update.lastMessagePreview) { return row }
-        guard let added = date(row.AddedOnUtc), let announced = date(update.lastMessageOnUtc)
-        else { return nil }
-        return abs(added.timeIntervalSince(announced)) <= 5 ? row : nil
+    /// `AtoClient.handleConversationUpdate`). It is the row added at the
+    /// moment the update says the message was, within five seconds, so a text
+    /// message never wears the PDF the customer sent an hour before, and each
+    /// of two voice messages in a row gets its own audio.
+    ///
+    /// A preview that stands in for a file asks for a row with files on it,
+    /// and trusts the file name in the preview over the clock, up to two
+    /// minutes. `settled` is for a lookup made well after the announcement:
+    /// the message is certainly there by then, so the newest one with a file
+    /// is it, however late its clock says it came. Never one from before the
+    /// announcement: that file belongs to an earlier message.
+    static func announcedRow(in rows: [AtoMessageRow], for update: AtoConversationUpdate,
+                             settled: Bool = false) -> AtoMessageRow? {
+        let announced = date(update.lastMessageOnUtc)
+        func apart(_ row: AtoMessageRow) -> TimeInterval {
+            guard let announced, let added = date(row.AddedOnUtc) else { return .infinity }
+            return abs(added.timeIntervalSince(announced))
+        }
+        func nearest(_ rows: [AtoMessageRow], within seconds: TimeInterval) -> AtoMessageRow? {
+            rows.min { apart($0) < apart($1) }.flatMap { apart($0) <= seconds ? $0 : nil }
+        }
+        guard isAttachmentPreview(update.lastMessagePreview) else { return nearest(rows, within: 5) }
+        let filed = rows.filter { row in
+            guard !(row.Attachments ?? []).isEmpty else { return false }
+            guard let announced, let added = date(row.AddedOnUtc) else { return true }
+            return added.timeIntervalSince(announced) >= -120
+        }
+        if let name = previewedFileName(update.lastMessagePreview) {
+            let named = filed.filter { row in (row.Attachments ?? []).contains { $0.FileName == name } }
+            if let row = nearest(named, within: settled ? .infinity : 120) { return row }
+        }
+        return nearest(filed, within: 5) ?? (settled ? filed.first : nil)
     }
+
+    /// When to ask again about a file Ato could not say anything about yet —
+    /// the request failed, or the message was announced before its file was
+    /// attached — in seconds from one attempt to the next.
+    static let fileLookupDelays: [Double] = [2, 5, 15, 30, 60]
+    /// From this attempt on the lookup counts as `settled`: 22 seconds in.
+    static let fileLookupSettles = 2
 
     /// `InboxAudio`'s rule, the one every source shares.
     static func isAudio(contentType: String?, fileName: String?) -> Bool {
@@ -827,10 +875,10 @@ enum AtoRules {
         }
     }
 
-    /// The first row of an OData page of messages, if it decodes.
-    static func firstMessage(inPage data: Data) -> AtoMessageRow? {
+    /// The rows of an OData page of messages, or nil when it is not one.
+    static func messages(inPage data: Data) -> [AtoMessageRow]? {
         struct Page: Decodable { let value: [AtoMessageRow] }
-        return (try? JSONDecoder().decode(Page.self, from: data))?.value.first
+        return (try? JSONDecoder().decode(Page.self, from: data))?.value
     }
 
     /// A voice note with a transcript event applied, or nil when the event is

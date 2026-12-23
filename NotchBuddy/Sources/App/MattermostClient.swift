@@ -561,7 +561,7 @@ final class MattermostClient: ObservableObject {
 
         // A server that left the files out of the post: ask about them, and
         // put them — and the photo, when one is — on the card once known.
-        if post.metadata?.files == nil, let ids = post.file_ids, !ids.isEmpty {
+        if (post.metadata?.files ?? []).isEmpty, let ids = post.file_ids, !ids.isEmpty {
             lookUpFiles(postID: post.id, fileIDs: ids, caption: caption)
         }
     }
@@ -574,11 +574,8 @@ final class MattermostClient: ObservableObject {
         photo.caption.map { "📷 " + $0 } ?? "📷 " + (photo.isGIF ? L("GIF") : L("Photo"))
     }
 
-    /// What the list, the pill and the banner say for a voice message —
-    /// Ato's words, with no transcript to show instead.
-    nonisolated static func cardBody(for audio: InboxAudio) -> String {
-        "🎤 " + L("Voice message")
-    }
+    /// What the list, the pill and the banner say for a voice message.
+    nonisolated static func cardBody(for audio: InboxAudio) -> String { VoiceTranscripts.cardBody(for: audio) }
 
     /// The audio itself, for the card's player. Kept for the few most recent,
     /// so a second press does not download it again.
@@ -598,29 +595,53 @@ final class MattermostClient: ObservableObject {
 
     private var voiceNoteCache: [(id: String, data: Data)] = []
 
+    #if DEBUG
+    /// `scripts/ring-preview.sh message=voice:/path/to/audio`: the player's
+    /// audio, without a server.
+    func seedVoiceNoteForPreview(id: String, data: Data) {
+        voiceNoteCache.removeAll { $0.id == id }
+        voiceNoteCache.insert((id, data), at: 0)
+    }
+    #endif
+
+    /// Asks what a post's files are, and asks again about the ones that did
+    /// not answer: a voice message whose one request failed would otherwise
+    /// stay "📎 Sent a file" for good, with no player.
     private func lookUpFiles(postID: String, fileIDs: [String], caption: String) {
+        let wanted = fileIDs.prefix(10).filter(InboxPhoto.isMattermostID)
         Task { [weak self] in
-            guard let self else { return }
-            var infos: [MattermostFileInfo] = []
-            for id in fileIDs.prefix(10) where InboxPhoto.isMattermostID(id) {
-                guard let data = try? await self.authorizedGET("api/v4/files/\(id)/info"),
-                      let info = try? JSONDecoder().decode(MattermostFileInfo.self, from: data)
-                else { continue }
-                infos.append(info)
-            }
-            let files = InboxFile.mattermost(files: infos)
-            guard !files.isEmpty else { return }
-            let photo = InboxPhoto.mattermost(files: infos, caption: caption)
-            let audio = photo == nil ? InboxAudio.mattermost(files: infos) : nil
-            MessageInbox.shared.update(postID) { message in
-                message.files = files
-                if let photo {
-                    message.photo = photo
-                    message.body = Self.cardBody(for: photo)
-                } else if let audio {
-                    message.audio = audio
-                    message.body = Self.cardBody(for: audio)
+            var known: [String: MattermostFileInfo] = [:]
+            for delay in [0.0, 2, 8, 30] {
+                if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+                guard let self, MessageInbox.shared.messages.contains(where: { $0.id == postID }) else { return }
+                let before = known.count
+                for id in wanted where known[id] == nil {
+                    guard let data = try? await self.authorizedGET("api/v4/files/\(id)/info"),
+                          let info = try? JSONDecoder().decode(MattermostFileInfo.self, from: data)
+                    else { continue }
+                    known[id] = info
                 }
+                if known.count > before { self.put(wanted.compactMap { known[$0] }, on: postID, caption: caption) }
+                if known.count == wanted.count { return }
+            }
+            logMessages("mattermost: gave up asking about \(wanted.count - known.count) file(s)")
+        }
+    }
+
+    private func put(_ infos: [MattermostFileInfo], on postID: String, caption: String) {
+        let files = InboxFile.mattermost(files: infos)
+        guard !files.isEmpty else { return }
+        let photo = InboxPhoto.mattermost(files: infos, caption: caption)
+        let audio = photo == nil ? InboxAudio.mattermost(files: infos) : nil
+        MessageInbox.shared.update(postID) { message in
+            message.files = files
+            if let photo {
+                message.photo = photo
+                message.body = Self.cardBody(for: photo)
+            } else if let audio {
+                let merged = message.audio?.refreshed(from: audio) ?? audio
+                message.audio = merged
+                message.body = Self.cardBody(for: merged)
             }
         }
     }

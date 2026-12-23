@@ -190,8 +190,8 @@ extension InboxAudio {
     /// Mattermost app, an .mp3 someone forwarded — or nil when none is one.
     ///
     /// Mattermost does not transcribe, so there is no transcript to wait for:
-    /// the card shows the player and the file's name under it. A photo is
-    /// never taken for audio, whatever its type says.
+    /// `VoiceTranscripts` writes it out here. A photo is never taken for
+    /// audio, whatever its type says.
     static func mattermost(files: [MattermostFileInfo]) -> InboxAudio? {
         for file in files where InboxPhoto.isMattermostID(file.id) {
             let name = file.name ?? ""

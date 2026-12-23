@@ -506,22 +506,67 @@ final class AtoClient: ObservableObject {
             // message is always asked about — one request per message
             // announced — and what it carries decides, not how Ato happens
             // to preview it this month.
-            let row = AtoRules.announcedRow(
-                await self.latestCustomerMessage(in: update.conversationId), for: update)
+            let rows = await self.latestCustomerMessages(in: update.conversationId)
+            let row = AtoRules.announcedRow(in: rows ?? [], for: update)
             let audio = row.flatMap(AtoRules.voiceNote(in:))
-            self.ingest(update, sender: sender, audio: audio, files: row.map(AtoRules.files(in:)) ?? [])
+            let files = row.map(AtoRules.files(in:)) ?? []
+            self.ingest(update, sender: sender, audio: audio, files: files)
             if audio?.transcript.isPending == true {
                 self.followTranscript(messageID: AtoRules.messageID(update),
                                       conversationID: update.conversationId)
+            }
+            // Told at once either way, and asked about again: a voice message
+            // announced a moment before its file was attached, or while the
+            // network was down, still gets its player.
+            if rows == nil || (files.isEmpty && AtoRules.isAttachmentPreview(update.lastMessagePreview)) {
+                self.lookUpFile(for: update)
             }
         }
     }
 
     // MARK: - Voice messages
 
-    /// The customer's newest message with its files, or nil when Ato could
-    /// not be asked.
-    private func latestCustomerMessage(in conversationID: String) async -> AtoMessageRow? {
+    /// Asks again for the file of a message already on a card, until it is
+    /// there: the player and the transcript come in by update, never by
+    /// announcing the message twice.
+    private func lookUpFile(for update: AtoConversationUpdate) {
+        let id = AtoRules.messageID(update)
+        logMessages("ato: a message's file was not there yet, asking again")
+        Task { [weak self] in
+            for (attempt, delay) in AtoRules.fileLookupDelays.enumerated() {
+                try? await Task.sleep(for: .seconds(delay))
+                guard let self, !self.isStopping,
+                      MessageInbox.shared.messages.contains(where: { $0.id == id })
+                else { return }
+                guard let rows = await self.latestCustomerMessages(in: update.conversationId) else { continue }
+                let row = AtoRules.announcedRow(in: rows, for: update,
+                                                settled: attempt >= AtoRules.fileLookupSettles)
+                let files = row.map(AtoRules.files(in:)) ?? []
+                guard let row, !files.isEmpty else {
+                    // Asked and answered: words are words, with no file.
+                    if AtoRules.isAttachmentPreview(update.lastMessagePreview) { continue }
+                    return
+                }
+                let audio = AtoRules.voiceNote(in: row)
+                MessageInbox.shared.update(id) { message in
+                    message.files = files
+                    guard let audio else { return }
+                    message.audio = audio
+                    message.body = Self.cardBody(for: audio)
+                }
+                if audio?.transcript.isPending == true {
+                    self.followTranscript(messageID: id, conversationID: update.conversationId)
+                }
+                logMessages("ato: the file is here now, on attempt \(attempt + 1)")
+                return
+            }
+            logMessages("ato: gave up looking for a message's file")
+        }
+    }
+
+    /// The customer's last few messages with their files, newest first, or
+    /// nil when Ato could not be asked.
+    private func latestCustomerMessages(in conversationID: String) async -> [AtoMessageRow]? {
         var components = URLComponents(
             url: AtoEndpoints.supportService.appendingPathComponent("OData/Messages"),
             resolvingAgainstBaseURL: false
@@ -530,25 +575,26 @@ final class AtoClient: ObservableObject {
         guard let url = components.url,
               let data = await fetchOK(url, token: AtoTokenStore.shared.token)
         else { return nil }
-        return AtoRules.firstMessage(inPage: data)
+        return AtoRules.messages(inPage: data)
     }
 
     /// Asks again while Ato is still transcribing: it does that after the
     /// message has arrived, and the event that says it is done only reaches
     /// connections that have joined the conversation. Backs off, and gives up
-    /// after about two minutes — the audio is there to listen to regardless.
+    /// after about two minutes. What this Mac wrote meanwhile does not stop
+    /// it: Ato's words are what the team reads, so they take over when they
+    /// come.
     private func followTranscript(messageID: String, conversationID: String) {
         guard transcriptFollows.insert(messageID).inserted else { return }
         Task { [weak self] in
             for delay in [4.0, 8, 15, 30, 60] {
                 try? await Task.sleep(for: .seconds(delay))
                 guard let self else { return }
-                guard let current = MessageInbox.shared.messages.first(where: { $0.id == messageID })?.audio,
-                      current.transcript.isPending
+                guard let current = MessageInbox.shared.messages.first(where: { $0.id == messageID })?.audio
                 else { break }
-                guard let fresh = await self.latestCustomerMessage(in: conversationID)
-                        .flatMap(AtoRules.voiceNote(in:)),
-                      fresh.attachmentID == current.attachmentID
+                guard let fresh = await self.latestCustomerMessages(in: conversationID)?
+                        .compactMap(AtoRules.voiceNote(in:))
+                        .first(where: { $0.attachmentID == current.attachmentID })
                 else { continue }
                 self.applyVoiceNote(fresh, to: messageID)
                 if !fresh.transcript.isPending { break }
@@ -571,16 +617,14 @@ final class AtoClient: ObservableObject {
 
     private func applyVoiceNote(_ audio: InboxAudio, to messageID: String) {
         MessageInbox.shared.update(messageID) { message in
-            message.audio = audio
-            message.body = Self.cardBody(for: audio)
+            let merged = message.audio?.refreshed(from: audio) ?? audio
+            message.audio = merged
+            message.body = Self.cardBody(for: merged)
         }
     }
 
-    /// What the list, the pill and the banner say for a voice message: what
-    /// was said once Ato has it, and that it is a voice message until then.
-    static func cardBody(for audio: InboxAudio) -> String {
-        audio.transcript.text ?? "🎤 " + L("Voice message")
-    }
+    /// What the list, the pill and the banner say for a voice message.
+    static func cardBody(for audio: InboxAudio) -> String { VoiceTranscripts.cardBody(for: audio) }
 
     /// The audio itself, for the card to play. Kept for the few most recent,
     /// so a second press does not download it again.
@@ -780,7 +824,9 @@ final class AtoClient: ObservableObject {
             sender: sender,
             channel: queueName,
             conversationID: update.conversationId,
-            body: audio.map(Self.cardBody(for:)) ?? AtoRules.body(update) ?? L("📎 Sent a file"),
+            body: audio.map(Self.cardBody(for:))
+                ?? (AtoRules.previewsVoice(update.lastMessagePreview) ? VoiceTranscripts.voiceMessage : nil)
+                ?? AtoRules.body(update) ?? L("📎 Sent a file"),
             timestamp: AtoRules.date(update.lastMessageOnUtc) ?? Date(),
             link: AtoEndpoints.conversationLink(update.conversationId),
             audio: audio,

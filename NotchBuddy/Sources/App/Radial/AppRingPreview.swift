@@ -103,6 +103,11 @@ enum AppRingPreview {
                 logCard("compose", after: [0.6])
             }
         }
+        // `message=voice:/path/to/audio.mp3` puts a made-up customer's voice
+        // message on the card, its audio served from memory: played and
+        // written out for real, with no server. `transcript=pending`,
+        // `failed` or `noSpeech` holds it in that state instead.
+        if let message = fields["message"] { seedMessage(message, transcript: fields["transcript"]) }
         // `query=ana` types into the card's search, which a script cannot.
         if let query = fields["query"] { MessageComposer.shared.query = query }
         guard let seed = fields["seed"] else { return }
@@ -122,6 +127,32 @@ enum AppRingPreview {
                 logCard("pick", after: [1, 3, 10])
             }
         }
+    }
+
+    @MainActor
+    private static func seedMessage(_ spec: String, transcript: String?) {
+        let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2, parts[0] == "voice",
+              let data = FileManager.default.contents(atPath: parts[1])
+        else { return }
+        let id = "seedvoice\(Int(Date().timeIntervalSince1970))"
+        let name = "5588900000000 - Marina Costa - 2026-12-23 09-46." + (parts[1] as NSString).pathExtension
+        let held: InboxAudio.Transcript? = switch transcript {
+        case "pending": .pending
+        case "failed": .failed
+        case "noSpeech": .noSpeech
+        default: nil
+        }
+        let audio = InboxAudio(attachmentID: id, storageFileID: id, fileName: name,
+                               contentType: "", duration: nil, transcript: held ?? .none)
+        if held != nil { VoiceTranscripts.shared.hold(id) }
+        MattermostClient.shared.seedVoiceNoteForPreview(id: id, data: data)
+        MessageInbox.shared.ingest(InboxMessage(
+            id: id, source: .mattermost, kind: .directMessage, sender: "Marina Costa",
+            channel: "Financeiro", conversationID: "notchy-preview", body: MattermostClient.cardBody(for: audio),
+            timestamp: Date(), link: nil, audio: audio,
+            files: [InboxFile(fileID: id, name: name, mimeType: "", byteCount: data.count)]))
+        NotificationCenter.default.post(name: .showMessageCard, object: nil)
     }
 
     /// Where the island is, and what holds its card, some seconds from now.

@@ -40,6 +40,7 @@ struct HomeMessageView: View {
                                 isFailure: problem != nil,
                                 full: state.messageFullBody,
                                 audio: message.audio,
+                                onRetryTranscript: { VoiceTranscripts.shared.retry(message) },
                                 source: message.source,
                                 photo: message.photo,
                                 files: message.files,

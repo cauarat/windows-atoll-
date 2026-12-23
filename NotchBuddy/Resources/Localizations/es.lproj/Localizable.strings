@@ -725,7 +725,8 @@
 "Open the conversation with %@ in %@" = "Abrir la conversación con %@ en %@";
 "Couldn't load the audio" = "No se pudo cargar el audio";
 "Transcribing…" = "Transcribiendo…";
-"No transcript for this one" = "Este no tiene transcripción";
+"Nothing is said in this audio" = "Nadie habla en este audio";
+"Couldn't transcribe it just now." = "No se pudo transcribir ahora.";
 "Hydration" = "Hidratación";
 "today" = "hoy";
 "of %@" = "de %@";

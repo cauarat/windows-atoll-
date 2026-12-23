@@ -41,6 +41,8 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>To record a voice message as a reply, from the notch.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>To write out the voice messages you receive, on this Mac. The audio is never sent anywhere to do it.</string>
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
 	<true/>
 	<key>SUAutomaticallyUpdate</key>

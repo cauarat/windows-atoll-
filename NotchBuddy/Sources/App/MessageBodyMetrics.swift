@@ -76,10 +76,12 @@ enum MessageBodyMetrics {
     /// Zero whenever the preference is off, which is what leaves the geometry
     /// exactly as it shipped rather than relying on every caller to ask first.
     ///
-    /// A voice message is the exception: its player sits above the two lines
-    /// whether the preference is on or not, and its `body` — the transcript,
-    /// or the line saying one is coming — scrolls under it, so it only grows
-    /// the card past those two lines when the preference lets it.
+    /// A voice message is the exception: its player sits above the words, and
+    /// the words are the message — nobody wrote it to be skimmed — so the
+    /// card always grows to hold all of them, whatever the preference says.
+    /// Never less than two lines: the line saying they are coming, or that
+    /// there are none, keeps the card the height it will be read at. Past
+    /// the cap the words scroll under the player.
     ///
     /// A photo is the other: it is drawn whatever the preference says — it is
     /// the message — so the card always grows to hold it. What was written
@@ -103,11 +105,11 @@ enum MessageBodyMetrics {
             return photo.bodyHeight(maxWidth: width, captionHeight: caption) - twoLines
         }
         if voiceNote {
-            var words = twoLines
-            if expanded, let body, !body.isEmpty {
-                // The 12 the transcript keeps clear of its scroller.
-                words = max(twoLines, height(body, width: contentWidth(hideCharacters: hideCharacters) - 12))
-            }
+            // The column the card really has, less what the transcript keeps
+            // clear of its scroller: measured any wider, a long one comes out
+            // a line short and scrolls for no reason.
+            let width = photoWidth(hideCharacters: hideCharacters) - transcriptInset
+            let words = max(twoLines, body.map { height($0, width: width) } ?? 0)
             return voicePlayerHeight + voiceGap + words - twoLines
         }
         if files {
@@ -128,6 +130,8 @@ enum MessageBodyMetrics {
     static let voicePlayerHeight: CGFloat = 34
     /// Between the player and the transcript.
     static let voiceGap: CGFloat = 6
+    /// What a transcript keeps clear on its right, where its scroller draws.
+    static let transcriptInset: CGFloat = 12
     /// The files row: a 28 pt icon, and the name over the type and size.
     static let fileRowHeight: CGFloat = 34
 }

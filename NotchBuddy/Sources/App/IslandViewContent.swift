@@ -2264,9 +2264,11 @@ struct MessageBody: View {
     let text: String
     let isFailure: Bool
     let full: Bool
-    /// A voice message: its player takes the first of the two lines and the
-    /// transcript the rest. Nil for everything else, which draws as it did.
+    /// A voice message: its player, and what was said under it. Nil for
+    /// everything else, which draws as it did.
     var audio: InboxAudio? = nil
+    /// Tries the transcript again — what the button beside "couldn't" does.
+    var onRetryTranscript: (() -> Void)? = nil
     var source: MessageSource = .ato
     /// A photo: drawn above what was written with it, at the size the card
     /// was grown for. Nil for everything else.
@@ -2384,64 +2386,63 @@ struct MessageBody: View {
         }
     }
 
-    /// The player, held still, and what was said under it in a box that
-    /// scrolls — so a long transcript is read by scrolling rather than by
-    /// pushing the player and the reply bar off the card. Two lines of it at
-    /// rest; as much as the island allows when the card may grow.
+    /// The player, held still, and what was said under it — all of it: the
+    /// card grows with the words. Past the tallest the island gets, they
+    /// scroll under the player rather than pushing it and the reply bar off
+    /// the card.
     @ViewBuilder
     private func voiceNote(_ audio: InboxAudio) -> some View {
         VStack(alignment: .leading, spacing: MessageBodyMetrics.voiceGap) {
             VoiceNoteRow(audio: audio, source: source, onCopy: onCopy)
-            let words = ScrollView(.vertical, showsIndicators: true) {
+            ScrollView(.vertical, showsIndicators: true) {
                 transcript(audio)
                     // Clear of the scroller, which draws over the right edge.
-                    .padding(.trailing, 12)
+                    .padding(.trailing, MessageBodyMetrics.transcriptInset)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .scrollIndicators(.visible)
-            if full {
-                words.frame(minHeight: MessageBodyMetrics.twoLines,
-                            maxHeight: .infinity,
-                            alignment: .topLeading)
-                    .copyStatus(copyStatus, beside: audio.transcript.text, lift: 2)
-            } else {
-                words.frame(height: MessageBodyMetrics.twoLines, alignment: .topLeading)
-                    .copyStatus(copyStatus, beside: audio.transcript.text, lift: 2)
-            }
+            .frame(minHeight: MessageBodyMetrics.twoLines, maxHeight: .infinity, alignment: .topLeading)
+            .copyStatus(copyStatus, beside: audio.transcript.text, lift: 2)
         }
     }
 
+    /// Over `Line`, which has no case for nothing: there is always something
+    /// to read under the player.
     @ViewBuilder
     private func transcript(_ audio: InboxAudio) -> some View {
-        switch audio.transcript {
-        case .ready(let words):
-            Text(words)
+        switch audio.transcript.line {
+        case .words:
+            Text(audio.transcript.text ?? "")
                 .font(.system(size: 12))
                 .foregroundColor(Color(hex: "#9398A1"))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
-        case .pending:
-            Text("Transcribing…")
-                .font(.system(size: 12).italic())
-                .foregroundColor(Color(hex: "#6B7079"))
-                .lineLimit(1)
-        case .failed:
-            Text("No transcript for this one")
-                .font(.system(size: 12).italic())
-                .foregroundColor(Color(hex: "#6B7079"))
-                .lineLimit(1)
-        case .none where source != .ato:
-            // A service that does not transcribe: say which file it is, so
-            // the space under the player is not a blank that looks broken.
-            Text(audio.fileName.isEmpty ? L("Voice message") : audio.fileName)
-                .font(.system(size: 12))
-                .foregroundColor(Color(hex: "#6B7079"))
-                .lineLimit(1)
-                .truncationMode(.middle)
-        case .none, .skipped:
-            EmptyView()
+        case .writing:
+            quiet("Transcribing…")
+        case .noSpeech:
+            quiet("Nothing is said in this audio")
+        case .retry:
+            HStack(spacing: 5) {
+                quiet("Couldn't transcribe it just now.")
+                Button { onRetryTranscript?() } label: {
+                    Text("Try again")
+                        .font(.system(size: 12, weight: .semibold))
+                        .underline()
+                        .foregroundColor(Color(hex: "#C9CDD4"))
+                        .lineLimit(1)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
+    }
+
+    private func quiet(_ words: LocalizedStringKey) -> some View {
+        Text(words)
+            .font(.system(size: 12).italic())
+            .foregroundColor(Color(hex: "#6B7079"))
+            .lineLimit(1)
     }
 
     @ViewBuilder
@@ -2580,6 +2581,7 @@ struct MessageView: View {
                            isFailure: problem != nil,
                            full: state.messageFullBody,
                            audio: message.audio,
+                           onRetryTranscript: { VoiceTranscripts.shared.retry(message) },
                            source: message.source,
                            photo: message.photo,
                            files: message.files,

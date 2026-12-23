@@ -282,8 +282,7 @@ final class AppState: ObservableObject {
     /// under the reply bar.
     ///
     /// The body's half is zero with `messageFullBody` off, except for a voice
-    /// message, whose player always takes its own row above the body, and a
-    /// photo. Read by every caller of `islandSize`
+    /// message, whose player and words are always shown whole, and a photo. Read by every caller of `islandSize`
     /// the way `replyAttachments` and `replyNotice` already are: the window
     /// frame and Mochi's placement are computed from it separately, and they
     /// have to be given the same number or he floats outside the card.

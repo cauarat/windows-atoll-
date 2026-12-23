@@ -2897,9 +2897,13 @@
     "es": "Transcribiendo…",
     "pt-BR": "Transcrevendo…"
   },
-  "No transcript for this one": {
-    "es": "Este no tiene transcripción",
-    "pt-BR": "Este áudio não tem transcrição"
+  "Nothing is said in this audio": {
+    "es": "Nadie habla en este audio",
+    "pt-BR": "Nenhuma fala neste áudio"
+  },
+  "Couldn't transcribe it just now.": {
+    "es": "No se pudo transcribir ahora.",
+    "pt-BR": "Não deu para transcrever agora."
   },
   "// Hydration: the island card": "",
   "Hydration": {

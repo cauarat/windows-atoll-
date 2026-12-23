@@ -784,7 +784,8 @@ export interface AtoAudio {
   fileName: string;
   contentType: string;
   durationSeconds: number | null;
-  transcriptStatus: "none" | "pending" | "ready" | "failed" | "skipped";
+  /** What the service says, or — "noSpeech" only — what this machine heard. */
+  transcriptStatus: "none" | "pending" | "ready" | "failed" | "skipped" | "noSpeech";
   /** Set only when the status is "ready". */
   transcript: string | null;
 }
