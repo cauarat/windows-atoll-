@@ -26,7 +26,7 @@ import { applyLanguage, boot, save, setStatus, settings, subscribe } from "../st
 import { rerenderAll } from "../shell";
 import {
   checkbox, disable, groupBox, hint, hugBoxes, inlineRow, label, numberField, popup,
-  pushButton, shortcutRecorder, slider, spacer, stack, textField,
+  pushButton, shortcutRecorder, slider, stack, textField,
 } from "../controls";
 
 /**
@@ -453,8 +453,14 @@ function updatesGroup(): { el: HTMLElement; paint(next: UpdateState): void; sync
   };
   sync();
 
+  // The option goes beside the number while the words fit there, and under it
+  // when the language or the window leaves no room.
+  const row = inlineRow(
+    h("div", { class: "gen-version" }, label(`Notchy ${boot.version}`), news), action);
+  row.classList.add("gen-version-row");
+
   const el = groupBox({ title: t("Updates"), gap: 10 },
-    inlineRow(label(`Notchy ${boot.version}`), news, spacer(), action),
+    row,
     where,
     automatic,
     // Not the Mac's sentence: there the Install button is in Sparkle's window,
