@@ -74,7 +74,7 @@ async function pass(minutes: number) {
 
 /** The same page, opened again with what was saved. */
 interface Inside {
-  allowed: boolean; enabled: boolean; link: string; current: unknown; day: unknown;
+  allowed: boolean; enabled: boolean; missing(action: string): boolean; link: string; current: unknown; day: unknown;
   onDue: (() => void) | null; onCollapse: (() => void) | null;
   load(role: "island" | "settings", allowed: boolean): void;
   setEnabled(on: boolean): void; askSettings(): Promise<void>; setSearchesAlone(on: boolean): Promise<void>;
@@ -120,6 +120,7 @@ console.log("\nWithout the file");
       !him.enabled && cards === 0 && him.day === null && him.current === null && him.stageFor({ source: "ato", id: "m1", sender: "Ana" }) === null);
     check(`${role}: no button of his is put on the island`, !State.edgeButtons.some((b: { action: string }) => b.action === "jarvis")
       && !commands.includes("save_settings"), commands.join());
+    check(`${role}: a button of his saved before is not listed, and the others are`, him.missing("jarvis") && !him.missing("timer"));
     check(`${role}: what was saved is still there`, saved.get("jarvisEnabled") === "true" && saved.get("jarvisInbox") === JSON.stringify(before.jarvisInbox));
   }
 }
@@ -131,7 +132,7 @@ console.log("\nWith the file");
   him.onDue = () => { cards += 1; };
   him.load("island", true);
   check("he is on before anybody touches the switch", him.enabled);
-  check("and his button is on the island", State.edgeButtons.some((b: { action: string }) => b.action === "jarvis"));
+  check("and his button is on the island", State.edgeButtons.some((b: { action: string }) => b.action === "jarvis") && !him.missing("jarvis"));
   await pass(1);
   check("he is asked", questions.length > 0 && questions[0] === "/api/pulso", questions[0]);
   await pass(8 * 60);
