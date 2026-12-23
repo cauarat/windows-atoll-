@@ -113,10 +113,30 @@ export interface ReplicaBoot {
   settings: Settings;
 }
 
+/** What the little window beside the island can be (src/aside/view.ts). */
+export type AsideKind = "tour" | "map" | "menu";
+/** Where it goes, in the logical px of the display named `key`, from its top-left. */
+export interface AsideSpot {
+  key: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+export interface AsideShown {
+  kind: AsideKind;
+  state: unknown;
+  /** On its way out: it fades, and the window goes after it. */
+  on: boolean;
+}
+
 /** The island has lifted: the display its surface covers, and the pointer on it. */
 export interface CarryStart {
   screen: ScreenInfo;
   pointer: { x: number; y: number };
+  /** The display it was picked up on, and every display's key, the main one first. */
+  from: string | null;
+  keys: string[];
 }
 
 /**
@@ -127,6 +147,10 @@ export interface Dropped {
   position: string;
   screen: ScreenInfo;
   glide: boolean;
+  /** Not put down: on its way back to where it was picked up. Nothing was stored. */
+  home: boolean;
+  /** A duplicate was put down, and the other half stayed where it was. */
+  copied: boolean;
 }
 
 export interface BootInfo {
@@ -155,6 +179,8 @@ export interface BootInfo {
    * greeting until "onboarding-finished".
    */
   welcome: string | null;
+  /** What this version brought that can be shown (core/whatsNew.ts). */
+  news: string[];
 }
 
 /** A phrase kept in the Memory tab. Mirrors `clipboard::MemoryPhrase`. */
@@ -283,6 +309,39 @@ export const Bridge = {
   /** A carry that cannot finish: the island goes back where it was. */
   abandonIslandDrag: () => call<void>("abandon_island_drag"),
 
+  /**
+   * Escape with the island in the hand: back to where it was picked up, with
+   * nothing stored. Windows reads the key itself; this is for a page that has
+   * the keyboard. The answer comes as "island-dropped" too, like a drop's.
+   */
+  cancelIslandDrag: () => call<Dropped | null>("cancel_island_drag"),
+
+  /**
+   * Alt split the island in the hand in two, or joined it again: the half that
+   * stays is a resting copy on the display it came from, at `position` — or
+   * wherever that display keeps the island, given null.
+   */
+  splitIslandDrag: (split: boolean, position: string | null) =>
+    call<void>("split_island_drag", { split, position }),
+
+  // The walkthrough (island/dragTour.ts): the window is a surface over the
+  // display, as a carry's is, for as long as the page moves the island on it by
+  // itself. Nothing it does there is stored. `settleIslandDrag` ends it.
+  /** Null while the island cannot be shown moving. `alone`: its copies on other displays are put away for it. */
+  stageIsland: (alone: boolean) => call<CarryStart | null>("stage_island", { alone }),
+  /** The same surface over another display. */
+  stageIslandOn: (key: string) => call<ScreenInfo | null>("stage_island_on", { key }),
+
+  // The little window beside the island (src/aside/): the walkthrough's words,
+  // the map of the displays after a drop, the menu of a right click.
+  asideShow: (kind: AsideKind, spot: AsideSpot, state: unknown) =>
+    call<void>("aside_show", { kind, spot, state }),
+  asideHide: (kind: AsideKind) => call<void>("aside_hide", { kind }),
+  /** What the window itself asks: what to draw, and to say what was pressed. */
+  asideBoot: () => call<AsideShown | null>("aside_boot"),
+  asideDrawn: () => call<void>("aside_drawn"),
+  asidePress: (kind: AsideKind, name: string) => call<void>("aside_press", { kind, name }),
+
   /** The displays attached right now, the main one first. */
   displays: () => call<AttachedDisplay[]>("displays"),
 
@@ -352,6 +411,8 @@ export const Bridge = {
   replicaShown: (shown: boolean) => call<void>("replica_shown", { shown }),
   /** A copy was clicked: Rust asks the island to come over ("summon"). */
   claimDisplay: () => call<void>("claim_display"),
+  /** And with the right button, at a point of its display's logical px: the menu of the displays. */
+  replicaMenu: (x: number, y: number) => call<void>("replica_menu", { x, y }),
   /** The island's page: how the copies should draw it, whenever that changes. */
   restingState: (resting: RestingState) => call<void>("resting_state", { resting }),
   /**
@@ -573,6 +634,9 @@ export const Bridge = {
   updateCheck: () => call<void>("update_check"),
   /** Download, verify the signature, install, restart. Only ever from a click. */
   updateInstall: () => call<void>("update_install"),
+
+  /** Asks the island for the card about what this version brought. */
+  whatsNewShow: () => call<void>("whats_new_show"),
 
   /** Tray → Pause. Stops the integration pollers, not just the island. */
 };
@@ -845,8 +909,16 @@ export type BridgeEvent =
   | { name: "island-dropped"; payload: Dropped }
   /** A carry that could not finish: switched off, or the displays changed. */
   | { name: "carry-abandoned"; payload: null }
+  /** Alt went down, or came up, with the island in the hand. */
+  | { name: "carry-split"; payload: boolean }
   /** A resting copy on this display was clicked: come over and open there. */
   | { name: "summon"; payload: string }
+  /** A right click on it, at a point of that display in its logical px. */
+  | { name: "island-menu"; payload: { key: string; x: number; y: number } }
+  /** To the island: what was clicked in the window beside it, or "away" for a click elsewhere. */
+  | { name: "aside-press"; payload: { kind: AsideKind; name: string } }
+  /** To that window alone: what to draw, or that it is over. */
+  | { name: "aside-state"; payload: AsideShown }
   /** To a copy alone: where it is now. */
   | { name: "replica-layout"; payload: ReplicaLayout }
   /** To every copy: how the island looks now. */

@@ -4,6 +4,7 @@ mod agenda;
 mod agenda_proto;
 mod anchor;
 mod app_ring;
+mod aside;
 mod claude;
 mod clipboard;
 mod compose;
@@ -38,6 +39,7 @@ mod update;
 mod volume;
 mod web;
 mod whatsapp;
+mod whats_new;
 
 use std::process::Command;
 use std::sync::atomic::Ordering;
@@ -433,6 +435,9 @@ pub struct BootInfo {
     /// time. The welcome's page starts from it; the island, booting under a
     /// first-run welcome, holds its greeting until "onboarding-finished".
     welcome: Option<String>,
+    /// What this version brought that can be shown — whats_new.rs. Empty, and
+    /// neither Settings nor the tray offers it.
+    news: Vec<String>,
 }
 
 #[tauri::command]
@@ -451,6 +456,7 @@ fn boot(app: AppHandle, shared: State<Shared>) -> BootInfo {
         recovered: shared.recovered,
         account_name: platform::account_name(),
         welcome: shared.welcome.lock().unwrap().step.clone(),
+        news: whats_new::stories(),
     }
 }
 
@@ -755,6 +761,33 @@ fn end_island_drag(app: AppHandle, x: Option<f64>, y: Option<f64>) -> Option<isl
     island::end_carry(&app, x.zip(y))
 }
 
+/// Escape with the island in the hand: back to where it was picked up. The poll
+/// hears the key on Windows; a page that has the keyboard says so itself.
+#[tauri::command]
+fn cancel_island_drag(app: AppHandle) -> Option<island::Dropped> {
+    island::cancel_carry(&app)
+}
+
+/// Alt, with the island in the hand: split in two, or joined again. `position`
+/// is where the half that stayed rests, for the walkthrough, which stores none.
+#[tauri::command]
+fn split_island_drag(app: AppHandle, split: bool, position: Option<String>) {
+    island::split_carry(&app, split, position);
+}
+
+/// The walkthrough begins, or goes on after the person moved the island: the
+/// window is a surface over the whole display until `settle_island_drag`.
+#[tauri::command]
+fn stage_island(app: AppHandle, alone: bool) -> Option<island::CarryStart> {
+    island::begin_stage(&app, alone)
+}
+
+/// The walkthrough's surface over another display.
+#[tauri::command]
+fn stage_island_on(app: AppHandle, key: String) -> Option<ScreenInfo> {
+    island::stage_onto(&app, &key)
+}
+
 /// The landing's glide is over: the window is the island's again, collapsed or
 /// not as the page now wants it.
 #[tauri::command]
@@ -773,6 +806,38 @@ fn replica_boot(shared: State<Shared>, webview: Webview) -> Option<replicas::Boo
     replicas::boot(webview.label(), settings)
 }
 
+/// The window beside the island (aside.rs): the walkthrough's words, or the
+/// map of the displays. From the island's page.
+#[tauri::command]
+fn aside_show(app: AppHandle, webview: Webview, kind: String, spot: aside::Place, state: serde_json::Value) {
+    if webview.label() == island::WINDOW_LABEL {
+        aside::show(&app, kind, spot, state);
+    }
+}
+
+#[tauri::command]
+fn aside_hide(app: AppHandle, webview: Webview, kind: String) {
+    if webview.label() == island::WINDOW_LABEL {
+        aside::hide(&app, &kind);
+    }
+}
+
+/// …and from its own page: what to draw, that it is drawn, what was pressed.
+#[tauri::command]
+fn aside_boot(webview: Webview) -> Option<aside::Shown> {
+    aside::boot(webview.label())
+}
+
+#[tauri::command]
+fn aside_drawn(app: AppHandle, webview: Webview) {
+    aside::drawn(&app, webview.label());
+}
+
+#[tauri::command]
+fn aside_press(app: AppHandle, webview: Webview, kind: String, name: String) {
+    aside::press(&app, webview.label(), &kind, &name);
+}
+
 /// Whether a resting copy has anything on screen: its window is shown once it
 /// has been placed, and hidden while the island it copies has folded into its
 /// edge and left nothing to see.
@@ -785,6 +850,13 @@ fn replica_shown(app: AppHandle, webview: Webview, shown: bool) {
 #[tauri::command]
 fn claim_display(app: AppHandle, webview: Webview) {
     replicas::claim(&app, webview.label());
+}
+
+/// A right click on a resting copy, at a point of its display in that display's
+/// logical px.
+#[tauri::command]
+fn replica_menu(app: AppHandle, webview: Webview, x: f64, y: f64) {
+    replicas::menu(&app, webview.label(), x, y);
 }
 
 /// The island, as its resting copies draw it — from the island's page, which
@@ -816,6 +888,12 @@ fn abandon_island_drag(app: AppHandle) {
             .is_some_and(|s| s.gate.collapsed.load(Ordering::Relaxed));
         island::settle_carry(&app, collapsed);
     }
+}
+
+/// Settings' "See what's new in this version" — the tray's item does the same.
+#[tauri::command]
+fn whats_new_show(app: AppHandle) {
+    whats_new::show(&app);
 }
 
 #[tauri::command]
@@ -1737,11 +1815,22 @@ pub fn run() {
             monitors::displays,
             start_island_drag,
             end_island_drag,
+            cancel_island_drag,
+            split_island_drag,
+            stage_island,
+            stage_island_on,
             settle_island_drag,
             abandon_island_drag,
+            whats_new_show,
+            aside_show,
+            aside_hide,
+            aside_boot,
+            aside_drawn,
+            aside_press,
             replica_boot,
             replica_shown,
             claim_display,
+            replica_menu,
             resting_state,
             move_island_to,
             open_url,

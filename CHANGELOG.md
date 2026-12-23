@@ -11,12 +11,17 @@ Jarvis comes to Notchy. If you run Jarvis on your computer, what he finds shows 
 - **On an Ato message**, the client's stage beside the name.
 - **Settings → Jarvis** says what to tell and until when, which clients and stages, on which days and hours, how long a card stays, and how he dresses. Until January 6 he is in his Christmas look.
 - **Every saved phrase on the radial menu.** Rest on the Clipboard and all of your Memory's phrases fan out, not only the first eight. Fifteen or so always stand round the ring at once, and often more than twenty; past that, scroll, or walk on with the arrow keys, for the rest. On the Mac, Windows and Linux.
+- **"I'm back! I learned a trick."** After an update Notchy offers to show you what is new, on himself: he goes to the side, across to the other display, splits in two and comes back, while a caption says what the hand is doing. Then it is your turn. He asks once. Watch it again whenever you like from Settings → General → Updates, or from the icon in the menu bar or by the clock.
+- **On Windows, a Notchy on every display by hand.** Hold Alt while you carry the island and it splits in two, as ⌥ does on the Mac. Press Esc with it still in your hand and it goes back to where it was.
+- **The map of your displays on Windows and Linux too**, just after you put the island down, and the same choices on a right click.
 
 **In more detail**
 
 - **It is off until you switch it on**, in Settings → Jarvis, and while it is off nothing is asked of him. Notchy talks only to the Jarvis on the same computer.
 - **He never sends a message for you.** A message he prepares is yours to copy.
 - **On the Mac, Windows and Linux.**
+- **The walkthrough gives everything back.** Skip it at any point and Notchy returns to the display and the place he had. The mouse does not get in its way: a demonstration plays to the end, and the Next button pulses once you have seen all of it.
+- **On Linux** the island is carried within one display, so the walkthrough leaves out crossing to another and splitting in two.
 
 ## 0.1.43 — December 22, 2026
 

@@ -24,6 +24,7 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [ ] **IC-G19** · medium · behaviour · S — Hovering open after an approval folded away shows Home, not the waiting approval — _Phase 5_
 - [ ] **IC-G20** · medium · behaviour · S — FSM click is ignored from 'hidden', and there is no reopen branch for home-but-not-expanded — _Phase 4_
 - [x] **IC-G22** · medium · behaviour · S — Pick-up and drop feedback differs: no happy emote, no 'approve' on drop, plus a Windows-only glow ring — _Phase 7 — done: the two-second hold and its glow are gone with the Mac's press-and-move carry; lifting peeks and puts on Mochi's happy face, the drop plays approve_
+- [x] **IC-G41** · medium · missing on windows · L — ⌥ while carrying the island does not make a second one, and there is no map of the displays — _done: Alt, Escape, the map and the right click; on Linux, which carries within one output, the map and the right click_
 - [x] **IC-G25** · medium · missing on windows · M — A second click on the Now Playing pill opens nothing — _Phase 7_
 - [ ] **IC-G26** · medium · platform forced · M — Claude Code pill target opens VS Code instead of bringing up the running terminal — _Phase 5_
 - [ ] **IC-G27** · medium · copy · S — Pill catalog lacks subtitles and icons, and the idle card copy differs — _Phase 5_
@@ -431,6 +432,11 @@ Found with IC-G39.
 - **Mac:** `NotchBuddy/Sources/App/IslandMitosis.swift, IslandMitosisMotion.swift, IslandCarryOverlay.swift, IslandDisplayChip.swift, IslandDisplayMenu.swift; IslandWindowController.swift (aim, drop, goHome)` — Holding ⌥ mid-carry splits the island: one half springs back to where it was picked up, the copy is put down on a display that has none, and goes home from any other. After a drop a small map shows where Notchy sits on each display and switches them on and off; a right click on the island offers the same.
 - **Windows:** `windows/src/island/island.ts (carryTo, release, land); windows/src-tauri/src/island.rs (begin_carry … settle_carry); windows/src-tauri/src/replicas.rs` — A carry only moves the island. Which displays have one is chosen in Settings. The rules and the motion are ported and checked already: `core/displays.ts` and `displays.rs` (occupied, duplicating, toggling), `core/mitosis.ts`.
 - **Fix:** Report Alt from the poll with the pointer, draw the halves on the carry's surface from `core/mitosis.ts`, keep a resting copy on the display the carry began on while it is split, and let `end_carry` store `duplicating`. Linux carries stay on one output, so there only the map and the right click apply.
+- **Done:** Alt and Escape are read by the carry's poll (`island.rs`), the halves are `island/twin.ts` on `core/carryTwin.ts`, the map and the menu are `island/displayPicker.ts` on `core/displayChoice.ts`, drawn in a small window of their own beside the island (`aside.rs`, `src/aside/`). `scripts/test-carry-twin.sh` and `scripts/test-display-choice.sh` hold both to the Mac's. What differs:
+  - The carry's surface covers the display under the pointer, not all of them, so while the island crosses, the part of it still over the display it leaves is not drawn; and the green ring of "you can put a copy here" shows on the display the surface covers.
+  - Alt and Escape are read, not taken: the app in front hears them too.
+  - The menu is drawn by the app, where the Mac opens a system one.
+  - On Linux neither hears a click elsewhere or Escape, so both go away by the Mac's own timer.
 - **Phase:** Found on 2026-12-22, with the Mac's change
 
 ## Already matches

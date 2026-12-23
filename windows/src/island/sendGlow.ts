@@ -335,11 +335,11 @@ export class SendGlowLayer {
   }
 }
 
-function rgba([r, g, b]: RGB, a: number): string {
+export function rgba([r, g, b]: RGB, a: number): string {
   return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${Math.round(a * 1000) / 1000})`;
 }
 
-function washGradient(at: Place, arrow: Arrow, since: number, still: boolean, near: RGB, far: RGB): string {
+export function washGradient(at: Place, arrow: Arrow, since: number, still: boolean, near: RGB, far: RGB): string {
   // The arrow's place, drawn in with the card as it folds.
   const k = Math.min(1, at.w / EXPANDED_W);
   const x = at.pad + at.w - arrow.w * k;

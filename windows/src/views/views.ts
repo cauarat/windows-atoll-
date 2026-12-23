@@ -21,6 +21,7 @@ import { buildDirect } from "./direct";
 import { buildAgenda } from "./agenda";
 import { buildHydration, buildSip } from "./hydration";
 import { buildUpdate } from "./update";
+import { buildNews } from "./news";
 import { buildNowPlaying } from "./nowplaying";
 import { buildSite, buildWebChat } from "./screens";
 import { t } from "../core/i18n";
@@ -70,6 +71,8 @@ export interface ViewActions {
    */
   closeScreen(): void;
   blip(): void;
+  /** Starts the walkthrough of what this version brought (island/dragTour.ts). */
+  startTour(): void;
 }
 
 export interface ViewHost {
@@ -748,6 +751,7 @@ export function buildViews(
   map.set("hydration", buildHydration(actions));
   map.set("sip", buildSip(actions));
   map.set("update", buildUpdate(actions));
+  map.set("news", buildNews(actions));
   map.set("prompt", buildPrompt(actions, onChatHeightChange));
   map.set("upload", buildUpload());
   map.set("uploading", buildUploading());

@@ -219,6 +219,20 @@ pub fn left_button_down() -> bool {
     false
 }
 
+pub fn any_button_down() -> bool {
+    false
+}
+
+/// No keyboard to read without having it. A carry stays on its output here, so
+/// there is no other display to put a copy on either.
+pub fn alt_down() -> bool {
+    false
+}
+
+pub fn escape_down() -> bool {
+    false
+}
+
 /// GDK names each output itself, and tao hands that name over with the
 /// monitor (monitors.rs): there is no display configuration to read here.
 pub fn monitor_identities() -> Vec<super::MonitorIdentity> {

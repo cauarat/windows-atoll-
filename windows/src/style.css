@@ -198,19 +198,639 @@ body {
   box-shadow: inset 0 0 0 2.5px #3b9eff;
 }
 
-/* Where the island would land: its silhouette, inside the lit zone. Its corner
-   is set inline — 10, or half the shorter side. A side's follows the pointer
-   up and down it. */
+/* Where the island would land: the outline it takes there, and nothing inside
+   it. Its strength is set inline, from how far the island still has to go, so
+   the line is gone under it by the time it arrives. */
 #drop-landing {
   position: absolute;
-  background: rgba(0, 0, 0, 0.6);
-  box-shadow: inset 0 0 0 1.5px #3b9eff;
+  left: 0;
+  top: 0;
+  overflow: visible;
   opacity: 0;
-  transition: left 0.08s ease-out, top 0.08s ease-out, opacity 0.12s ease-out;
+  transition: opacity 0.12s ease-out;
 }
 
 #drop-landing.on {
   opacity: 1;
+  transition: left 0.08s ease-out, top 0.08s ease-out, opacity 0.12s ease-out;
+}
+
+#drop-landing path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.5px;
+}
+
+/* Alt with the island in the hand: the half that goes back to where it was
+   picked up, under the island, and what is said about it, over everything —
+   island/twin.ts, the Mac's IslandCarryOverlay. */
+#carry-twin,
+#carry-over {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.carry-goo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.carry-half {
+  position: absolute;
+}
+
+.carry-half-inner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+/* The display that can take the copy, and brighter once the hand is on it. */
+#carry-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2.5px rgba(48, 209, 88, 0.45);
+  opacity: 0;
+  transition: opacity 0.15s ease-out, box-shadow 0.15s ease-out;
+}
+
+#carry-ring.on {
+  opacity: 1;
+}
+
+#carry-ring.hot {
+  box-shadow: inset 0 0 0 4px #30d158, inset 0 0 26px rgba(48, 209, 88, 0.35);
+}
+
+#carry-hint {
+  position: absolute;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 4px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 20, 27, 0.92);
+  color: #cfd6e4;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 14px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+
+#carry-hint.on {
+  opacity: 1;
+}
+
+#carry-hint.here {
+  color: #e8fff0;
+  border-color: #30d158;
+}
+
+/* A copy over a display that has one already: it cannot stay there. */
+.stray > #island,
+.stray > #tab-slots {
+  opacity: 0.7;
+  transition: opacity 0.1s linear;
+}
+
+/* The walkthrough of "take me anywhere" (island/dragTour.ts, tourStage.ts): a
+   pointer nobody is holding, the key it presses and the paper at the end, over
+   everything; and the white light on the island when it is the user's turn. */
+#tour-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#tour-pointer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+
+#tour-press {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+#tour-key {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 56px;
+  height: 40px;
+  border-radius: 9px;
+  background: rgb(201, 206, 216);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+#tour-key > div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 56px;
+  height: 36px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: rgb(21, 23, 27);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tour-paper {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 7px;
+  height: 4px;
+  margin: -2px 0 0 -3.5px;
+  border-radius: 1px;
+}
+
+/* The words of it, low on the display — DragTourCaption, src/aside/caption.ts.
+   In a window of its own in the app (src/aside/main.ts); a plain browser has
+   it on the page, and the map and the menu below as well. */
+.page-aside {
+  position: fixed;
+  z-index: 30;
+}
+
+.tour-caption {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px 12px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 22px;
+  background: rgba(6, 7, 9, 0.95);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 6px 20px rgba(0, 0, 0, 0.35);
+  text-align: left;
+  user-select: none;
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+  transition: opacity 0.25s ease-in, transform 0.25s ease-in;
+}
+
+.tour-caption.on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition: opacity 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tc-bars {
+  display: flex;
+  gap: 4px;
+  padding: 2px 78px 0 0;
+}
+
+.tc-bar {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.tc-bar > i {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+}
+
+.tc-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.tc-words {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+}
+
+.tc-title {
+  color: #f5f6f8;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 19px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tc-text {
+  margin-top: 1px;
+  color: #b2b7c0;
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.tc-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tour-caption button {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tour-caption button:focus-visible {
+  outline: 2px solid #3b9eff;
+  outline-offset: 1px;
+}
+
+.tour-caption .tc-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #d5d8de;
+}
+
+.tour-caption .tc-icon:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.tour-caption .tc-icon:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.tour-caption .tc-next {
+  height: 34px;
+  margin-left: 4px;
+  padding: 0 16px;
+  border-radius: 17px;
+  background: #f5f6f8;
+  color: #0b0c0e;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* All of the step has been shown: this is the way on. */
+.tour-caption .tc-next.calls {
+  animation: tc-calls 1.2s ease-in-out infinite;
+}
+
+@keyframes tc-calls {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.55), 0 0 0 rgba(255, 255, 255, 0);
+  }
+  45% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.16), 0 0 18px rgba(255, 255, 255, 0.6);
+  }
+}
+
+.tour-caption .tc-skip {
+  position: absolute;
+  top: 4px;
+  right: 16px;
+  height: 24px;
+  color: #a2a7b0;
+  font-size: 12px;
+}
+
+.tour-caption .tc-skip:hover {
+  color: #f5f6f8;
+}
+
+/* The white light of "now it's up to you", on the edge of the words too: the
+   same two and a half seconds as on the island (PULSE in core/dragTour.ts). */
+.tc-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease-in-out;
+}
+
+.tc-edge::before,
+.tc-edge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.tc-edge::before {
+  border: 7px solid rgba(255, 255, 255, 0.5);
+  filter: blur(6px);
+}
+
+.tc-edge::after {
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+}
+
+.lit > .tc-edge {
+  opacity: 1;
+}
+
+.lit > .tc-edge::before,
+.lit > .tc-edge::after {
+  animation: tc-lit 2.4s ease-in-out infinite;
+}
+
+@keyframes tc-lit {
+  0%,
+  66.7%,
+  100% {
+    opacity: 0.5;
+  }
+  16.7%,
+  33% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-caption {
+    transform: none;
+  }
+
+  /* Standing still: a ring round the button instead of the pulse. */
+  .tour-caption .tc-next.calls {
+    animation: none;
+    box-shadow: 0 0 0 2px rgba(6, 7, 9, 0.95), 0 0 0 4px rgba(255, 255, 255, 0.85);
+  }
+
+  .lit > .tc-edge::before,
+  .lit > .tc-edge::after {
+    animation: none;
+    opacity: 0.85;
+  }
+}
+
+/* The map of the displays, beside an island that has just been put down —
+   IslandDisplayChipView, src/aside/map.ts. Dark on every theme, as it is. */
+.display-map {
+  width: max-content;
+  padding: 7px 10px 6px;
+  border-radius: 14px;
+  background: rgba(22, 24, 31, 0.96);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 6px 20px rgba(0, 0, 0, 0.35);
+  user-select: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease-in;
+}
+
+.display-map.on {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.18s ease-out;
+}
+
+.dm-title {
+  margin-bottom: 5px;
+  font-size: 10.5px;
+  line-height: 13px;
+  color: #9aa1ae;
+}
+
+.dm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dm-tile,
+.dm-all {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dm-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dm-frame {
+  position: relative;
+}
+
+/* The one the map is on. */
+.dm-tile.here .dm-frame::before {
+  content: "";
+  position: absolute;
+  inset: -2.5px;
+  border-radius: 7px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+}
+
+.dm-picture {
+  position: relative;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #0e1016;
+}
+
+/* Its edge: solid where Notchy is, a dashed outline where it is not. */
+.dm-picture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+}
+
+.dm-tile:hover .dm-picture::after { border-color: #3b9eff; }
+.dm-tile.on .dm-picture::after { border: 1.5px solid #3b9eff; }
+
+.dm-wall {
+  position: absolute;
+  inset: 0;
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+
+.dm-tile.on .dm-wall { opacity: 0.95; }
+
+.dm-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.dm-mini {
+  position: absolute;
+  opacity: 0.12;
+  background: linear-gradient(#8b5cf6, #6d3fe0);
+  outline: 1px dashed rgba(196, 170, 255, 0.8);
+  outline-offset: -1px;
+  transition: opacity 0.2s, transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.dm-tile:hover .dm-mini { opacity: 0.55; }
+
+.dm-tile.on .dm-mini {
+  opacity: 1;
+  outline-color: transparent;
+  box-shadow: 0 0 6px rgba(139, 92, 246, 0.55);
+}
+
+.dm-name {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 9.5px;
+  line-height: 12px;
+  color: #8a92a4;
+}
+
+.dm-rule {
+  width: 1px;
+  height: 46px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* As wide with its tick as without: what stands beside it stays where it is. */
+.dm-all {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 9px 0;
+  height: 28px;
+  padding: 0 18px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #dfe5ef;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.dm-all:hover { background: rgba(255, 255, 255, 0.12); }
+
+.dm-all.on {
+  padding: 0 10px;
+  color: #fff;
+  background: rgba(59, 158, 255, 0.22);
+  box-shadow: inset 0 0 0 1px #3b9eff;
+}
+
+/* The menu of a right click on the island — src/aside/menu.ts. The plate and
+   the rows are the ring's own menu's (appRing/appRing.css). */
+.display-menu {
+  width: max-content;
+  min-width: 200px;
+  padding: 5px;
+  border-radius: 8px;
+  background: rgba(38, 38, 40, 0.97);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(0, 0, 0, 0.5),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.16);
+  color: #f2f2f4;
+  font-size: 13px;
+  user-select: none;
+  cursor: default;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease-in;
+}
+
+.display-menu.on {
+  opacity: 1;
+  pointer-events: auto;
+  transition: none;
+}
+
+.dn-head {
+  padding: 4px 10px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.dn-item {
+  appearance: none;
+  border: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px 0 4px;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+
+div.dn-item { padding-left: 10px; }
+.dn-item.off { color: rgba(255, 255, 255, 0.36); }
+.dn-item:not(.off):hover,
+.dn-item:not(.off):focus-visible { background: #0a84ff; color: #fff; outline: none; }
+
+.dn-tick {
+  flex: 0 0 18px;
+  text-align: center;
+  font-size: 11px;
+}
+
+.dn-title { flex: 1; }
+
+.dn-badge {
+  margin-left: 18px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.dn-item:hover .dn-badge { color: #fff; }
+
+.dn-rule {
+  height: 1px;
+  margin: 5px 9px;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 /* The handle under a docked tab — IslandDockHandle: black, 4 wide, round caps,
@@ -2062,12 +2682,15 @@ input[type="range"]::-webkit-slider-thumb {
    clock is drawn from code, frame by frame; only what stands aside for it is
    timed here, and nothing here moves while there is nothing to say. */
 .send-wash,
-.send-halo {
+.send-halo,
+.tour-wash,
+.tour-halo {
   position: absolute;
   pointer-events: none;
 }
 /* Behind the island and exactly under it: only its shadow is ever seen. */
-.send-halo > div {
+.send-halo > div,
+.tour-halo > div {
   position: absolute;
   background: #000;
 }

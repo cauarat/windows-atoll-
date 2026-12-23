@@ -14,4 +14,4 @@ if [ -z "${NODE_MAJOR:-}" ] || [ "$NODE_MAJOR" -lt 22 ]; then
     echo "  ! node 22+ not found — the TypeScript half of this suite did NOT run."
     exit 1
 fi
-node --no-warnings --experimental-strip-types tests/whats-new-parity.ts
+node --no-warnings --experimental-strip-types --import ./tests/extensionless.mjs tests/whats-new-parity.ts

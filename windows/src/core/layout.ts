@@ -45,6 +45,8 @@ export type IslandViewName =
   | "jarvis"
   /** "A new version is here" — the updater's notification card. */
   | "update"
+  /** "I'm back! I learned a trick" — what this version brought (views/news.ts). */
+  | "news"
   // The two screens: ChatGPT's own page, from the chat tab, and the site, from
   // its tab and its disc on the ring. The page itself is a native webview Rust
   // lays over the card these views draw (island/pageHost.ts).
@@ -250,6 +252,9 @@ export const VIEW_LAYOUTS: Record<IslandViewName, ViewLayout> = {
   // The update card: the reminder's shape — two lines and a row of buttons, or
   // the download bar — so the reminder's numbers.
   update: { height: 170, botX: 64, botY: null, botDiameter: 54, agentMode: "none" },
+  // What this version brought: the update card's shape, with two buttons and
+  // nothing on the right.
+  news: { height: 160, botX: 62, botY: null, botDiameter: 56, agentMode: "none" },
   greeting: { height: 150, botX: 320, botY: 90, botDiameter: 0, agentMode: "none" },
   // ChatGPT: a screen, not a card. 600 × 650 on the Mac's table, and the Mac's
   // placement: the island's Mochi steps out (`botDiameter: 0`), shrinking to
