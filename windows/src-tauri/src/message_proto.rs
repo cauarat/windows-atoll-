@@ -898,16 +898,150 @@ fn ato_looks_like_file_name(text: &str) -> bool {
         && ext.chars().any(|c| c.is_ascii_alphabetic())
 }
 
-/// The newest thing the customer said in a conversation, with its files —
-/// the console's thread query, narrowed to one row.
+/// The file's name in a preview such as `[anexo] nota.mp3`, when it says one.
+/// `AtoRules.previewedFileName` on the Mac.
+pub fn ato_previewed_file_name(preview: Option<&str>) -> Option<&str> {
+    if !ato_is_attachment_preview(preview) {
+        return None;
+    }
+    let name = preview?.split_once(']')?.1.trim();
+    (!name.is_empty()).then_some(name)
+}
+
+/// Whether a preview is of a voice message, by the name of its file — known
+/// before the file itself is. `AtoRules.previewsVoice` on the Mac.
+pub fn ato_previews_voice(preview: Option<&str>) -> bool {
+    ato_previewed_file_name(preview).is_some_and(|name| ato_is_audio(None, Some(name)))
+}
+
+/// The last few things the customer said in a conversation, with their files
+/// — the console's thread query, narrowed. A few rather than one: by the time
+/// Ato is asked, the message announced may no longer be the newest.
 pub fn ato_latest_customer_message_url(conversation_id: &str) -> String {
     format!(
-        "{ATO_SUPPORT_SERVICE}/OData/Messages?$filter={}&$orderby={}&$top=1&$expand=Attachments",
+        "{ATO_SUPPORT_SERVICE}/OData/Messages?$filter={}&$orderby={}&$top=5&$expand=Attachments",
         percent_encode(&format!(
             "ConversationId eq {conversation_id} and SenderType eq 'Customer'"
         )),
         percent_encode("AddedOnUtc desc"),
     )
+}
+
+/// When to ask again about a file Ato could not say anything about yet — the
+/// request failed, or the message was announced before its file was attached —
+/// in seconds from one attempt to the next. `AtoRules.fileLookupDelays`.
+pub const ATO_FILE_LOOKUP_DELAYS: [u64; 5] = [2, 5, 15, 30, 60];
+/// From this attempt on the lookup counts as `settled`: 22 seconds in.
+pub const ATO_FILE_LOOKUP_SETTLES: usize = 2;
+
+fn ato_rows(page: &Value) -> impl Iterator<Item = &Value> {
+    page.get("value").and_then(Value::as_array).into_iter().flatten()
+}
+
+fn ato_attachments(row: &Value) -> impl Iterator<Item = &Value> {
+    row.get("Attachments").and_then(Value::as_array).into_iter().flatten()
+}
+
+/// The message the update announced, among the last few, as a page of its own
+/// — or None when it is not there yet. `AtoRules.announcedRow` on the Mac,
+/// held to the same answers by `tests/fixtures/ato-announced-row.json`.
+///
+/// Every announced message is looked up, whatever its preview says. It is the
+/// row added at the moment the update says the message was, within five
+/// seconds, so a text message never wears the PDF the customer sent an hour
+/// before, and each of two voice messages in a row gets its own audio.
+///
+/// A preview that stands in for a file asks for a row with files on it, and
+/// trusts the file name in the preview over the clock, up to two minutes.
+/// `settled` is for a lookup made well after the announcement: the message is
+/// certainly there by then, so the newest one with a file is it, however late
+/// its clock says it came. Never one from before the announcement: that file
+/// belongs to an earlier message.
+pub fn ato_announced_row(
+    page: &Value,
+    preview: Option<&str>,
+    announced: Option<&str>,
+    settled: bool,
+) -> Option<Value> {
+    let announced = announced.and_then(iso8601_millis);
+    let added = |row: &Value| row.get("AddedOnUtc").and_then(Value::as_str).and_then(iso8601_millis);
+    let apart = |row: &Value| match (announced, added(row)) {
+        (Some(announced), Some(added)) => (added - announced).abs(),
+        _ => i64::MAX,
+    };
+    let nearest = |rows: &[&Value], within: i64| {
+        rows.iter().copied().min_by_key(|row| apart(row)).filter(|row| apart(row) <= within).cloned()
+    };
+    let one = |row: Value| serde_json::json!({ "value": [row] });
+
+    let rows: Vec<&Value> = ato_rows(page).collect();
+    if !ato_is_attachment_preview(preview) {
+        return nearest(&rows, 5_000).map(one);
+    }
+    let filed: Vec<&Value> = rows
+        .into_iter()
+        .filter(|row| ato_attachments(row).next().is_some())
+        .filter(|row| match (announced, added(row)) {
+            (Some(announced), Some(added)) => added - announced >= -120_000,
+            _ => true,
+        })
+        .collect();
+    if let Some(name) = ato_previewed_file_name(preview) {
+        let named: Vec<&Value> = filed
+            .iter()
+            .copied()
+            .filter(|row| {
+                ato_attachments(row).any(|file| file.get("FileName").and_then(Value::as_str) == Some(name))
+            })
+            .collect();
+        if let Some(row) = nearest(&named, if settled { i64::MAX } else { 120_000 }) {
+            return Some(one(row));
+        }
+    }
+    nearest(&filed, 5_000).or_else(|| filed.first().filter(|_| settled).map(|row| (*row).clone())).map(one)
+}
+
+/// The voice note with this attachment id, wherever it is among the last few
+/// messages — what a transcript asked about later is found by.
+pub fn ato_voice_note_by_id(page: &Value, attachment_id: &str) -> Option<AtoAudio> {
+    ato_rows(page)
+        .filter_map(|row| ato_voice_note(&serde_json::json!({ "value": [row] })))
+        .find(|note| note.attachment_id.eq_ignore_ascii_case(attachment_id))
+}
+
+/// Days from 1970-01-01 to a proleptic-Gregorian date (Howard Hinnant's
+/// `days_from_civil`).
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = if year >= 0 { year } else { year - 399 } / 400;
+    let year_of_era = year - era * 400;
+    let shifted_month = (month + 9) % 12;
+    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+/// `2026-11-15T19:33:53Z` and `…19:33:54.8855382Z` — .NET writes up to seven
+/// fractional digits; the first three are kept. Always UTC from Ato.
+pub fn iso8601_millis(text: &str) -> Option<i64> {
+    let text = text.trim().trim_end_matches(['Z', 'z']);
+    let (date, clock) = text.split_once('T')?;
+    let mut d = date.split('-');
+    let year: i64 = d.next()?.parse().ok()?;
+    let month: i64 = d.next()?.parse().ok()?;
+    let day: i64 = d.next()?.parse().ok()?;
+    let mut c = clock.split(':');
+    let hour: i64 = c.next()?.parse().ok()?;
+    let minute: i64 = c.next()?.parse().ok()?;
+    let seconds = c.next().unwrap_or("0");
+    let (whole, fraction) = seconds.split_once('.').unwrap_or((seconds, ""));
+    let second: i64 = whole.parse().ok()?;
+    let mut millis: i64 = 0;
+    for (index, character) in fraction.chars().take(3).enumerate() {
+        millis += i64::from(character.to_digit(10)?) * 10i64.pow(2 - index as u32);
+    }
+    let secs = days_from_civil(year, month, day) * 86_400 + hour * 3_600 + minute * 60 + second;
+    Some(secs * 1_000 + millis)
 }
 
 /// Extensions WhatsApp, phones and browsers record voice in, for a file whose
@@ -1843,6 +1977,58 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// The rows and answers `AtoRulesTests.swift` holds the Mac to.
+    const ANNOUNCED: &str = include_str!("../../../tests/fixtures/ato-announced-row.json");
+
+    #[test]
+    fn ato_takes_only_the_announced_message() {
+        let shared: Value = serde_json::from_str(ANNOUNCED).unwrap();
+        let cases = shared["cases"].as_array().unwrap();
+        assert!(cases.len() >= 15);
+        for case in cases {
+            let row = ato_announced_row(
+                &json!({ "value": case["rows"] }),
+                case["preview"].as_str(),
+                shared["announcedAt"].as_str(),
+                case["settled"].as_bool().unwrap(),
+            );
+            assert_eq!(
+                row.as_ref().and_then(|page| page.pointer("/value/0/MessageId")).and_then(Value::as_str),
+                case["expect"].as_str(),
+                "{}",
+                case["what"]
+            );
+            // What comes back is a page the other readers take as it is.
+            assert!(row.as_ref().map_or(true, |page| page["value"].as_array().unwrap().len() == 1));
+        }
+        assert_eq!(ato_announced_row(&json!({}), Some("[anexo]"), None, true), None, "not a page at all");
+    }
+
+    #[test]
+    fn ato_previews_say_which_file_it_is() {
+        let shared: Value = serde_json::from_str(ANNOUNCED).unwrap();
+        for case in shared["previews"].as_array().unwrap() {
+            let preview = case["preview"].as_str();
+            assert_eq!(ato_previewed_file_name(preview), case["file"].as_str(), "{preview:?}");
+            assert_eq!(ato_previews_voice(preview), case["voice"].as_bool().unwrap(), "{preview:?}");
+        }
+    }
+
+    #[test]
+    fn ato_finds_a_voice_note_by_its_attachment() {
+        let note = |id: &str| json!({ "Attachments": [{ "MessageAttachmentId": id, "FileName": "a.ogg", "StorageFileId": "s" }] });
+        let page = json!({ "value": [{ "Attachments": [] }, note("A2"), note("A1")] });
+        assert_eq!(ato_voice_note_by_id(&page, "a1").map(|n| n.attachment_id), Some("A1".to_string()));
+        assert_eq!(ato_voice_note_by_id(&page, "a9"), None);
+    }
+
+    #[test]
+    fn reads_dotnet_timestamps() {
+        assert_eq!(iso8601_millis("2026-11-15T19:33:53Z"), Some(1_794_771_233_000));
+        assert_eq!(iso8601_millis("2026-11-15T19:33:54.8855382Z"), Some(1_794_771_234_885));
+        assert_eq!(iso8601_millis("not a date"), None);
+    }
+
     #[test]
     fn mattermost_photo_is_the_first_image_among_the_files() {
         let files = json!([
@@ -2053,7 +2239,7 @@ mod tests {
     fn ato_asks_for_the_newest_customer_message_with_its_files() {
         assert_eq!(
             ato_latest_customer_message_url("052278c9"),
-            "https://supportservice-api.prd.o.actuar.cloud/OData/Messages?$filter=ConversationId%20eq%20052278c9%20and%20SenderType%20eq%20%27Customer%27&$orderby=AddedOnUtc%20desc&$top=1&$expand=Attachments"
+            "https://supportservice-api.prd.o.actuar.cloud/OData/Messages?$filter=ConversationId%20eq%20052278c9%20and%20SenderType%20eq%20%27Customer%27&$orderby=AddedOnUtc%20desc&$top=5&$expand=Attachments"
         );
     }
 

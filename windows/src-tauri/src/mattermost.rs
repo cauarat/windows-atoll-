@@ -642,7 +642,8 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
 
     // A server that left the files out of the post: ask about them, and put
     // them — and the photo, when one is — on the card once they are known.
-    let unlisted: Vec<String> = if listed_files.is_none() {
+    // One that lists none for a post that has some counts the same.
+    let unlisted: Vec<String> = if listed_files.map_or(true, |files| files.is_empty()) {
         post.get("file_ids")
             .and_then(Value::as_array)
             .map(|ids| ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
@@ -695,10 +696,33 @@ fn photo_body(photo: &proto::MessagePhoto) -> String {
     }
 }
 
-/// What the list, the pill and the ticker say for a voice message — Ato's
-/// words, with no transcript to show instead. `MattermostClient.cardBody(for:)`.
+/// What the list, the pill and the ticker say for a voice message until it has
+/// been written out here (`voice_text`): Mattermost never transcribes.
+/// `VoiceTranscripts.voiceMessage` on the Mac.
 fn voice_body() -> String {
     format!("\u{1F3A4} {}", crate::i18n::t(&crate::i18n::current(), "Voice message"))
+}
+
+/// When to ask what a post's files are, in seconds from the start: at once,
+/// and a few times more while the server says nothing. A dropped connection
+/// is usually back within half a minute, and until it answers a voice message
+/// has no player. The delays of `MattermostClient.lookUpFiles` on the Mac.
+const FILE_LOOKUPS: [u64; 4] = [0, 2, 8, 30];
+
+/// What a server says of these files — the ones it answered about.
+async fn file_infos(http: &reqwest::Client, base: &str, token: &str, file_ids: &[String]) -> Vec<Value> {
+    let mut infos: Vec<Value> = Vec::new();
+    for file_id in file_ids.iter().take(10).filter(|id| proto::is_mattermost_id(id)) {
+        let url = format!("{base}/api/v4/files/{file_id}/info");
+        let Ok(response) = http.get(&url).bearer_auth(token).send().await else { continue };
+        if response.status().as_u16() != 200 {
+            continue;
+        }
+        if let Ok(info) = response.json::<Value>().await {
+            infos.push(info);
+        }
+    }
+    infos
 }
 
 /// Asks a server that left a post's files out of it what they are, and puts
@@ -716,18 +740,16 @@ fn look_up_files(
     tauri::async_runtime::spawn(async move {
         let Ok(http) = client() else { return };
         let mut infos: Vec<Value> = Vec::new();
-        for file_id in file_ids.iter().take(10).filter(|id| proto::is_mattermost_id(id)) {
-            let url = format!("{base}/api/v4/files/{file_id}/info");
-            let Ok(response) = http.get(&url).bearer_auth(&token).send().await else { continue };
-            if response.status().as_u16() != 200 {
-                continue;
-            }
-            if let Ok(info) = response.json::<Value>().await {
-                infos.push(info);
+        for delay in FILE_LOOKUPS {
+            tokio::time::sleep(Duration::from_secs(delay)).await;
+            infos = file_infos(&http, &base, &token, &file_ids).await;
+            if !infos.is_empty() {
+                break;
             }
         }
         let files = proto::mattermost_files(&infos);
         if files.is_empty() {
+            crate::log::line("mattermost: gave up asking what a post's files are");
             return;
         }
         let photo = proto::mattermost_photo(&infos, &caption);

@@ -45,7 +45,8 @@ use crate::message_proto::{
     ato_engagement, ato_needs_answerer_lookup, ato_normalized_email, ato_password_digest, ato_should_notify, backoff_delay, clock_jitter,
     ato_read_states, ato_read_states_url, ato_settles,
     ato_storage_object_id, jwt_expiry_secs, mime_for, percent_encode, signalr_records,
-    ato_apply_transcribed, ato_is_attachment_preview, ato_latest_customer_message_url,
+    ato_announced_row, ato_apply_transcribed, ato_is_attachment_preview, ato_latest_customer_message_url,
+    ato_previews_voice, ato_voice_note_by_id, iso8601_millis, ATO_FILE_LOOKUP_DELAYS, ATO_FILE_LOOKUP_SETTLES,
     ato_files, ato_object_url, ato_storage_object_url, ato_tenant_id, ato_voice_note, AtoAudio,
     ato_complaint_message_id, ato_complaint_notice, ato_first_mention, ato_follows,
     ato_following_url, ato_mention_is_for_me, ato_mention_message_id, ato_mention_url,
@@ -791,22 +792,24 @@ fn handle_update(app: &AppHandle, session: &Session, token: &str, argument: &Val
         // message went back to being words, with no player. So the message is
         // always asked about — one request per message announced — and what
         // it carries decides, not how Ato happens to preview it this month.
-        let page = ato_announced_row(
-            latest_customer_message(&token, &update.conversation_id).await,
-            update.last_message_preview.as_deref(),
-            update.last_message_on_utc.as_deref(),
-        );
+        let preview = update.last_message_preview.as_deref();
+        let asked = latest_customer_messages(&token, &update.conversation_id).await;
+        let page = asked.as_ref().and_then(|page| {
+            ato_announced_row(page, preview, update.last_message_on_utc.as_deref(), false)
+        });
         let audio = page.as_ref().and_then(ato_voice_note);
         let files = page.as_ref().map(ato_files).unwrap_or_default();
         // `[anexo]` is Ato saying a file came, not the customer saying it.
-        let text = if ato_is_attachment_preview(update.last_message_preview.as_deref()) {
+        let text = if ato_is_attachment_preview(preview) {
             None
         } else {
-            update.last_message_preview.as_deref().map(str::trim)
-                .filter(|text| !text.is_empty()).map(str::to_string)
+            preview.map(str::trim).filter(|text| !text.is_empty()).map(str::to_string)
         };
         let body = match &audio {
             Some(audio) => voice_body(audio),
+            // Known by the name of its file before the file itself is: said in
+            // the words every voice message has, not as "[anexo] ….mp3".
+            None if ato_previews_voice(preview) => voice_message(),
             None => update
                 .last_message_preview
                 .clone()
@@ -821,6 +824,10 @@ fn handle_update(app: &AppHandle, session: &Session, token: &str, argument: &Val
             .as_deref()
             .and_then(iso8601_millis)
             .unwrap_or_else(now_millis);
+        // Told at once either way, and asked about again: a voice message
+        // announced a moment before its file was attached, or while the
+        // network was down, still gets its player.
+        let missing = asked.is_none() || (files.is_empty() && ato_is_attachment_preview(preview));
 
         messages::emit_message(
             &app,
@@ -831,7 +838,7 @@ fn handle_update(app: &AppHandle, session: &Session, token: &str, argument: &Val
                 sender,
                 channel,
                 conversation_id: Some(update.conversation_id.clone()),
-                body,
+                body: body.clone(),
                 timestamp_ms,
                 link: Some(ato_conversation_link(Some(&update.conversation_id))),
                 audio: audio.clone(),
@@ -841,9 +848,57 @@ fn handle_update(app: &AppHandle, session: &Session, token: &str, argument: &Val
             },
         );
         if audio.as_ref().is_some_and(AtoAudio::is_pending) {
-            follow_transcript(app, token, id, update.conversation_id.clone());
+            follow_transcript(app.clone(), token.clone(), id.clone(), update.conversation_id.clone());
+        }
+        if missing {
+            look_up_file(app, token, id, update, body).await;
         }
     });
+}
+
+/// Asks again for the file of a message already on a card, until it is there:
+/// the player and the transcript come in by update, never by announcing the
+/// message twice. `body` is what the card says meanwhile, kept when the file
+/// turns out to be no voice message. `AtoClient.lookUpFile` on the Mac.
+async fn look_up_file(app: AppHandle, token: String, id: String, update: AtoUpdate, body: String) {
+    log::line("ato: a message's file was not there yet, asking again");
+    let preview = update.last_message_preview.as_deref();
+    for (attempt, delay) in ATO_FILE_LOOKUP_DELAYS.into_iter().enumerate() {
+        tokio::time::sleep(Duration::from_secs(delay)).await;
+        let token = usable_token().unwrap_or_else(|| token.clone());
+        let Some(asked) = latest_customer_messages(&token, &update.conversation_id).await else { continue };
+        let settled = attempt >= ATO_FILE_LOOKUP_SETTLES;
+        let page = ato_announced_row(&asked, preview, update.last_message_on_utc.as_deref(), settled);
+        let files = page.as_ref().map(ato_files).unwrap_or_default();
+        if files.is_empty() {
+            // Asked and answered: words are words, with no file.
+            if !ato_is_attachment_preview(preview) {
+                return;
+            }
+            continue;
+        }
+        let audio = page.as_ref().and_then(ato_voice_note);
+        if let Some(audio) = &audio {
+            remember_voice_note(&id, &update.conversation_id, audio);
+        }
+        let pending = audio.as_ref().is_some_and(AtoAudio::is_pending);
+        messages::emit_message_update(
+            &app,
+            messages::MessageUpdate {
+                id: id.clone(),
+                body: audio.as_ref().map(voice_body).unwrap_or(body),
+                audio,
+                photo: None,
+                files: Some(files),
+            },
+        );
+        log::line(format!("ato: the file is here now, on attempt {}", attempt + 1));
+        if pending {
+            follow_transcript(app, token, id, update.conversation_id.clone());
+        }
+        return;
+    }
+    log::line("ato: gave up looking for a message's file");
 }
 
 // ── The lists you chose, mentions, the bell ──────────────────────────────────
@@ -1052,9 +1107,12 @@ static TENANT: Mutex<Option<String>> = Mutex::new(None);
 /// What the list, the pill and the ticker say for a voice message: what was
 /// said once Ato has it, and that it is a voice message until then.
 fn voice_body(audio: &AtoAudio) -> String {
-    audio.transcript.clone().unwrap_or_else(|| {
-        format!("\u{1F3A4} {}", crate::i18n::t(&crate::i18n::current(), "Voice message"))
-    })
+    audio.transcript.clone().unwrap_or_else(voice_message)
+}
+
+/// "🎤 Voice message", for the list, the pill and the ticker.
+fn voice_message() -> String {
+    format!("\u{1F3A4} {}", crate::i18n::t(&crate::i18n::current(), "Voice message"))
 }
 
 fn remember_voice_note(id: &str, conversation_id: &str, audio: &AtoAudio) {
@@ -1065,28 +1123,9 @@ fn remember_voice_note(id: &str, conversation_id: &str, audio: &AtoAudio) {
     }
 }
 
-/// The fetched page, when its message is the one the update announced — or
-/// None. `AtoRules.announcedRow` on the Mac.
-///
-/// Every announced message is looked up, whatever its preview says. A preview
-/// that stands in for a file trusts the newest customer message, as it always
-/// has. One with words in it only takes the row when the row was added at the
-/// moment the update says the message was — within five seconds — so a text
-/// message never wears the PDF the customer sent an hour before.
-fn ato_announced_row(page: Option<Value>, preview: Option<&str>, announced: Option<&str>) -> Option<Value> {
-    let page = page?;
-    let row = page.pointer("/value/0")?;
-    if ato_is_attachment_preview(preview) {
-        return Some(page);
-    }
-    let added = row.get("AddedOnUtc").and_then(Value::as_str).and_then(iso8601_millis)?;
-    let announced = announced.and_then(iso8601_millis)?;
-    ((added - announced).abs() <= 5_000).then_some(page)
-}
-
-/// The customer's newest message with its files, as the OData page it comes
-/// in, or None when Ato could not be asked.
-async fn latest_customer_message(token: &str, conversation_id: &str) -> Option<Value> {
+/// The customer's last few messages with their files, newest first, as the
+/// OData page they come in, or None when Ato could not be asked.
+async fn latest_customer_messages(token: &str, conversation_id: &str) -> Option<Value> {
     let response = get(token, &ato_latest_customer_message_url(conversation_id)).await.ok()?;
     if response.status().as_u16() != 200 {
         return None;
@@ -1118,7 +1157,9 @@ fn apply_voice_note(app: &AppHandle, id: &str, audio: AtoAudio) {
 /// Asks again while Ato is still transcribing: it does that after the message
 /// has arrived, and the event that says it is done only reaches connections
 /// that joined the conversation. Backs off, and gives up after about two
-/// minutes — the audio plays regardless.
+/// minutes. What this computer wrote meanwhile (`voice_text`) is the island's
+/// to keep, and does not stop this: Ato's words are what the team reads, so
+/// they take over when they come.
 fn follow_transcript(app: AppHandle, token: String, id: String, conversation_id: String) {
     let fresh = FOLLOWING.lock().map(|mut set| set.insert(id.clone())).unwrap_or(false);
     if !fresh {
@@ -1132,11 +1173,11 @@ fn follow_transcript(app: AppHandle, token: String, id: String, conversation_id:
             });
             let Some(current) = current.filter(AtoAudio::is_pending) else { break };
             let token = usable_token().unwrap_or_else(|| token.clone());
-            let fresh = latest_customer_message(&token, &conversation_id).await;
-            let Some(fresh) = fresh.as_ref().and_then(ato_voice_note) else { continue };
-            if !fresh.attachment_id.eq_ignore_ascii_case(&current.attachment_id) {
+            let fresh = latest_customer_messages(&token, &conversation_id).await;
+            let Some(fresh) = fresh.and_then(|page| ato_voice_note_by_id(&page, &current.attachment_id))
+            else {
                 continue;
-            }
+            };
             let done = !fresh.is_pending();
             apply_voice_note(&app, &id, fresh);
             if done {
@@ -1589,77 +1630,9 @@ fn now_millis() -> i64 {
         .unwrap_or(0)
 }
 
-/// Days from 1970-01-01 to a proleptic-Gregorian date (Howard Hinnant's
-/// `days_from_civil`).
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = if year >= 0 { year } else { year - 399 } / 400;
-    let year_of_era = year - era * 400;
-    let shifted_month = (month + 9) % 12;
-    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
-}
-
-/// `2026-11-15T19:33:53Z` and `…19:33:54.8855382Z` — .NET writes up to seven
-/// fractional digits; the first three are kept. Always UTC from Ato.
-fn iso8601_millis(text: &str) -> Option<i64> {
-    let text = text.trim().trim_end_matches(['Z', 'z']);
-    let (date, clock) = text.split_once('T')?;
-    let mut d = date.split('-');
-    let year: i64 = d.next()?.parse().ok()?;
-    let month: i64 = d.next()?.parse().ok()?;
-    let day: i64 = d.next()?.parse().ok()?;
-    let mut c = clock.split(':');
-    let hour: i64 = c.next()?.parse().ok()?;
-    let minute: i64 = c.next()?.parse().ok()?;
-    let seconds = c.next().unwrap_or("0");
-    let (whole, fraction) = seconds.split_once('.').unwrap_or((seconds, ""));
-    let second: i64 = whole.parse().ok()?;
-    let mut millis: i64 = 0;
-    for (index, character) in fraction.chars().take(3).enumerate() {
-        millis += i64::from(character.to_digit(10)?) * 10i64.pow(2 - index as u32);
-    }
-    let secs = days_from_civil(year, month, day) * 86_400 + hour * 3_600 + minute * 60 + second;
-    Some(secs * 1_000 + millis)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// `AtoRulesTests.swift`'s `announcedRow` checks.
-    #[test]
-    fn ato_takes_only_the_announced_message() {
-        let page = |id: &str, added: &str| {
-            serde_json::json!({"value": [{"MessageId": id, "AddedOnUtc": added, "Attachments": []}]})
-        };
-        let file_row = || Some(page("m", "2026-11-15T19:33:52.8123456Z"));
-        let old_row = || Some(page("m0", "2026-11-15T18:10:00Z"));
-        let announced = Some("2026-11-15T19:33:53Z");
-        let taken = |row: Option<Value>, preview: &str| {
-            ato_announced_row(row, Some(preview), announced)
-                .and_then(|p| p.pointer("/value/0/MessageId").and_then(Value::as_str).map(str::to_string))
-                .unwrap_or_else(|| "none".to_string())
-        };
-        assert_eq!(taken(old_row(), "[anexo]"), "m0", "a file's preview takes the newest message, as before");
-        assert_eq!(taken(file_row(), "🎤 Áudio"), "m", "any preview takes the message added when it was announced");
-        assert_eq!(taken(file_row(), "Arquivo: nota.mp3"), "m", "a preview in a new format still finds the file");
-        assert_eq!(taken(old_row(), "Oi, tudo bem?"), "none", "words never take an older message's file");
-        assert_eq!(taken(None, "[anexo]"), "none", "no row is no row");
-        assert_eq!(
-            taken(Some(serde_json::json!({"value": []})), "[anexo]"),
-            "none",
-            "an empty page is no row"
-        );
-    }
-
-    #[test]
-    fn reads_dotnet_timestamps() {
-        assert_eq!(iso8601_millis("2026-11-15T19:33:53Z"), Some(1_794_771_233_000));
-        assert_eq!(iso8601_millis("2026-11-15T19:33:54.8855382Z"), Some(1_794_771_234_885));
-        assert_eq!(iso8601_millis("not a date"), None);
-    }
 
     #[test]
     fn client_message_ids_look_like_uuids() {
