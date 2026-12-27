@@ -1,34 +1,323 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>A tiny friend in your notch — Coucou</title><link rel="icon" href="media/icon.png"><link rel="stylesheet" href="site.css"></head><body><div class="wrap">
-<header><a href="index.html"><img src="media/icon.png" alt=""></a><span class="name">Coucou</span>
-<nav><a href="index.html" class="on">Home</a><a href="support.html">Support</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="legal.html">Legal</a></nav></header>
-<div class="lang"><a href="#en">English</a><a href="#es">Español</a><a href="#pt">Português</a></div>
-<section id="en">
-<div class="hero">
-<h1>A tiny friend that lives in your notch</h1>
-<p class="meta" style="font-size:17px">Coucou watches your AI coding agents — Claude Code, Codex, Cursor, Gemini CLI, Antigravity and more — lets you approve Claude Code and Codex requests from the notch, chat with Anthropic, Google AI or OpenAI, and keeps an eye on Stripe, GitHub, Vercel, n8n and more. Free and open source.</p>
-<a class="btn" href="https://github.com/Louis-CFM/coucou/releases/latest">Download for Mac</a><a class="btn ghost" href="https://github.com/Louis-CFM/coucou">View on GitHub</a>
-<img class="demo" src="media/demo.gif" alt="Coucou in action">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Download Notchy</title>
+<meta name="description" content="Download Notchy for Mac, Windows and Linux: Mochi lives in your notch and keeps an eye on your AI coding agents and your messages.">
+<link rel="icon" href="media/icon.png">
+<link rel="stylesheet" href="download.css">
+</head>
+<body>
+
+<div class="nav-wrap">
+  <nav class="nav" aria-label="Main">
+    <a class="brand" href="index.html"><img src="media/icon.png" alt=""><span>Notchy</span></a>
+    <div class="nav-links">
+      <a href="#download">Download</a>
+      <a href="#first-launch">First launch</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/cauarat/windows-atoll-">GitHub</a>
+    </div>
+    <div class="nav-right">
+      <div class="lang" aria-label="Language">
+        <a href="?lang=en" hreflang="en" lang="en" data-lang="en">EN</a><a href="?lang=es" hreflang="es" lang="es" data-lang="es">ES</a><a href="?lang=pt" hreflang="pt-BR" lang="pt-BR" data-lang="pt">PT</a>
+      </div>
+      <a class="pill-btn dark js-dl" href="#download" data-platform="auto">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+        Download
+      </a>
+    </div>
+  </nav>
 </div>
-<div class="card"><b>Private by design.</b> No account, no analytics, no tracking. Your keys stay in your Keychain, Windows Credential Manager or the Linux Secret Service. <a href="privacy.html">Read the privacy policy</a>.</div>
-<p class="meta">Requires macOS 15 or later. No notch? Mochi sits in a small bar at the top of the screen. The Windows download is paused for now: Microsoft Defender wrongly flags the unsigned installer, and it will come back once that’s fixed. Windows users can <a href="https://github.com/Louis-CFM/coucou/tree/main/windows#build-it-yourself">build it from source</a>. Linux: a beta is out (AppImage, .deb, .rpm), <a href="https://github.com/Louis-CFM/coucou/releases/tag/linux-v0.1.1">download it here</a>.</p>
-</section>
-<section id="es" lang="es">
-<div class="hero">
-<h1>Un amiguito que vive en tu notch</h1>
-<p class="meta" style="font-size:17px">Coucou vigila tus agentes de programación con IA — Claude Code, Codex, Cursor, Gemini CLI, Antigravity y más —, te deja aprobar las peticiones de Claude Code y Codex desde el notch, chatear con Anthropic, Google AI u OpenAI, y no pierde de vista Stripe, GitHub, Vercel, n8n y otros. Gratis y de código abierto.</p>
-<a class="btn" href="https://github.com/Louis-CFM/coucou/releases/latest">Descargar para Mac</a><a class="btn ghost" href="https://github.com/Louis-CFM/coucou">Ver en GitHub</a>
+
+<main>
+<header class="hero" id="top">
+  <a class="badge js-release-badge" href="https://github.com/cauarat/windows-atoll-/releases"><b>NEW</b><span class="js-release-text">See what’s new</span>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  <h1>Your AI agents,<br>right in the notch</h1>
+  <p class="lede">Mochi lives in your notch and keeps an eye on Claude Code, Codex, Cursor, Antigravity and your messages. Approve, answer and reply without leaving what you were doing.</p>
+  <a class="cta-main js-dl" href="#download" data-platform="auto">
+    <span class="js-os-icon" aria-hidden="true"></span><span class="js-cta-label">Download for Mac</span>
+  </a>
+  <p class="hero-meta js-cta-meta">macOS 15 or later · Intel and Apple silicon</p>
+  <p class="hero-meta">Free and open source · Also on <a href="#download" class="js-cta-others">Windows and Linux</a></p>
+</header>
+
+<div class="shot-wrap">
+  <figure class="screen" style="margin:0">
+    <span class="live-tag"><i></i>Live — hover the notch</span>
+    <button type="button" class="sound-tag js-sound" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Turn on the sound</button>
+    <iframe class="island-frame" data-src="live/island/index.html?scene=hero&amp;lang={lang}" data-base="520" title="Notchy, live: hover the notch" allow="clipboard-write; autoplay" loading="lazy"></iframe>
+    <figcaption class="screen-caption">
+      <span>Mochi says hi when Notchy starts</span>
+      <span>A pill for each agent and app</span>
+      <span>Snow on the island in December</span>
+    </figcaption>
+  </figure>
 </div>
-<div class="card"><b>Privado por diseño.</b> Sin cuenta, sin estadísticas, sin seguimiento. Tus claves se quedan en el Llavero, en el Administrador de credenciales de Windows o en el Secret Service de Linux. <a href="privacy.html#es">Lee la política de privacidad</a>.</div>
-<p class="meta">Necesita macOS 15 o posterior. ¿Sin notch? Mochi se coloca en una pequeña barra arriba de la pantalla. La descarga para Windows está pausada: Microsoft Defender marca por error el instalador sin firmar, y volverá cuando eso se resuelva. Quien use Windows puede <a href="https://github.com/Louis-CFM/coucou/tree/main/windows#build-it-yourself">compilarlo desde el código fuente</a>. Linux: hay una beta (AppImage, .deb, .rpm), <a href="https://github.com/Louis-CFM/coucou/releases/tag/linux-v0.1.1">descárgala aquí</a>.</p>
+
+<section class="sec" aria-labelledby="band-title">
+  <div class="band">
+    <div class="band-top">
+      <h2 id="band-title">One glance up.<br>Everyone’s status.</h2>
+      <p>Each agent and app gets its own pill around the notch. You see who is working, who is done and who needs you — before you switch windows.</p>
+    </div>
+    <div class="marquee" aria-label="Agents and apps Notchy watches">
+      <div class="track">
+        <span class="chip"><i style="background:#2563eb"></i>Claude Code<em>working</em></span>
+        <span class="chip"><img src="media/live/pill-antigravity.png" alt="">Antigravity<em>needs you</em></span>
+        <span class="chip"><i style="background:#16a34a"></i>Codex<em>done</em></span>
+        <span class="chip"><i style="background:#2563eb"></i>Cursor<em>working</em></span>
+        <span class="chip"><i style="background:#9ca3af"></i>Gemini CLI<em>idle</em></span>
+        <span class="chip" aria-hidden="true"><i style="background:#2563eb"></i>Claude Code<em>working</em></span>
+        <span class="chip" aria-hidden="true"><img src="media/live/pill-antigravity.png" alt="">Antigravity<em>needs you</em></span>
+        <span class="chip" aria-hidden="true"><i style="background:#16a34a"></i>Codex<em>done</em></span>
+        <span class="chip" aria-hidden="true"><i style="background:#2563eb"></i>Cursor<em>working</em></span>
+        <span class="chip" aria-hidden="true"><i style="background:#9ca3af"></i>Gemini CLI<em>idle</em></span>
+      </div>
+      <div class="track rev">
+        <span class="chip"><img src="media/live/pill-mattermost.png" alt="">Mattermost<em>1 waiting</em></span>
+        <span class="chip"><img src="media/live/pill-whatsapp.png" alt="">WhatsApp<em>new message</em></span>
+        <span class="chip"><img src="media/live/pill-music.png" alt="">Now Playing<em>playing</em></span>
+        <span class="chip"><img src="media/live/pill-agenda.png" alt="">Agenda<em>next in 12 min</em></span>
+        <span class="chip"><img src="media/live/pill-water.png" alt="">Water<em>850 ml of 2.2 L</em></span>
+        <span class="chip"><img src="media/live/pill-bell.png" alt="">Notifications<em>quiet</em></span>
+        <span class="chip" aria-hidden="true"><img src="media/live/pill-mattermost.png" alt="">Mattermost<em>1 waiting</em></span>
+        <span class="chip" aria-hidden="true"><img src="media/live/pill-whatsapp.png" alt="">WhatsApp<em>new message</em></span>
+        <span class="chip" aria-hidden="true"><img src="media/live/pill-music.png" alt="">Now Playing<em>playing</em></span>
+        <span class="chip" aria-hidden="true"><img src="media/live/pill-agenda.png" alt="">Agenda<em>next in 12 min</em></span>
+        <span class="chip" aria-hidden="true"><img src="media/live/pill-water.png" alt="">Water<em>850 ml of 2.2 L</em></span>
+        <span class="chip" aria-hidden="true"><img src="media/live/pill-bell.png" alt="">Notifications<em>quiet</em></span>
+      </div>
+    </div>
+  </div>
 </section>
-<section id="pt" lang="pt-BR">
-<div class="hero">
-<h1>Um amiguinho que mora no seu notch</h1>
-<p class="meta" style="font-size:17px">O Coucou fica de olho nos seus agentes de programação com IA — Claude Code, Codex, Cursor, Gemini CLI, Antigravity e outros —, deixa você aprovar os pedidos do Claude Code e do Codex pelo notch, conversar com a Anthropic, o Google AI ou a OpenAI, e acompanha Stripe, GitHub, Vercel, n8n e mais. De graça e de código aberto.</p>
-<a class="btn" href="https://github.com/Louis-CFM/coucou/releases/latest">Baixar para Mac</a><a class="btn ghost" href="https://github.com/Louis-CFM/coucou">Ver no GitHub</a>
+
+<section class="sec" aria-label="What Notchy does">
+  <div class="features">
+    <div class="feature">
+      <div class="feature-text">
+        <p class="kicker">Messages</p>
+        <h3>Read it.<br>Reply from the notch.</h3>
+        <p>Mattermost, Ato and WhatsApp messages drop down from the notch — photos, moving GIFs and voice notes included. Type a reply, copy the text, or open the conversation.</p>
+        <p class="try">Try it: write a reply and press Enter →</p>
+      </div>
+      <div class="feature-media">
+        <div class="screen sm"><span class="live-tag"><i></i>Live</span><iframe class="island-frame" data-src="live/island/index.html?scene=message&amp;lang={lang}" data-base="470" title="Notchy, live: a Mattermost message" allow="clipboard-write; autoplay" loading="lazy"></iframe></div>
+      </div>
+    </div>
+
+    <div class="feature flip">
+      <div class="feature-media">
+        <div class="screen sm"><span class="live-tag"><i></i>Live</span><iframe class="island-frame" data-src="live/island/index.html?scene=water&amp;lang={lang}" data-base="330" title="Notchy, live: the water card" allow="clipboard-write; autoplay" loading="lazy"></iframe></div>
+      </div>
+      <div class="feature-text">
+        <p class="kicker">Water</p>
+        <h3>Small habits,<br>one tap away.</h3>
+        <p>Tap the glass whenever you drink. Mochi fills up with you, keeps the day’s total and your streak, and reminds you at your own pace.</p>
+        <p class="try">← Try it: tap the glass, change the portion, undo</p>
+      </div>
+    </div>
+
+    <div class="feature">
+      <div class="feature-text">
+        <p class="kicker">Mochi</p>
+        <h3>Dress it up.<br>It’s your Mochi.</h3>
+        <p>Pick a body, a face and a hat for Mochi, and a character of its own for each pill — so you always know who is talking.</p>
+        <p class="try">Try it: this is Notchy’s own Settings — pick a look and every island on the page wears it →</p>
+      </div>
+      <div class="feature-media">
+        <div class="app-window" id="chars">
+          <div class="app-window-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="app-window-title">Settings — Notchy</span></div>
+          <iframe class="settings-frame" data-src="live/island/settings.html?section=characters&amp;lang={lang}" title="Notchy Settings, Characters (live)" loading="lazy"></iframe>
+        </div>
+        <div class="screen sm chars-island"><span class="live-tag"><i></i>Live</span><iframe class="island-frame" data-src="live/island/index.html?scene=rest&amp;lang={lang}" data-base="300" title="Notchy, live: the island at rest" allow="clipboard-write; autoplay" loading="lazy"></iframe></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="download" aria-labelledby="dl-title">
+  <div class="sec-inner">
+    <div class="center">
+      <h2 id="dl-title">Pick your platform</h2>
+      <p class="sub">Free, no account. Every build is made by GitHub Actions straight from the source.</p>
+    </div>
+    <div class="cards">
+      <article class="card dl-card" data-platform="mac">
+        <div class="card-top">
+          <span class="os-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5V16H4z"/><path d="M10 4v1a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1V4"/><path d="M2 19.5h20"/></svg></span>
+          <span class="yours js-yours" hidden>Your system</span>
+        </div>
+        <h3>macOS</h3>
+        <p class="spec">macOS 15 or later · Intel and Apple silicon. No notch? Mochi sits in a slim bar at the top.</p>
+        <div class="grow"></div>
+        <a class="pill-btn dark dl-btn js-btn" href="https://github.com/cauarat/windows-atoll-/releases">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download .dmg</a>
+        <p class="meta js-meta" aria-live="polite">Looking up the newest build…</p>
+      </article>
+
+      <article class="card dl-card" data-platform="win">
+        <div class="card-top">
+          <span class="os-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1"/><rect x="13" y="13" width="7.5" height="7.5" rx="1"/></svg></span>
+          <span class="yours js-yours" hidden>Your system</span>
+        </div>
+        <h3>Windows</h3>
+        <p class="spec">Windows 10 and 11 · 64-bit. Mochi sits in a corner of the screen you choose.</p>
+        <div class="grow"></div>
+        <a class="pill-btn dark dl-btn js-btn" href="https://github.com/cauarat/windows-atoll-/releases">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download installer</a>
+        <div class="alt-row"><a class="pill-btn ghost js-alt" data-match="portable\.zip$" href="https://github.com/cauarat/windows-atoll-/releases">Portable .zip — no installer</a></div>
+        <p class="meta js-meta" aria-live="polite">Looking up the newest build…</p>
+      </article>
+
+      <article class="card dl-card" data-platform="linux">
+        <div class="card-top">
+          <span class="os-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3"/><path d="M12.5 15H17"/></svg></span>
+          <span class="yours js-yours" hidden>Your system</span>
+        </div>
+        <h3>Linux <span class="beta">Beta</span></h3>
+        <p class="spec">x86_64 · KDE Plasma, COSMIC, Hyprland and Sway. On GNOME it opens as a window.</p>
+        <div class="grow"></div>
+        <a class="pill-btn dark dl-btn js-btn" href="https://github.com/cauarat/windows-atoll-/releases">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download AppImage</a>
+        <div class="alt-row">
+          <a class="pill-btn ghost js-alt" data-match="\.deb$" href="https://github.com/cauarat/windows-atoll-/releases">.deb</a>
+          <a class="pill-btn ghost js-alt" data-match="\.rpm$" href="https://github.com/cauarat/windows-atoll-/releases">.rpm</a>
+        </div>
+        <p class="meta js-meta" aria-live="polite">Looking up the newest build…</p>
+      </article>
+    </div>
+    <p class="after-cards">Release notes, older versions and checksums are on the <a href="https://github.com/cauarat/windows-atoll-/releases">releases page</a>.</p>
+  </div>
+</section>
+
+<section class="sec" id="first-launch" aria-labelledby="fl-title">
+  <div class="sec-inner">
+    <div class="center">
+      <h2 id="fl-title">Opening it the first time</h2>
+      <p class="sub">Notchy has no Apple Developer ID or Windows code-signing certificate yet, so macOS and Windows ask once. Here’s how to say yes to Notchy alone — never by turning Gatekeeper, Defender or your antivirus off.</p>
+    </div>
+    <div class="seg" role="tablist" aria-label="Platform">
+      <button type="button" role="tab" data-guide="mac" aria-selected="true">Mac</button>
+      <button type="button" role="tab" data-guide="win" aria-selected="false">Windows</button>
+      <button type="button" role="tab" data-guide="linux" aria-selected="false">Linux</button>
+    </div>
+    <div class="js-guide" data-guide="mac">
+      <ol class="steps">
+        <li><span class="num">1</span><h4>Drag to Applications</h4><p>Open the .dmg and drag Notchy into Applications.</p></li>
+        <li><span class="num">2</span><h4>Open it once</h4><p>macOS refuses the first time: Apple hasn’t checked a build without a Developer ID.</p></li>
+        <li><span class="num">3</span><h4>Open Anyway</h4><p>System Settings → Privacy &amp; Security, scroll to Notchy, click Open Anyway. Once per Mac.</p></li>
+        <li><span class="num last">4</span><h4>Mochi says hi</h4><p>It waves from the notch, then a short welcome sets your name, look and tools.</p></li>
+      </ol>
+      <div class="term"><div><p>Prefer the terminal for step 3? This clears the download flag on Notchy only.</p><code>xattr -dr com.apple.quarantine /Applications/Notchy.app</code></div><button type="button" class="copy-btn js-copy">Copy</button></div>
+    </div>
+    <div class="js-guide" data-guide="win" hidden>
+      <ol class="steps">
+        <li><span class="num">1</span><h4>Run the installer</h4><p>It adds Notchy to the Start menu. Remove it any time from Settings → Apps.</p></li>
+        <li><span class="num">2</span><h4>Run anyway</h4><p>SmartScreen says “Windows protected your PC” because the build is new and unsigned. More info → Run anyway.</p></li>
+        <li><span class="num">3</span><h4>Blocked outright?</h4><p>Use the portable .zip: unzip it somewhere you own and run Create shortcuts.cmd.</p></li>
+        <li><span class="num last">4</span><h4>Mochi says hi</h4><p>It appears in the corner you pick, and the welcome walks you through the rest.</p></li>
+      </ol>
+    </div>
+    <div class="js-guide" data-guide="linux" hidden>
+      <ol class="steps">
+        <li><span class="num">1</span><h4>Pick a format</h4><p>The AppImage runs anywhere. The .deb and .rpm install like any other package.</p></li>
+        <li><span class="num">2</span><h4>Make it runnable</h4><p>Mark the AppImage executable and open it — the command is below.</p></li>
+        <li><span class="num">3</span><h4>Where it sits</h4><p>Over your panel on KDE Plasma, COSMIC, Hyprland and Sway; a regular window on GNOME.</p></li>
+        <li><span class="num last">4</span><h4>Keys stay put</h4><p>Anything you connect is kept in the Secret Service — GNOME Keyring or KWallet.</p></li>
+      </ol>
+      <div class="term"><div><p>Make the AppImage runnable and open it:</p><code>chmod +x Notchy-Linux-*.AppImage &amp;&amp; ./Notchy-Linux-*.AppImage</code></div><button type="button" class="copy-btn js-copy">Copy</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" aria-labelledby="priv-title">
+  <div class="dark-band">
+    <span class="lock-pill">Private<span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span></span>
+    <h2 id="priv-title">Your keys<br>stay yours</h2>
+    <p class="sub">Notchy talks only to the services you connect. Nothing about you leaves your computer for anyone else.</p>
+    <ul class="checks">
+      <li><span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>No account to sign up for</li>
+      <li><span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>No analytics, no tracking, no telemetry</li>
+      <li><span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>Keys in your Keychain, Credential Manager or Secret Service</li>
+      <li><span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>Never approves or sends anything without your click</li>
+    </ul>
+    <a href="privacy.html">Read the privacy policy →</a>
+  </div>
+</section>
+
+<section class="sec" id="faq" aria-labelledby="faq-title">
+  <h2 id="faq-title" class="center">Questions?</h2>
+  <div class="faq">
+    <details open><summary>Why does my Mac say it can’t check Notchy?<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <p>Notchy is built without an Apple Developer ID, so Gatekeeper asks before the first launch. Click Open Anyway in System Settings → Privacy &amp; Security, once. That trusts Notchy and nothing else — never turn Gatekeeper off system-wide.</p></details>
+    <details><summary>How do I know the download is the real one?<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <p>Every build is made in the open by GitHub Actions from the commit its release names, and the release links the run. On a Mac, <code>codesign --verify --deep --strict /Applications/Notchy.app</code> confirms the bundle is whole, and for versions after 0.1.34 <code>codesign -d -r- /Applications/Notchy.app</code> shows the SHA-1 kept in <code>scripts/notchy-signing.sha1</code>. Linux releases carry SHA256SUMS.</p></details>
+    <details><summary>Do I need a MacBook with a notch?<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <p>No. On a Mac without one, or on an external display, Mochi sits in a slim bar at the top of the screen. With several displays, the island follows your cursor.</p></details>
+    <details><summary>How does it update?<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <p>Notchy checks for new versions on its own and tells you in the notch when one is ready. You choose when to restart. On a Mac, versions after 0.1.34 are all signed with the same certificate, so the permissions you give Notchy carry over from one to the next.</p></details>
+    <details><summary>Is it really free? Can I build it myself?<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <p>Yes and yes. Notchy is open source under GPL v3, on <a href="https://github.com/cauarat/windows-atoll-">GitHub</a>. The Mac app builds with xcodegen and xcodebuild; Windows and Linux are a Tauri app in the windows/ folder.</p></details>
+  </div>
+</section>
+
+<section class="closing" aria-labelledby="close-title">
+  <div class="screen"><span class="live-tag"><i></i>Live</span><iframe class="island-frame" data-src="live/island/index.html?scene=rest&amp;lang={lang}" data-base="300" title="Notchy, live: the island at rest" allow="clipboard-write; autoplay" loading="lazy"></iframe></div>
+  <h2 id="close-title">Look up at the notch<br>and get back to work.</h2>
+  <p class="sub">Free and open source. No account.</p>
+  <div class="btn-row">
+    <a class="pill-btn dark js-dl" href="#download" data-platform="auto"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="js-cta-label">Download for Mac</span></a>
+    <a class="pill-btn ghost" href="https://github.com/cauarat/windows-atoll-"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>View on GitHub</a>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="foot">
+    <div class="foot-about">
+      <a class="brand" href="index.html"><img src="media/icon.png" alt=""><span>Notchy</span></a>
+      <p>A fork of <a href="https://github.com/Louis-CFM/coucou">Coucou</a> by Louis Raillé, with features adapted from <a href="https://github.com/Ebullioscopic/Atoll">Atoll</a>. GPL v3 as a whole — see <a href="https://github.com/cauarat/windows-atoll-/blob/notchy/NOTICE">NOTICE</a>.</p>
+    </div>
+    <div class="foot-cols">
+      <div><b>Download</b><a href="#download">macOS</a><a href="#download">Windows</a><a href="#download">Linux</a><a href="https://github.com/cauarat/windows-atoll-/releases">All releases</a></div>
+      <div><b>Help</b><a href="#first-launch">First launch</a><a href="support.html">Support</a><a href="https://github.com/cauarat/windows-atoll-">Source code</a></div>
+      <div><b>Legal</b><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="legal.html">Legal notice</a></div>
+    </div>
+  </div>
+  <div class="wordmark" aria-hidden="true">notchy</div>
+</footer>
+
+<div class="page-toast js-toast" role="status" aria-live="polite"></div>
+
+<!-- The island's gear: Notchy's own Settings window, over the page. -->
+<div class="settings-back js-settings" hidden>
+  <div class="app-window settings-modal" role="dialog" aria-modal="true" aria-label="Notchy Settings">
+    <div class="app-window-bar"><span class="lights"><button type="button" class="js-settings-close" aria-label="Close Settings"></button><i></i><i></i></span><span class="app-window-title">Settings — Notchy</span></div>
+    <iframe class="settings-frame js-settings-frame" title="Notchy Settings (live)"></iframe>
+  </div>
 </div>
-<div class="card"><b>Privado por natureza.</b> Sem conta, sem estatísticas, sem rastreamento. As suas chaves ficam nas Chaves, no Gerenciador de Credenciais do Windows ou no Secret Service do Linux. <a href="privacy.html#pt">Leia a política de privacidade</a>.</div>
-<p class="meta">Precisa do macOS 15 ou mais novo. Sem notch? O Mochi fica numa barrinha no alto da tela. O download para Windows está pausado: o Microsoft Defender marca por engano o instalador não assinado, e ele volta quando isso for resolvido. Quem usa Windows pode <a href="https://github.com/Louis-CFM/coucou/tree/main/windows#build-it-yourself">compilar a partir do código-fonte</a>. Linux: há uma beta (AppImage, .deb, .rpm), <a href="https://github.com/Louis-CFM/coucou/releases/tag/linux-v0.1.1">baixe aqui</a>.</p>
-</section>
-<footer>© 2026 Louis Raillé · Coucou is free and open source (MIT) · <a href="https://github.com/Louis-CFM/coucou">GitHub</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="legal.html">Legal notice</a></footer></div></body></html>
+
+<!-- Shown once a real download starts: what happens next, for that system. -->
+<div class="sheet-back js-sheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <button type="button" class="sheet-close js-sheet-close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <div class="sheet-head">
+      <img src="media/icon.png" alt="">
+      <h2 id="sheet-title">Your download has started</h2>
+      <p><code class="js-sheet-file"></code><span class="js-sheet-size"></span>. Didn’t start? <a class="js-sheet-retry" href="https://github.com/cauarat/windows-atoll-/releases">Try again</a>.</p>
+    </div>
+    <ol class="steps">
+      <li><div class="pic js-sheet-pic1"></div><div class="txt"><span class="num">1</span><h4 class="js-s1t"></h4><p class="js-s1b"></p></div></li>
+      <li><div class="pic js-sheet-pic2"></div><div class="txt"><span class="num">2</span><h4 class="js-s2t"></h4><p class="js-s2b"></p></div></li>
+      <li><div class="pic night"><iframe class="island-frame js-later" data-src="live/island/index.html?scene=greet&amp;lang={lang}" data-base="480" title="Notchy, live" allow="clipboard-write; autoplay"></iframe></div><div class="txt"><span class="num last">3</span><h4>Mochi says hi</h4><p class="js-s3b"></p></div></li>
+    </ol>
+    <p class="sheet-foot">Stuck? <a href="support.html">Support</a> · <a href="#first-launch" class="js-sheet-close">Full first-launch guide</a> · <a href="https://github.com/cauarat/windows-atoll-/releases">All releases</a></p>
+  </div>
+</div>
+
+<script type="module" src="download.js"></script>
+</body>
+</html>

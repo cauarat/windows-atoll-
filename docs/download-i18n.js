@@ -1,5 +1,5 @@
 // The download page in Spanish and Brazilian Portuguese, keyed by the English
-// sentence as it stands in download.html and download.js — the convention the
+// sentence as it stands in index.html and download.js — the convention the
 // app's own catalogue (i18n/catalog.json) follows. A sentence missing here is
 // shown in English, never blank. `%s` is filled in by the page.
 
