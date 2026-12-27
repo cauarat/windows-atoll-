@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notchy em 3D</title>
+<meta name="claude:search" content="Página de aprovação do mascote do Notchy em 3D. Mostra seis materiais (pelo comprido, pelo curtinho, feltro, pele, mochi e argila) ao vivo dentro do notch, num mascote grande que segue o cursor e em fotos 4K. A pessoa troca o material, dispara cenas e expressões e compara com o desenho atual. Fundo rosa, letras arredondadas; também serve como estudo de personagem ou lookbook.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f9ccd0,#2b1519);--ink:light-dark(#35141b,#ffe9ea);--soft:light-dark(#fde6e6,#3d2026);--line:light-dark(#35141b2e,#ffe9ea33);--hot:light-dark(#c3203f,#ff8796);--onhot:light-dark(#fff,#2b1519)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.55 "M PLUS Rounded 1c",ui-rounded,"SF Pro Rounded",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+h1,h2,h3{font-weight:800;line-height:1.08;margin:0;text-wrap:balance}h1{font-size:clamp(32px,4.6vw,50px)}h2{font-size:clamp(26px,3.2vw,36px)}h3{font-size:22px}
+p{margin:.5em 0 0;max-width:66ch}
+button{font:inherit;font-weight:700;font-size:16px;color:inherit;background:var(--soft);border:2px solid transparent;border-radius:22px;min-height:44px;padding:6px 18px;cursor:pointer}
+button:hover{border-color:var(--line)}button:focus-visible,summary:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#top{padding-top:clamp(20px,3vw,36px)}
+#tela{position:relative;margin-top:22px;border-radius:22px 22px 0 0;background:#0b0b0c;padding:10px 10px 0}
+#mesa{position:relative;overflow:hidden;border-radius:13px 13px 0 0;aspect-ratio:900/395;background:radial-gradient(120% 90% at 78% 100%,#ffd9a8 0,#f3a183 32%,#b8617c 66%,#5f3c69 100%)}
+iframe{border:0;display:block;width:100%;height:100%;background:none;color-scheme:light}#ilha{color-scheme:dark}
+#mesa iframe{position:absolute;inset:0}
+#base{height:16px;margin:0 -14px;border-radius:0 0 18px 18px;background:linear-gradient(#d9d4d3,#9d9695)}
+#mats{margin-top:26px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+#mats button{padding:6px 6px 10px;border-radius:18px;font-size:15px;line-height:1.2;display:flex;flex-direction:column;gap:8px}
+#mats i{display:grid;place-items:center;overflow:hidden;width:100%;aspect-ratio:16/11;border-radius:13px;background:#1c1013}
+#mats img{width:100%;height:100%;object-fit:cover;object-position:46% 60%}
+#cenas{margin-top:16px}
+#perto{background:var(--soft)}#perto button{background:var(--bg)}#perto button[aria-pressed=true]{background:var(--ink)}
+#perto .in{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center}
+#bicho{aspect-ratio:1/.8;border-radius:28px;background:radial-gradient(80% 70% at 50% 45%,#3a2a2e,#120b0d);overflow:hidden}
+#perto .row{margin-top:20px}
+#fotos{margin-top:26px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px clamp(16px,2.4vw,32px)}
+figure{margin:0}figure>button{display:block;width:100%;padding:0;border:0;border-radius:22px;overflow:hidden;background:#1c1013;aspect-ratio:16/9}
+figure img{display:block;width:100%;height:100%;object-fit:cover}
+figcaption{padding-top:14px}figcaption .row{margin-top:12px}
+.sel{display:inline-block;margin-left:8px;padding:3px 11px;border-radius:12px;background:var(--hot);color:var(--onhot);font-size:14px;font-weight:700;vertical-align:3px;line-height:1.4}
+#fim .in{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px clamp(24px,5vw,72px)}#fim{background:var(--ink);color:var(--bg)}
+ul{margin:.6em 0 0;padding-left:1.1em}li{margin:.35em 0}
+dialog{width:100vw;height:100%;max-width:none;max-height:none;border:0;padding:0;background:#120b0d;color:#fff}dialog::backdrop{background:#120b0d}
+#rolo{width:100%;height:100%;overflow:auto}#rolo img{display:block;max-width:none}
+#sair{position:fixed;top:14px;right:14px;background:#fff;color:#2b1519}
+#aviso{margin-top:14px;font-weight:700}
+@media(max-width:860px){#mats{grid-template-columns:repeat(4,minmax(0,1fr))}#mats button:last-child{grid-column:span 2}#mats button:last-child i{aspect-ratio:auto;flex:1}#perto .in,#fim .in{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#fotos{grid-template-columns:minmax(0,1fr)}#mats{grid-template-columns:repeat(3,minmax(0,1fr))}#mats button{font-size:14px}#mats button:last-child{grid-column:1/-1}#mats button:last-child i{height:64px;flex:none}#mesa{aspect-ratio:900/420}#tela{padding:6px 6px 0}}
+</style>
+</head>
+<body>
+<header class="band" id="top"><div class="in">
+  <h1>Notchy em 3D, vivo dentro do notch</h1>
+  <p>Troque o material e a cena. O mascote é desenhado na hora, com as animações do app.</p>
+  <div id="tela"><div id="mesa"><iframe id="ilha" title="Notchy no notch, ao vivo" src="ilha.html?m=fur&cena=trabalhando"></iframe></div></div><div id="base"></div>
+  <div id="mats" role="group" aria-label="Material"></div>
+  <div class="row" id="cenas" role="group" aria-label="Cena no notch"></div>
+  <p id="aviso" hidden>Este navegador está sem WebGL 2, então o mascote aparece no desenho atual. As fotos abaixo mostram os materiais.</p>
+</div></header>
+
+<section class="band" id="perto"><div class="in">
+  <div id="bicho"><iframe id="grande" title="Notchy grande, ao vivo" src="bicho.html?m=fur&s=idle"></iframe></div>
+  <div><h2>De perto, ele olha para você</h2><p>Passe o cursor em volta dele e toque nele para ver a reação. É o mesmo material que está no notch.</p><div class="row" id="gestos" role="group" aria-label="Expressão"></div></div>
+</div></section>
+
+<main class="band"><div class="in">
+  <h2>As seis texturas em foto 4K</h2>
+  <p>As fotos são o alvo de qualidade: luz, lente e fios calculados um a um. A versão ao vivo é uma aproximação delas, leve o bastante para rodar no notch.</p>
+  <div id="fotos"></div>
+</div></main>
+
+<footer class="band" id="fim"><div class="in">
+  <div><h2>Para aprovar</h2><p>Responda na conversa com o nome do material. Dá para misturar: “pelo comprido, mas mais branquinho”, por exemplo.</p><p>Depois da escolha, eu levo o material para o app do Mac, que hoje continua igual.</p></div>
+  <div><h2>O que ainda está em 2D aqui</h2><ul><li>Gorros, roupas de Natal e os outros formatos de corpo</li><li>A saudação ao ligar, a caixa de correio dos arquivos e o copo de água</li><li>O mascote próprio do Ato, a bolinha azul</li></ul><p>A ilha desta página é o código do app para Windows e web, com as medidas do notch do MacBook.</p></div>
+</div></footer>
+
+<dialog id="zoom" aria-label="Foto em tamanho real"><div id="rolo" tabindex="0"><img id="cheia" alt=""></div><button id="sair">Fechar</button></dialog>
+
+<script>
+{
+const $ = (s) => document.getElementById(s);
+const MATS = [
+  { id: "fur", nome: "Pelo comprido", sel: "Minha recomendação", bom: "É o mais live action: uma bolinha de pelúcia, com fios soltos no contorno e bochecha escondida no pelo.", ruim: "Nos mascotes bem pequenos, os fios viram só uma textura." },
+  { id: "velvet", nome: "Pelo curtinho", bom: "Pelúcia nova e lisinha. O contorno fica mais limpo e o rosto, mais fácil de ler.", ruim: "Visto grande, chama menos atenção que o pelo comprido." },
+  { id: "mochi", nome: "Mochi", bom: "O doce que dá nome ao personagem: macio, translúcido e com farinha de arroz.", ruim: "No notch, é o que menos se diferencia do desenho de hoje." },
+  { id: "clay", nome: "Argila", bom: "Boneco de stop motion, com marcas de dedo e pequenas imperfeições.", ruim: "A sombra pesa mais na parte de baixo e o deixa um pouco mais sério." },
+  { id: "skin", nome: "Pele com penugem", bom: "Pele macia de bebê, que deixa a luz passar nas bordas.", ruim: "É a mais realista, e por isso pode causar estranheza." },
+  { id: "felt", nome: "Feltro", bom: "Feito à mão, de lã prensada, com jeito de artesanato.", ruim: "Os detalhes da lã somem quando ele fica pequeno." },
+];
+const CENAS = [["trabalhando", "Trabalhando"], ["permissao", "Pedindo permissão"], ["pronto", "Terminou"], ["mensagem", "Mensagem"], ["amor", "Apaixonado"], ["tonto", "Tonto"], ["dormindo", "Dormindo"], ["fechado", "Notch fechado"]];
+const GESTOS = [["Oi", { state: "idle", greet: 1 }], ["Feliz", { state: "finished" }], ["Amor", { state: "idle", emote: "love" }], ["Piscadinha", { state: "idle", emote: "wink" }], ["Dançar", { state: "idle", dance: 1 }], ["Pensando", { state: "thinking" }], ["Tonto", { state: "dizzy" }], ["Dormir", { state: "sleeping" }], ["Normal", { state: "idle" }]];
+let material = "fur", cena = "trabalhando";
+const diz = (id, o) => $(id).contentWindow?.postMessage({ type: "mascote", ...o }, "*");
+const marca = (g, v) => { for (const b of $(g).children) b.setAttribute("aria-pressed", String(b.dataset.v === v)); };
+const troca = (m) => { material = m; marca("mats", m); diz("ilha", { material: m }); diz("grande", { material: m }); };
+const vai = (c) => { cena = c; marca("cenas", c); diz("ilha", { cena: c }); };
+
+$("mats").innerHTML = [...MATS, { id: "2d", nome: "Como é hoje" }].map((m) => `<button data-v="${m.id}" aria-pressed="false"><i>${m.id === "2d" ? '<svg viewBox="0 0 64 44" width="100%" height="100%" aria-hidden="true"><rect x="14" y="9" width="36" height="27" rx="12" fill="#f5f6f8"/><ellipse cx="26" cy="21" rx="2.1" ry="2.9" fill="#16100f"/><ellipse cx="38" cy="21" rx="2.1" ry="2.9" fill="#16100f"/></svg>' : `<img src="fotos/${m.id}-mini.jpg" alt="">`}</i>${m.nome}</button>`).join("");
+$("cenas").innerHTML = CENAS.map(([v, n]) => `<button data-v="${v}" aria-pressed="false">${n}</button>`).join("");
+$("gestos").innerHTML = GESTOS.map(([n], i) => `<button data-v="${i}" aria-pressed="false">${n}</button>`).join("");
+$("fotos").innerHTML = MATS.map((m) => `<figure><button data-foto="${m.id}" aria-label="Abrir ${m.nome} em 4K"><img src="fotos/${m.id}-hd.jpg" alt="Mascote de ${m.nome.toLowerCase()} sobre uma mesa de madeira" width="1920" height="1080" loading="lazy"></button><figcaption><h3>${m.nome}${m.sel ? ` <span class="sel">${m.sel}</span>` : ""}</h3><p>${m.bom}</p><p>${m.ruim}</p><div class="row"><button data-ver="${m.id}">Ver no notch</button><button data-foto="${m.id}">Ver em 4K</button></div></figcaption></figure>`).join("");
+
+$("mats").onclick = (e) => { const b = e.target.closest("button"); if (b) troca(b.dataset.v); };
+$("cenas").onclick = (e) => { const b = e.target.closest("button"); if (b) vai(b.dataset.v); };
+$("gestos").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; marca("gestos", b.dataset.v); diz("grande", { dance: 0, ...GESTOS[b.dataset.v][1] }); };
+$("fotos").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.ver) { troca(b.dataset.ver); $("top").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); return; }
+  const im = $("cheia"); im.src = `fotos/${b.dataset.foto}-4k.jpg`; im.alt = "Foto em 4K"; im.style.width = `${3840 / Math.min(2, devicePixelRatio || 1)}px`; $("zoom").showModal();
+  const r = $("rolo"), meio = () => { r.scrollLeft = (r.scrollWidth - r.clientWidth) * .46; r.scrollTop = (r.scrollHeight - r.clientHeight) * .5; }; im.complete ? meio() : (im.onload = meio);
+};
+$("sair").onclick = () => $("zoom").close();
+// The island says when it is ready; whatever was chosen while it loaded is sent then.
+addEventListener("message", (e) => { if (e.source === $("ilha").contentWindow && e.data?.type === "ilha-pronta") { diz("ilha", { material }); if (cena !== "trabalhando") diz("ilha", { cena }); } });
+$("grande").onload = () => diz("grande", { material });
+// Let the big one look at the pointer from anywhere on the page, as the real one does.
+addEventListener("pointermove", (e) => { const r = $("grande").getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; diz("grande", { look: [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] }); });
+marca("mats", material); marca("cenas", cena); marca("gestos", "8");
+if (!document.createElement("canvas").getContext("webgl2")) $("aviso").hidden = false;
+}
+</script>
+</body>
+</html>
