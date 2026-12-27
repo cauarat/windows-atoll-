@@ -215,6 +215,17 @@ enum IslandDisplays {
         return (keys.allSatisfy(now.contains) ? .all : .custom, next)
     }
 
+    /// The choice that has a Notchy on `shown` and on no other attached display:
+    /// what the walkthrough leaves behind when the user made two in it. "Every
+    /// display" already says so; chosen displays that are not attached are kept.
+    static func with(
+        _ shown: Set<String>, mode: Mode, selection: Set<String>, keys: [String],
+    ) -> (mode: Mode, selection: Set<String>) {
+        guard mode != .all else { return (mode, selection) }
+        return (keys.allSatisfy(shown.contains) ? .all : .custom,
+                shown.union(away(keys: keys, mode: mode, selection: selection)))
+    }
+
     /// Chosen displays that are not attached right now.
     private static func away(keys: [String], mode: Mode, selection: Set<String>) -> Set<String> {
         guard mode == .custom else { return [] }

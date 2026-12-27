@@ -21,7 +21,8 @@ struct JarvisMascotView: View {
     @State private var place = ScreenPlace()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(mood: BotState, size: CGFloat, overhang: CGFloat = 0, paused: Bool = false, mini: Bool = false) {
+    init(mood: BotState, size: CGFloat, overhang: CGFloat = 0, paused: Bool = false, mini: Bool = false,
+         eyeTrim: CGFloat = 1) {
         self.mood = mood
         self.size = size
         self.overhang = overhang
@@ -32,6 +33,7 @@ struct JarvisMascotView: View {
             // bigger eyes, and a look that wanders instead of following the
             // pointer.
             e.isMini = mini || size <= 40
+            e.eyeTrim = eyeTrim
             e.particleOverhang = overhang
             return e
         }())
@@ -76,6 +78,8 @@ struct JarvisMascotView: View {
 struct JarvisTabMascot: View {
     /// The canvas's side: the slot's own, as the other characters have it.
     let size: CGFloat
+    /// His eyes, brought down as the other characters' are on the tab.
+    var eyeTrim: CGFloat = 1
     @ObservedObject private var store = JarvisStore.shared
 
     /// A little smaller than the others, so the cups of his headset stay as
@@ -84,7 +88,7 @@ struct JarvisTabMascot: View {
 
     var body: some View {
         JarvisMascotView(mood: store.isBusy ? .working : store.link == .down ? .sleeping : .idle,
-                         size: size * Self.headsetRoom, mini: true)
+                         size: size * Self.headsetRoom, mini: true, eyeTrim: eyeTrim)
             .frame(width: size, height: size)
     }
 }

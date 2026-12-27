@@ -173,7 +173,8 @@ final class IslandReplicaClickView: NSView {
 struct IslandReplicaView: View {
     @ObservedObject var model: IslandReplicaModel
     @ObservedObject var state: AppState
-    /// Without the black: something else draws the shape, and moves it.
+    /// Without the black and the snow on its floor: something else draws the
+    /// shape, and moves it.
     var bare = false
     @ObservedObject private var hydration = HydrationStore.shared
 
@@ -225,18 +226,10 @@ struct IslandReplicaView: View {
                 // The snow the live island wears. A tab's is the very same
                 // snow, so it carries on as the pointer takes the live island
                 // from one display to another; a bar's is its bank, settled.
-                if state.islandSnow && mode != .hidden && IslandSnowLayer.seasonOpen() {
-                    Group {
-                        if tab {
-                            IslandSnowFootLayer(state: state, mirrored: layout.square == .right)
-                        } else {
-                            IslandSnowCanvas(width: w, snow: IslandSnow())
-                                .frame(width: w, height: h, alignment: .bottomLeading)
-                            IslandSnowfallLayer(state: state, width: w, height: h)
-                        }
-                    }
-                    .clipShape(shape)
-                    .allowsHitTesting(false)
+                if !bare && mode != .hidden {
+                    IslandReplicaSnow(state: state, width: w, height: h, foot: tab ? layout.square : nil)
+                        .clipShape(shape)
+                        .allowsHitTesting(false)
                 }
                 // A tab wearing a chosen character draws that one in Mochi's
                 // slot below, as the live island does.
@@ -273,5 +266,29 @@ struct IslandReplicaView: View {
             .offset(x: x, y: y)
             .animation(IslandMotion.forGrowing(mode == .compact), value: mode)
         }
+    }
+}
+
+/// The snow of a resting island, in season: a bar's bank, or what has gathered
+/// at the foot of a tab docked on `foot`.
+struct IslandReplicaSnow: View {
+    @ObservedObject var state: AppState
+    let width: CGFloat
+    let height: CGFloat
+    var foot: IslandAnchor.Bezel? = nil
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if state.islandSnow && IslandSnowLayer.seasonOpen() {
+                if let foot {
+                    IslandSnowFootLayer(state: state, mirrored: foot == .right)
+                } else {
+                    IslandSnowCanvas(width: width, snow: IslandSnow())
+                        .frame(width: width, height: height, alignment: .bottomLeading)
+                    IslandSnowfallLayer(state: state, width: width, height: height)
+                }
+            }
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
     }
 }

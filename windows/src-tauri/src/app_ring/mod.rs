@@ -35,6 +35,7 @@ pub mod gesture;
 mod input;
 pub mod items;
 pub mod navigator;
+pub mod phrases;
 #[cfg(target_os = "linux")]
 #[path = "portal_linux.rs"]
 mod portal;

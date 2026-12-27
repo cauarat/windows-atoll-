@@ -18,7 +18,7 @@ use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize
 use crate::anchor::{self, Point, Side};
 use crate::displays::{self, DisplayInfo};
 use crate::monitors::{self, Attached};
-use crate::platform::{self, cursor_physical, left_button_down};
+use crate::platform::{self, alt_down, cursor_physical, escape_down, left_button_down};
 
 /// The two axes of a named spot. They live in anchor.rs with the rest of the
 /// position arithmetic, and are named here as well because the platform code
@@ -186,6 +186,18 @@ pub struct IslandRect {
     pub h: f64,
 }
 
+impl IslandRect {
+    /// Over the island, or close enough: a small entry margin means the flag is
+    /// already off by the time a moving cursor reaches a button.
+    fn near(&self, x: f64, y: f64) -> bool {
+        self.w > 0.0
+            && x >= self.x - HIT_MARGIN
+            && x <= self.x + self.w + HIT_MARGIN
+            && y >= self.y - HIT_MARGIN
+            && y <= self.y + self.h + HIT_MARGIN
+    }
+}
+
 /// The island in the hand, from the moment it lifts until it has landed.
 ///
 /// For that long the island's window is a surface over the whole of one
@@ -212,6 +224,24 @@ pub struct Carry {
     /// after it, so a page whose pointer-up lost the race to the poll's button
     /// still hears where the island went.
     pub dropped: Option<Dropped>,
+    /// Split in two (Alt held): the half that stayed, on the display the carry
+    /// began on. A resting copy stands for it there while the surface is over
+    /// another display (`replicas::wanted`).
+    pub twin: Option<Twin>,
+    /// The walkthrough's own surface (src/island/dragTour.ts): the page moves
+    /// the island on it by itself. The poll carries nothing — it only gives the
+    /// mouse to the island and takes it back — and nothing is stored.
+    pub demo: bool,
+    /// On that surface, whether the person's own copies are put away: they are
+    /// while it shows, and come back once it is their turn.
+    pub alone: bool,
+}
+
+/// Where the half that stayed rests: which display, and the spot on it.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Twin {
+    pub key: String,
+    pub position: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -230,6 +260,10 @@ pub enum CarryPhase {
 pub struct CarryStart {
     pub screen: ScreenInfo,
     pub pointer: CursorPayload,
+    /// The display it was picked up on, and every display's key, the main one
+    /// first: what the page works out the free ones from.
+    pub from: Option<String>,
+    pub keys: Vec<String>,
 }
 
 /// What a drop came to: the spot stored for the display it was let go on, and
@@ -239,6 +273,10 @@ pub struct Dropped {
     pub position: String,
     pub screen: ScreenInfo,
     pub glide: bool,
+    /// Not put down: sent back to where it was picked up. Nothing was stored.
+    pub home: bool,
+    /// A duplicate was put down, and the other half stayed where it was.
+    pub copied: bool,
 }
 
 /// What the poll thread should be doing.
@@ -322,6 +360,29 @@ impl PollGate {
     /// lets through.
     pub fn carrying(&self) -> bool {
         self.carry.lock().unwrap().is_some()
+    }
+
+    /// Whether the window is the walkthrough's surface (`begin_stage`).
+    pub fn on_stage(&self) -> bool {
+        self.carry.lock().unwrap().as_ref().is_some_and(|c| c.demo)
+    }
+
+    /// The walkthrough shows one island: no copy but the one it makes.
+    pub fn alone(&self) -> bool {
+        self.carry.lock().unwrap().as_ref().is_some_and(|c| c.demo && c.alone)
+    }
+
+    /// The half that stayed, while the island in the hand is split in two.
+    pub fn twin(&self) -> Option<Twin> {
+        self.carry.lock().unwrap().as_ref().and_then(|c| c.twin.clone())
+    }
+
+    /// The click-through a cursor tick should push over the walkthrough's
+    /// surface: the island takes the mouse, the rest of the display does not.
+    /// `None` when nothing changes, as in `cursor_click_through`.
+    fn stage_click_through(&self, on_island: bool) -> Option<bool> {
+        let ignore = !on_island;
+        (self.ignoring.swap(ignore, Ordering::Relaxed) != ignore).then_some(ignore)
     }
 
     pub fn set_rect(&self, rect: IslandRect) {
@@ -479,9 +540,9 @@ pub fn live(app: &AppHandle) -> Option<Live> {
 
 /// The watchdog's question: is the island where the pointer says it should be?
 ///
-/// The same plan with the lock let go while nothing holds it: a card open, or
-/// the island in the hand, keeps it where it is (parity IC-G18) — moving it
-/// then would take it out from under the hand — and the main display never
+/// The same plan with the lock let go while nothing holds it: a card open, the
+/// island in the hand, or its menu up, keeps it where it is (parity IC-G18) —
+/// moving it then would take it out from under the hand — and the main display never
 /// follows at all. A display that went away is left either way. `list` is the
 /// displays as the watchdog has just read them.
 fn follow(app: &AppHandle, list: Vec<Attached>) -> Option<Live> {
@@ -490,8 +551,10 @@ fn follow(app: &AppHandle, list: Vec<Attached>) -> Option<Live> {
 
 fn plan_live(app: &AppHandle, follow: bool, list: Vec<Attached>) -> Option<Live> {
     let shared = app.try_state::<crate::Shared>()?;
-    let locked =
-        !follow || !shared.gate.collapsed.load(Ordering::Relaxed) || shared.gate.carrying();
+    let locked = !follow
+        || !shared.gate.collapsed.load(Ordering::Relaxed)
+        || shared.gate.carrying()
+        || crate::aside::menu_up();
     let (plan, remembered) = plan_for(&shared, &list, locked)?;
     let display = list.into_iter().nth(plan.live?)?;
     if remembered.as_deref() != Some(display.key.as_str()) {
@@ -975,6 +1038,10 @@ pub(crate) fn logical_frame(d: &Attached) -> (i32, i32, i32, i32) {
 /// for a page that reloaded mid-glide, or is gone.
 const LANDING_LIMIT: Duration = Duration::from_millis(2000);
 
+/// How long the half that stays takes to get home (`mitosis`'s split, and a
+/// little over).
+const PARTING: Duration = Duration::from_millis(600);
+
 /// Tells one landing from the next, for the timer above.
 static LANDINGS: AtomicU64 = AtomicU64::new(1);
 
@@ -986,7 +1053,9 @@ static LANDINGS: AtomicU64 = AtomicU64::new(1);
 /// and is turned into the screen's pixels by where the window was put.
 pub fn begin_carry(app: &AppHandle, offset: (f64, f64), pointer: (f64, f64)) -> Option<CarryStart> {
     let shared = app.try_state::<crate::Shared>()?;
-    if !crate::is_enabled(app) || shared.gate.carrying() {
+    // Out of the walkthrough's surface it can be taken like any other time:
+    // that surface becomes the carry's.
+    if !crate::is_enabled(app) || (shared.gate.carrying() && !shared.gate.on_stage()) {
         return None;
     }
     let win = window(app)?;
@@ -1022,8 +1091,27 @@ pub fn begin_carry(app: &AppHandle, offset: (f64, f64), pointer: (f64, f64)) -> 
         platform::set_input_region(&win, None);
     }
     cover(&win, &shared.gate, &display);
-    *shared.gate.carry.lock().unwrap() =
-        Some(Carry { from, offset, displays, surface, phase: CarryPhase::Carrying, dropped: None });
+    let keys = keys_of(&displays);
+    let staged = {
+        let mut slot = shared.gate.carry.lock().unwrap();
+        let staged = slot.is_some();
+        *slot = Some(Carry {
+            from: from.clone(),
+            offset,
+            displays,
+            surface,
+            phase: CarryPhase::Carrying,
+            dropped: None,
+            twin: None,
+            demo: false,
+            alone: false,
+        });
+        staged
+    };
+    // The walkthrough's copy was only ever shown, and theirs are back.
+    if staged {
+        crate::replicas::request(app);
+    }
     // The poll carries it on Windows, and a resting island has parked it.
     shared.gate.set_mode(Watch::Live);
 
@@ -1032,7 +1120,115 @@ pub fn begin_carry(app: &AppHandle, offset: (f64, f64), pointer: (f64, f64)) -> 
     Some(CarryStart {
         screen: info_of(&display),
         pointer: CursorPayload { x: (at.0 - f.x) / scale, y: (at.1 - f.y) / scale },
+        from,
+        keys,
     })
+}
+
+fn keys_of(displays: &[Attached]) -> Vec<String> {
+    displays.iter().map(|d| d.key.clone()).collect()
+}
+
+/// Alt pressed or let go with the island in the hand: the page split it in two,
+/// or joined it again. `position` is where the half that stayed rests — the
+/// walkthrough's, which stores none — or, from a real carry, wherever that
+/// display keeps the island.
+pub fn split_carry(app: &AppHandle, split: bool, position: Option<String>) {
+    let Some(shared) = app.try_state::<crate::Shared>() else { return };
+    {
+        let mut slot = shared.gate.carry.lock().unwrap();
+        let Some(c) = slot.as_mut() else { return };
+        if c.phase != CarryPhase::Carrying {
+            return;
+        }
+        // The walkthrough's island is on the display it is shown on, wherever it
+        // set out from.
+        let here = if c.demo { Some(c.displays[c.surface].key.clone()) } else { c.from.clone() };
+        let twin = here.filter(|_| split).map(|key| {
+            let position = position
+                .unwrap_or_else(|| shared.settings.lock().unwrap().position_on(&key));
+            Twin { key, position }
+        });
+        if c.twin == twin {
+            return;
+        }
+        c.twin = twin;
+    }
+    if !split {
+        crate::replicas::request(app);
+        return;
+    }
+    // The page draws the half until it is home, and until the surface leaves
+    // that display: the copy's window comes up under it once it is there. The
+    // copies are worked out when it does, so a pair joined in between has none.
+    let handle = app.clone();
+    let _ = std::thread::Builder::new().name("parting".into()).spawn(move || {
+        std::thread::sleep(PARTING);
+        crate::replicas::request(&handle);
+    });
+}
+
+/// The walkthrough begins, or takes its surface again after a real carry: the
+/// window is the whole of the display the live island is on, and stays so until
+/// `settle_carry`. Nothing it does there is stored.
+pub fn begin_stage(app: &AppHandle, alone: bool) -> Option<CarryStart> {
+    let shared = app.try_state::<crate::Shared>()?;
+    if !crate::is_enabled(app) {
+        return None;
+    }
+    // Not out of the hand; after a drop, yes: that is how it goes on.
+    let held = shared
+        .gate
+        .carry
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|c| !c.demo && c.phase == CarryPhase::Carrying);
+    if held {
+        return None;
+    }
+    let win = window(app)?;
+    let displays = monitors::attached(app);
+    if displays.is_empty() {
+        return None;
+    }
+    let from = shared.gate.live.lock().unwrap().clone();
+    let surface =
+        from.as_ref().and_then(|k| displays.iter().position(|d| &d.key == k)).unwrap_or(0);
+    let display = displays[surface].clone();
+    let from = Some(display.key.clone());
+    let keys = keys_of(&displays);
+    let_through(app, &win, &shared.gate);
+    cover(&win, &shared.gate, &display);
+    *shared.gate.carry.lock().unwrap() = Some(Carry {
+        from: from.clone(),
+        offset: (0.0, 0.0),
+        displays,
+        surface,
+        phase: CarryPhase::Carrying,
+        dropped: None,
+        twin: None,
+        demo: true,
+        alone,
+    });
+    shared.gate.set_mode(Watch::Live);
+    crate::replicas::request(app);
+    Some(CarryStart { screen: info_of(&display), pointer: CursorPayload { x: 0.0, y: 0.0 }, from, keys })
+}
+
+/// The walkthrough's surface over another display, as the island crosses to it.
+pub fn stage_onto(app: &AppHandle, key: &str) -> Option<ScreenInfo> {
+    let shared = app.try_state::<crate::Shared>()?;
+    let win = window(app)?;
+    let display = {
+        let mut slot = shared.gate.carry.lock().unwrap();
+        let c = slot.as_mut().filter(|c| c.demo)?;
+        let next = c.displays.iter().position(|d| d.key == key)?;
+        c.surface = next;
+        c.displays[next].clone()
+    };
+    cover(&win, &shared.gate, &display);
+    Some(info_of(&display))
 }
 
 /// The window lets everything through: the poll's click-through on Windows,
@@ -1067,12 +1263,13 @@ struct CarryView {
     phase: CarryPhase,
     surface: usize,
     displays: Vec<Attached>,
+    demo: bool,
 }
 
 fn carry_view(gate: &PollGate) -> Option<CarryView> {
     let slot = gate.carry.lock().unwrap();
     let c = slot.as_ref()?;
-    Some(CarryView { phase: c.phase, surface: c.surface, displays: c.displays.clone() })
+    Some(CarryView { phase: c.phase, surface: c.surface, displays: c.displays.clone(), demo: c.demo })
 }
 
 /// The pointer crossed onto another display mid-carry: the surface goes with
@@ -1084,7 +1281,7 @@ fn carry_onto(app: &AppHandle, next: usize) {
         let mut slot = shared.gate.carry.lock().unwrap();
         let Some(c) = slot.as_mut() else { return };
         // Asked again by a tick that ran before the last move landed.
-        if c.phase != CarryPhase::Carrying || c.surface == next || next >= c.displays.len() {
+        if c.phase != CarryPhase::Carrying || c.demo || c.surface == next || next >= c.displays.len() {
             return;
         }
         c.surface = next;
@@ -1101,11 +1298,22 @@ fn carry_onto(app: &AppHandle, next: usize) {
 /// is not in the hand: the page's pointer-up and the poll's button can both
 /// arrive, and the second is told what the first came to.
 pub fn end_carry(app: &AppHandle, point: Option<(f64, f64)>) -> Option<Dropped> {
+    finish_carry(app, point, false)
+}
+
+/// Escape, with the island in the hand: it goes back to where it was picked up,
+/// and nothing is stored — the Mac's `goHome`.
+pub fn cancel_carry(app: &AppHandle) -> Option<Dropped> {
+    finish_carry(app, None, true)
+}
+
+fn finish_carry(app: &AppHandle, point: Option<(f64, f64)>, cancelled: bool) -> Option<Dropped> {
     let shared = app.try_state::<crate::Shared>()?;
     let landing = LANDINGS.fetch_add(1, Ordering::Relaxed);
     let carry = {
         let mut slot = shared.gate.carry.lock().unwrap();
-        let c = slot.as_mut()?;
+        // The walkthrough's island is nobody's to put down.
+        let c = slot.as_mut().filter(|c| !c.demo)?;
         if c.phase != CarryPhase::Carrying {
             return c.dropped.clone();
         }
@@ -1115,6 +1323,9 @@ pub fn end_carry(app: &AppHandle, point: Option<(f64, f64)>) -> Option<Dropped> 
     let win = window(app);
     if let Some(win) = &win {
         let_through(app, win, &shared.gate);
+    }
+    if cancelled {
+        return go_home(app, &carry, landing);
     }
     let surface = &carry.displays[carry.surface];
     let at = match (cursor_physical(), point) {
@@ -1134,6 +1345,20 @@ pub fn end_carry(app: &AppHandle, point: Option<(f64, f64)>) -> Option<Dropped> 
     // being carried on.
     let target_i = carry.displays.iter().position(|d| d.holds(at.0, at.1)).unwrap_or(carry.surface);
     let target = &carry.displays[target_i];
+    let keys = keys_of(&carry.displays);
+    // Split in two and let go where there already is one — the display it came
+    // from included: there is nothing to put down there, and it joins the half
+    // that stayed.
+    if carry.twin.is_some() {
+        let taken = {
+            let s = shared.settings.lock().unwrap();
+            displays::occupied(&keys, s.display_mode(), &s.display_set(), carry.from.as_deref())
+        };
+        if taken.contains(&target.key) {
+            return go_home(app, &carry, landing);
+        }
+    }
+    let copied = carry.twin.is_some();
     let (screen, work) = target.layout();
     let f = target.frame();
     let scale = target.scale();
@@ -1141,18 +1366,17 @@ pub fn end_carry(app: &AppHandle, point: Option<(f64, f64)>) -> Option<Dropped> 
     let centre = Point { x: pointer.x + carry.offset.0, y: pointer.y + carry.offset.1 };
     let position = stored_drop(pointer, centre, screen, work);
 
-    let keys: Vec<String> = carry.displays.iter().map(|d| d.key.clone()).collect();
     let updated = {
         let mut s = shared.settings.lock().unwrap();
         s.display_positions.insert(target.key.clone(), position.clone());
-        // Put down on a display outside the choice: the drop wins.
-        let (mode, selection) = displays::after_drop(
-            s.display_mode(),
-            &s.display_set(),
-            &keys,
-            carry.from.as_deref(),
-            &target.key,
-        );
+        let (was, chosen, from) = (s.display_mode(), s.display_set(), carry.from.as_deref());
+        // Put down on a display outside the choice: the drop wins. A duplicate
+        // adds its display to those that had one.
+        let (mode, selection) = if copied {
+            displays::duplicating(was, &chosen, &keys, from, &target.key)
+        } else {
+            displays::after_drop(was, &chosen, &keys, from, &target.key)
+        };
         s.display_mode = mode.name().to_string();
         s.display_selection = selection.into_iter().collect();
         s.mirror_screen();
@@ -1162,7 +1386,15 @@ pub fn end_carry(app: &AppHandle, point: Option<(f64, f64)>) -> Option<Dropped> 
         crate::log::line(format!("could not save the island's new place — {err}"));
     }
     *shared.gate.live.lock().unwrap() = Some(target.key.clone());
-    crate::log::line(format!("dropped on {} at {position}", target.key));
+    crate::log::line(format!(
+        "{} on {} at {position}",
+        if copied { "duplicated" } else { "dropped" },
+        target.key
+    ));
+    // The half that stayed is an ordinary resting copy from here on.
+    if let Some(c) = shared.gate.carry.lock().unwrap().as_mut() {
+        c.twin = None;
+    }
     let _ = app.emit("settings-changed", updated);
     // A spot of its own on that display, maybe another display, maybe another
     // choice of displays: the resting copies follow.
@@ -1170,7 +1402,50 @@ pub fn end_carry(app: &AppHandle, point: Option<(f64, f64)>) -> Option<Dropped> 
 
     // Let go on the display the surface covers, the page glides the island into
     // its spot there; over another, the window has to move first, so it lands.
-    let dropped = Dropped { position, screen: info_of(target), glide: target_i == carry.surface };
+    let dropped = Dropped {
+        position,
+        screen: info_of(target),
+        glide: target_i == carry.surface,
+        home: false,
+        copied,
+    };
+    landed(app, landing, dropped)
+}
+
+/// Back to where it was picked up: nothing is stored, the surface goes over that
+/// display again if it had left it, and the page flies the island to its spot
+/// there. Two halves join on the way, so the resting copy goes at once.
+fn go_home(app: &AppHandle, carry: &Carry, landing: u64) -> Option<Dropped> {
+    let shared = app.try_state::<crate::Shared>()?;
+    let home = carry
+        .from
+        .as_ref()
+        .and_then(|k| carry.displays.iter().position(|d| &d.key == k))
+        .unwrap_or(carry.surface);
+    let display = carry.displays[home].clone();
+    if let Some(c) = shared.gate.carry.lock().unwrap().as_mut() {
+        c.twin = None;
+        c.surface = home;
+    }
+    if home != carry.surface {
+        if let Some(win) = window(app) {
+            cover(&win, &shared.gate, &display);
+        }
+    }
+    if carry.twin.is_some() {
+        crate::replicas::request(app);
+    }
+    let position = shared.settings.lock().unwrap().position_on(&display.key);
+    crate::log::line(format!("back to {} at {position}", display.key));
+    let dropped =
+        Dropped { position, screen: info_of(&display), glide: true, home: true, copied: false };
+    landed(app, landing, dropped)
+}
+
+/// Tells the page what the drop came to, and gives the window back by itself if
+/// the page never asks for it.
+fn landed(app: &AppHandle, landing: u64, dropped: Dropped) -> Option<Dropped> {
+    let shared = app.try_state::<crate::Shared>()?;
     if let Some(c) = shared.gate.carry.lock().unwrap().as_mut() {
         c.dropped = Some(dropped.clone());
     }
@@ -1204,9 +1479,16 @@ pub fn end_carry(app: &AppHandle, point: Option<(f64, f64)>) -> Option<Dropped> 
 /// asked for with `set_collapsed`.
 pub fn settle_carry(app: &AppHandle, collapsed: bool) {
     let Some(shared) = app.try_state::<crate::Shared>() else { return };
-    shared.gate.carry.lock().unwrap().take();
+    let carry = shared.gate.carry.lock().unwrap().take();
+    // The walkthrough ends on the display its surface is over.
+    if let Some(c) = carry.as_ref().filter(|c| c.demo) {
+        *shared.gate.live.lock().unwrap() = c.displays.get(c.surface).map(|d| d.key.clone());
+    }
     shared.gate.collapsed.store(collapsed, Ordering::Relaxed);
     place_again(app);
+    if carry.is_some_and(|c| c.demo || c.twin.is_some()) {
+        crate::replicas::request(app);
+    }
 }
 
 /// The displays changed mid-carry. A taskbar sliding out, or one moved, only
@@ -1246,8 +1528,9 @@ fn carry_displays_changed(app: &AppHandle, now: Vec<Attached>) {
 /// window back where it was. Whether there was one.
 pub fn abandon_carry(app: &AppHandle) -> bool {
     let Some(shared) = app.try_state::<crate::Shared>() else { return false };
-    if shared.gate.carry.lock().unwrap().take().is_none() {
-        return false;
+    let Some(carry) = shared.gate.carry.lock().unwrap().take() else { return false };
+    if carry.demo || carry.twin.is_some() {
+        crate::replicas::request(app);
     }
     crate::log::line("carry abandoned".to_string());
     let _ = app.emit_to(WINDOW_LABEL, "carry-abandoned", ());
@@ -1313,8 +1596,12 @@ pub fn spawn_cursor_poll(app: AppHandle, gate: Arc<PollGate>) {
         let mut last = (f64::MIN, f64::MIN);
         // The cursor as the OS reported it, before any window arithmetic.
         let mut last_physical: Option<(f64, f64)> = None;
-        // Where the pointer was last said to be on a carry's surface.
+        // Where the pointer was last said to be on a carry's surface, whether
+        // Alt was last said to be held over it, and Escape as it was last read:
+        // one already down when the island lifts was meant for something else.
         let mut carried = (f64::MIN, f64::MIN);
+        let mut split: Option<bool> = None;
+        let mut escape = true;
         let mut ticks: u32 = 0;
         let mut was_fast = false;
         let mut period = SLOW;
@@ -1404,13 +1691,18 @@ pub fn spawn_cursor_poll(app: AppHandle, gate: Arc<PollGate>) {
                         platform::reassert_above(copy);
                     }
                     platform::reassert_above(&win);
+                    // The words and the map are beside the island, and over
+                    // its surface while it is the whole display.
+                    for aside in crate::aside::windows(&app) {
+                        platform::reassert_above(&aside);
+                    }
                     // Where the keyboard goes back to when the island lets go,
                     // if it has it or may take it now (web.rs).
                     crate::web::foreground_moved(&app, foreground);
                 }
                 platform::follow_virtual_desktop(&win);
-                for copy in &copies {
-                    platform::follow_virtual_desktop(copy);
+                for beside in copies.iter().chain(&crate::aside::windows(&app)) {
+                    platform::follow_virtual_desktop(beside);
                 }
             }
 
@@ -1450,9 +1742,42 @@ pub fn spawn_cursor_poll(app: AppHandle, gate: Arc<PollGate>) {
             // below: the window is the surface, and lets every click through
             // until the island has landed.
             if let Some(carry) = carry_view(&gate) {
+                // The walkthrough moves the island itself. All it needs from
+                // here is the mouse over the island and nowhere else, so it can
+                // be taken at any moment and everything around it still works.
+                if carry.demo {
+                    split = None;
+                    escape = true;
+                    let d = &carry.displays[carry.surface];
+                    let (f, scale) = (d.frame(), d.scale());
+                    let r = *gate.rect.lock().unwrap();
+                    if let Some(ignore) =
+                        gate.stage_click_through(r.near((cx - f.x) / scale, (cy - f.y) / scale))
+                    {
+                        let _ = win.set_ignore_cursor_events(ignore);
+                    }
+                    continue;
+                }
                 if carry.phase != CarryPhase::Carrying {
                     // Landing: the page glides it, then asks for the window back.
                     continue;
+                }
+                let pressed = escape_down();
+                if pressed && !escape {
+                    escape = true;
+                    let handle = app.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        let _ = cancel_carry(&handle);
+                    });
+                    continue;
+                }
+                escape = pressed;
+                // Said on a change alone, and ahead of the button: let go with
+                // Alt still down, the drop is a duplicate's.
+                let alt = alt_down();
+                if split != Some(alt) {
+                    split = Some(alt);
+                    let _ = win.emit("carry-split", alt);
                 }
                 if !left_button_down() {
                     // The page's pointer-up is the drop. This is for the one it
@@ -1479,6 +1804,8 @@ pub fn spawn_cursor_poll(app: AppHandle, gate: Arc<PollGate>) {
                 continue;
             }
             carried = (f64::MIN, f64::MIN);
+            split = None;
+            escape = true;
 
             // A pointer that has not moved has nothing new to say, and each of
             // the window's position, scale and size below is a question the
@@ -1507,14 +1834,9 @@ pub fn spawn_cursor_poll(app: AppHandle, gate: Arc<PollGate>) {
             last = (x, y);
 
             // Click-through: the window only takes the mouse over the island
-            // shape. A small entry margin means the flag is already off by the
-            // time a moving cursor reaches a button.
+            // shape.
             let r = *gate.rect.lock().unwrap();
-            let on_island = r.w > 0.0
-                && x >= r.x - HIT_MARGIN
-                && x <= r.x + r.w + HIT_MARGIN
-                && y >= r.y - HIT_MARGIN
-                && y <= r.y + r.h + HIT_MARGIN;
+            let on_island = r.near(x, y);
 
             // A file being dragged has to be able to find us. WS_EX_TRANSPARENT
             // — what click-through is on Windows — hides the window from
@@ -1588,7 +1910,10 @@ fn collapsed_region(asleep: bool, rest: (f64, f64)) -> (f64, f64, f64, f64) {
 /// Nothing while the island is in the hand: the carry decides what its surface
 /// lets through, and `settle_carry` comes back here once it has landed.
 pub fn refresh_click_through(app: &AppHandle, gate: &PollGate) {
-    if gate.carrying() {
+    // The walkthrough's surface takes the mouse over the island alone: the
+    // poll's to say on Windows, the region's here.
+    let stage = !platform::CURSOR_POLL && gate.on_stage();
+    if gate.carrying() && !stage {
         return;
     }
     let asleep = gate.asleep();
@@ -1598,7 +1923,7 @@ pub fn refresh_click_through(app: &AppHandle, gate: &PollGate) {
         return;
     }
     let Some(win) = window(app) else { return };
-    let region = if gate.collapsed.load(Ordering::Relaxed) {
+    let region = if gate.collapsed.load(Ordering::Relaxed) && !stage {
         let rest = *gate.rest_size.lock().unwrap();
         Some(collapsed_region(asleep, rest))
     } else {

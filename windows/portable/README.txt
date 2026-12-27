@@ -13,8 +13,10 @@ Quick start
 
 1. Unzip this folder somewhere you will keep it, for example
    C:\Users\<you>\Apps\Notchy
-   Do NOT run it from inside the .zip — Notchy.exe needs coucou-hook.exe
-   sitting next to it, and Windows hides that when previewing an archive.
+   Do NOT run it from inside the .zip — Notchy.exe needs the other .exe
+   files sitting next to it, and Windows hides them when previewing an
+   archive. coucou-hook.exe is for Claude Code; coucou-voice.exe and
+   coucou-voice-basic.exe write down voice messages.
 
 2. Double-click  Create shortcuts.cmd
 
@@ -77,8 +79,8 @@ offers the new version from the notification-area icon, one click to install.
 This portable build cannot do that. Replacing itself would mean running the
 installer, which would put a second copy in %LOCALAPPDATA% and leave this
 folder old -- so instead it tells you a new version is out and opens the
-download page. Unzip the new one over this folder, keeping Notchy.exe and
-coucou-hook.exe together.
+download page. Unzip the new one over this folder, keeping all the .exe
+files together.
 
 Turn the check off entirely under Settings... -> Updates.
 
@@ -86,12 +88,18 @@ Turn the check off entirely under Settings... -> Updates.
 Where things are
 ----------------
 
-  Log       %LOCALAPPDATA%\Notchy\coucou.log
-  Relay     %LOCALAPPDATA%\Notchy\bin\coucou-hook.exe   (copied on launch)
-  Settings  %APPDATA%\Notchy\
+  Log       %LOCALAPPDATA%\Coucou\coucou.log
+  Relay     %LOCALAPPDATA%\Coucou\bin\coucou-hook.exe   (copied on launch)
+  Speech    %LOCALAPPDATA%\Coucou\voice\                (see below)
+  Settings  %APPDATA%\Coucou\
   API keys  Windows Credential Manager (never on disk)
 
 No telemetry. Notchy only talks to services you configure yourself.
+
+The one exception is the speech model. Voice messages from Ato or Mattermost
+are written down on this computer, and what is said never leaves it, but the
+model that does it is 190 MB. Notchy downloads it once from huggingface.co,
+soon after Ato or Mattermost connects.
 
 
 Uninstalling
@@ -99,4 +107,5 @@ Uninstalling
 
 Run "Create shortcuts.cmd" and choose remove, quit Notchy from the
 notification-area icon, then delete this folder. To also remove the hooks,
-use Settings... -> Claude Code -> Uninstall hooks first.
+use Settings... -> Claude Code -> Uninstall hooks first. The speech model
+goes with %LOCALAPPDATA%\Coucou\voice\.

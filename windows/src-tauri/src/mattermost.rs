@@ -577,8 +577,17 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
         beside = text.unwrap_or_default();
         trimmed = beside.as_str();
     }
+    // A voice message, or any audio file, gets the player — the photo wins
+    // when a post carries both, as it does on the copy.
+    let audio: Option<proto::AtoAudio> = if photo.is_none() {
+        listed_files.and_then(|files| proto::mattermost_audio(files))
+    } else {
+        None
+    };
     let body: String = if let Some(photo) = &photo {
         photo_body(photo)
+    } else if audio.is_some() {
+        voice_body()
     } else if !trimmed.is_empty() {
         trimmed.to_string()
     } else if post
@@ -633,7 +642,8 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
 
     // A server that left the files out of the post: ask about them, and put
     // them — and the photo, when one is — on the card once they are known.
-    let unlisted: Vec<String> = if listed_files.is_none() {
+    // One that lists none for a post that has some counts the same.
+    let unlisted: Vec<String> = if listed_files.map_or(true, |files| files.is_empty()) {
         post.get("file_ids")
             .and_then(Value::as_array)
             .map(|ids| ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
@@ -657,7 +667,7 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
             body,
             timestamp_ms,
             link,
-            audio: None,
+            audio,
             photo,
             text: Some(trimmed.to_string()).filter(|text| !text.is_empty()),
             files: listed_files.map(|files| proto::mattermost_files(files)).unwrap_or_default(),
@@ -686,6 +696,35 @@ fn photo_body(photo: &proto::MessagePhoto) -> String {
     }
 }
 
+/// What the list, the pill and the ticker say for a voice message until it has
+/// been written out here (`voice_text`): Mattermost never transcribes.
+/// `VoiceTranscripts.voiceMessage` on the Mac.
+fn voice_body() -> String {
+    format!("\u{1F3A4} {}", crate::i18n::t(&crate::i18n::current(), "Voice message"))
+}
+
+/// When to ask what a post's files are, in seconds from the start: at once,
+/// and a few times more while the server says nothing. A dropped connection
+/// is usually back within half a minute, and until it answers a voice message
+/// has no player. The delays of `MattermostClient.lookUpFiles` on the Mac.
+const FILE_LOOKUPS: [u64; 4] = [0, 2, 8, 30];
+
+/// What a server says of these files — the ones it answered about.
+async fn file_infos(http: &reqwest::Client, base: &str, token: &str, file_ids: &[String]) -> Vec<Value> {
+    let mut infos: Vec<Value> = Vec::new();
+    for file_id in file_ids.iter().take(10).filter(|id| proto::is_mattermost_id(id)) {
+        let url = format!("{base}/api/v4/files/{file_id}/info");
+        let Ok(response) = http.get(&url).bearer_auth(token).send().await else { continue };
+        if response.status().as_u16() != 200 {
+            continue;
+        }
+        if let Ok(info) = response.json::<Value>().await {
+            infos.push(info);
+        }
+    }
+    infos
+}
+
 /// Asks a server that left a post's files out of it what they are, and puts
 /// them on the card — with the photo, when one is among them. `body` is what
 /// the card says meanwhile, kept when no photo turns up: an update replaces it.
@@ -701,27 +740,32 @@ fn look_up_files(
     tauri::async_runtime::spawn(async move {
         let Ok(http) = client() else { return };
         let mut infos: Vec<Value> = Vec::new();
-        for file_id in file_ids.iter().take(10).filter(|id| proto::is_mattermost_id(id)) {
-            let url = format!("{base}/api/v4/files/{file_id}/info");
-            let Ok(response) = http.get(&url).bearer_auth(&token).send().await else { continue };
-            if response.status().as_u16() != 200 {
-                continue;
-            }
-            if let Ok(info) = response.json::<Value>().await {
-                infos.push(info);
+        for delay in FILE_LOOKUPS {
+            tokio::time::sleep(Duration::from_secs(delay)).await;
+            infos = file_infos(&http, &base, &token, &file_ids).await;
+            if !infos.is_empty() {
+                break;
             }
         }
         let files = proto::mattermost_files(&infos);
         if files.is_empty() {
+            crate::log::line("mattermost: gave up asking what a post's files are");
             return;
         }
         let photo = proto::mattermost_photo(&infos, &caption);
+        // The photo wins over audio here too, as on the post that listed them.
+        let audio = if photo.is_none() { proto::mattermost_audio(&infos) } else { None };
+        let body = match (&photo, &audio) {
+            (Some(photo), _) => photo_body(photo),
+            (None, Some(_)) => voice_body(),
+            (None, None) => body,
+        };
         messages::emit_message_update(
             &app,
             messages::MessageUpdate {
                 id: post_id,
-                body: photo.as_ref().map(photo_body).unwrap_or(body),
-                audio: None,
+                body,
+                audio,
                 photo,
                 files: Some(files),
             },
@@ -859,6 +903,31 @@ async fn public_bytes(url: &str, limit: usize) -> Option<Vec<u8>> {
 /// `MattermostClient.fileData` on the Mac.
 pub async fn file_bytes(file_id: String) -> Result<Vec<u8>, String> {
     photo_bytes(file_id, true, false, None).await
+}
+
+/// The few voice messages played most recently, so a second press does not
+/// download one again.
+static CLIPS: LazyLock<Mutex<Vec<(String, Vec<u8>)>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+
+/// A voice message's audio, whole, for the card's player — the file itself,
+/// fetched with the session like any other file on a post. Kept for the six
+/// most recent. `MattermostClient.voiceNoteData` on the Mac.
+pub async fn voice_note_bytes(file_id: String) -> Result<Vec<u8>, String> {
+    if let Some(clip) = CLIPS.lock().ok().and_then(|clips| {
+        clips.iter().find(|(id, _)| *id == file_id).map(|(_, bytes)| bytes.clone())
+    }) {
+        return Ok(clip);
+    }
+    let failed = || crate::i18n::t(&crate::i18n::current(), "Couldn't load the audio");
+    if !proto::is_mattermost_id(&file_id) {
+        return Err(failed());
+    }
+    let bytes = file_bytes(file_id.clone()).await.map_err(|_| failed())?;
+    if let Ok(mut clips) = CLIPS.lock() {
+        clips.insert(0, (file_id, bytes.clone()));
+        clips.truncate(6);
+    }
+    Ok(bytes)
 }
 
 /// The original, in whatever the computer opens images with. Written to the

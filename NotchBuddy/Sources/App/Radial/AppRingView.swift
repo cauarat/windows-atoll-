@@ -262,7 +262,7 @@ struct AppRingSlotView: View {
     var body: some View {
         ZStack {
             if item.kind == .mascot, let pill = AppRingMascots.pillID(ofItem: item.id) {
-                AppRingMascotTile(pillID: pill, presence: presence, live: live)
+                AppRingMascotFigure(pillID: pill, presence: presence, live: live)
             } else if item.kind == .clipboard {
                 AppRingSymbolTile(symbol: RadialAction.clipboard.icon,
                                   tintHex: IslandEdgeAction.clipboard.colorHex)
@@ -311,14 +311,13 @@ struct AppRingSlotView: View {
     }
 }
 
-/// A pill's mascot on the ring: alive, on a tile of its own.
+/// A pill's mascot on the ring: alive, with nothing behind him.
 ///
-/// The tile is a Dock icon's size and shape and always dark, whatever the
-/// ring's look and the Mac's appearance — a white mascot on a light glass
-/// ring, or on the Outline look's pale band, was a mascot nobody could see.
-/// Behind him a soft pool of his pill's colour, so the body has something to
-/// stand out from even where it is nearly black itself.
-struct AppRingMascotTile: View {
+/// No tile and no colour of his own pill: he stands on the ring as he does on
+/// the island. What holds him against a ring of any look is his shadow, in
+/// two: a tight one that draws his edge — a white mascot on a light ring has
+/// no other — and a soft one under him, the app icons' own.
+struct AppRingMascotFigure: View {
     let pillID: String
     let presence: PillPresence
     let live: Bool
@@ -329,18 +328,7 @@ struct AppRingMascotTile: View {
 
     var body: some View {
         let side = AppRingCatalog.mascotTile
-        let corner = AppRingCatalog.mascotCorner
-        let tint = Color(hex: PillCatalog.definition(for: pillID)?.color ?? "#8E939C")
         ZStack {
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(Color(hex: "#101114"))
-                .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .strokeBorder(tint.opacity(presence == .offline ? 0.14 : 0.30), lineWidth: 1))
-                .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
-            Circle()
-                .fill(RadialGradient(colors: [tint.opacity(presence == .awake ? 0.32 : 0.14), tint.opacity(0)],
-                                     center: .center, startRadius: 0, endRadius: side * 0.46))
-                .frame(width: side - 4, height: side - 4)
             if live {
                 // Drawn at the size the Dock's magnification grows him to and
                 // shown smaller, so growing only ever gives pixels back: a
@@ -351,7 +339,8 @@ struct AppRingMascotTile: View {
                     .frame(width: canvas, height: canvas)
                     .scaleEffect(1 / over)
                     .frame(width: side, height: side)
-                    .shadow(color: .black.opacity(0.55), radius: 2.5, y: 1.5)
+                    .shadow(color: .black.opacity(0.45), radius: 1, y: 0.5)
+                    .shadow(color: .black.opacity(0.28), radius: 3, y: 2)
             }
             if presence == .offline {
                 // Disconnected, said twice: he is asleep and greyed, and this
@@ -364,16 +353,16 @@ struct AppRingMascotTile: View {
                         .foregroundColor(Color.white.opacity(0.88))
                 }
                 .frame(width: AppRingCatalog.mascotBadge, height: AppRingCatalog.mascotBadge)
-                .offset(x: side / 2 - 5, y: side / 2 - 5)
+                .offset(x: AppRingCatalog.mascotBadgeOffset, y: AppRingCatalog.mascotBadgeOffset)
             }
         }
         .frame(width: side, height: side)
     }
 }
 
-/// One of Notchy's own tools on the ring, the Clipboard: its symbol on the
-/// mascots' dark tile, so it stands with them as one of Notchy's, and in the
-/// colour the island's edge button gives it.
+/// One of Notchy's own tools on the ring, the Clipboard: its symbol on a dark
+/// tile the size and shape of an app icon's artwork, in the colour the
+/// island's edge button gives it.
 struct AppRingSymbolTile: View {
     let symbol: String
     let tintHex: String

@@ -51,7 +51,7 @@ export function copy(message: InboxMessage): void {
   let work: Promise<void>;
   let reason: string;
   if (kind === "voice" && message.audio) {
-    work = Bridge.copyMessageVoice(message.audio.storageFileId, message.audio.fileName);
+    work = Bridge.copyMessageVoice(message.source, message.audio.storageFileId, message.audio.fileName);
     reason = t("Couldn't copy the audio");
   } else if (kind === "photo" && message.photo && copyFiles(message).length === 1) {
     const photo = message.photo;

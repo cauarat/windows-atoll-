@@ -15,6 +15,9 @@ export type SoundName = (typeof SOUND_NAMES)[number];
 class SoundEngine {
   enabled = true;
   volume = 0.12;
+  /** The walkthrough is on, and it is told without a sound. The user's own
+   *  switch and volume are not touched. */
+  hushed = false;
 
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -85,7 +88,7 @@ class SoundEngine {
   }
 
   play(name: SoundName | string) {
-    if (!this.enabled) return;
+    if (!this.enabled || this.hushed) return;
     const ctx = this.ctx;
     const master = this.master;
     const buf = this.buffers.get(name);

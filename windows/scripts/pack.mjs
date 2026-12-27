@@ -44,6 +44,21 @@ if (!packages) {
   process.exit(1);
 }
 
+// A package without the voice engine still builds and still starts: the app
+// takes the empty files build.rs left for it and quietly stops writing down
+// voice messages. So it is refused here, before anybody downloads one.
+const exe = process.platform === "win32" ? ".exe" : "";
+for (const name of ["coucou-voice", "coucou-voice-basic"]) {
+  const engine = join(root, "target", "release", `${name}${exe}`);
+  if (existsSync(engine) && statSync(engine).size > 500_000) continue;
+  if (process.env.NOTCHY_VOICE === "skip") {
+    console.warn(`Packed without ${name}${exe}: voice messages will play and not be written down.`);
+    continue;
+  }
+  console.error(`${engine} is missing or empty — run \`node scripts/build-voice.mjs\` first.`);
+  process.exit(1);
+}
+
 /** The newest file in `dir` ending with `suffix`, in case an older build is still lying around. */
 function newest(dir, suffix) {
   let files = [];

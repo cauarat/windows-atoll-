@@ -48,6 +48,8 @@ areas_of() {
 
   case "$f" in
     windows/*|.github/workflows/linux-build.yml) a="$a tauri" ;;
+    # The voice engine's steps, shared by the Windows and the Linux jobs.
+    .github/actions/voice/*) a="$a tauri" ;;
     # include_str! in src-tauri: the bridge is compiled in, the fixtures are
     # what the Rust tests compare against.
     shared/*|tests/fixtures/*) a="$a tauri" ;;

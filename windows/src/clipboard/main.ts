@@ -8,6 +8,7 @@ import "./clipboard.css";
 import { Bridge, onEvent, type ClipEntry, type MemoryPhrase } from "../core/bridge";
 import { h, clear, svg } from "../views/dom";
 import { ICONS } from "../views/icons";
+import { badge, landing, moved, phraseMatches } from "../core/clipboardMemory";
 import { t } from "../core/i18n";
 
 const root = document.getElementById("clip-root")!;
@@ -22,9 +23,11 @@ let query = "";
 let composing = false;
 let editing: string | null = null;
 
-/** SF Symbols the shared icon set has no twin for: quote.opening, pencil. */
+/** SF Symbols the shared icon set has no twin for: quote.opening, pencil, line.3.horizontal, tag.fill. */
 const QUOTE = "M4 11c0-3.6 2-6 5.5-7l.8 1.8C8 6.7 7.1 8 7 10h3.5v8H4zm9.5 0c0-3.6 2-6 5.5-7l.8 1.8c-2.3.9-3.2 2.2-3.3 4.2H20v8h-6.5z";
 const PENCIL = "M16.5 3.5l4 4L8 20H4v-4z";
+const GRIP = "M4 5.5h16v2.4H4zM4 10.8h16v2.4H4zM4 16.1h16v2.4H4z";
+const TAG = "M3 4.5A1.5 1.5 0 0 1 4.5 3h7.2c.4 0 .8.2 1.1.4l7.8 7.8a1.5 1.5 0 0 1 0 2.1l-7.3 7.3a1.5 1.5 0 0 1-2.1 0L3.4 12.8a1.5 1.5 0 0 1-.4-1.1zm4.2 1a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z";
 /** The row that was just put back on the clipboard, so it can say so. */
 let justCopied: string | null = null;
 let justCopiedTimer: number | null = null;
@@ -121,6 +124,10 @@ root.append(
 // ── Rendering ────────────────────────────────────────────────────────────────
 
 function render() {
+  if (putBack) {
+    stale = true;
+    return;
+  }
   clear(memoryTab);
   memoryTab.append(svg(QUOTE, 12), h("span", { text: t("Memory") }));
 
@@ -142,6 +149,10 @@ function render() {
 }
 
 function renderList() {
+  if (putBack) {
+    stale = true;
+    return;
+  }
   if (tab === "memory") {
     renderMemory();
     return;
@@ -209,57 +220,81 @@ function copy(e: ClipEntry) {
 // ── The Memory ───────────────────────────────────────────────────────────────
 
 const draft = h("textarea", { class: "composer-field", rows: "4", id: "memory-draft" }) as HTMLTextAreaElement;
+/** A word or two to find the phrase by on the ring; its initials stand in when it is left empty. */
+const nickname = h("input", { class: "nickname-field", type: "text", placeholder: t("Nickname (optional)"),
+                              "aria-label": t("Nickname (optional)"), "aria-describedby": "nickname-hint",
+                              autocomplete: "off", spellcheck: "false" }) as HTMLInputElement;
+/** The pill the ring will show for what is typed now. */
+const nicknamePreview = h("span", { class: "nickname-pill", title: t("How it shows on the ring") });
 const saveBtn = h("button", { class: "composer-save", text: t("Save"), onclick: () => void saveDraft() }) as HTMLButtonElement;
 const composer = h("div", { class: "composer" },
   h("label", { class: "composer-label", for: "memory-draft", text: t("Write the phrase you want to keep") }),
   draft,
+  h("div", { class: "nickname" },
+    h("div", { class: "nickname-box" }, h("span", { class: "nickname-icon" }, svg(TAG, 12)), nickname, nicknamePreview),
+    h("div", { class: "nickname-hint", id: "nickname-hint",
+      text: t("Up to two words, shown on the ring. Empty, the ring shows the initials.") })),
   h("div", { class: "composer-buttons" },
     h("button", { class: "composer-cancel", text: t("Cancel"), onclick: () => closeComposer() }),
     saveBtn));
 // The whole card is the field, as on the Mac: a press on its label or its
-// margins puts the cursor at the end of the phrase; Cancel and Save keep theirs.
+// margins puts the cursor at the end of the phrase; the nickname, Cancel and
+// Save keep theirs.
 composer.addEventListener("mousedown", (e) => {
   const target = e.target as Element;
-  if (e.button !== 0 || target === draft || target.closest("button")) return;
+  if (e.button !== 0 || target === draft || target === nickname || target.closest("button")) return;
   e.preventDefault();
   draft.focus();
   draft.setSelectionRange(draft.value.length, draft.value.length);
 });
-draft.addEventListener("input", () => { saveBtn.disabled = draft.value.trim() === ""; });
+const showDraft = () => {
+  saveBtn.disabled = draft.value.trim() === "";
+  nicknamePreview.textContent = badge(draft.value, nickname.value);
+};
+draft.addEventListener("input", showDraft);
+nickname.addEventListener("input", showDraft);
+nickname.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); void saveDraft(); }
+  if (e.key === "Escape") { e.stopPropagation(); closeComposer(); }
+});
 draft.addEventListener("keydown", (e) => {
   // Ctrl+Enter saves, Escape puts the composer away rather than the window.
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void saveDraft(); }
   if (e.key === "Escape") { e.stopPropagation(); closeComposer(); }
 });
 
-const newPhrase = h("button", { class: "new-phrase", onclick: () => openComposer(null, "") },
+const newPhrase = h("button", { class: "new-phrase", onclick: () => openComposer(null, "", "") },
   h("span", { class: "new-phrase-icon" }, svg(ICONS.plus, 12)),
   h("span", { text: t("New phrase") }));
 
-function openComposer(id: string | null, text: string) {
+function openComposer(id: string | null, text: string, name: string) {
   composing = true;
   editing = id;
   draft.value = text;
-  saveBtn.disabled = text.trim() === "";
+  nickname.value = name;
+  showDraft();
   renderList();
   draft.focus();
 }
 
-function closeComposer() {
+function emptyComposer() {
   composing = false;
   editing = null;
   draft.value = "";
+  nickname.value = "";
+}
+
+function closeComposer() {
+  emptyComposer();
   renderList();
 }
 
 async function saveDraft() {
   const saved = editing
-    ? await Bridge.clipboardEditPhrase(editing, draft.value)
-    : await Bridge.clipboardAddPhrase(draft.value);
+    ? await Bridge.clipboardEditPhrase(editing, draft.value, nickname.value)
+    : await Bridge.clipboardAddPhrase(draft.value, nickname.value);
   if (!saved) return;
-  composing = false;
-  editing = null;
-  draft.value = "";
+  emptyComposer();
   await refresh();
 }
 
@@ -270,12 +305,15 @@ function phraseTitle(text: string): string {
 function renderMemory() {
   clear(list);
   list.append(composing ? composer : newPhrase);
-  const q = query.toLowerCase();
-  const shown = phrases.filter((p) => q === "" || p.text.toLowerCase().includes(q));
-  for (const p of shown) list.append(phraseRow(p));
+  const shown = phrases.filter((p) => query === "" || phraseMatches(p, query));
+  // A search shows some of the phrases: there is no order to change there.
+  const movable = query === "" && shown.length > 1;
+  const rows = h("div", { class: `phrases${movable ? " movable" : ""}` }, ...shown.map(phraseRow));
+  if (movable) shown.forEach((p, k) => makeMovable(rows, k, p.id));
+  list.append(rows);
   const note = query !== "" && shown.length === 0 ? t("Nothing matches.")
     : phrases.length === 0 ? (composing ? "" : t("Write down a phrase to keep it here, then copy it whenever you need it."))
-    : t("Click a phrase to copy it and paste it wherever you want. Phrases are kept on this computer.");
+    : t("Click a phrase to copy it and paste it wherever you want. Drag it to change the order, which the ring follows. Phrases are kept on this computer.");
   if (note) list.append(h("div", { class: "memory-note", text: note }));
 }
 
@@ -285,7 +323,7 @@ function phraseRow(p: MemoryPhrase): HTMLElement {
   const sub = copied ? t("Copied") : lines > 1 ? t("Phrase · %lld lines", lines) : t("Phrase");
   const acts = h("div", { class: "acts" },
     h("button", { class: "act", title: t("Edit"), "aria-label": t("Edit"),
-      onclick: (ev: Event) => { ev.stopPropagation(); openComposer(p.id, p.text); } },
+      onclick: (ev: Event) => { ev.stopPropagation(); openComposer(p.id, p.text, p.nickname ?? ""); } },
       svg(PENCIL, 13)),
     h("button", { class: "act copy", title: t("Copy"), "aria-label": t("Copy"),
       onclick: (ev: Event) => { ev.stopPropagation(); copyPhrase(p); } },
@@ -295,15 +333,87 @@ function phraseRow(p: MemoryPhrase): HTMLElement {
       svg(ICONS.trash, 13)),
   );
   const r = h("div", { class: `row${copied ? " copied" : ""}` },
-    h("span", { class: "row-icon phrase" }, svg(QUOTE, 12)),
+    // Pointed at, the grip that says it can be dragged.
+    h("span", { class: "row-icon phrase" },
+      h("span", { class: "phrase-quote" }, svg(QUOTE, 12)), h("span", { class: "phrase-grip" }, svg(GRIP, 13))),
     h("div", { class: "row-text" },
       h("div", { class: "row-title", text: phraseTitle(p.text) }),
-      h("div", { class: "row-sub", text: sub })),
+      h("div", { class: "row-sub" },
+        p.nickname && !copied ? h("span", { class: "row-nickname", text: p.nickname }) : null,
+        h("span", { text: sub }))),
     h("span", { class: "row-when", text: copied ? "" : ago(p.savedAt) }),
     acts,
   );
   r.addEventListener("click", () => copyPhrase(p));
   return r;
+}
+
+// ── Reordering ───────────────────────────────────────────────────────────────
+
+/** `.row`'s height, which a row steps aside by. */
+const ROW = 46;
+/** Pressed and moved further than this, a row is dragged; less, it is clicked. */
+const DRAG_FROM = 4;
+/** Puts the held row back. While one is, the list is not drawn again under the pointer. */
+let putBack: (() => void) | null = null;
+/** Something arrived meanwhile. */
+let stale = false;
+
+/** Row `from` follows the pointer; the rows it passes step aside, and where it is let go it stays. */
+function makeMovable(rows: HTMLElement, from: number, id: string) {
+  const row = rows.children[from] as HTMLElement;
+  row.addEventListener("pointerdown", (down) => {
+    if (down.button !== 0 || putBack || (down.target as Element).closest("button")) return;
+    const top = list.scrollTop;
+    const last = rows.children.length - 1;
+    let to = from;
+    let dragging = false;
+    // The pointer is this row's until it is let go, over the others and off
+    // the window.
+    row.setPointerCapture(down.pointerId);
+
+    const move = (e: PointerEvent) => {
+      const by = e.clientY - down.clientY + list.scrollTop - top;
+      if (!dragging) {
+        if (Math.abs(by) <= DRAG_FROM) return;
+        dragging = true;
+        rows.classList.add("reordering");
+        row.classList.add("lifted");
+      }
+      to = landing(from, by, ROW, last + 1);
+      // It goes a little past the ends, and no further: the list would
+      // scroll for it.
+      const shift = Math.min(Math.max(by, -from * ROW - 12), (last - from) * ROW + 12);
+      [...rows.children].forEach((other, k) => {
+        const aside = k === from ? shift : from < k && k <= to ? -ROW : to <= k && k < from ? ROW : 0;
+        (other as HTMLElement).style.transform = aside === 0 ? "" : `translateY(${aside}px)`;
+      });
+    };
+    const end = (keep: boolean) => {
+      row.removeEventListener("pointermove", move);
+      row.removeEventListener("pointerup", drop);
+      row.removeEventListener("lostpointercapture", cancel);
+      putBack = null;
+      const redraw = dragging || stale;
+      stale = false;
+      if (dragging) {
+        // The click that ends every press is not a choice after a drag.
+        row.addEventListener("click", (click) => click.stopImmediatePropagation(), { capture: true, once: true });
+        if (keep && to !== from) {
+          // Drawn where it was let go at once, then kept.
+          phrases = moved(phrases, from, to);
+          void Bridge.clipboardMovePhrase(id, to).then(refresh);
+        }
+      }
+      if (redraw) render();
+    };
+    const drop = () => end(true);
+    const cancel = () => end(false);
+    putBack = cancel;
+    row.addEventListener("pointermove", move);
+    row.addEventListener("pointerup", drop);
+    row.addEventListener("lostpointercapture", cancel);
+  });
 }
 
 function copyPhrase(p: MemoryPhrase) {
@@ -327,9 +437,12 @@ async function refresh() {
   render();
 }
 
-// Escape closes, the way a popover behaves.
+// Escape closes, the way a popover behaves; with a phrase held, it only puts
+// it back.
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !e.defaultPrevented) void Bridge.closeClipboardWindow();
+  if (e.key !== "Escape" || e.defaultPrevented) return;
+  if (putBack) putBack();
+  else void Bridge.closeClipboardWindow();
 });
 
 void onEvent("clipboard-changed", () => void refresh());

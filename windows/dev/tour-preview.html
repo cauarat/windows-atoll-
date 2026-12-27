@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Notchy — the walkthrough, on a made-up desk</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #111; }
+      #desk { position: fixed; inset: 0; background: linear-gradient(140deg, #27406b, #5b3a78); }
+      #desk[data-display="1"] { background: linear-gradient(140deg, #1f5450, #2a3f73); }
+      #desk .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: rgba(16, 20, 30, 0.78); }
+      #desk .win { position: absolute; left: 12%; top: 22%; width: 46%; height: 44%; border-radius: 9px;
+                   background: rgba(244, 246, 250, 0.93); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35); }
+      #desk .win::before { content: ""; position: absolute; inset: 0 0 auto; height: 30px; border-radius: 9px 9px 0 0; background: #dfe4ec; }
+      #desk .name { position: absolute; right: 14px; bottom: 11px; color: #cfd6e4; font: 12px "Segoe UI", system-ui; }
+    </style>
+  </head>
+  <body>
+    <div id="desk"><div class="win"></div><div class="bar"></div><div class="name"></div></div>
+    <div id="root"></div>
+    <script type="module" src="./tour-preview.ts"></script>
+  </body>
+</html>

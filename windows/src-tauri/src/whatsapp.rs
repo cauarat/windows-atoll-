@@ -2,7 +2,7 @@
 //
 // WhatsApp has no API for a personal account, so this is WhatsApp Web itself,
 // in a window of its own that stays hidden except while the QR code is being
-// scanned. `shared/whatsapp-bridge.js`, the same file the Mac injects, is what
+// scanned, or somebody has asked to see a conversation. `shared/whatsapp-bridge.js`, the same file the Mac injects, is what
 // turns the page into a message source: it takes the notifications the page
 // would draw, tells the page it is in a background tab so nothing is marked
 // read, and types replies in.
@@ -65,6 +65,13 @@ static PENDING: LazyLock<Mutex<HashMap<String, oneshot::Sender<Result<(), String
 /// chat when a reply goes out.
 static LAST_KEY: LazyLock<Mutex<HashMap<String, String>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+/// True while the window is up for the sign-in, which is when it hides itself
+/// once linked. Opened on a conversation, it stays until it is closed.
+static SIGNING_IN: AtomicBool = AtomicBool::new(false);
+/// The conversation the window was opened for, and the notification that opens
+/// it, until it is on screen: the page may still be loading, or asking for the
+/// QR code first.
+static WANTED: Mutex<Option<(String, Option<String>)>> = Mutex::new(None);
 
 // ── Window ───────────────────────────────────────────────────────────────────
 
@@ -150,9 +157,12 @@ fn build(app: &AppHandle) {
             let hidden = win.clone();
             win.on_window_event(move |event| {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                    // Hidden: the user closing the sign-in. Whether it is still
-                    // wanted is the supervisor's to say (`apply`).
+                    // Hidden: the user closing the sign-in, or a conversation.
+                    // Whether it is still wanted is the supervisor's to say
+                    // (`apply`).
                     api.prevent_close();
+                    SIGNING_IN.store(false, Ordering::SeqCst);
+                    *WANTED.lock().unwrap() = None;
                     let _ = hidden.hide();
                     set_shown(&hidden, false);
                 }
@@ -211,7 +221,7 @@ fn apply(app: &AppHandle, wanted: bool) {
         navigate(&win, WHATSAPP_URL);
         log::line("whatsapp: page started");
     } else {
-        // A sign-in window on screen is somebody linking; leave it alone.
+        // A window on screen is somebody linking, or reading; leave it alone.
         if window(app).is_some_and(|win| win.is_visible().unwrap_or(false)) {
             return;
         }
@@ -235,12 +245,48 @@ fn set_state(app: &AppHandle, state: &'static str, detail: Option<String>) {
 
 /// Shows the page for the QR code, starting it first if need be. The window
 /// hides itself once the phone has scanned.
+pub fn show_login(app: &AppHandle) {
+    *WANTED.lock().unwrap() = None;
+    SIGNING_IN.store(true, Ordering::SeqCst);
+    present(app);
+}
+
+/// Shows the page on one conversation: the one Notchy is linked with, which is
+/// where WhatsApp keeps it. Unlike the sign-in window it stays until it is
+/// closed. `key` is the notification the message came from.
+pub fn show_conversation(app: &AppHandle, chat: &str, key: Option<String>) {
+    let chat = chat.trim();
+    if chat.is_empty() {
+        return;
+    }
+    SIGNING_IN.store(false, Ordering::SeqCst);
+    *WANTED.lock().unwrap() = Some((chat.to_string(), key));
+    present(app);
+}
+
+/// Opens the conversation that is waiting, once, and only when the page has its
+/// chats on screen.
+fn open_wanted(win: &WebviewWindow) {
+    if *PAGE_STATE.lock().unwrap() != "connected" {
+        return;
+    }
+    let Some((chat, key)) = WANTED.lock().unwrap().take() else { return };
+    // Said again: a page that has loaded since the window came up has not
+    // heard it, and one nobody is looking at closes the chat it opened.
+    set_shown(win, true);
+    let request = json!({ "chat": chat, "key": key.unwrap_or_default() });
+    // The window is up with every chat in it, which is as near as it gets when
+    // the conversation cannot be found.
+    let _ = win.eval(format!("window.__notchy && window.__notchy.open({request})"));
+}
+
+/// Puts the page in front of everything, starting it first if need be.
 ///
 /// From a command, so on the main thread: the rest happens on a thread of its
 /// own, which may have to build the window first.
-pub fn show_login(app: &AppHandle) {
+fn present(app: &AppHandle) {
     let app = app.clone();
-    let started = std::thread::Builder::new().name("whatsapp-login".into()).spawn(move || {
+    let started = std::thread::Builder::new().name("whatsapp-window".into()).spawn(move || {
         let Some(win) = ensure(&app) else {
             log::line("whatsapp window missing");
             return;
@@ -249,13 +295,18 @@ pub fn show_login(app: &AppHandle) {
             navigate(&win, WHATSAPP_URL);
             set_state(&app, "connecting", None);
         }
-        let _ = win.center();
+        // Where it was put, if it is already up.
+        if !win.is_visible().unwrap_or(false) {
+            let _ = win.center();
+        }
         let _ = win.show();
+        let _ = win.unminimize();
         crate::web::bring_up(&win);
         set_shown(&win, true);
+        open_wanted(&win);
     });
     if let Err(err) = started {
-        log::line(format!("thread whatsapp-login failed to start — {err}"));
+        log::line(format!("thread whatsapp-window failed to start — {err}"));
     }
 }
 
@@ -265,7 +316,9 @@ pub fn show_login(app: &AppHandle) {
 pub fn sign_out(app: &AppHandle) {
     let _ = secrets::set(messages::WHATSAPP_LINKED_KEY, "");
     RUNNING.store(false, Ordering::SeqCst);
+    SIGNING_IN.store(false, Ordering::SeqCst);
     LAST_KEY.lock().unwrap().clear();
+    *WANTED.lock().unwrap() = None;
     set_state(app, "disconnected", None);
     log::line("whatsapp: signed out");
     let app = app.clone();
@@ -312,16 +365,20 @@ fn handle(app: &AppHandle, event: WhatsAppEvent) {
                 let _ = secrets::set(messages::WHATSAPP_LINKED_KEY, "1");
             }
             set_state(app, "connected", None);
-            // Linked: the sign-in window has done its job.
             if let Some(win) = window(app) {
-                if win.is_visible().unwrap_or(false) {
+                // Linked: the sign-in window has done its job.
+                if SIGNING_IN.load(Ordering::SeqCst) && win.is_visible().unwrap_or(false) {
                     let handle = win.clone();
                     tauri::async_runtime::spawn(async move {
                         tokio::time::sleep(Duration::from_millis(1200)).await;
-                        let _ = handle.hide();
-                        set_shown(&handle, false);
+                        // Unless it was turned to a conversation meanwhile.
+                        if SIGNING_IN.swap(false, Ordering::SeqCst) {
+                            let _ = handle.hide();
+                            set_shown(&handle, false);
+                        }
                     });
                 }
+                open_wanted(&win);
             }
         }
         WhatsAppEvent::State("qr") => set_state(

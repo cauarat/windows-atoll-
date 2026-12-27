@@ -155,41 +155,25 @@
 }
 [data-look="outline"] .ring-slot.target .ring-outline { display: block; }
 
-/* A pill's mascot: a dark tile the size and shape of an app icon's artwork,
-   always dark — a white mascot on a light ring was a mascot nobody could see. */
-.ring-tile {
+/* A pill's mascot, with nothing behind him: no tile, no colour of his own
+   pill. What holds him against a ring of any look is his own shadow
+   (AppRingMascotFigure). */
+.ring-figure {
   position: relative;
   width: var(--ring-tile);
   height: var(--ring-tile);
-  border-radius: var(--ring-tile-corner);
-  background: #101114;
-  border: 1px solid color-mix(in srgb, var(--pill) 30%, transparent);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
   display: grid;
   place-items: center;
 }
-.ring-tile[data-presence="offline"] { border-color: color-mix(in srgb, var(--pill) 14%, transparent); }
-.ring-tile > * { grid-area: 1 / 1; }
+.ring-figure > * { grid-area: 1 / 1; }
 
-/* The shading behind him: a soft pool of his pill's colour. */
-.ring-tile-glow {
-  --pool: 32%;
-  width: calc(var(--ring-tile) - 4px);
-  height: calc(var(--ring-tile) - 4px);
-  border-radius: 50%;
-  /* Out to 0.46 of the tile's side, which is a little past this disc. */
-  background: radial-gradient(circle calc(var(--ring-tile) * 0.46), color-mix(in srgb, var(--pill) var(--pool), transparent) 0%, transparent 100%);
-}
-.ring-tile:not([data-presence="awake"]) .ring-tile-glow { --pool: 14%; }
-
-/* The Clipboard on that tile: its symbol in its own colour (AppRingSymbolTile). */
-.ring-symbol-tile { color: var(--pill); }
-
-/* His shadow, cast after he is shrunk to the tile. */
+/* His shadow, cast after he is shrunk to his place: a tight one that draws his
+   edge — a white mascot on a light ring has no other — and a soft one under
+   him, the app icons' own. */
 .ring-mascot-shade {
   display: grid;
   place-items: center;
-  filter: drop-shadow(0 1.5px 2.5px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 0.5px 1px rgba(0, 0, 0, 0.45)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
 }
 .ring-mascot {
   display: grid;
@@ -202,10 +186,9 @@
 .ring-badge {
   display: none;
   position: absolute;
-  /* Its centre 5 px in from the tile's corner, both ways; these count from
-     inside the tile's 1 px border. */
-  right: calc(4px - var(--ring-badge) / 2);
-  bottom: calc(4px - var(--ring-badge) / 2);
+  /* On his body's own corner, not on the corner of the room he has. */
+  left: calc(50% + var(--ring-badge-offset) - var(--ring-badge) / 2);
+  top: calc(50% + var(--ring-badge-offset) - var(--ring-badge) / 2);
   width: var(--ring-badge);
   height: var(--ring-badge);
   border-radius: 50%;
@@ -214,7 +197,32 @@
   color: rgba(255, 255, 255, 0.88);
   place-items: center;
 }
-.ring-tile[data-presence="offline"] .ring-badge { display: grid; }
+.ring-figure[data-presence="offline"] .ring-badge { display: grid; }
+
+/* The Clipboard: its symbol in its own colour, on a dark tile the size and
+   shape of an app icon's artwork (AppRingSymbolTile). */
+.ring-tile {
+  position: relative;
+  width: var(--ring-tile);
+  height: var(--ring-tile);
+  border-radius: var(--ring-tile-corner);
+  background: #101114;
+  border: 1px solid color-mix(in srgb, var(--tint) 30%, transparent);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  color: var(--tint);
+  display: grid;
+  place-items: center;
+}
+.ring-tile > * { grid-area: 1 / 1; }
+
+/* The shading behind it: a soft pool of that colour. */
+.ring-tile-glow {
+  width: calc(var(--ring-tile) - 4px);
+  height: calc(var(--ring-tile) - 4px);
+  border-radius: 50%;
+  /* Out to 0.46 of the tile's side, which is a little past this disc. */
+  background: radial-gradient(circle calc(var(--ring-tile) * 0.46), color-mix(in srgb, var(--tint) 32%, transparent) 0%, transparent 100%);
+}
 
 /* A fan's button. */
 .ring-fan-item {
@@ -241,6 +249,34 @@
 }
 [data-theme="light"] .ring-disc { background: rgba(240, 240, 242, 0.92); border-color: rgba(0, 0, 0, 0.12); }
 .ring-fan-item.focused .ring-disc { border: 2px solid var(--ring-accent); }
+
+/* A phrase of the Clipboard: its nickname, or its initials, on a pill. */
+.ring-phrase {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  transition: border-color 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
+  display: grid;
+  /* One column, never wider than the pill: a long name ends in "…". */
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  /* The label stops 8 px from the pill's ends; one of them is the border's. */
+  padding: 0 7px;
+  background: rgba(58, 59, 64, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+[data-theme="light"] .ring-phrase { background: rgba(240, 240, 242, 0.92); border-color: rgba(0, 0, 0, 0.12); }
+.ring-fan-item.focused .ring-phrase { padding: 0 6px; border: 2px solid var(--ring-accent); }
+.ring-phrase span {
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
 
 .ring-glyph { display: grid; place-items: center; }
 

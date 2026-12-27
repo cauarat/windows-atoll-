@@ -30,6 +30,9 @@ export const HANDLE_DROP = 17;
 export const HANDLE_REACH = 24;
 export const HANDLE_STROKE = 4;
 export const HOVER_SCALE = 1.08;
+/** How much of a mini's big eyes a character keeps on the tab: at 34 px he is
+ *  no pill of the bar (`BotEngine.eyeTrim`). */
+export const EYE_TRIM = 0.78;
 export const PICKER_WIDTH = 220;
 export const PICKER_ROW = 28;
 export const PICKER_HEADER = 24;

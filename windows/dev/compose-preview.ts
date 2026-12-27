@@ -12,7 +12,7 @@ import { buildCompose } from "../src/views/compose";
 import { buildDirect } from "../src/views/direct";
 import type { ViewActions } from "../src/views/views";
 import { State } from "../src/core/state";
-import { botPosition, islandSize } from "../src/core/layout";
+import { botPosition, islandSize, writingOverflow } from "../src/core/layout";
 import type { ComposeRecipient, ComposeSource } from "../src/core/compose";
 import { Composer } from "../src/island/composer";
 
@@ -21,7 +21,7 @@ const actions: ViewActions = {
   setView: noop, collapse: noop, setFocus: noop, openTerminal: noop,
   openTarget: noop, openUrl: noop, decide: noop, toggleSound: noop,
   setVolume: noop, setAutoClose: noop, openSettingsWindow: noop,
-  setPinned: noop, noteDraft: noop, awaitPointer: noop, focusField: noop, closeScreen: noop, blip: noop,
+  setPinned: noop, noteDraft: noop, awaitPointer: noop, focusField: noop, closeScreen: noop, blip: noop, startTour: noop,
 };
 
 const person = (source: ComposeSource, id: string, name: string, detail: string,
@@ -57,6 +57,7 @@ function reset(source: ComposeSource) {
   Composer.sendProblem = null;
   State.messageStatus = { [source]: { state: "connected", detail: null } };
   State.replyAttachments = [];
+  State.replyEmojisOpen = false;
 }
 
 const STAGES: Stage[] = [
@@ -138,6 +139,10 @@ const DIRECT: DirectStage[] = [
   { label: "direct — a file staged", text: "Segue o contrato.", after() {
     State.replyAttachments = [{ id: "a1", path: "/tmp/contrato.pdf", name: "contrato.pdf", byteCount: 182_000, kind: "pdf" }] as never;
   } },
+  { label: "direct — all the emoji", text: "Olá Ana, tudo bem?", after() { State.replyEmojisOpen = true; } },
+  { label: "direct — Ato, just opened", text: "", set() {
+    Composer.recipient = { ...CONTACTS[0], externalUrl: "https://example.invalid/" };
+  } },
   { label: "direct — Ato, it did not go", text: "Oi Marina, tudo certo para amanhã?", set() {
     Composer.recipient = { ...CONTACTS[0], externalUrl: "https://example.invalid/" };
     Composer.sendProblem = "Could not reach the server";
@@ -170,7 +175,8 @@ for (const stage of DIRECT) {
 
   const place = () => {
     const { h } = islandSize("expanded", "direct", 0, "automatic", State.replyAttachments.length,
-                             State.replyNotice != null, false, Composer.draftOverflow);
+                             State.replyNotice != null, false,
+                             writingOverflow(Composer.draftOverflow, State.replyEmojisOpen));
     const bot = botPosition("expanded", "direct", h);
     box.style.height = `${h}px`;
     label.textContent = `${stage.label} — ${h}px, overflow ${Composer.draftOverflow}`;

@@ -213,6 +213,34 @@ enum InboxPhotoTests {
         check("an address with no host is none",
               "\(InboxPhoto.directImageURL(for: "https:///a.gif", base: server) == nil)", "true")
 
+        print("A Mattermost voice message gets the player")
+        // Before this a voice message on Mattermost reached the card as
+        // "📎 Sent a file", with nothing to play.
+        func audioOf(_ json: String) -> String {
+            InboxAudio.mattermost(files: files(json)).map { "\($0.storageFileID) \($0.fileName)" } ?? "none"
+        }
+        let id = "abcdefghijklmnopqrstuvwxyz"
+        check("an .mp3 recorded in the app is audio",
+              audioOf(#"[{"id":"\#(id)","name":"Voice Message.mp3","extension":"mp3","mime_type":"audio/mpeg","size":40000}]"#),
+              "\(id) Voice Message.mp3")
+        check("an .m4a sent as octet-stream is audio by its name",
+              audioOf(#"[{"id":"\#(id)","name":"nota.m4a","mime_type":"application/octet-stream"}]"#),
+              "\(id) nota.m4a")
+        check("a PDF is not audio",
+              audioOf(#"[{"id":"\#(id)","name":"contrato.pdf","extension":"pdf","mime_type":"application/pdf"}]"#),
+              "none")
+        check("a photo is never audio",
+              audioOf(#"[{"id":"\#(id)","name":"foto.jpg","extension":"jpg","mime_type":"image/jpeg"}]"#),
+              "none")
+        check("the audio after a PDF is found",
+              audioOf(#"[{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaa","name":"a.pdf","mime_type":"application/pdf"},{"id":"\#(id)","name":"b.ogg","mime_type":"audio/ogg"}]"#),
+              "\(id) b.ogg")
+        check("an id that cannot go in a path is not fetched",
+              audioOf(#"[{"id":"../etc","name":"x.mp3","mime_type":"audio/mpeg"}]"#), "none")
+        check("every file on the post is listed for the card",
+              "\(InboxFile.mattermost(files: files(#"[{"id":"\#(id)","name":"contrato.pdf","mime_type":"application/pdf","size":1200}]"#)).map { "\($0.name) \($0.byteCount)" })",
+              "[\"contrato.pdf 1200\"]")
+
         print("How large the card draws it")
 
         check("landscape stops at the height cap", size(photo(4032, 3024)), "400×300")

@@ -64,10 +64,11 @@ export const APP_RING = {
   notchyActionsMin: 1,
   notchyActionsMax: 9,
 
-  // Mascots: a dark tile the size and shape of a Dock icon's artwork.
+  // Mascots stand on nothing, in the room a Dock icon's artwork takes; the
+  // Clipboard's symbol has a dark tile that size, with this corner.
   mascotTile: 40,
   mascotCorner: 9,
-  mascotBody: 26,
+  mascotBody: 30,
   mascotBadge: 14,
 } as const;
 

@@ -39,7 +39,8 @@ if [ -z "${NODE_MAJOR:-}" ] || [ "$NODE_MAJOR" -lt 22 ]; then
     echo "  ! node 22+ not found — the TypeScript half of this suite did NOT run."
     exit 1
 fi
-TABLE="$TEST_DIR/swift-heights.tsv" node --no-warnings --experimental-strip-types tests/message-height-parity.ts
+"$TEST_DIR/island-owner-tests" --dump-writing > "$TEST_DIR/swift-writing.tsv"
+TABLE="$TEST_DIR/swift-heights.tsv" WRITING="$TEST_DIR/swift-writing.tsv" node --no-warnings --experimental-strip-types tests/message-height-parity.ts
 
 # Whose face the island wears: an Ato card has to wear Ato on Windows too.
 "$TEST_DIR/island-owner-tests" --dump-owner > "$TEST_DIR/swift-owners.tsv"

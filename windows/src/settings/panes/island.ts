@@ -67,6 +67,14 @@ function initialTab(): Tab {
 
 let tab: Tab = initialTab();
 
+// "More display options…", in the island's own menu, asks for a tab with the
+// window perhaps open already.
+window.addEventListener("storage", (e) => {
+  if (e.key !== TAB_KEY || !isTab(e.newValue) || e.newValue === tab) return;
+  tab = e.newValue;
+  if (document.querySelector(".ip-tabs")) rerenderPane();
+});
+
 // ── What each button on the border is ─────────────────────────────────────────
 
 /** Pills, in the catalogue's order, with Now Playing only where it can play. */

@@ -36,6 +36,10 @@ export const boot = {
   media: false,
   /** The last update state Rust reported; kept current by the "update-state" event. */
   update: null as UpdateState | null,
+  /** Whether this version has something to show: the button is there. */
+  news: false,
+  /** Whether Jarvis is on this computer: his pane is there. */
+  jarvis: false,
 };
 
 /**
@@ -193,10 +197,14 @@ export async function loadStore(): Promise<void> {
     boot.version = info.version;
     boot.accountName = info.accountName ?? null;
     boot.media = info.media;
+    boot.news = info.news.length > 0;
+    boot.jarvis = info.jarvis;
   } else if (!IS_TAURI) {
     boot.version = "0.1.22";
     boot.accountName = "Alex Morgan";
     boot.media = true;
+    boot.news = true;
+    boot.jarvis = true;
   }
   // Before the first pane is built, so nothing is drawn in English and then
   // corrected a frame later.

@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = KeychainStore.shared
         NSApp.setActivationPolicy(.accessory)
         setupMenuBarItem()
+        DragTour.recover()
         setupIsland()
         // After the island, which shows the ring's Accessibility card.
         AppRingCoordinator.shared.start()
@@ -51,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // undoing the greying that says it cannot do anything while off.
         menu.autoenablesItems = false
         openItem = menu.addItem(withTitle: "", action: #selector(openIsland), keyEquivalent: "")
+        newsItem = menu.addItem(withTitle: "", action: #selector(showWhatsNew), keyEquivalent: "")
         menu.addItem(.separator())
         settingsItem = menu.addItem(withTitle: "", action: #selector(openSettings), keyEquivalent: ",")
         #if !APPSTORE
@@ -80,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Master switch
 
     private var openItem: NSMenuItem?
+    private var newsItem: NSMenuItem?
     private var toggleItem: NSMenuItem?
     private var settingsItem: NSMenuItem?
     private var updatesItem: NSMenuItem?
@@ -106,12 +109,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshMenuBarState() {
         let on = AppState.shared.isEnabled
         openItem?.title = L("Open Notchy")
+        newsItem?.title = L("See what's new")
         settingsItem?.title = L("Settings…")
         updatesItem?.title = L("Check for Updates…")
         quitItem?.title = L("Quit")
         toggleItem?.title = on ? L("Turn Notchy off") : L("Turn Notchy on")
         settingsWindow?.title = L("Settings — Notchy")
         openItem?.isEnabled = on
+        newsItem?.isEnabled = on
+        newsItem?.isHidden = !WhatsNew.shared.has
         // With the island gone the menu bar icon is all that is left on screen;
         // dimming it is what answers "is it even running?" without a click.
         statusItem?.button?.alphaValue = on ? 1.0 : 0.4
@@ -156,6 +162,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         welcome.show(place: placeBelowIsland) { [weak self] in
             guard AppState.shared.isEnabled else { return }
             self?.islandController?.fsm.launch()
+        }
+    }
+
+    /// The card about what this version brought, again: from the menu bar and
+    /// from Settings.
+    @objc func showWhatsNew() {
+        guard WhatsNew.shared.has, AppState.shared.isEnabled,
+              let controller = islandController, controller.tour == nil else { return }
+        if AppState.shared.viewHoldsIslandOpen { controller.closeScreen() }
+        SoundEngine.shared.play("proud")
+        controller.notify(.news)
+    }
+
+    /// Its first button. The card folds first, so the walkthrough begins with
+    /// the island at rest, as it would be under a hand.
+    func startDragTour() {
+        WhatsNew.shared.settle()
+        guard let controller = islandController else { return }
+        controller.collapse()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            MainActor.assumeIsolated { _ = DragTour.start(on: controller) }
+        }
+    }
+
+    /// Once, on the first launch of a version that has it. Not while something is being
+    /// looked at on purpose, which one card more would cover.
+    private func offerWhatsNew() {
+        let env = ProcessInfo.processInfo.environment
+        let looking = env.keys.contains {
+            ["NOTCHY_SEED_", "NOTCHY_OPEN_", "NOTCHY_SIMULATE_", "NOTCHY_SETTINGS_"].contains(where: $0.hasPrefix)
+        }
+        guard !looking || env["NOTCHY_SEED_NEWS"] != nil, WhatsNew.shared.offer() || env["NOTCHY_SEED_NEWS"] != nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, AppState.shared.isEnabled else { return }
+                // Behind the greeting, which `notify` lets play to its end.
+                self.islandController?.notify(.news)
+            }
+        }
+        // `NOTCHY_SEED_NEWS=tour` goes straight on to the walkthrough, for
+        // looking at it on a machine with nobody to click.
+        guard env["NOTCHY_SEED_NEWS"] == "tour" else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+            MainActor.assumeIsolated { self?.startDragTour() }
         }
     }
 
@@ -307,7 +357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// opens there. A card being written in stays where it is — `collapse()`
     /// refuses it, and then so does this.
     func summonIsland(to screen: NSScreen) {
-        guard let controller = islandController, AppState.shared.isEnabled else { return }
+        guard let controller = islandController, AppState.shared.isEnabled, !controller.isTouring else { return }
         if AppState.shared.viewHoldsIslandOpen { controller.closeScreen() }
         if AppState.shared.mode == .expanded { controller.collapse() }
         guard AppState.shared.mode != .expanded else { return }
@@ -373,6 +423,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // no sounds behind the welcome, and no panel taking the keyboard
             // from the name field. Its end starts the island on the greeting.
             islandController?.setRunning(false)
+            // Everything is new to somebody new.
+            if preview == nil { WhatsNew.shared.settle() }
             welcome.show(from: preview ?? .welcome, persist: preview == nil,
                          place: placeBelowIsland) { [weak self] in
                 self?.startAfterWelcome()
@@ -382,6 +434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             islandController?.fsm.launch()
             islandIsRunning = true
             refreshIslands()
+            offerWhatsNew()
         } else {
             // Launched into a switched-off state: no island, no greeting. The
             // menu bar icon is the way back on.

@@ -15,6 +15,7 @@
 
 import "../style.css";
 import { Bridge, onEvent, onOwnEvent } from "../core/bridge";
+import { APP_RING } from "../core/appRing/catalog";
 import type { RingPatch, RingPills, RingSnapshot } from "../core/appRing/protocol";
 import { RING_WINDOWS } from "../core/appRing/windows";
 import { setLanguage } from "../core/i18n";
@@ -108,11 +109,13 @@ async function main() {
     void Bridge.ringClick(e.clientX, e.clientY, e.button === 2);
   });
   document.addEventListener("contextmenu", (e) => e.preventDefault());
-  // The wheel scrolls the column of an app's windows, a card at a time: a
-  // mouse's notch is a line, a touchpad's pixels are a fraction of a card.
+  // The wheel scrolls the column of an app's windows, a card at a time, or
+  // the Clipboard's phrases, one at a time: a mouse's notch is a line, a
+  // touchpad's pixels are a fraction of a card or of a pill.
   document.addEventListener("wheel", (e) => {
     e.preventDefault();
-    const rows = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? e.deltaY / RING_WINDOWS.cardHeight : e.deltaY;
+    const row = view.showsPhrases ? APP_RING.phrasePillHeight : RING_WINDOWS.cardHeight;
+    const rows = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? e.deltaY / row : e.deltaY;
     if (rows !== 0) void Bridge.ringWheel(rows);
   }, { passive: false });
 }

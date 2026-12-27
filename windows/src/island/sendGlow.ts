@@ -335,11 +335,11 @@ export class SendGlowLayer {
   }
 }
 
-function rgba([r, g, b]: RGB, a: number): string {
+export function rgba([r, g, b]: RGB, a: number): string {
   return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${Math.round(a * 1000) / 1000})`;
 }
 
-function washGradient(at: Place, arrow: Arrow, since: number, still: boolean, near: RGB, far: RGB): string {
+export function washGradient(at: Place, arrow: Arrow, since: number, still: boolean, near: RGB, far: RGB): string {
   // The arrow's place, drawn in with the card as it folds.
   const k = Math.min(1, at.w / EXPANDED_W);
   const x = at.pad + at.w - arrow.w * k;
@@ -361,7 +361,18 @@ function washGradient(at: Place, arrow: Arrow, since: number, still: boolean, ne
 // ── The row it was sent from ──────────────────────────────────────────────────
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const WHITE: RGB = [245, 246, 248];
+/** The paper plane, in px: its box, a little wider than the plane itself. */
+export const PLANE_SIZE = 18;
+/**
+ * The two ways the button that sends is drawn — `SendButtonLook` on the Mac: a
+ * small white disc with an arrow inside the field, and on a message card a
+ * paper plane beside the bar, blue. The disc is what the tick takes over from,
+ * and the last number how far the icon climbs for each point it flies on.
+ */
+const LOOKS: Record<"arrow" | "plane", { disc: RGB; icon: string; size: number; climb: number }> = {
+  arrow: { disc: [245, 246, 248], icon: ICONS.arrowRight, size: 11, climb: 0 },
+  plane: { disc: [27, 141, 248], icon: ICONS.plane, size: PLANE_SIZE, climb: 1 },
+};
 /** A tick, or a cross, in a 24-point box. */
 const TICK = "M7.6 12.4 L10.6 15.4 L16.4 9.2";
 const CROSS = ["M8.3 8.3 L15.7 15.7", "M15.7 8.3 L8.3 15.7"];
@@ -375,12 +386,15 @@ export class SendArrow {
     fill: "none", stroke: "#fff", "stroke-width": 2.4, "stroke-linecap": "round", "stroke-linejoin": "round",
     pathLength: 1,
   }));
-  private readonly arrow = svg(ICONS.arrowRight, 11);
+  private readonly look: (typeof LOOKS)["arrow"];
+  private readonly arrow: SVGSVGElement;
   private readonly el: HTMLElement;
   private key: string | null = null;
   private readonly loop = new Loop(() => this.paint());
 
-  constructor(button: HTMLElement) {
+  constructor(button: HTMLElement, look: keyof typeof LOOKS = "arrow") {
+    this.look = LOOKS[look];
+    this.arrow = svg(this.look.icon, this.look.size);
     this.mark.setAttribute("viewBox", "0 0 24 24");
     this.mark.append(this.dot, ...this.strokes, this.ring);
     this.el = h("span", { class: "send-mark", "aria-hidden": "true" }, this.mark, this.arrow);
@@ -408,9 +422,9 @@ export class SendArrow {
     const ok = disc(since) * lit;
     this.el.style.display = "";
     this.el.style.transform = `scale(${swell(since)})`;
-    this.dot.setAttribute("fill", rgba(mix(WHITE, palette(n.sent).disc, ok), 1));
+    this.dot.setAttribute("fill", rgba(mix(this.look.disc, palette(n.sent).disc, ok), 1));
     this.ring.setAttribute("stroke-width", String(1.5 * ok));
-    this.arrow.style.transform = `translateX(${FLIGHT * ok}px)`;
+    this.arrow.style.transform = `translate(${FLIGHT * ok}px, ${-FLIGHT * ok * this.look.climb}px)`;
     this.arrow.style.opacity = String(1 - ok);
     // One line drawn for the tick; for the cross, one after the other.
     const paths = n.sent ? [TICK] : CROSS;

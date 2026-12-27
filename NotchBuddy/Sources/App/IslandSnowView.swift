@@ -63,6 +63,9 @@ final class IslandSnowInput: ObservableObject {
 /// on it has no timer.
 @MainActor
 final class IslandSnowDriver: ObservableObject {
+    /// The one under the island itself, for its twin mid-carry.
+    static weak var onIsland: IslandSnowDriver?
+
     private(set) var snow = IslandSnow()
 
     var width: Double = 0
@@ -124,18 +127,29 @@ final class IslandSnowDriver: ObservableObject {
 struct IslandSnowLayer: View {
     @ObservedObject var state: AppState
     let width: CGFloat
-    let height: CGFloat
     /// How far left of the island's edge the layer starts: an ear, against
     /// the bottom bezel, where the floor runs out onto the ears.
     var reach: CGFloat = 0
     /// The island is a resting docked tab, whose snow is at its foot
     /// (`IslandSnowFootLayer`): this one steps aside until it opens.
     var foot = false
+    /// Drawn again on the carry's still windows (`IslandCarryTwin`): the same
+    /// snow, which the island's own layer goes on stepping.
+    let twin: Bool
 
     @ObservedObject private var input = IslandSnowInput.shared
-    @StateObject private var driver = IslandSnowDriver()
+    @StateObject private var driver: IslandSnowDriver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var inSeason = IslandSnowLayer.seasonOpen()
+
+    init(state: AppState, width: CGFloat, reach: CGFloat = 0, foot: Bool = false, twin: Bool = false) {
+        self.state = state
+        self.width = width
+        self.reach = reach
+        self.foot = foot
+        self.twin = twin
+        _driver = StateObject(wrappedValue: twin ? IslandSnowDriver.onIsland ?? IslandSnowDriver() : IslandSnowDriver())
+    }
 
     /// The snow keeps the season the Christmas wardrobe does. Always in a
     /// debug build, so it can be worked on in July.
@@ -147,7 +161,7 @@ struct IslandSnowLayer: View {
         #endif
     }
 
-    private var showing: Bool { state.islandSnow && inSeason && state.mode != .hidden && !foot }
+    private var showing: Bool { state.islandSnow && inSeason && state.mode != .hidden }
 
     var body: some View {
         Group {
@@ -155,12 +169,16 @@ struct IslandSnowLayer: View {
                 // Reduce Motion: the bank as it drifted, and nothing else. No
                 // growing, no ploughing, no flakes — and no ticker.
                 IslandSnowCanvas(width: width, snow: reduceMotion ? IslandSnow() : driver.snow)
-                    .opacity(input.counting ? 0 : 1)
+                    .opacity(input.counting || foot ? 0 : 1)
                     .animation(.easeInOut(duration: 0.25), value: input.counting)
+                    // Put down as a tab, it lies there until the tab's own
+                    // snow has gathered over it.
+                    .animation(.easeInOut(duration: 0.2)
+                        .delay(foot && !state.foldingCard ? 0.15 : 0), value: foot)
                     .transition(.opacity)
             }
         }
-        .frame(width: width, height: height, alignment: .bottomLeading)
+        .frame(width: width, height: IslandSnowCanvas.band, alignment: .bottomLeading)
         .animation(.easeInOut(duration: 0.2), value: showing)
         .onAppear { sync() }
         .onChange(of: state.mode) { _, _ in
@@ -171,17 +189,19 @@ struct IslandSnowLayer: View {
         .onChange(of: input.near) { _, _ in sync() }
         .onChange(of: reduceMotion) { _, _ in sync() }
         .onChange(of: width) { _, _ in sync() }
-        .onChange(of: reach) { _, _ in driver.reach = Double(reach) }
+        .onChange(of: reach) { _, _ in if !twin { driver.reach = Double(reach) } }
         .onChange(of: foot) { _, _ in sync() }
     }
 
     /// Tell the ticker what the island is doing, and start it or stop it.
     private func sync() {
+        guard !twin else { return }
+        IslandSnowDriver.onIsland = driver
         driver.width = Double(width)
         driver.reach = Double(reach)
         input.setFloor(foot ? IslandTabLayout.earRadius : 0)
         driver.expanded = state.mode == .expanded
-        if showing && !reduceMotion { driver.wake() } else { driver.stop() }
+        if showing && !foot && !reduceMotion { driver.wake() } else { driver.stop() }
     }
 }
 
@@ -245,6 +265,26 @@ struct IslandSnowfallLayer: View {
                 context.fill(dot, with: .color(.white.opacity(flake.alpha * visible)))
             }
         }
+    }
+}
+
+/// Lets the bank down onto the island's floor, `y` under its top.
+///
+/// An effect and not a frame or an `.offset`: picked up out of an open card,
+/// the island is still settling from one spring when it morphs on another, and
+/// those two then ran some frames behind the outline. The bank hung in the air
+/// with a black strip under it. This is worked out with the outline, on the
+/// same frame.
+struct IslandSnowFloor: GeometryEffect {
+    var y: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { y }
+        set { y = newValue }
+    }
+
+    nonisolated func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 0, y: y - size.height))
     }
 }
 
@@ -382,9 +422,11 @@ struct IslandSnowFootLayer: View {
                     }
                 }
                 // Folding, the card is still far wider than the foot when the
-                // mode changes: the foot waits for the outline to reach it.
+                // mode changes: the foot waits for the outline to reach it. Put
+                // down from a hand, it is a tab already.
                 .transition(.asymmetric(
-                    insertion: .opacity.animation(.easeOut(duration: 0.28).delay(0.2)),
+                    insertion: .opacity.animation(state.foldingCard
+                        ? .easeOut(duration: 0.28).delay(0.2) : .easeOut(duration: 0.2).delay(0.1)),
                     removal: .opacity.animation(.easeOut(duration: 0.12))))
             }
         }

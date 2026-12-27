@@ -30,6 +30,9 @@ final class IslandMitosis {
     /// The copy is over a display that cannot take it: it is drawn faded.
     private(set) var isStray = false
 
+    /// The walkthrough is up, with words of its own: no note about ⌥.
+    var quiet = false
+
     /// The carried island's own rectangle, AppKit screen coordinates.
     var hand: @MainActor () -> CGRect = { .zero }
     /// Both halves feel the neck snap: the live island's jolt.
@@ -77,7 +80,7 @@ final class IslandMitosis {
         let can = over.map(targets.contains) ?? false
         isStray = isSplit && !can && overlay.model.flight == nil
         let hint: IslandCarryOverlayModel.Hint?
-        if overlay.model.flight != nil {
+        if quiet || overlay.model.flight != nil {
             // Out of the way of the halves, which part right where it is.
             hint = nil
         } else if isSplit {
@@ -119,6 +122,13 @@ final class IslandMitosis {
         targets = []
         displays = []
         overlay.close()
+    }
+
+    /// There is a second island standing at `home` already, for the one about to
+    /// fly there to join: the walkthrough putting away the copy it made.
+    func meet(on home: NSScreen) {
+        isSplit = true
+        splitHome = home
     }
 
     // MARK: – The motions
@@ -165,6 +175,12 @@ final class IslandMitosis {
         isSplit = false
         isStray = false
         isGoingHome = true
+        // With one display a carry opens nothing to draw on (`lifted`), and the
+        // way back went by unseen: the island was here, and then it was there.
+        if displays.isEmpty {
+            displays = IslandDisplays.attached()
+            overlay.open(over: displays)
+        }
         overlay.model.update(open: [], hot: nil, hint: nil, hand: .zero)
         fly(.homeward, duration: IslandMitosisMotion.homewardDuration, home: screen,
             hand: { from }, joins: joins) { [weak self] in
@@ -213,18 +229,22 @@ final class IslandMitosis {
         let (frame, layout) = IslandReplicaController.resting(on: home)
         let resting = IslandReplicaModel(), carried = IslandReplicaModel()
         resting.update(layout)
-        // The bar as it is carried: out in the open, against nothing.
-        var bar = layout
-        bar.form = .bar
-        bar.square = nil
-        bar.hug = nil
-        bar.inNotch = false
-        bar.footprint = IslandWindowController.metrics(for: layout.geometry).rest
-        carried.update(bar)
+        // As it is carried, a bar or stood up as a tab: out in the open,
+        // against nothing.
+        let form = AppState.shared.islandPlacement.form
+        let metrics = IslandWindowController.metrics(for: layout.geometry)
+        var held = layout
+        held.form = form
+        held.square = nil
+        held.hug = nil
+        held.inNotch = false
+        held.footprint = form == .tab ? metrics.tab : metrics.rest
+        carried.update(held)
         landing = then
         overlay.model.flight = .init(
             kind: kind, start: Date(), duration: duration, hand: hand ?? self.hand, home: frame,
-            square: layout.square, joins: joins, carried: carried, resting: resting, isTab: layout.form == .tab)
+            square: layout.square, joins: joins, carried: carried, resting: resting, isTab: layout.form == .tab,
+            turns: form != layout.form)
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.generation == mine else { return }

@@ -1,0 +1,55 @@
+name: Voice engine
+description: >-
+  Builds the program that writes down voice messages on Windows and Linux
+  (windows/voice), puts it where the app is packed from, and has it write down
+  a recording with the models the app downloads.
+
+# For checks, never for a release: those build the engine from source inside
+# `npm run pack`, whatever is in a cache.
+#
+# Two caches. The built engine is a few MB and takes minutes of C++ to make, so
+# every branch keeps its own. The models are 190 MB and take seconds to fetch,
+# so only notchy keeps them (docs/CI.md, "Caches").
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the engine
+      id: engine
+      uses: actions/cache/restore@v6
+      with:
+        path: windows/voice/target/built
+        key: voice-engine-${{ runner.os }}-${{ hashFiles('windows/voice/Cargo.lock', 'windows/voice/Cargo.toml', 'windows/voice/models.json', 'windows/voice/src/**', 'windows/scripts/build-voice.mjs') }}
+
+    - name: Restore the models
+      id: models
+      uses: actions/cache/restore@v6
+      with:
+        path: windows/voice/target/models
+        key: voice-models-${{ hashFiles('windows/voice/models.json') }}
+        enableCrossOsArchive: true
+
+    - name: Build the engine
+      shell: bash
+      working-directory: windows
+      run: node scripts/build-voice.mjs --test
+
+    - name: Keep the engine
+      if: steps.engine.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: windows/voice/target/built
+        key: ${{ steps.engine.outputs.cache-primary-key }}
+
+    - name: Have it write down a recording
+      shell: bash
+      working-directory: windows
+      run: node scripts/check-voice.mjs
+
+    - name: Keep the models
+      if: steps.models.outputs.cache-hit != 'true' && github.ref == 'refs/heads/notchy'
+      uses: actions/cache/save@v6
+      with:
+        path: windows/voice/target/models
+        key: ${{ steps.models.outputs.cache-primary-key }}
+        enableCrossOsArchive: true

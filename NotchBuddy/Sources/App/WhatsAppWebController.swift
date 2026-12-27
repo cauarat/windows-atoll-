@@ -66,6 +66,10 @@ final class WhatsAppWebController: NSObject, ObservableObject {
     /// True while the sign-in window is on screen.
     @Published private(set) var isShowingLogin = false
 
+    /// The conversation the window was opened for, until it is on screen: the
+    /// page may still be loading, or asking for the QR code first.
+    private var wanted: (chat: String, key: String?)?
+
     private var webView: WKWebView?
     private var loginWindow: NSWindow?
     private var storeID: UUID?
@@ -110,10 +114,57 @@ final class WhatsAppWebController: NSObject, ObservableObject {
     /// if it is not running. The window closes by itself once the phone has
     /// scanned the code.
     func showLogin() {
+        wanted = nil
+        isShowingLogin = true
+        present(title: L("Connect WhatsApp"))
+    }
+
+    /// Opens a window on one conversation: the page Notchy is linked with,
+    /// which is where WhatsApp keeps it. Unlike the sign-in window it stays
+    /// until it is closed.
+    ///
+    /// Parameters as in ``sendMessage(chat:key:text:attachments:)``.
+    func showConversation(chat: String, key: String?) {
+        wanted = (chat, key)
+        isShowingLogin = false
+        present(title: "WhatsApp")
+        openWanted()
+    }
+
+    /// Once, and only when the page has its chats on screen.
+    private func openWanted() {
+        guard state == .connected, let webView, let chat = wanted else { return }
+        wanted = nil
+        // Said again: a page that has loaded since the window came up has not
+        // heard it, and one nobody is looking at closes the chat it opened.
+        setShown(true)
+        let request: [String: Any] = ["chat": chat.chat, "key": chat.key ?? ""]
+        Task {
+            do {
+                let answer = try await webView.callAsyncJavaScript(
+                    "return await window.__notchy.open(request);",
+                    arguments: ["request": request],
+                    in: nil,
+                    contentWorld: .page
+                ) as? [String: Any]
+                // The window is up with every chat in it, which is as near as
+                // it gets.
+                if (answer?["ok"] as? Bool) != true {
+                    log("open failed: \(answer?["reason"] as? String ?? "unknown")")
+                }
+            } catch {
+                log("open failed to run: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Puts the page in a window in front of everything.
+    private func present(title: String) {
         let view = webView ?? makeWebView()
         if state != .connected && state != .needsQR { state = .connecting }
 
         let window = loginWindow ?? makeLoginWindow()
+        window.title = title
         if view.superview !== window.contentView {
             view.removeFromSuperview()
             if let content = window.contentView {
@@ -123,9 +174,8 @@ final class WhatsAppWebController: NSObject, ObservableObject {
             }
         }
         setShown(true)
-        isShowingLogin = true
         NSApp.activate(ignoringOtherApps: true)
-        window.center()
+        if !window.isVisible { window.center() }
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -287,7 +337,6 @@ final class WhatsAppWebController: NSObject, ObservableObject {
                               styleMask: [.titled, .closable, .resizable, .miniaturizable],
                               backing: .buffered,
                               defer: false)
-        window.title = L("Connect WhatsApp")
         window.isReleasedWhenClosed = false
         window.delegate = self
         loginWindow = window
@@ -300,6 +349,7 @@ final class WhatsAppWebController: NSObject, ObservableObject {
         window.orderOut(nil)
         setShown(false)
         isShowingLogin = false
+        wanted = nil
     }
 
     /// Tells the bridge whether a person can see the page. Hidden is what keeps
@@ -354,10 +404,12 @@ final class WhatsAppWebController: NSObject, ObservableObject {
                 if isShowingLogin {
                     // Long enough to see it work; then out of the way.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                        guard let self, self.state == .connected else { return }
+                        // Unless it was turned to a conversation meanwhile.
+                        guard let self, self.state == .connected, self.isShowingLogin else { return }
                         self.loginWindow?.close()
                     }
                 }
+                openWanted()
             case .qr:
                 if state != .needsQR { log("needs QR") }
                 state = .needsQR
@@ -502,5 +554,6 @@ extension WhatsAppWebController: NSWindowDelegate {
         webView?.removeFromSuperview()
         setShown(false)
         isShowingLogin = false
+        wanted = nil
     }
 }

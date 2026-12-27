@@ -136,9 +136,14 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           Get-ChildItem release | Format-Table Name, Length
 
-      # The portable package: the two binaries side by side, which is exactly
-      # the layout ensure_hook_exe() in hooks.rs falls back to, so Claude Code
-      # hooks work with no installer. The shortcut script gives it a Desktop and
+      # What `npm run pack` just built from source, made to write down a voice
+      # message before anybody is given it.
+      - name: Check the voice engine
+        run: node scripts/check-voice.mjs
+
+      # The portable package: the binaries side by side, which is exactly the
+      # layout ensure_hook_exe() in hooks.rs falls back to, so Claude Code
+      # hooks work with no installer; voice_text.rs looks there too. The shortcut script gives it a Desktop and
       # Start Menu icon, because an app with no window and no taskbar button is
       # otherwise hard to launch a second time.
       - name: Pack the portable zip
@@ -151,6 +156,8 @@ jobs:
           # coucou.exe e o hook mantém o nome que o settings.json já cita.
           Copy-Item target/release/coucou.exe      $stage/Notchy.exe
           Copy-Item target/release/coucou-hook.exe $stage/
+          Copy-Item target/release/coucou-voice.exe       $stage/
+          Copy-Item target/release/coucou-voice-basic.exe $stage/
           Copy-Item portable/README.txt            $stage/
           Copy-Item 'portable/Create shortcuts.cmd' $stage/
           Copy-Item portable/setup-shortcuts.ps1   $stage/

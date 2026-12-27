@@ -1,0 +1,174 @@
+/* What the scenes of the walkthrough draw on the island's surface besides the
+   island (src/tour/): somewhere to paste, a conversation, the ring, and the
+   glass that keeps the real pointer out of all of it. */
+
+#tour-desk {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+#tour-ring {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#tour-ring.on { pointer-events: auto; }
+
+#tour-glass {
+  position: absolute;
+  inset: 0;
+  display: none;
+  background: transparent;
+  cursor: default;
+}
+
+#tour-glass.on { display: block; }
+
+.td-window {
+  width: min(620px, calc(100% - 48px));
+  max-height: 100%;
+  border-radius: 9px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 22px 60px rgba(0, 0, 0, 0.42);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  text-align: left;
+  animation: td-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+
+.td-window.out {
+  opacity: 0;
+  transition: opacity 0.22s ease-out;
+}
+
+@keyframes td-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.965); }
+}
+
+.td-bar {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding-left: 12px;
+  font-size: 12.5px;
+}
+
+.td-bar span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Minimise, maximise and close, as this system draws them. */
+.td-bar u {
+  position: relative;
+  width: 44px;
+  height: 100%;
+  opacity: 0.85;
+}
+
+.td-bar u::before,
+.td-bar u.x::after {
+  content: "";
+  position: absolute;
+  left: 17px;
+  top: 50%;
+  width: 10px;
+  height: 1px;
+  background: currentColor;
+}
+
+.td-bar u.max::before {
+  top: 11px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  background: none;
+}
+
+.td-bar u.x::before { transform: rotate(45deg); }
+.td-bar u.x::after { transform: rotate(-45deg); }
+
+.td-note {
+  background: rgba(32, 34, 40, 0.96);
+  color: #fff;
+}
+
+.td-page { padding: 14px 26px 30px; }
+
+.td-page i {
+  display: block;
+  height: 9px;
+  margin-bottom: 12px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.td-pasted {
+  margin: 18px 0 0;
+  font-size: 17px;
+  line-height: 1.45;
+  animation: td-paste 0.5s 0.22s ease-out both;
+}
+
+@keyframes td-paste {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+.td-talk {
+  background: #fff;
+  color: #23262d;
+}
+
+.td-talk .td-bar {
+  background: #1e325c;
+  color: #fff;
+}
+
+.td-lines {
+  display: grid;
+  gap: 16px;
+  padding: 20px 24px 26px;
+}
+
+.td-line {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  column-gap: 12px;
+}
+
+.td-line i {
+  grid-row: span 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #c98bd9;
+  color: #fff;
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.td-line.mine i { background: #6d8dff; }
+.td-line b { font-size: 13px; font-weight: 700; }
+
+.td-line p {
+  margin: 1px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .td-window,
+  .td-pasted { animation: none; }
+}

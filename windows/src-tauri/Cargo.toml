@@ -60,6 +60,9 @@ futures-util = "0.3"
 # digest the panel computes in the browser. RustCrypto's, the one implementation
 # worth trusting over a hand-rolled one for a single call.
 md5 = { package = "md-5", version = "0.10" }
+# The speech model's hash, checked before it is ever read (voice_text.rs).
+# Already in the lock, under Tauri itself.
+sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }

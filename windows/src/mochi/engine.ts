@@ -258,6 +258,12 @@ const FONT = `system-ui, "Segoe UI Variable Text", "Segoe UI", sans-serif`;
 
 export class BotEngine {
   isMini = false;
+  /**
+   * Takes a mini's eyes back down where he is not that small. The 1.9x they
+   * are drawn at is for the bar's 12 px, and on the docked tab, three times
+   * that, they were most of his face (`EYE_TRIM` in core/tab.ts).
+   */
+  eyeTrim = 1;
   /** Solid body colour for mini bots / integration pills (null = Mochi gradient). */
   bodyColor: RGB | null = null;
   /**
@@ -1786,7 +1792,7 @@ export class BotEngine {
       // Sunglasses at 1.9x would merge into one blob on a 12 px pill.
       // A socketed body's pupils have to fill their eyeballs; everything else
       // keeps the eyes its chosen kind comes with.
-      const eyeMult = (this.isMini ? (lens ? 1.3 : 1.9) : 1.0)
+      const eyeMult = (this.isMini ? (lens ? 1.3 : 1.9) : 1.0) * this.eyeTrim
         * (lens ? 1 : this.geo?.eyeScale ?? 1);
       const ew = R * EYE_W * this.es * eyeMult;
       const eh = R * EYE_H * this.es * eyeMult;
@@ -1795,7 +1801,7 @@ export class BotEngine {
         // The artwork is where the eye rests; carry it to where the eye is.
         // The blink squashes it about its own centre, as it does a dot.
         const wide = shape === "wide";
-        const grow = this.es * (this.isMini ? FESTIVE_MINI_EYE : 1);
+        const grow = this.es * (this.isMini ? FESTIVE_MINI_EYE : 1) * this.eyeTrim;
         x.save();
         x.translate(slot.x, slot.y);
         x.scale(
@@ -1991,8 +1997,9 @@ export class BotEngine {
     const cy = (a.y + b.y) / 2;
     // `es` thickens the lens but must not stretch the span, or a surprised
     // bot's visor detaches from its eyes.
-    const ew = R * EYE_W * (this.isMini ? 1.3 : 1.0);
-    const eh = R * EYE_H * this.es * (this.isMini ? 1.3 : 1.0);
+    const mini = (this.isMini ? 1.3 : 1.0) * this.eyeTrim;
+    const ew = R * EYE_W * mini;
+    const eh = R * EYE_H * this.es * mini;
 
     const local = new Path2D();
     if (style === "visor") {

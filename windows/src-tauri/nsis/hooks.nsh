@@ -4,6 +4,9 @@
 ; installer never recorded it and the default uninstaller leaves it behind. The
 ; inbox and the log live in the same place and are ours too.
 ;
+; So does the speech model, 190 MB of it. An update runs this same uninstaller
+; first, and there it stays: only leaving for good takes it.
+;
 ; Claude Code's own settings.json is deliberately NOT touched here: it belongs to
 ; the user, it may contain hooks from other tools, and rewriting somebody's
 ; config from an uninstaller with no diff and no consent is exactly what the rest
@@ -68,4 +71,7 @@
   RMDir /r "$LOCALAPPDATA\Coucou\bin"
   RMDir /r "$LOCALAPPDATA\Coucou\inbox"
   Delete "$LOCALAPPDATA\Coucou\coucou.log"
+  ${If} $UpdateMode <> 1
+    RMDir /r "$LOCALAPPDATA\Coucou\voice"
+  ${EndIf}
 !macroend

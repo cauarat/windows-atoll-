@@ -61,7 +61,7 @@ pub const FAN_CLEARANCE: f64 = 4.0;
 
 pub const MASCOT_TILE: f64 = 40.0;
 pub const MASCOT_CORNER: f64 = 9.0;
-pub const MASCOT_BODY: f64 = 26.0;
+pub const MASCOT_BODY: f64 = 30.0;
 pub const MASCOT_BADGE: f64 = 14.0;
 
 /// `AppRingCatalog.Defaults.doublePress`.

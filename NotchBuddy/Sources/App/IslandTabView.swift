@@ -55,7 +55,7 @@ struct IslandTabContent: View {
             // character chosen for the tab is another pill's, drawn the way the
             // bar's mini grid draws one, and Mochi fades out behind it.
             if state.tabCharacter != AppState.tabCharacterAutomatic {
-                MiniBotCanvasView(task: state.tabTask(for: state.tabCharacter))
+                MiniBotCanvasView(task: state.tabTask(for: state.tabCharacter), eyeTrim: IslandTabLayout.eyeTrim)
                     .frame(width: canvas, height: canvas)
             }
         case .cue:
@@ -68,7 +68,7 @@ struct IslandTabContent: View {
                 CompactHydrationCue(level: hydration.level)
             }
         case .character(let id):
-            MiniBotCanvasView(task: state.tabTask(for: id))
+            MiniBotCanvasView(task: state.tabTask(for: id), eyeTrim: IslandTabLayout.eyeTrim)
                 .frame(width: canvas, height: canvas)
         case .pinned(let action):
             pinnedView(action, hovering: hovering, canvas: canvas)
@@ -89,9 +89,10 @@ struct IslandTabContent: View {
     private func pinnedView(_ action: String, hovering: Bool, canvas: CGFloat) -> some View {
         #if !APPSTORE
         if action == IslandEdgeAction.jarvis.rawValue {
-            JarvisTabMascot(size: canvas)
+            JarvisTabMascot(size: canvas, eyeTrim: IslandTabLayout.eyeTrim)
                 .frame(width: canvas, height: canvas)
                 .scaleEffect(hovering ? IslandTabLayout.hoverScale : 1)
+                .overlay(alignment: .bottom) { JarvisDots().offset(y: -3) }
         } else {
             pinnedDisc(action, hovering: hovering)
         }

@@ -141,7 +141,8 @@ html, body {
 /* ── List ─────────────────────────────────────────────────────────────────── */
 
 .list {
-  flex: 1 1 auto;
+  /* From nothing, not from its content: a long list squeezed the search box. */
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -235,6 +236,35 @@ html, body {
   justify-content: center;
 }
 
+.phrase-quote { display: flex; }
+.phrase-grip { display: none; }
+.movable .row:hover .phrase-quote, .row.lifted .phrase-quote { display: none; }
+.movable .row:hover .phrase-grip, .row.lifted .phrase-grip { display: flex; }
+
+/* The nickname, before what kind of thing the row is. */
+.phrases .row-sub { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.row-nickname {
+  height: 15px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #c9cdd4;
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 600;
+}
+
+/* A dragged row follows the pointer over the ones that step aside. */
+.reordering .row:not(.lifted) { transition: transform 0.15s ease-out; }
+.row.lifted {
+  position: relative;
+  z-index: 1;
+  border-radius: 8px;
+  background: #2a2c31;
+  box-shadow: inset 0 0 0 1px rgba(10, 132, 255, 0.6), 0 3px 16px rgba(0, 0, 0, 0.45);
+  transition: none;
+}
+
 .row-when { white-space: nowrap; }
 
 .new-phrase {
@@ -289,6 +319,46 @@ html, body {
   color: var(--ink);
   white-space: pre-wrap;
 }
+
+.nickname { display: flex; flex-direction: column; gap: 4px; }
+
+.nickname-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.nickname-icon { color: #4da3ff; display: flex; flex: 0 0 auto; }
+
+.nickname-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font: 500 12px var(--font);
+  color: var(--ink);
+  user-select: text;
+}
+
+.nickname-pill {
+  flex: 0 0 auto;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #c9cdd4;
+  font-size: 11px;
+  line-height: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nickname-hint { font-size: 10px; line-height: 13px; color: var(--dim-2); }
 
 .composer-buttons { display: flex; justify-content: flex-end; gap: 8px; }
 

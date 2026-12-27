@@ -30,7 +30,7 @@ import {
 import { State, type AgentTask } from "../core/state";
 import { TIMER_COLOR, timerClock } from "../core/timer";
 import { BotEngine, hexToRGB } from "../mochi/engine";
-import { pruneJarvis, tickJarvis } from "../mochi/jarvisLive";
+import { pruneJarvis, showJarvisDots, tickJarvis } from "../mochi/jarvisLive";
 import { createMiniBot, pruneMiniBots, syncMiniBotStates, tickMiniBots } from "../mochi/minibots";
 import { ATO_PILL, AtoDriver, atoFestiveFrom, drawAtoInBotFrame, reactionFrom } from "../ato/view";
 import { buildCompactCue } from "../views/glass";
@@ -89,8 +89,15 @@ export class Replica {
   private running = false;
   private lastFrame = 0;
 
-  /** `onShown` tells Rust whether the window has anything to show. */
-  constructor(root: HTMLElement, private readonly onShown: (shown: boolean) => void) {
+  /**
+   * `onShown` tells Rust whether the window has anything to show. `guest`: drawn
+   * on the island's own page, by the half that parts from it (island/twin.ts) —
+   * the page keeps its own faces and moves every one of them itself.
+   */
+  constructor(
+    root: HTMLElement, private readonly onShown: (shown: boolean) => void,
+    private readonly guest = false,
+  ) {
     this.botCanvas = h("canvas", { id: "bot-canvas" });
     this.miniGrid = h("div", { id: "mini-grid" });
     this.compactTimer = h("div", { id: "compact-timer" });
@@ -128,6 +135,13 @@ export class Replica {
     this.retarget(false);
     this.paint(0);
     this.wake();
+  }
+
+  /** Nothing to draw until the next `boot`, and nothing running meanwhile. */
+  rest() {
+    this.layout = null;
+    this.mochi = false;
+    this.content = null;
   }
 
   /** The live island changed. A change of mode is animated, as the Mac's is. */
@@ -226,12 +240,14 @@ export class Replica {
   private syncFaces() {
     const resting = this.resting;
     if (!resting) return;
-    State.messageStatus = resting.atoConnection
-      ? { ato: { state: resting.atoConnection, detail: null } }
-      : {};
-    // Who is asleep, as the island worked it out: the mini mascots here ask
-    // `State.presenceOf` every tick, as the island's do.
-    State.pillPresence = resting.presence ?? {};
+    if (!this.guest) {
+      State.messageStatus = resting.atoConnection
+        ? { ato: { state: resting.atoConnection, detail: null } }
+        : {};
+      // Who is asleep, as the island worked it out: the mini mascots here ask
+      // `State.presenceOf` every tick, as the island's do.
+      State.pillPresence = resting.presence ?? {};
+    }
     const others = resting.others.slice(0, 4).map(asTask);
     // The resolution too: a copy moved onto a display of another scale.
     const key = `${others.map((t) => t.id).join("|")}@${window.devicePixelRatio || 1}`;
@@ -240,7 +256,7 @@ export class Replica {
       this.miniGrid.replaceChildren(...others.map((t) => createMiniBot(t, 13)));
       pruneMiniBots();
     }
-    syncMiniBotStates(others);
+    if (!this.guest) syncMiniBotStates(others);
   }
 
   private paint(dt: number) {
@@ -281,6 +297,7 @@ export class Replica {
     this.tabSlotsEl.style.top = `${y}px`;
     this.tabWater = resting.tabWater;
     this.syncTabSlots(tab ? resting.tabSlots : [], resting.tabWearer, resting.tabMascots);
+    showJarvisDots(resting.tabJarvis);
 
     // What the bar keeps on its right, where the island's compact bar keeps it
     // (`applyGeometry`): the cue's slot on a tab, 40 in from the end on a bar.
@@ -294,8 +311,10 @@ export class Replica {
     this.miniGrid.style.left = `${c.x - 14.5}px`;
     this.miniGrid.style.top = `${c.y - 14.5}px`;
     this.miniGrid.style.transform = rest.miniGridScale < 1 ? `scale(${rest.miniGridScale})` : "";
-    if (content === "grid" || tab) tickMiniBots(dt);
-    if (tab) tickJarvis(dt);
+    if (!this.guest) {
+      if (content === "grid" || tab) tickMiniBots(dt);
+      if (tab) tickJarvis(dt);
+    }
 
     const timer = content === "timer" ? resting.timer : null;
     this.compactTimer.style.opacity = timer ? "1" : "0";

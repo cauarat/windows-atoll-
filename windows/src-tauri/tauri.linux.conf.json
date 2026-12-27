@@ -8,7 +8,11 @@
     ],
     "resources": {
       "../target/release/coucou-hook.exe": null,
-      "../target/release/coucou-hook": "coucou-hook"
+      "../target/release/coucou-voice.exe": null,
+      "../target/release/coucou-voice-basic.exe": null,
+      "../target/release/coucou-hook": "coucou-hook",
+      "../target/release/coucou-voice": "coucou-voice",
+      "../target/release/coucou-voice-basic": "coucou-voice-basic"
     },
     "linux": {
       "appimage": {

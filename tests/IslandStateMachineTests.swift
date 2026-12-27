@@ -208,6 +208,60 @@ enum IslandStateMachineTests {
         advance(0.03)
         check("…which still folds on its own hold", hs.state, IslandStateMachine.State.petit)
 
+        // A voice message whose words are still being written. Its hold is the
+        // time to read them, so it does not run out before they are there: the
+        // card used to fold on "Transcribing…" on a machine that takes a few
+        // seconds over it, and the words arrived on a closed island.
+        var stillWriting = true
+        let w = makeFSM()
+        w.awaitsWords = { stillWriting }
+        w.openedExternally()
+        advance(3)
+        check("a card waiting for its words does not fold", w.state, IslandStateMachine.State.home)
+        checkTrue("…and is still on its own time", w.holdRunning)
+        stillWriting = false
+        checkTrue("the words start its time again", w.wordsCame())
+        advance(0.03)
+        check("…all of it", w.state, IslandStateMachine.State.home)
+        advance(0.03)
+        check("…and then it folds like any other", w.state, IslandStateMachine.State.petit)
+        checkTrue("words for a closed island open nothing", !w.wordsCame())
+        check("…and it stays closed", w.state, IslandStateMachine.State.petit)
+
+        // Words that beat the hold: read for the whole of it, not for what was
+        // left of the one that was running.
+        let we = makeFSM()
+        we.openedExternally()
+        advance(0.04)
+        checkTrue("words that come early start it again too", we.wordsCame())
+        advance(0.03)
+        check("…so they are not cut short", we.state, IslandStateMachine.State.home)
+        advance(0.03)
+        check("…and fold on time", we.state, IslandStateMachine.State.petit)
+
+        // Words that never come do not keep the island open for good.
+        let wn = makeFSM()
+        wn.awaitsWords = { true }
+        wn.openedExternally()
+        advance(wn.wordsPatience - 1)
+        check("patience holds the card", wn.state, IslandStateMachine.State.home)
+        advance(2)
+        check("…and runs out", wn.state, IslandStateMachine.State.petit)
+
+        // Waiting is the timer's business only: closing it by hand still does.
+        let wc = makeFSM()
+        wc.awaitsWords = { true }
+        wc.openedExternally()
+        wc.collapse()
+        check("a card waiting for its words can still be closed", wc.state, IslandStateMachine.State.petit)
+
+        // Opened by hand, it was never counting down, and words start nothing.
+        let wh = makeFSM()
+        wh.requested()
+        checkTrue("a card opened by hand is not put on a timer", !wh.wordsCame())
+        advance(1)
+        check("…and stays", wh.state, IslandStateMachine.State.home)
+
         // A half-written reply is the one thing a timer may not take away.
         let i = makeFSM()
         var replying = true

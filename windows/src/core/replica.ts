@@ -15,6 +15,7 @@ import { anchorFor, form as formOf, squareEdge, type Bezel, type Edge, type Form
 import { drawModeFor } from "./fold";
 import type { Glow } from "./sendGlow";
 import { islandSize, type BotEmoteName, type BotStateName, type IslandMode, DEFAULT_TAB_SLOTS } from "./layout";
+import type { JarvisColor } from "./jarvisBoard";
 import type { TimerKind } from "./timer";
 import type { ConnectionState } from "./bridge";
 import type { PillPresence } from "./pillPresence";
@@ -105,6 +106,8 @@ export interface RestingState {
   tabMascots: string[];
   /** Today's hydration level 0…1, which the water button's glass shows. */
   tabWater: number;
+  /** The colours of Jarvis's panel with something waiting: his dots. */
+  tabJarvis: JarvisColor[];
   /** A message just sent, or not sent, from the live island: the copies light up with it. */
   glow: Glow | null;
 }
@@ -124,6 +127,7 @@ export const QUIET: RestingState = {
   tabWearer: null,
   tabMascots: [],
   tabWater: 0,
+  tabJarvis: [],
   glow: null,
   mode: "compact",
   botState: "idle",

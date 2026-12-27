@@ -9,6 +9,7 @@ import type { Settings } from "./state";
 import type { RingPills } from "./appRing/protocol";
 import type { AppRingPin } from "./appRing/catalog";
 import type { ComposeRecipient } from "./compose";
+import { Guard } from "./tourGuard";
 
 /** An app as the ring knows it: by its program's path, with where to open it from and its name. */
 export type RingApp = AppRingPin;
@@ -25,6 +26,7 @@ export interface RingTriggers {
   refused: string | null;
 }
 import type { AgendaSnapshot } from "./agendaRules";
+import type { Heard } from "./voiceQueue";
 import type { ReplicaLayout, RestingState } from "./replica";
 
 export const IS_TAURI =
@@ -47,9 +49,11 @@ function replyArgs(
 }
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T | null> {
-  if (!IS_TAURI) return null;
   try {
-    return await invoke<T>(cmd, args);
+    const madeUp = Guard.answer<T>(cmd, args);
+    if (madeUp) return await madeUp;
+    if (!IS_TAURI) return null;
+    return await Guard.kept(cmd, invoke<T>(cmd, args));
   } catch (err) {
     console.error(`[coucou] ${cmd} failed`, err);
     return null;
@@ -111,12 +115,34 @@ export interface ReplicaBoot {
   /** The island as the island's page last described it; null before it has. */
   resting: RestingState | null;
   settings: Settings;
+  /** Whether Jarvis is on this computer at all (jarvis.rs). */
+  jarvis: boolean;
+}
+
+/** What the little window beside the island can be (src/aside/view.ts). */
+export type AsideKind = "tour" | "map" | "menu";
+/** Where it goes, in the logical px of the display named `key`, from its top-left. */
+export interface AsideSpot {
+  key: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+export interface AsideShown {
+  kind: AsideKind;
+  state: unknown;
+  /** On its way out: it fades, and the window goes after it. */
+  on: boolean;
 }
 
 /** The island has lifted: the display its surface covers, and the pointer on it. */
 export interface CarryStart {
   screen: ScreenInfo;
   pointer: { x: number; y: number };
+  /** The display it was picked up on, and every display's key, the main one first. */
+  from: string | null;
+  keys: string[];
 }
 
 /**
@@ -127,6 +153,10 @@ export interface Dropped {
   position: string;
   screen: ScreenInfo;
   glide: boolean;
+  /** Not put down: on its way back to where it was picked up. Nothing was stored. */
+  home: boolean;
+  /** A duplicate was put down, and the other half stayed where it was. */
+  copied: boolean;
 }
 
 export interface BootInfo {
@@ -155,12 +185,18 @@ export interface BootInfo {
    * greeting until "onboarding-finished".
    */
   welcome: string | null;
+  /** What this version brought that can be shown (core/whatsNew.ts). */
+  news: string[];
+  /** Whether Jarvis is on this computer at all (jarvis.rs). */
+  jarvis: boolean;
 }
 
 /** A phrase kept in the Memory tab. Mirrors `clipboard::MemoryPhrase`. */
 export interface MemoryPhrase {
   id: string;
   text: string;
+  /** What the ring shows for it. Missing: none was given, and the ring shows its initials. */
+  nickname?: string | null;
   /** Unix milliseconds. */
   savedAt: number;
 }
@@ -241,8 +277,12 @@ export const Bridge = {
   clipboardRemove: (id: string) => call<void>("clipboard_remove", { id }),
   clipboardClear: () => call<void>("clipboard_clear"),
   clipboardMemory: () => call<MemoryPhrase[]>("clipboard_memory"),
-  clipboardAddPhrase: (text: string) => call<boolean>("clipboard_add_phrase", { text }),
-  clipboardEditPhrase: (id: string, text: string) => call<boolean>("clipboard_edit_phrase", { id, text }),
+  clipboardAddPhrase: (text: string, nickname: string) =>
+    call<boolean>("clipboard_add_phrase", { text, nickname }),
+  clipboardEditPhrase: (id: string, text: string, nickname: string) =>
+    call<boolean>("clipboard_edit_phrase", { id, text, nickname }),
+  /** `to` is its place in the list without it. The ring's fan follows. */
+  clipboardMovePhrase: (id: string, to: number) => call<boolean>("clipboard_move_phrase", { id, to }),
   clipboardRemovePhrase: (id: string) => call<void>("clipboard_remove_phrase", { id }),
   clipboardCopyPhrase: (id: string) => call<boolean>("clipboard_copy_phrase", { id }),
 
@@ -282,6 +322,39 @@ export const Bridge = {
 
   /** A carry that cannot finish: the island goes back where it was. */
   abandonIslandDrag: () => call<void>("abandon_island_drag"),
+
+  /**
+   * Escape with the island in the hand: back to where it was picked up, with
+   * nothing stored. Windows reads the key itself; this is for a page that has
+   * the keyboard. The answer comes as "island-dropped" too, like a drop's.
+   */
+  cancelIslandDrag: () => call<Dropped | null>("cancel_island_drag"),
+
+  /**
+   * Alt split the island in the hand in two, or joined it again: the half that
+   * stays is a resting copy on the display it came from, at `position` — or
+   * wherever that display keeps the island, given null.
+   */
+  splitIslandDrag: (split: boolean, position: string | null) =>
+    call<void>("split_island_drag", { split, position }),
+
+  // The walkthrough (island/dragTour.ts): the window is a surface over the
+  // display, as a carry's is, for as long as the page moves the island on it by
+  // itself. Nothing it does there is stored. `settleIslandDrag` ends it.
+  /** Null while the island cannot be shown moving. `alone`: its copies on other displays are put away for it. */
+  stageIsland: (alone: boolean) => call<CarryStart | null>("stage_island", { alone }),
+  /** The same surface over another display. */
+  stageIslandOn: (key: string) => call<ScreenInfo | null>("stage_island_on", { key }),
+
+  // The little window beside the island (src/aside/): the walkthrough's words,
+  // the map of the displays after a drop, the menu of a right click.
+  asideShow: (kind: AsideKind, spot: AsideSpot, state: unknown) =>
+    call<void>("aside_show", { kind, spot, state }),
+  asideHide: (kind: AsideKind) => call<void>("aside_hide", { kind }),
+  /** What the window itself asks: what to draw, and to say what was pressed. */
+  asideBoot: () => call<AsideShown | null>("aside_boot"),
+  asideDrawn: () => call<void>("aside_drawn"),
+  asidePress: (kind: AsideKind, name: string) => call<void>("aside_press", { kind, name }),
 
   /** The displays attached right now, the main one first. */
   displays: () => call<AttachedDisplay[]>("displays"),
@@ -352,6 +425,8 @@ export const Bridge = {
   replicaShown: (shown: boolean) => call<void>("replica_shown", { shown }),
   /** A copy was clicked: Rust asks the island to come over ("summon"). */
   claimDisplay: () => call<void>("claim_display"),
+  /** And with the right button, at a point of its display's logical px: the menu of the displays. */
+  replicaMenu: (x: number, y: number) => call<void>("replica_menu", { x, y }),
   /** The island's page: how the copies should draw it, whenever that changes. */
   restingState: (resting: RestingState) => call<void>("resting_state", { resting }),
   /**
@@ -383,6 +458,13 @@ export const Bridge = {
    *  store, which the front end cannot read. */
   openMessageService: (source: MessageSource) =>
     call<void>("open_message_service", { source }),
+  /** Open the conversation a message belongs to, in the service it came from:
+   *  its page or its app at that post, and for WhatsApp, which gives a chat no
+   *  address, the page Notchy is linked with. */
+  openConversation: (message: { id: string; source: MessageSource; link: string | null; conversationId: string | null }) =>
+    call<void>("open_conversation", {
+      source: message.source, link: message.link, conversationId: message.conversationId, messageId: message.id,
+    }),
 
   quit: () => call<void>("quit_app"),
 
@@ -486,6 +568,22 @@ export const Bridge = {
   atoVoiceNote: (storageFileId: string) =>
     callOrThrow<ArrayBuffer>("ato_voice_note", { storageFileId }),
   /**
+   * A received Mattermost voice message's audio, as raw bytes — the file
+   * itself, which Rust fetches with the session. `MattermostClient.voiceNoteData`.
+   */
+  mattermostVoiceNote: (fileId: string) =>
+    callOrThrow<ArrayBuffer>("mattermost_voice_note", { fileId }),
+  /**
+   * What is said in a voice message, written down on this machine: 16-bit
+   * sound, one channel, 16 kHz, in and the words out. The sound goes as the
+   * request's body, since minutes of it as a list of numbers would take
+   * longer to pass on than to listen to.
+   */
+  writeDownVoice: async (sound: Uint8Array, language: string): Promise<Heard> => {
+    if (!IS_TAURI) return { kind: "unavailable" };
+    return invoke<Heard>("write_down_voice", sound, { headers: { "x-language": language } });
+  },
+  /**
    * When you last read each of these conversations in the console — asked
    * every so often while something from Ato is waiting, because nothing on
    * the hub says. Empty when Ato is not signed in or did not answer.
@@ -507,9 +605,9 @@ export const Bridge = {
   /** Copy on a message card: a Mattermost photo's original, as the image. */
   copyMessagePhoto: (fileId: string, name: string, mimeType: string, remoteUrl: string | null = null) =>
     callOrThrow<void>("copy_message_photo", { fileId, name, mimeType, remoteUrl }),
-  /** Copy on a message card: an Ato voice message, as the audio file. */
-  copyMessageVoice: (storageFileId: string, fileName: string) =>
-    callOrThrow<void>("copy_message_voice", { storageFileId, fileName }),
+  /** Copy on a message card: a voice message, as the audio file, fetched from `source`. */
+  copyMessageVoice: (source: MessageSource, storageFileId: string, fileName: string) =>
+    callOrThrow<void>("copy_message_voice", { source, storageFileId, fileName }),
   /**
    * Copy on a message card: files the card does not draw — or a post's several
    * photos — each as a file under its own name, fetched from `source`.
@@ -573,6 +671,9 @@ export const Bridge = {
   updateCheck: () => call<void>("update_check"),
   /** Download, verify the signature, install, restart. Only ever from a click. */
   updateInstall: () => call<void>("update_install"),
+
+  /** Asks the island for the card about what this version brought. */
+  whatsNewShow: () => call<void>("whats_new_show"),
 
   /** Tray → Pause. Stops the integration pollers, not just the island. */
 };
@@ -771,7 +872,8 @@ export interface AtoAudio {
   fileName: string;
   contentType: string;
   durationSeconds: number | null;
-  transcriptStatus: "none" | "pending" | "ready" | "failed" | "skipped";
+  /** What the service says, or — "noSpeech" only — what this machine heard. */
+  transcriptStatus: "none" | "pending" | "ready" | "failed" | "skipped" | "noSpeech";
   /** Set only when the status is "ready". */
   transcript: string | null;
 }
@@ -823,9 +925,15 @@ export interface DroppedFile {
 
 /** Same as `call`, but surfaces the error so the UI can show what went wrong. */
 async function callOrThrow<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const madeUp = Guard.answer<T>(cmd, args);
+  if (madeUp) return madeUp;
   if (!IS_TAURI) throw new Error("not running inside Notchy");
-  return invoke<T>(cmd, args);
+  return Guard.kept(cmd, invoke<T>(cmd, args));
 }
+
+/** Everything Rust says goes through the walkthrough's guard first. */
+const hears = <T>(name: string, payload: T, handler: (payload: T) => void) =>
+  Guard.hears(name, payload, handler, (id) => void invoke("approval_decline", { requestId: id }).catch(() => {}));
 
 export type BridgeEvent =
   | { name: "cursor"; payload: { x: number; y: number } }
@@ -845,8 +953,16 @@ export type BridgeEvent =
   | { name: "island-dropped"; payload: Dropped }
   /** A carry that could not finish: switched off, or the displays changed. */
   | { name: "carry-abandoned"; payload: null }
+  /** Alt went down, or came up, with the island in the hand. */
+  | { name: "carry-split"; payload: boolean }
   /** A resting copy on this display was clicked: come over and open there. */
   | { name: "summon"; payload: string }
+  /** A right click on it, at a point of that display in its logical px. */
+  | { name: "island-menu"; payload: { key: string; x: number; y: number } }
+  /** To the island: what was clicked in the window beside it, or "away" for a click elsewhere. */
+  | { name: "aside-press"; payload: { kind: AsideKind; name: string } }
+  /** To that window alone: what to draw, or that it is over. */
+  | { name: "aside-state"; payload: AsideShown }
   /** To a copy alone: where it is now. */
   | { name: "replica-layout"; payload: ReplicaLayout }
   /** To every copy: how the island looks now. */
@@ -866,13 +982,13 @@ export interface DragDropPayload {
 export async function onDragDrop(handler: (e: DragDropPayload) => void) {
   if (!IS_TAURI) return () => {};
   return getCurrentWebview().onDragDropEvent((event) => {
-    handler(event.payload as DragDropPayload);
+    if (!Guard.up) handler(event.payload as DragDropPayload);
   });
 }
 
 export async function onEvent<T>(name: string, handler: (payload: T) => void) {
   if (!IS_TAURI) return () => {};
-  return listen<T>(name, (e) => handler(e.payload));
+  return listen<T>(name, (e) => hears(name, e.payload, handler));
 }
 
 /**
@@ -885,5 +1001,5 @@ export async function onEvent<T>(name: string, handler: (payload: T) => void) {
  */
 export async function onOwnEvent<T>(name: string, handler: (payload: T) => void) {
   if (!IS_TAURI) return () => {};
-  return getCurrentWebview().listen<T>(name, (e) => handler(e.payload));
+  return getCurrentWebview().listen<T>(name, (e) => hears(name, e.payload, handler));
 }

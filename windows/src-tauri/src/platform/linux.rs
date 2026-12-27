@@ -176,6 +176,11 @@ pub fn no_console(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
+/// Nothing to ask for here either: coucou-voice steps back by itself (`nice`).
+pub fn in_the_background(cmd: &mut Command) -> &mut Command {
+    cmd
+}
+
 pub fn open_url(url: &str) {
     let _ = Command::new("xdg-open").arg(url).spawn();
 }
@@ -191,6 +196,15 @@ pub fn open_application(path: &std::path::Path) -> bool {
         return Command::new("xdg-open").arg(path).spawn().is_ok();
     }
     Command::new(path).spawn().is_ok()
+}
+
+/// The same, on one address. xdg-open takes a .desktop file with nothing to
+/// open in it; `gio launch` is what hands one an address.
+pub fn open_application_with(path: &std::path::Path, address: &str) -> bool {
+    if path.extension().and_then(|e| e.to_str()) == Some("desktop") {
+        return Command::new("gio").arg("launch").arg(path).arg(address).spawn().is_ok();
+    }
+    Command::new(path).arg(address).spawn().is_ok()
 }
 
 /// Our own `which`: the first executable file named `stem` on $PATH.
@@ -216,6 +230,20 @@ pub fn cursor_physical() -> Option<(f64, f64)> {
 }
 
 pub fn left_button_down() -> bool {
+    false
+}
+
+pub fn any_button_down() -> bool {
+    false
+}
+
+/// No keyboard to read without having it. A carry stays on its output here, so
+/// there is no other display to put a copy on either.
+pub fn alt_down() -> bool {
+    false
+}
+
+pub fn escape_down() -> bool {
     false
 }
 

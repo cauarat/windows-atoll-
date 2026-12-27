@@ -236,6 +236,7 @@ export async function invoke<T>(cmd: string, args: Record<string, any> = {}): Pr
       openSettings(typeof args.section === "string" ? args.section : undefined);
       return null as T;
     case "open_message_service":
+    case "open_conversation":
     case "open_application":
     case "open_in_vscode":
     case "agenda_open":

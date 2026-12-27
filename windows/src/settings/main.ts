@@ -5,9 +5,9 @@
 import "./settings.css";
 import { Hydration } from "../core/hydrationStore";
 import { Jarvis } from "../core/jarvisStore";
-import { loadStore } from "./store";
+import { boot, loadStore } from "./store";
 import { listenForSections, mountShell, registerPane, selectSection } from "./shell";
-import { setRingAvailable } from "./sections";
+import { setJarvisHere, setRingAvailable } from "./sections";
 import { Bridge } from "../core/bridge";
 import * as general from "./panes/general";
 import * as activePills from "./panes/activePills";
@@ -28,7 +28,8 @@ async function main() {
   // with the island. "settings": it reads and writes, and arms no reminder.
   Hydration.load("settings");
   // And Jarvis his, the same way: only the island asks him for news.
-  Jarvis.load("settings");
+  Jarvis.load("settings", boot.jarvis);
+  setJarvisHere(boot.jarvis);
   // "Answer the questions" on the island: the island asks through the store,
   // and Rust's "settings-section" brings this pane up as well. Either order
   // ends on the questions' first screen.

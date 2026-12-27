@@ -1,5 +1,5 @@
 {
-  "about": "The Clipboard Manager's Memory: what is kept of a typed phrase, where a new or edited one goes, what its row says, its nickname or initials, and where a dragged one goes. Read by tests/ClipboardMemoryTests.swift and by windows/src-tauri/src/clipboard.rs. Lists are phrase texts, newest first; null means nothing is kept and the list stays as it was.",
+  "about": "The Clipboard Manager's Memory: what is kept of a typed phrase, where a new or edited one goes, what its row says, its nickname or initials, and where a dragged one goes. Read by tests/ClipboardMemoryTests.swift, by windows/src-tauri/src/clipboard.rs and by tests/clipboard-memory-parity.ts. Lists are phrase texts, newest first; null means nothing is kept and the list stays as it was.",
   "cleaned": [
     {
       "typed": "Bom dia! Em que posso ajudar?",

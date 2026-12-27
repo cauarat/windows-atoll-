@@ -40,6 +40,18 @@ final class IslandStateMachine {
     /// every deliberate way out.
     var holdsHomeOpen: (() -> Bool)?
 
+    /// When non-nil and returns true, the card on screen has words on their
+    /// way: a voice message being written down.
+    ///
+    /// A notification's hold is the time to read it, and there is nothing to
+    /// read yet. So it does not run out on that: it waits for them, and
+    /// `wordsCame()` then gives them the whole of it.
+    var awaitsWords: (() -> Bool)?
+    /// The most a card waits past its hold (seconds). A slow machine, or the
+    /// first message while the speech model downloads, must not keep the
+    /// island open for a minute; the words are there when it is opened again.
+    var wordsPatience: TimeInterval = 20
+
     /// home → petit/hidden once the pointer leaves (seconds).
     ///
     /// Not zero on purpose: the hit test has a margin, and a cursor travelling
@@ -124,6 +136,9 @@ final class IslandStateMachine {
     private var homeCollapseWork: DispatchWorkItem?
     private var greetCollapseWork: DispatchWorkItem?
     private var notificationHoldWork: DispatchWorkItem?
+
+    /// How much of `wordsPatience` the card on screen has used.
+    private var waitedForWords: TimeInterval = 0
 
     /// What last folded the open island, for the line it leaves in the log.
     /// A card that "closed by itself" was chased three times through temporary
@@ -263,6 +278,18 @@ final class IslandStateMachine {
         if state != .home { state = .home }
     }
 
+    /// What the card was waiting for is on it: the words of a voice message, or
+    /// that there are none. It is held for its whole time again, from here.
+    ///
+    /// Only a card that is counting down. One opened by hand, or already kept
+    /// by the pointer or a reply, stays for as long as that does. Returns
+    /// whether a hold was started, for the hairline that draws it.
+    func wordsCame() -> Bool {
+        guard state == .home, holdRunning, !(isHeldOpen?() ?? false) else { return false }
+        scheduleNotificationHold()
+        return true
+    }
+
     /// The app folded the island itself (Escape, Settings, OK button, auto-close).
     /// Move to `.petit` right away so hover and click keep working; waiting for the
     /// 15 s home timer left the island compact on screen while the FSM still said `.home`.
@@ -350,6 +377,11 @@ final class IslandStateMachine {
         // card arriving under a resting cursor then had no timer at all: it sat
         // there until the next leave edge closed it on the 0.12 s grace.
         guard !(isHeldOpen?() ?? false) else { return }
+        waitedForWords = 0
+        armNotificationHold(delay: holdDuration)
+    }
+
+    private func armNotificationHold(delay: TimeInterval) {
         let item = DispatchWorkItem { [weak self] in
             guard let self, self.state == .home else { return }
             self.notificationHoldWork = nil
@@ -358,11 +390,18 @@ final class IslandStateMachine {
             // mid-reply, it stays until they leave and the ordinary leave grace
             // takes it from there.
             if self.pointerInside || (self.isHeldOpen?() ?? false) { return }
+            // Nothing to read on it yet. Looked at once a second, as a held
+            // view is in `scheduleHomeCollapse`.
+            if self.awaitsWords?() == true, self.waitedForWords < self.wordsPatience {
+                self.waitedForWords += 1
+                self.armNotificationHold(delay: 1)
+                return
+            }
             self.foldedBy = "its time was up"
             self.transition(to: .petit)
         }
         notificationHoldWork = item
-        schedule(holdDuration, item)
+        schedule(delay, item)
     }
 
     func cancelTimers() {

@@ -1,4 +1,4 @@
-// Notification-area icon: Open, Settings, the master switch, Quit.
+// Notification-area icon: Open, See what's new, Settings, the master switch, Quit.
 //
 // The switch replaces the old Pause rather than sitting beside it. Pause stopped
 // the pollers but left the wake strip live, so sweeping the island's corner of
@@ -56,7 +56,14 @@ fn menu(app: &AppHandle, enabled: bool) -> tauri::Result<Menu<tauri::Wry>> {
     let update =
         MenuItem::with_id(app, "update", label.as_deref().unwrap_or("Update"), true, None::<&str>)?;
 
+    // Gone, not greyed, with a version that has nothing to show; greyed with
+    // the island off, like Open.
+    let news = MenuItem::with_id(app, "news", t("See what's new"), enabled, None::<&str>)?;
+
     let mut items: Vec<&dyn IsMenuItem<tauri::Wry>> = vec![&open];
+    if !crate::whats_new::stories().is_empty() {
+        items.push(&news);
+    }
     if label.is_some() {
         items.push(&update);
     }
@@ -99,6 +106,7 @@ pub fn build(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
             "toggle" => crate::toggle_enabled(app),
             // The island — or the welcome, while the island waits on it.
             "open" => crate::open_island(app),
+            "news" => crate::whats_new::show(app),
             id => {
                 let _ = app.emit_to(WINDOW_LABEL, "tray", id.to_string());
             }

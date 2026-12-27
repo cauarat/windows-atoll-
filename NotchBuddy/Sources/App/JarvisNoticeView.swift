@@ -18,6 +18,7 @@ struct JarvisCard {
     var who = ""
     var about = ""
     var body: String?
+    var bodyLines = 2
     var reasons: [String] = []
     var text: String?
     var link: Action?
@@ -44,13 +45,14 @@ struct JarvisCard {
             rows = [[Action(title: L("Audit"), look: .primary) { store.audit() }, profile]]
         case .audit where n.good:
             about = L("Audit passed"); body = L("Nothing pending."); mood = .finished
-            rows = [[Action(title: L("Prepare 1st message"), look: .primary) { store.openJarvis() }, profile]]
+            rows = [[Action(title: L("Send 1st message"), look: .primary) { store.sendFirstMessage() }, profile]]
         case .audit:
             about = n.about.isEmpty ? L("Audit failed") : L("Audit failed, \(n.about)")
             mood = .error
             reasons = n.reasons
             rows = [[Action(title: L("Ask Sales"), look: .primary) { store.openJarvis() },
-                     Action(title: L("Audit again")) { store.audit() }]]
+                     Action(title: L("Audit again")) { store.audit() },
+                     Action(title: L("Open in Jarvis")) { store.openJarvis() }]]
         case .stage:
             body = L("Left \(n.detail)."); mood = .idle
             rows = [[Action(title: L("Open profile"), look: .primary) { store.openProfile() },
@@ -101,6 +103,7 @@ struct JarvisCard {
             break
         }
 
+        if let item = store.item { dress(item, store) }
         pinned = store.pinned
 
         switch store.phase {
@@ -108,10 +111,10 @@ struct JarvisCard {
             break
         case .working(let label):
             about = label; mood = .working; reasons = []; link = nil; rows = []; height = 160
-            body = n.kind == .mask ? L("One moment.") : L("Reading only, nothing is changed.")
-            if n.kind == .session || n.kind == .task { body = L("One moment.") }
+            body = [.mask, .session, .task, .standby].contains(n.kind) ? L("One moment.") : L("Reading only, nothing is changed.")
         case .reading(let words):
             body = nil; text = words; height = 330
+            rows = Self.mask(store, armed: nil)
             link = Action(title: L("Collapse")) { store.back() }
         case .draft(let words):
             about = L("Message ready"); mood = .finished; body = nil; text = words; height = 300; link = nil
@@ -124,7 +127,25 @@ struct JarvisCard {
             case .discard: body = L("The draft will be thrown away. Confirm?")
             }
             link = Action(title: L("Back")) { store.back() }
-            rows = Self.mask(store, armed: action)
+            rows = Self.mask(store, armed: action); height = 206
+        case .confirmComment:
+            guard case .comment(let c) = store.item?.source else { break }
+            let words = c.text.isEmpty ? c.client : c.text
+            body = L("Jarvis will write “\(words.count > 90 ? words.prefix(90) + "…" : words)” in the panel. Confirm?")
+            link = Action(title: L("Back")) { store.back() }
+            rows = [[Action(title: L("Confirm"), look: .hot) { store.confirmComment() }]]
+            height = 206
+        case .sending(let step, let stops):
+            about = n.system.isEmpty ? L("Sending the 1st message") : L("Sending the 1st message, \(n.system)")
+            body = step.isEmpty ? L("One moment.") : step.prefix(1).uppercased() + step.dropFirst()
+            mood = .working
+            rows = stops ? [[Action(title: L("Cancel")) { store.stopMessage() }]] : []
+        case .again(let question):
+            body = question; mood = .approval
+            link = Action(title: L("Back")) { store.back() }
+            rows = [[Action(title: L("Send another"), look: .hot) { store.sendFirstMessage(again: true) }]]
+        case .stopped(let words):
+            body = words; mood = .idle
         case .opened:
             mood = .idle
             body = n.kind == .tracking && n.good ? L("Profile open in the browser. Checked it? Prepare the message.")
@@ -134,10 +155,34 @@ struct JarvisCard {
             body = words; mood = good ? .finished : .error; reasons = []; link = nil; height = 160
             hex = good ? "#49B47F" : "#F4505E"
             rows = [[Action(title: L("Open Jarvis"), look: .primary) { store.openJarvis() }]]
-            if n.kind != .standby, n.kind != .session, !good { rows[0].append(Action(title: L("Back")) { store.back() }) }
+            if n.kind != .standby || store.item != nil, n.kind != .session, !good { rows[0].append(Action(title: L("Back")) { store.back() }) }
+            // His whole sentence: what to check is often at its end.
+            let lines = min(5, max(2, Int((Self.box(words, width: 640 - 20 - 116 - 16) / Self.reasonLine).rounded())))
+            bodyLines = lines; height += CGFloat(lines - 2) * Self.reasonLine
         }
 
         if !reasons.isEmpty { height = max(height, Self.height(reasons: reasons, hasBody: body != nil)) }
+    }
+
+    /// A line of his panel: what it says there, and what can be done from here.
+    private mutating func dress(_ item: JarvisItem, _ store: JarvisStore) {
+        hex = item.hex; who = item.name; about = item.note; body = item.story; mood = item.mood
+        reasons = []; link = nil; height = 160
+        // He has no address for one client's sheet: the map opens whole.
+        func map(_ look: Action.Look = .secondary) -> Action { Action(title: L("See on the map"), look: look) { store.openJarvis() } }
+        switch item.source {
+        case .standby:
+            rows = [[Action(title: L("Ask for what's pending"), look: .primary) { store.followUp() }, map()]]
+        case .fault:
+            rows = [[Action(title: store.copied ? L("Copied") : L("Copy details"), look: .primary) { store.copy(item.details ?? "") }, map()]]
+        case .mask:
+            rows = [[Action(title: L("Read and approve"), look: .primary) { store.readMask() },
+                     Action(title: L("Discard")) { store.ask(.discard) }]]
+        case .comment:
+            rows = [[Action(title: L("Try again"), look: .primary) { store.askComment() }]]
+        case .arrival, .track, .notice:
+            rows = [[map(.primary)]]
+        }
     }
 
     /// The four things a draft can become. Three of them ask twice.
@@ -150,28 +195,39 @@ struct JarvisCard {
                 [Action(title: L("Build in web Gem")) { store.openJarvis() }, one(.discard, L("Discard"))]]
     }
 
-    /// Jarvis's name for a tool, readable: "copiar_mascara" → "Copiar mascara".
+    /// Jarvis's name for a tool, readable: "copiar_mascara" → "Copiar máscara".
     static func task(_ tool: String) -> String {
         let known = ["criar_gem": L("Create mask"), "enviar_whatsapp": L("Send WhatsApp"), "preparar_registros": L("Fill in the panel"),
                      "auditoria_comercial": L("Audit"), "copiar_mascara": L("Copy mask"), "preparar_rastreio": L("Prepare tracking"),
                      "preparar_whatsapp": L("Prepare WhatsApp"), "preparar_email": L("Prepare email"), "rastreio_cliente": L("Read tracking"),
                      "abrir_abas": L("Open tabs"), "reunioes_descricao": L("Read meetings"), "comentar_tag": L("Comment with a tag")]
+        if tool.isEmpty { return "Jarvis" }
         if let name = known[tool] { return name }
-        let words = tool.replacingOccurrences(of: "_", with: " ")
+        let words = tool.split(separator: "_").map { accents[String($0)] ?? String($0) }.joined(separator: " ")
         return words.prefix(1).uppercased() + words.dropFirst()
     }
 
+    /// His tools are named in Portuguese without its accents.
+    private static let accents = [
+        "mascara": "máscara", "mascaras": "máscaras", "descricao": "descrição", "sessao": "sessão", "sessoes": "sessões",
+        "conexao": "conexão", "pendencia": "pendência", "pendencias": "pendências", "comentario": "comentário",
+        "comentarios": "comentários", "reuniao": "reunião", "reunioes": "reuniões", "gravacao": "gravação",
+        "historico": "histórico", "implantacao": "implantação", "aprovacao": "aprovação",
+    ]
+
     static let reasonFont = NSFont.systemFont(ofSize: 13)
     static let reasonLines = 5
+    private static let reasonLine = ceil(reasonFont.ascender - reasonFont.descender + reasonFont.leading)
+
+    private static func box(_ words: String, width: CGFloat) -> CGFloat {
+        ceil((words as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                                              options: [.usesLineFragmentOrigin], attributes: [.font: reasonFont]).height)
+    }
 
     /// The island a list of reasons needs. One reason fits the usual card.
     static func height(reasons: [String], hasBody: Bool) -> CGFloat {
-        let width: CGFloat = 640 - 20 - 116 - 16 - 12
-        let line = ceil(reasonFont.ascender - reasonFont.descender + reasonFont.leading)
         let lists = reasons.reduce(CGFloat(0)) { sum, r in
-            let box = (r as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
-                                                   options: [.usesLineFragmentOrigin], attributes: [.font: reasonFont])
-            return sum + min(ceil(box.height), line * CGFloat(reasonLines)) + 6
+            sum + min(box(r, width: 640 - 20 - 116 - 16 - 12), reasonLine * CGFloat(reasonLines)) + 6
         }
         // Header row, buttons and the paddings around them.
         let natural = 62 + 8 + 15 + lists + 6 + 29 + (hasBody ? 22 : 0)
@@ -186,7 +242,7 @@ extension JarvisStore {
     /// `AppState.messageBodyOverflow` answers while it is on screen.
     var extraHeight: CGFloat {
         if day != nil { return JarvisCard.dayHeight - 160 }
-        guard let current else { return JarvisInboxView.height(inbox.count) - 160 }
+        guard let current else { return JarvisInboxView.height(board.count) - 160 }
         return JarvisCard(current, self).height - 160
     }
 }
@@ -215,7 +271,7 @@ struct JarvisNoticeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 header(c)
                 if let body = c.body {
-                    Text(verbatim: body).font(.system(size: 13)).foregroundColor(Color(hex: "#9398A1")).lineLimit(2)
+                    Text(verbatim: body).font(.system(size: 13)).foregroundColor(Color(hex: "#9398A1")).lineLimit(c.bodyLines)
                         .help(body)
                 }
                 ForEach(Array(c.reasons.enumerated()), id: \.offset) { _, reason in
@@ -340,8 +396,8 @@ private struct JarvisDayView: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
-                PrimaryButton(L("See what's pending")) { JarvisStore.shared.openJarvis() }
-                SecondaryButton(L("Who is missing")) { JarvisStore.shared.openJarvis() }
+                PrimaryButton(L("See what's pending")) { JarvisStore.shared.openJarvis(at: "aba=todo") }
+                SecondaryButton(L("Who is missing")) { JarvisStore.shared.openJarvis(at: "aba=standby") }
             }
         }
         .padding(.horizontal, 14).padding(.bottom, 4)

@@ -259,6 +259,13 @@ final class AppState: ObservableObject {
     /// chips and cleared as soon as the staged set changes.
     @Published var replyNotice: String? = nil
 
+    /// Whether the emoji tray under the reply bar is open on all of them, with
+    /// its search, rather than on the ten that are always there.
+    ///
+    /// Here rather than in the card because the island is grown for it, and so
+    /// is everything measured from the island (`messageBodyOverflow`).
+    @Published var replyEmojisOpen: Bool = false
+
     /// What the last overflow was measured for, so the card does not re-wrap a
     /// paragraph on every frame of its own spring.
     private var bodyOverflowMemo: (key: String, value: CGFloat)?
@@ -270,32 +277,43 @@ final class AppState: ObservableObject {
     /// all grown by the one figure a long incoming message grows them by.
     @Published var draftOverflow: CGFloat = 0
 
-    /// How much taller than its two reserved lines the message on screen needs
-    /// the card to be.
+    /// How much taller than its three rows the message on screen needs the
+    /// card to be: the body past its two reserved lines, and the emoji tray
+    /// under the reply bar.
     ///
-    /// Zero with `messageFullBody` off, which is what keeps the geometry
-    /// identical to the card that ships — except for a voice message, whose
-    /// player always takes its own row above the body. Read by every caller of `islandSize`
+    /// The body's half is zero with `messageFullBody` off, except for a voice
+    /// message, whose player and words are always shown whole, and a photo. Read by every caller of `islandSize`
     /// the way `replyAttachments` and `replyNotice` already are: the window
     /// frame and Mochi's placement are computed from it separately, and they
     /// have to be given the same number or he floats outside the card.
     var messageBodyOverflow: CGFloat {
         // The direct card's body is what is being typed, measured as it is
         // typed rather than from a message that arrived.
-        if view == .direct { return draftOverflow }
+        if view == .direct {
+            return IslandView.writingOverflow(draft: draftOverflow, emojisOpen: replyEmojisOpen)
+        }
         #if !APPSTORE
         if view == .jarvis { return JarvisStore.shared.extraHeight }
         #endif
         let message = MessageInbox.shared.replyTarget(for: view)
+        return bodyOverflow(of: message)
+            + IslandView.emojiTrayHeight(canReply: message?.conversationID != nil, open: replyEmojisOpen)
+    }
+
+    private func bodyOverflow(of message: InboxMessage?) -> CGFloat {
         // The body is in the key because a voice message keeps its id while
         // its transcript arrives and grows it.
         // And the photo, because one can be put on a message after it arrived.
+        // And the files, which a server that left them out of the post adds later.
+        let media = message.map { MessageMedia.of(audio: $0.audio, photo: $0.photo, files: $0.files) }
         let key = "\(message?.id ?? "-")|\(message?.body.hashValue ?? 0)|\(message?.audio != nil)"
-            + "|\(message?.photo?.fileID ?? "")|\(messageFullBody)|\(hideCharacters)"
+            + "|\(message?.photo?.fileID ?? "")|\(media?.rawValue ?? "")|\(messageFullBody)|\(hideCharacters)"
         if let memo = bodyOverflowMemo, memo.key == key { return memo.value }
         let value = MessageBodyMetrics.overflow(message?.body,
                                                 voiceNote: message?.audio != nil,
                                                 photo: message?.photo,
+                                                files: media == .files,
+                                                caption: message?.text,
                                                 expanded: messageFullBody,
                                                 hideCharacters: hideCharacters)
         bodyOverflowMemo = (key, value)
@@ -1115,9 +1133,11 @@ final class AppState: ObservableObject {
     /// another app; taken back to nothing, it goes back to waiting for the
     /// pointer, as it did when it opened — the card shrinks as they go, and the
     /// pointer that was on its last line would otherwise be read as leaving.
-    func noteDraft(_ words: String) {
+    ///
+    /// Looking through the emoji is writing too, before there is a word of it.
+    func noteDraft(_ words: String, choosing: Bool = false) {
         let had = composeHasDraft
-        composeHasDraft = !words.isEmpty
+        composeHasDraft = !words.isEmpty || choosing
         isPinned = composeHasDraft
         if had, !composeHasDraft {
             NotificationCenter.default.post(name: .islandAwaitsPointer, object: nil)

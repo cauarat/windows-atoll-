@@ -104,8 +104,9 @@ pub trait Host {
 
     fn notchy_fan_count(&mut self) -> usize;
     fn notchy_fan(&mut self) -> Vec<FanButton>;
-    /// The Clipboard slot's fan: the manager, then the Memory's newest
-    /// phrases. Empty when nothing is kept, and the slot opens the manager.
+    /// The Clipboard slot's fan: the manager, then every phrase of the
+    /// Memory as a pill, in its order (`phrases::fan`). Empty when nothing is
+    /// kept.
     fn clipboard_fan(&mut self) -> Vec<FanButton>;
     /// How long a mascot's fan would be, opened now.
     fn mascot_fan_count(&mut self, pill: &str) -> usize;
@@ -254,6 +255,15 @@ impl Default for RingCore {
 }
 
 const FAN_ITEM: Size = Size { width: c::FAN_ITEM_SIZE, height: c::FAN_ITEM_SIZE };
+
+/// How much room a fan's button takes: a phrase's pill, or the disc every
+/// other one is.
+fn fan_size(button: &FanButton) -> Size {
+    match &button.face.phrase {
+        Some(phrase) => Size { width: phrase.width, height: c::PHRASE_PILL_HEIGHT },
+        None => FAN_ITEM,
+    }
+}
 
 /// The slots as the page draws them.
 fn faces(
@@ -727,6 +737,7 @@ impl RingCore {
                             initials: None,
                             accent: None,
                             window: None,
+                            phrase: None,
                         },
                         keeps_open: false,
                         run: FanRun::Item(o),
@@ -757,8 +768,12 @@ impl RingCore {
             return;
         }
         if item.kind == Kind::Clipboard {
+            // Pills are wide where the arc runs across and low where it runs
+            // down: how many stand round the ring depends on where it starts.
+            let sizes: Vec<Size> = fan.iter().map(fan_size).collect();
+            let round = self.geometry.fan_capacity(self.geometry.angle_of_slot(slot), &sizes);
             self.clipboard = fan;
-            self.phrase_rows = self.geometry.fan_arc_capacity(FAN_ITEM) - 1;
+            self.phrase_rows = round.saturating_sub(1).max(1);
             self.show_phrases(0);
         } else {
             self.fan = fan;
@@ -783,8 +798,24 @@ impl RingCore {
     }
 
     fn fan_hover(&self, p: Point) -> Option<usize> {
-        let slot = self.fan_slot?;
-        self.geometry.fan_hover(self.from_centre(p), self.geometry.angle_of_slot(slot), self.fan.len(), FAN_ITEM)
+        let anchor = self.geometry.angle_of_slot(self.fan_slot?);
+        if self.fan.iter().any(|b| b.face.phrase.is_some()) {
+            let sizes: Vec<Size> = self.fan.iter().map(fan_size).collect();
+            return self.geometry.fan_spot_hover(self.from_centre(p), anchor, &sizes);
+        }
+        self.geometry.fan_hover(self.from_centre(p), anchor, self.fan.len(), FAN_ITEM)
+    }
+
+    /// Whether `v` is on the icon standing in `slot`, rather than past the
+    /// ring in its direction.
+    fn is_on_icon(&self, v: Vector, slot: usize) -> bool {
+        geometry::length(v) <= self.geometry.outer()
+            && self.geometry.hover(v, &self.composition.occupied()) == Some(slot)
+    }
+
+    /// The Clipboard in `slot`, or None for anything else.
+    fn clipboard_item(&self, slot: usize) -> Option<Item> {
+        self.item(slot).filter(|item| item.kind == Kind::Clipboard).cloned()
     }
 
     fn follow_fan<H: Host>(&mut self, host: &mut H, p: Point) {
@@ -817,7 +848,12 @@ impl RingCore {
             // An app's windows are something extra on its slot: let go of
             // anything but one of them and it is the ring that is chosen.
             if self.layout.is_none() {
-                self.stay_open(host);
+                match self.clipboard_item(slot).filter(|_| self.is_on_icon(v, slot)) {
+                    // Let go on the Clipboard itself, its phrases open: the
+                    // manager.
+                    Some(item) => self.finish(host, Choice::Open(item)),
+                    None => self.stay_open(host),
+                }
                 return;
             }
             self.close_fan(host);
@@ -833,7 +869,9 @@ impl RingCore {
             self.close(host, true, "empty slot");
             return;
         };
-        if item.kind != Kind::App && self.fan_count(host, slot).is_some() {
+        // The Clipboard's icon, clicked, is the manager itself: its phrases
+        // fan out on hover, and the manager is a click away there too.
+        if !matches!(item.kind, Kind::App | Kind::Clipboard) && self.fan_count(host, slot).is_some() {
             // Flicked onto the Notchy slot, a mascot or "+n": what is inside
             // fans out and the ring stays for the next click.
             self.set_target(host, Some(slot));
@@ -971,14 +1009,17 @@ impl RingCore {
                 self.flush(host);
                 return None;
             }
-            // His fan is what he can do from here; a click on the mascot
-            // himself is "take me there" — his card, in the island.
-            let v = self.from_centre(p);
-            if let Some(pill) = self.mascot_pill(Some(slot)) {
-                if geometry::length(v) <= self.geometry.outer()
-                    && self.geometry.hover(v, &self.composition.occupied()) == Some(slot)
-                {
+            if self.is_on_icon(self.from_centre(p), slot) {
+                // His fan is what he can do from here; a click on the mascot
+                // himself is "take me there" — his card, in the island.
+                if let Some(pill) = self.mascot_pill(Some(slot)) {
                     self.finish(host, Choice::Card(pill));
+                    return None;
+                }
+                // The Clipboard's phrases are open because the pointer rests
+                // on it: a click on the icon itself is still the manager.
+                if let Some(item) = self.clipboard_item(slot) {
+                    self.finish(host, Choice::Open(item));
                     return None;
                 }
             }
@@ -1121,6 +1162,7 @@ impl RingCore {
                     initials: None,
                     accent: None,
                     window: Some(RingWindow { minimized: w.minimized, preview: None }),
+                    phrase: None,
                 },
                 keeps_open: false,
                 run: FanRun::Window(w.clone()),
@@ -1293,6 +1335,7 @@ impl RingCore {
 mod tests {
     use super::*;
     use crate::app_ring::items::Group;
+    use crate::app_ring::phrases::{self, Phrase};
 
     const MUSIC: &str = "integration_music";
 
@@ -1355,6 +1398,7 @@ mod tests {
                     id: id.into(), title: id.into(), translatable: true, symbol: Some(id.into()), icon: None,
                     available, initials: None, accent: None,
                     window: None,
+                    phrase: None,
                 },
                 keeps_open,
                 run,
@@ -1391,13 +1435,8 @@ mod tests {
         fn is_down(&mut self, _source: Source) -> bool { self.down }
         fn notchy_fan_count(&mut self) -> usize { 2 }
         fn clipboard_fan(&mut self) -> Vec<FanButton> {
-            if self.phrases == 0 {
-                return Vec::new();
-            }
-            let phrase = |k: usize| Fake::button(&format!("phrase:{k}"), true, false, FanRun::Phrase(k.to_string()));
-            std::iter::once(Fake::button("clipboard", true, false, FanRun::Action("clipboard".into())))
-                .chain((0..self.phrases).map(phrase))
-                .collect()
+            let phrase = |k: usize| Phrase { id: k.to_string(), title: format!("Phrase {k}"), badge: "Boa tarde".into() };
+            phrases::fan(&(0..self.phrases).map(phrase).collect::<Vec<_>>())
         }
         fn notchy_fan(&mut self) -> Vec<FanButton> {
             vec![
@@ -1707,6 +1746,8 @@ mod tests {
     fn every_phrase_kept_is_on_the_clipboards_fan() {
         for n in [1, 8, 9, 10, 15] {
             let (_core, host) = with_phrases(n);
+            let fan = host.last(|p| p.fan.clone()).unwrap().unwrap();
+            assert!(fan.items[0].phrase.is_none() && fan.items[1..].iter().all(|i| i.phrase.is_some()), "a disc, then pills");
             let ids = fan_ids(&host);
             assert_eq!(ids.len(), n + 1, "{n} phrases and the manager");
             assert_eq!((ids[0].as_str(), ids[n].as_str()), ("clipboard", format!("phrase:{}", n - 1).as_str()));
@@ -1745,6 +1786,77 @@ mod tests {
         assert_eq!(fan.items[fan.target.unwrap()].id, format!("phrase:{shown}"));
         core.key(&mut host, Key::Enter);
         assert!(matches!(host.ran.last(), Some(Choice::Phrase(id)) if *id == shown.to_string()), "what is lit is copied");
+    }
+
+    /// The middle of the Clipboard fan's item `k`, where the page draws it.
+    fn on_phrase(host: &Fake, k: usize) -> Point {
+        let fan = host.last(|p| p.fan.clone()).unwrap().unwrap();
+        let sizes: Vec<Size> = fan
+            .items
+            .iter()
+            .map(|i| i.phrase.as_ref().map_or(FAN_ITEM, |p| Size { width: p.width, height: c::PHRASE_PILL_HEIGHT }))
+            .collect();
+        let g = Geometry::new(8);
+        let v = g.fan_spots(g.angle_of_slot(fan.slot), &sizes)[k];
+        Point { x: AT.x + v.dx, y: AT.y + v.dy }
+    }
+
+    #[test]
+    fn the_pill_under_the_pointer_is_the_phrase_that_is_copied() {
+        for k in 0..=7 {
+            let (mut core, mut host) = with_phrases(7);
+            let p = on_phrase(&host, k);
+            core.tick(&mut host, p);
+            assert_eq!(host.last(|p| p.fan.clone()).unwrap().unwrap().target, Some(k));
+            host.clock += 0.4;
+            release_at(&mut core, &mut host, p);
+            assert!(!core.is_open());
+            let chosen = if k == 0 { Choice::Action("clipboard".into()) } else { Choice::Phrase((k - 1).to_string()) };
+            assert_eq!(host.ran, [chosen]);
+        }
+    }
+
+    /// A click on the icon is the clipboard itself, however far its phrases got.
+    #[test]
+    fn the_clipboards_icon_opens_the_manager_with_its_phrases_out_or_not() {
+        let opens_the_manager = |host: &Fake| {
+            assert!(matches!(&host.ran[..], [Choice::Open(item)] if item.kind == Kind::Clipboard), "{:?}", host.ran);
+        };
+        // Let go on it, its phrases out.
+        let (mut core, mut host) = with_phrases(3);
+        host.clock += 0.4;
+        release_at(&mut core, &mut host, toward(4, 90.0));
+        assert!(!core.is_open());
+        opens_the_manager(&host);
+
+        // Let go on it before they came out.
+        let mut host = Fake::new();
+        host.phrases = 3;
+        host.composition.slots[4] = Some(item(items::CLIPBOARD_ID, Kind::Clipboard, Group::Start));
+        let mut core = RingCore::default();
+        press_at(&mut core, &mut host, AT);
+        host.clock += 0.4;
+        core.tick(&mut host, toward(4, 90.0));
+        release_at(&mut core, &mut host, toward(4, 90.0));
+        assert!(!core.is_open());
+        opens_the_manager(&host);
+
+        // Clicked, in click mode, its phrases out.
+        let mut host = Fake::new();
+        host.phrases = 3;
+        host.down = false;
+        host.composition.slots[4] = Some(item(items::CLIPBOARD_ID, Kind::Clipboard, Group::Start));
+        let mut core = RingCore::default();
+        let t = host.clock;
+        core.input(&mut host, Input::Press(Source::Shortcut, AT, t));
+        core.input(&mut host, Input::Release(Source::Shortcut, AT, t + 0.05));
+        core.tick(&mut host, toward(4, 90.0));
+        host.clock += c::FAN_DWELL + 0.01;
+        core.tick(&mut host, toward(4, 90.0));
+        assert_eq!(fan_ids(&host).len(), 4);
+        core.click(&mut host, toward(4, 90.0), false);
+        assert!(!core.is_open());
+        opens_the_manager(&host);
     }
 
     /// The Mac once left the ring on screen here, with nobody holding it.

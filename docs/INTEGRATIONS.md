@@ -271,6 +271,13 @@ WhatsApp n'a pas d'API pour un compte personnel. L'intégration est donc WhatsAp
 
 Comme dans la console d'agent : chaque fichier part d'abord vers `storageservice-api…/FileUpload/Upload?folder=19` (le dossier `Chat`), champs `file` et `contentType`, qui répond un `StorageObjectId` ; le message porte ensuite le texte et les fichiers dans `Attachments` (`StorageFileId`, `FileName`, `ContentType`, `SizeBytes`). 25 Mo au plus par fichier, comme la console. Un message vocal est un fichier audio parmi les autres.
 
+### Messages vocaux reçus (Ato, Mattermost)
+
+Une carte de message vocal montre toujours le lecteur et, dessous, quelque chose à lire : le texte, qu'il s'écrit, que personne ne parle, ou un bouton pour réessayer. Rien d'autre n'est possible : la liste est fermée (`InboxAudio.Line` sur le Mac, `TranscriptLine` dans `core/voiceTranscript.ts`), et `scripts/test-voice-transcript.sh` tient les deux aux mêmes réponses.
+
+- **Trouver l'audio.** Ce qu'annonce Ato ne suffit pas : l'aperçu d'un fichier est un texte (`[anexo] …`) dont la forme change. Notchy demande donc le message lui-même et prend son fichier audio s'il lui appartient bien.
+- **Écrire le texte.** Celui du service d'abord, quand il en a un. Sinon il est écrit **sur l'ordinateur** : par le système sur le Mac, par le moteur livré avec l'app sous Windows et Linux (`windows/voice`, un modèle de 190 Mo téléchargé une fois). L'audio n'est envoyé nulle part.
+
 ### Les listes d'Ato qui sonnent
 
 Le hub `SupportHub` diffuse tout l'espace de travail, et une file appartient à toute l'équipe : sans choix, chaque membre d'une équipe était averti des clients des autres dans **Pendentes**. Réglages → Ato propose donc les listes de la console, dans son ordre et avec ses noms, et chaque personne coche celles qui ouvrent une carte. Les définitions sont celles du `$filter` OData que la console applique à chaque vue :

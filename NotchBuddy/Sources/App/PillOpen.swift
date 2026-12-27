@@ -108,4 +108,17 @@ enum PillOpen {
         if wantsApp { return .nothing }
         return .nothing
     }
+
+    // MARK: - One post, rather than the service
+
+    /// A post's address as Mattermost's desktop app takes it: the same one, in
+    /// the scheme the app registers. It finds which of its servers that is by
+    /// the host and path. Nil for anything that is not a web address.
+    static func mattermostAppLink(for link: URL) -> URL? {
+        guard var parts = URLComponents(url: link, resolvingAgainstBaseURL: false),
+              ["http", "https"].contains(parts.scheme?.lowercased() ?? ""),
+              parts.host?.isEmpty == false else { return nil }
+        parts.scheme = "mattermost"
+        return parts.url
+    }
 }

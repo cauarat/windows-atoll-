@@ -170,6 +170,9 @@ final class MessageInbox: ObservableObject {
         // Asked for now rather than when the card draws, so the photo is
         // usually here by the time the island has finished opening onto it.
         if let photo = message.photo { InboxPhotoStore.shared.load(photo, from: message.source) }
+        // And what was said, for a voice message: written out by the time
+        // anyone looks, or as soon after as it takes.
+        VoiceTranscripts.shared.consider(message)
 
         NotificationCenter.default.post(name: .inboxMessageArrived, object: nil)
         // The card is what answers a message; the banner is what makes sure it
@@ -191,6 +194,7 @@ final class MessageInbox: ObservableObject {
         if lastBySource[message.source]?.id == id { lastBySource[message.source] = message }
         syncPill(for: message.source)
         if let photo = message.photo { InboxPhotoStore.shared.load(photo, from: message.source) }
+        VoiceTranscripts.shared.consider(message)
     }
 
     func markAllRead() {

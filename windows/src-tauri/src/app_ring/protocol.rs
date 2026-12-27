@@ -77,6 +77,19 @@ pub struct RingFanItem {
     pub accent: Option<String>,
     /// One of an app's windows.
     pub window: Option<RingWindow>,
+    /// A phrase of the Memory: a pill with its name on it, not a disc.
+    pub phrase: Option<RingPhrase>,
+}
+
+/// A phrase's pill on the Clipboard's fan.
+#[derive(Clone, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RingPhrase {
+    /// Its nickname, or its initials.
+    pub label: String,
+    /// The pill's, CSS pixels: the same for every phrase of the fan. The
+    /// page draws it this wide because this is what the pointer is held to.
+    pub width: f64,
 }
 
 /// A window on its app's fan.
@@ -209,6 +222,12 @@ mod tests {
         let aimed = RingPatch { target: Some(Some(3)), hint: Some(String::new()), ..Default::default() };
         assert_eq!(serde_json::to_string(&aimed).unwrap(), r#"{"target":3,"hint":""}"#);
         assert!(!aimed.is_empty() && RingPatch::default().is_empty());
+    }
+
+    #[test]
+    fn a_phrase_says_its_name_and_how_wide_it_is() {
+        let phrase = RingPhrase { label: "Boa tarde".into(), width: 84.0 };
+        assert_eq!(serde_json::to_string(&phrase).unwrap(), r#"{"label":"Boa tarde","width":84.0}"#);
     }
 
     /// The names the page reads (windows/src/core/appRing/protocol.ts).

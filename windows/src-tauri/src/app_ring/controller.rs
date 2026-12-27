@@ -40,6 +40,7 @@ use super::geometry::{Point, Rect};
 use super::gesture::{Input, Source};
 use super::items::{self, Composition, Group, Item, Kind, Mascot, Pin, Titles};
 use super::navigator::Key;
+use super::phrases::{self, Phrase};
 use super::prefs::{RingPin, RingSettings};
 use super::actions;
 use super::apps;
@@ -545,6 +546,7 @@ impl Machine {
                             initials: Some(person.initials.clone()),
                             accent: person.accent.clone(),
                             window: None,
+                            phrase: None,
                         },
                         keeps_open: false,
                         run: FanRun::Mascot { action: entry.action.raw().to_string(), person: Some(person.id.clone()) },
@@ -577,6 +579,7 @@ impl Machine {
                 initials: None,
                 accent: None,
                 window: None,
+                phrase: None,
             },
             keeps_open: entry.action.keeps_open(),
             run: FanRun::Mascot { action: entry.action.raw().to_string(), person: None },
@@ -790,6 +793,7 @@ impl Host for Machine {
                     initials: None,
                     accent: None,
                     window: None,
+                    phrase: None,
                 },
                 keeps_open: false,
                 run: FanRun::Action(name.to_string()),
@@ -799,33 +803,17 @@ impl Host for Machine {
 
     fn clipboard_fan(&mut self) -> Vec<FanButton> {
         let Some(shared) = self.app.try_state::<crate::Shared>() else { return Vec::new() };
-        let memory = shared.clipboard.memory();
-        if memory.is_empty() {
-            return Vec::new();
-        }
-        let face = |id: String, title: String, translatable: bool, symbol: &str| RingFanItem {
-            id,
-            title,
-            translatable,
-            symbol: Some(symbol.to_string()),
-            icon: None,
-            available: true,
-            initials: None,
-            accent: None,
-            window: None,
-        };
-        // The manager first, always in the same place; then every phrase kept.
-        let mut fan = vec![FanButton {
-            face: face("clipboard".into(), "Clipboard Manager".into(), true, "doc.on.clipboard"),
-            keeps_open: false,
-            run: FanRun::Action("clipboard".into()),
-        }];
-        fan.extend(memory.iter().map(|p| FanButton {
-            face: face(format!("phrase:{}", p.id), crate::clipboard::memory::title(&p.text).to_string(), false, "quote.opening"),
-            keeps_open: false,
-            run: FanRun::Phrase(p.id.clone()),
-        }));
-        fan
+        let memory: Vec<Phrase> = shared
+            .clipboard
+            .memory()
+            .iter()
+            .map(|p| Phrase {
+                id: p.id.clone(),
+                title: crate::clipboard::memory::title(&p.text).to_string(),
+                badge: p.badge(),
+            })
+            .collect();
+        phrases::fan(&memory)
     }
 
     fn mascot_fan_count(&mut self, pill: &str) -> usize {

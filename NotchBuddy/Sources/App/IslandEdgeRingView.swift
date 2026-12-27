@@ -178,7 +178,7 @@ struct IslandEdgeDisc: View {
             // bar's mini grid draws one — the engine fills 60 % of its
             // canvas, so the canvas is wider than the body — and clipped to
             // the disc, so a glance over the edge never leaves it.
-            MiniBotCanvasView(task: character, waterLevel: water)
+            MiniBotCanvasView(task: character, waterLevel: water, eyeTrim: IslandTabLayout.eyeTrim)
                 .frame(width: Self.characterBody / 0.6, height: Self.characterBody / 0.6)
                 .frame(width: Self.characterBody, height: Self.characterBody)
                 .frame(width: IslandEdgeLayout.diameter, height: IslandEdgeLayout.diameter)

@@ -259,5 +259,68 @@ console.log("\nA card asked for from outside");
   is(m, "home", "words on it, and the pointer leaving does not fold it");
 }
 
+// ── A voice message being written down ────────────────────────────────────────
+//
+// The cases of tests/IslandStateMachineTests.swift, on this machine's clock.
+
+function holds(ok: boolean, what: string) {
+  console.log(`  ${ok ? "✓" : "✗"} ${what}`);
+  if (!ok) failures++;
+}
+
+console.log("\nA card whose words are still being written waits for them");
+{
+  const m = resting(true);
+  let writing = true;
+  m.awaitsWords = () => writing;
+  m.forceHome();
+  advance(12_000);
+  is(m, "home", "past its five seconds, with nothing to read on it yet");
+  holds(m.holdRunning, "still on its own time");
+  writing = false;
+  holds(m.wordsCame(), "the words start its time again");
+  advance(5_000);
+  is(m, "home", "five seconds to read them");
+  advance(1_000);
+  is(m, "petit", "and then it folds like any other");
+  holds(!m.wordsCame(), "words for a closed island open nothing");
+  is(m, "petit", "and it stays closed");
+}
+{
+  const m = resting(true);
+  m.forceHome();
+  advance(5_000);
+  holds(m.wordsCame(), "words that beat the hold start it again");
+  advance(5_000);
+  is(m, "home", "so they are not cut short");
+  advance(1_000);
+  is(m, "petit", "and fold on time");
+}
+{
+  const m = resting(true);
+  m.awaitsWords = () => true;
+  m.forceHome();
+  advance((m.wordsPatience + 4) * 1_000);
+  is(m, "home", "patience holds the card");
+  advance(3_000);
+  is(m, "petit", "and runs out: the island is not kept open for good");
+}
+{
+  const m = resting(true);
+  m.awaitsWords = () => true;
+  m.forceHome();
+  m.forcePetit();
+  is(m, "petit", "closed by hand while it waits, it closes");
+  advance(A_MINUTE);
+  is(m, "petit", "and nothing brings it back");
+}
+{
+  const m = resting(true);
+  m.requested();
+  holds(!m.wordsCame(), "opened by hand, it is not put on a timer");
+  advance(A_LONG_WHILE);
+  is(m, "home", "and stays");
+}
+
 console.log(failures === 0 ? "\nAll good.\n" : `\n${failures} failing.\n`);
 process.exit(failures === 0 ? 0 : 1);
