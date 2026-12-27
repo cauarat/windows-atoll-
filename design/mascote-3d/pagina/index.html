@@ -106,7 +106,7 @@ $("gestos").onclick = (e) => { const b = e.target.closest("button"); if (!b) ret
 $("fotos").onclick = (e) => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.ver) { troca(b.dataset.ver); $("top").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); return; }
-  const im = $("cheia"); im.src = `fotos/${b.dataset.foto}-4k.jpg`; im.alt = "Foto em 4K"; im.style.width = `${3840 / Math.min(2, devicePixelRatio || 1)}px`; $("zoom").showModal();
+  const im = $("cheia"); im.src = `fotos/${b.dataset.foto}-4k.jpg`; im.alt = "A foto em 4K deste material ainda está sendo gerada."; im.style.width = `${3840 / Math.min(2, devicePixelRatio || 1)}px`; $("zoom").showModal();
   const r = $("rolo"), meio = () => { r.scrollLeft = (r.scrollWidth - r.clientWidth) * .46; r.scrollTop = (r.scrollHeight - r.clientHeight) * .5; }; im.complete ? meio() : (im.onload = meio);
 };
 $("sair").onclick = () => $("zoom").close();
