@@ -105,6 +105,18 @@ enum MessageCopyTests {
                copy(nil, nil, nil, [pdf, sheet])].map { "\($0?.fileCount ?? -1)" }.joined(separator: ","),
               "0,2,1,2")
 
+        print("An emoji the app wrote becomes an icon")
+        func split(_ line: String, _ written: String? = nil) -> String {
+            let (mark, words) = LineMark.split(line, written: written)
+            return "\(mark.map { "\($0)" } ?? "-")|\(words)"
+        }
+        check("a file", split("📎 Sent a file"), "file|Sent a file")
+        check("a photo, with what was written beside it", split("📷 boleto", "boleto"), "photo|boleto")
+        check("a voice message", split("🎤 Voice message"), "voice|Voice message")
+        check("a step that failed", split("⚠ failed"), "failed|failed")
+        check("the sender's own emoji stays", split("📷 olha isso", "📷 olha isso"), "-|📷 olha isso")
+        check("so does any other", split("⚠️ urgente") + split("🎉 oi"), "-|⚠️ urgente-|🎉 oi")
+
         print("What the card draws")
         // The card used to say "📎 Sent a file" and nothing else for every
         // document and every Mattermost voice message. A message with a file

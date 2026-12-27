@@ -31,6 +31,36 @@ enum MessageMedia: String, Equatable, Sendable {
     }
 }
 
+/// The mark the app writes in front of its own lines: "📎 Sent a file",
+/// "⚠ failed".
+///
+/// It stays in the string, because the phone and the system's banner read that
+/// string and can show nothing else. The island draws an icon in its place,
+/// the same one on every system. `lineMark` in messageCopy.ts.
+enum LineMark: String, CaseIterable, Sendable {
+    case file = "📎", photo = "📷", voice = "🎤", failed = "⚠"
+
+    var symbol: String {
+        switch self {
+        case .file:   return "paperclip"
+        case .photo:  return "photo"
+        case .voice:  return "mic.fill"
+        case .failed: return "exclamationmark.triangle"
+        }
+    }
+
+    /// The mark `line` opens with and the words after it. `written` is what
+    /// the sender wrote: when that is the whole line, any emoji in front of it
+    /// is theirs and is left where they put it.
+    static func split(_ line: String, written: String? = nil) -> (mark: LineMark?, words: String) {
+        guard line != written else { return (nil, line) }
+        for mark in allCases where line.hasPrefix(mark.rawValue + " ") {
+            return (mark, String(line.dropFirst(2)))
+        }
+        return (nil, line)
+    }
+}
+
 enum MessageCopy: Equatable, Sendable {
     /// Words, and nothing else came with them.
     case text(String)

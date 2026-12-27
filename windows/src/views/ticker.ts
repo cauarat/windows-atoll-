@@ -9,6 +9,7 @@
 
 import { h, svg } from "./dom";
 import { ICONS } from "./icons";
+import { sayLine } from "./lineMark";
 import { cubicBezier, clamp, lerp } from "../core/anim";
 import type { AgentTask } from "../core/state";
 
@@ -52,8 +53,8 @@ function makeRow(): Row {
 function setText(row: Row, text: string) {
   if (row.text === text) return;
   row.text = text;
-  row.shimmer.textContent = text;
-  row.dim.textContent = text;
+  sayLine(row.shimmer, text);
+  sayLine(row.dim, text);
 }
 
 /**

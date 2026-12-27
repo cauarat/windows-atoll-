@@ -1,4 +1,4 @@
-// The download page: its language, which system this is, the newest build of
+// The home page, which is the download page: its language, which system this is, the newest build of
 // each, the first-launch guide, the sheet that follows a download, and the live
 // islands — Notchy's own island (windows/site builds it into live/island/), one
 // frame per place, with the app's Settings behind the gear.
@@ -167,8 +167,11 @@ fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`, { headers: { 
       meta.textContent = `v${version} · ${mb}${fmtDate(hit.rel.published_at)}`;
       if (!newest || hit.rel.published_at > newest.published_at) newest = hit.rel;
     });
-    if (newest) $(".js-release-text").textContent = t("Version %s is out", (newest.tag_name || "").replace(/^[a-z]+-v?/i, ""));
-    if (newest) $(".js-release-badge").href = newest.html_url;
+    // The badge sits over this system's button, so it names the build that
+    // button gives: the three are not always released together.
+    const news = found[OS]?.rel ?? newest;
+    if (news) $(".js-release-text").textContent = t("Version %s is out", (news.tag_name || "").replace(/^[a-z]+-v?/i, ""));
+    if (news) $(".js-release-badge").href = news.html_url;
     if (found[OS]) {
       $$(".js-dl").forEach((a) => { a.href = found[OS].asset.browser_download_url; a.dataset.direct = OS; });
       const mb = mb1(found[OS].asset.size);

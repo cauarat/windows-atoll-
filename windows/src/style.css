@@ -9,6 +9,8 @@
 
   --ink: #f5f6f8;        /* primary text */
   --ink-2: #f1f2f4;
+  /* What somebody wrote on a message card — MessageBody.wordsHex. */
+  --words: #d5d8de;
   --dim: #9398a1;
   --dim-2: #8e939c;
   --dim-3: #6b7079;
@@ -1884,6 +1886,12 @@ div.dn-item { padding-left: 10px; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* The icon where the app's own line opens with an emoji — LineMarkIcon. */
+.line-mark { display: inline-block; margin-right: 5px; }
+.line-mark svg { display: block; transform: translateY(1.5px); }
+.line-mark.failed { color: var(--red-text); }
+.tick-text .line-mark:not(.failed) { color: var(--dim-2); }
 
 /* Shimmer sweep, 2.2 s — same as TickerShimmerText / ShimmeringText */
 .shimmer {
@@ -5371,7 +5379,7 @@ button.jv-day-row:hover .jv-day-text {
 /* A message's words — the body, a photo's caption, a voice message's
    transcript — are text like any other: select part of them and copy it.
    The Mac's .textSelection(.enabled). */
-.msg-words { user-select: text; cursor: text; }
+.msg-words { color: var(--words); user-select: text; cursor: text; }
 
 /* Click to copy: the voice message's labels. Under the pointer they brighten
    by what SwiftUI's .brightness(0.22) adds to each channel on the Mac. */

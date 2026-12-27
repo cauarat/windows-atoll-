@@ -4,6 +4,7 @@
 
 import { h, svg, clear, dot } from "./dom";
 import { HEADER_PX, ICONS } from "./icons";
+import { sayLine } from "./lineMark";
 import { Ticker } from "./ticker";
 import { Bridge } from "../core/bridge";
 import { State, type AgentTask } from "../core/state";
@@ -685,7 +686,7 @@ function buildFinished(actions: ViewActions): ViewHost {
     sync() {
       clear(who);
       who.append(agentWho(State.focusTask, t("Claude Code finished")));
-      title.textContent = State.focusTask?.steps.at(-1) ?? t("Session finished");
+      sayLine(title, State.focusTask?.steps.at(-1) ?? t("Session finished"));
     },
   };
 }
