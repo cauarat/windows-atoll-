@@ -48,5 +48,7 @@ const play = async (name: string) => { if (!it || !scenes[name]) return; await s
   Object.assign(window, { look, State, it, emitLocal, play }); parent.postMessage({ type: "ilha-pronta" }, "*"); if (q.get("cena")) { await sleep(500); void play(q.get("cena")!); }
 })();
 addEventListener("message", (v) => { const d = v.data; if (d?.type !== "mascote") return; if (d.material !== undefined) look.material = d.material === "2d" ? null : d.material; if (d.cena) void play(d.cena); });
+// On a display of another density the island keeps its mascot canvas at the old one and draws him twice: have it made again.
+let born = devicePixelRatio;
 let n = 0, t0 = performance.now(); /** The Mac redraws him on every refresh while the island shows (TimelineView); the web island rests. Follow the Mac. */
-const beat = (t: number) => { n++; it?.ensureRunning(); if (t - t0 > 1000) { (window as any).fps = Math.round((n * 1000) / (t - t0)); parent.postMessage({ type: "ilha-fps", fps: (window as any).fps }, "*"); n = 0; t0 = t; } requestAnimationFrame(beat); }; requestAnimationFrame(beat);
+const beat = (t: number) => { n++; it?.ensureRunning(); if (it && born !== devicePixelRatio) { born = devicePixelRatio; it.canvasPx = 0; } if (t - t0 > 1000) { (window as any).fps = Math.round((n * 1000) / (t - t0)); parent.postMessage({ type: "ilha-fps", fps: (window as any).fps }, "*"); n = 0; t0 = t; } requestAnimationFrame(beat); }; requestAnimationFrame(beat);

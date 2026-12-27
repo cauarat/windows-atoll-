@@ -139,7 +139,7 @@ void main() {
   else if (in_) {
     // Through the coat, front to back.
     float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); float ds = L * 0.075; t += ds * jit;
-    float fs = uMat == 0 ? 1.7 : uMat == 1 ? 2.3 : 2.1, fc = uMat == 0 ? 0.95 : uMat == 1 ? 1.25 : 0.55, lay = uMat == 0 ? 0.98 : uMat == 1 ? 1.15 : 0.0, small = smoothstep(46.0, 24.0, uMisc.w), amt = uMat == 0 ? mix(0.62, 0.22, small) : uMat == 1 ? 0.24 : 0.05;
+    float fs = uMat == 0 ? 1.7 : uMat == 1 ? 2.3 : 2.1, fc = uMat == 0 ? 0.95 : uMat == 1 ? 1.25 : 0.55, lay = uMat == 0 ? 0.98 : uMat == 1 ? 1.15 : 0.0, small = smoothstep(34.0, 24.0, uMisc.w), amt = uMat == 0 ? mix(0.62, 0.22, small) : uMat == 1 ? 0.24 : 0.05;
     float seen = smoothstep(5.5, 1.5, lod(fs));                       // can this size show single hairs?
     for (int j = 0; j < 46; j++) {
       vec3 q = a + b * t; float H = height(q); if (t > tSolid) break; if (H < 0.0) { if (t < tSolid) { tSolid = t; what = 3; } break; } if (t > t1 || (H > L && j > 3)) break;
