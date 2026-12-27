@@ -440,7 +440,7 @@
 "Now" = "Agora";
 "Nothing playing." = "Nada tocando.";
 "Pill switched off — nothing connects to it." = "Pastilha desligada — nada se conecta a ela.";
-"Fill in the address, the login and the password." = "Preencha o endereço, o usuário e a senha.";
+"Fill in the login and the password." = "Preencha o usuário e a senha.";
 "Saved. Notchy signs in shortly, or press Sign in." = "Salvo. O Notchy entra daqui a pouco, ou aperte Entrar.";
 "Looking…" = "Procurando…";
 "Downloading…" = "Baixando…";
@@ -509,7 +509,7 @@
 "Show ChatGPT in the notch" = "Mostrar o ChatGPT no notch";
 "Open it from the chat tab" = "Abre pela aba de chat";
 "Also show a macOS notification" = "Mostrar também uma notificação do macOS";
-"Server URL  (https://chat.example.com)" = "URL do servidor  (https://chat.example.com)";
+"Server URL  (https://team.actuar.group)" = "URL do servidor  (https://team.actuar.group)";
 "Username or email" = "Usuário ou e-mail";
 "Sign Out" = "Sair";
 "Just now" = "Agora mesmo";
@@ -540,7 +540,6 @@
 "Key saved in the Windows Credential Manager." = "Chave salva no Gerenciador de Credenciais do Windows.";
 "Key not configured" = "Chave não configurada";
 "Hooks not installed" = "Hooks não instalados";
-"Server not configured" = "Servidor não configurado";
 "Connected · loading…" = "Conectado · carregando…";
 "Open the download page" = "Abrir a página de download";
 "Top left" = "Em cima à esquerda";

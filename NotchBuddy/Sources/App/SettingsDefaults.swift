@@ -10,7 +10,8 @@ import Foundation
 /// value here and the fixture fails until it changes too, and then Windows
 /// fails until it follows. Without that, Windows quietly starts somewhere else.
 ///
-/// Values only. What reads them, and when, is where it always was.
+/// Values, and the one rule that goes with an address below. What reads them,
+/// and when, is where it always was.
 enum SettingsDefaults {
     // MARK: Sound
 
@@ -74,6 +75,32 @@ enum SettingsDefaults {
     /// What was right-clicked off the tab, by slot key: nothing to begin
     /// with, so the column holds everything it has.
     static let tabHidden: [String] = []
+
+    // MARK: Mattermost
+
+    /// The server Notchy signs in to until another address is typed: Actuar's,
+    /// so a new install asks for a username and a password and nothing else.
+    static let mattermostServerURL = "https://team.actuar.group/"
+
+    /// The address in force: the one kept, or the default when none is.
+    static func mattermostServerURL(kept: String?) -> String {
+        let kept = (kept ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return kept.isEmpty ? mattermostServerURL : kept
+    }
+
+    /// What to keep of a typed address: nothing when it is empty or the
+    /// default itself, so that only somebody with a server of their own is
+    /// tied to what they typed.
+    static func mattermostServerURLToKeep(_ typed: String) -> String? {
+        func bare(_ address: String) -> String {
+            var address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+            while address.hasSuffix("/") { address.removeLast() }
+            return address
+        }
+        let kept = bare(typed)
+        return kept.isEmpty || kept == bare(mattermostServerURL)
+            ? nil : typed.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     // MARK: The Settings window
 

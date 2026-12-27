@@ -4,6 +4,7 @@
     "The Mac is the source of truth: NotchBuddy/Sources/App/SettingsDefaults.swift and HomeContent.defaultChoice.",
     "Three checks hold one platform each to this file: tests/SettingsDefaultsTests.swift (the Mac), tests/settings-defaults.ts (DEFAULT_SETTINGS in windows/src/core/state.ts), both run by scripts/test-settings-defaults.sh, and windows/src-tauri/src/settings_defaults_test.rs (Settings::default(), under cargo test).",
     "Keys are the Windows settings fields as settings.json spells them. A key a platform cannot check has to be named as such in that platform's check, with the reason.",
+    "mattermost: the server a new install signs in to, and what is kept of an address somebody types ([typed, kept]; an empty string is nothing kept, so the default stays in force).",
     "platformForced: the defaults Windows keeps different on purpose, each with why. Anything else that differs is a bug on one side."
   ],
   "defaults": {
@@ -34,6 +35,20 @@
     "height": 560,
     "minWidth": 640,
     "minHeight": 420
+  },
+  "mattermost": {
+    "serverURL": "https://team.actuar.group/",
+    "kept": [
+      ["", ""],
+      ["   ", ""],
+      ["https://team.actuar.group/", ""],
+      ["https://team.actuar.group", ""],
+      ["  https://team.actuar.group//  ", ""],
+      ["https://chat.example.com", "https://chat.example.com"],
+      ["  https://chat.example.com/  ", "https://chat.example.com/"],
+      ["https://team.actuar.group/other", "https://team.actuar.group/other"],
+      ["https://team.actuar.group.example.com", "https://team.actuar.group.example.com"]
+    ]
   },
   "platformForced": {
     "alwaysVisible": {

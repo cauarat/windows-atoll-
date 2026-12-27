@@ -83,6 +83,27 @@ fn where_windows_differs_it_differs_on_purpose() {
 }
 
 #[test]
+fn mattermost_signs_in_to_the_macs_server() {
+    use crate::messages::{mattermost_url_in_force, MATTERMOST_DEFAULT_URL};
+    let fixture = fixture();
+    let server = fixture["mattermost"]["serverURL"]
+        .as_str()
+        .expect("mattermost.serverURL");
+    assert_eq!(MATTERMOST_DEFAULT_URL, server);
+    // What `credentials()` hands the connection has to be a usable address.
+    assert_eq!(
+        crate::message_proto::normalized_base(server).as_deref(),
+        Some("https://team.actuar.group")
+    );
+    assert_eq!(mattermost_url_in_force(None), server);
+    assert_eq!(mattermost_url_in_force(Some(" ".to_string())), server);
+    assert_eq!(
+        mattermost_url_in_force(Some("https://chat.example.com".to_string())),
+        "https://chat.example.com"
+    );
+}
+
+#[test]
 fn the_settings_window_is_the_size_of_the_macs() {
     let fixture = fixture();
     let window = &fixture["settingsWindow"];

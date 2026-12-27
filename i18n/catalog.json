@@ -1741,9 +1741,9 @@
     "es": "Píldora apagada — no se conecta nada a ella.",
     "pt-BR": "Pastilha desligada — nada se conecta a ela."
   },
-  "Fill in the address, the login and the password.": {
-    "es": "Rellena la dirección, el usuario y la contraseña.",
-    "pt-BR": "Preencha o endereço, o usuário e a senha."
+  "Fill in the login and the password.": {
+    "es": "Rellena el usuario y la contraseña.",
+    "pt-BR": "Preencha o usuário e a senha."
   },
   "Saved. Notchy signs in shortly, or press Sign in.": {
     "es": "Guardado. Notchy iniciará sesión en breve, o pulsa Iniciar sesión.",
@@ -2022,9 +2022,9 @@
     "es": "Mostrar también una notificación de macOS",
     "pt-BR": "Mostrar também uma notificação do macOS"
   },
-  "Server URL  (https://chat.example.com)": {
-    "es": "URL del servidor  (https://chat.example.com)",
-    "pt-BR": "URL do servidor  (https://chat.example.com)"
+  "Server URL  (https://team.actuar.group)": {
+    "es": "URL del servidor  (https://team.actuar.group)",
+    "pt-BR": "URL do servidor  (https://team.actuar.group)"
   },
   "Username or email": {
     "es": "Usuario o correo",
@@ -2147,10 +2147,6 @@
   "Hooks not installed": {
     "es": "Hooks no instalados",
     "pt-BR": "Hooks não instalados"
-  },
-  "Server not configured": {
-    "es": "Servidor no configurado",
-    "pt-BR": "Servidor não configurado"
   },
   "Connected · loading…": {
     "es": "Conectado · cargando…",

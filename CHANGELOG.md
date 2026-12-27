@@ -20,6 +20,7 @@ Hear a voice message and read what it says without leaving what you are doing. A
 - **What is said stays on your computer.** The audio is never sent anywhere to be written down. Notchy fetches a speech model once, 190 MB, soon after Ato or Mattermost connects, and needs no connection for it after that.
 - **The walkthrough makes no sound, sends nothing and gives everything back.** Skip it at any point and Notchy returns to the display and the place he had, with your clipboard and your settings as they were. A message that arrives meanwhile waits, and comes up when it is over.
 - **With one display**, it leaves out crossing to another and splitting in two.
+- **Mattermost's address comes filled in**, as https://team.actuar.group/: type your username and password, and that is it. If you use another server, write its address over it; one you had already saved stays as it was.
 
 ## 0.1.43 — December 22, 2026
 

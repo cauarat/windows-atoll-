@@ -164,6 +164,24 @@ enum SettingsDefaultsTests {
         check("the window opens no smaller than it may shrink to",
               size.width >= minimum.width && size.height >= minimum.height)
 
+        print("Settings defaults — the Mattermost server")
+
+        let mattermost = fixture["mattermost"] as? [String: Any] ?? [:]
+        let server = mattermost["serverURL"] as? String ?? ""
+        let own = "https://chat.example.com"
+        check("a new install signs in to \(server)",
+              SettingsDefaults.mattermostServerURL == server && server.hasPrefix("https://"),
+              "the Mac says \(SettingsDefaults.mattermostServerURL)")
+        check("nothing kept is the default", SettingsDefaults.mattermostServerURL(kept: nil) == server)
+        check("so is a field that was emptied", SettingsDefaults.mattermostServerURL(kept: " ") == server)
+        check("another server stays what was typed", SettingsDefaults.mattermostServerURL(kept: own) == own)
+        let kept = mattermost["kept"] as? [[String]] ?? []
+        check("the fixture lists addresses to keep", !kept.isEmpty)
+        for row in kept where row.count == 2 {
+            let got = SettingsDefaults.mattermostServerURLToKeep(row[0]) ?? ""
+            check("\"\(row[0])\" keeps \"\(row[1])\"", got == row[1], "kept \"\(got)\"")
+        }
+
         print("Settings defaults — where Windows differs on purpose")
 
         for key in forced.keys.sorted() {

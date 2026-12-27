@@ -17,6 +17,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::island::WINDOW_LABEL;
+use crate::secrets;
 
 /// A message that arrived. One shape for both sources, so the island never
 /// switches on a source string — the mistake Atoll had to undo after the same
@@ -134,6 +135,23 @@ pub const AGENDA_TOKEN_ID_KEY: &str = "agenda-token-id";
 /// the others because `integrations.ts` reads a pill's "configured" from here.
 /// The WhatsApp session itself lives in the page's own WebView2 profile.
 pub const WHATSAPP_LINKED_KEY: &str = "whatsapp-linked";
+
+/// The server Notchy signs in to until another address is saved under
+/// `MATTERMOST_URL_KEY`. Actuar's, as `SettingsDefaults.mattermostServerURL` on
+/// the Mac, so a new install asks for a username and a password and no more.
+pub const MATTERMOST_DEFAULT_URL: &str = "https://team.actuar.group/";
+
+/// The Mattermost address in force: the one saved, or the default.
+pub fn mattermost_url() -> String {
+    mattermost_url_in_force(secrets::get(MATTERMOST_URL_KEY))
+}
+
+/// `SettingsDefaults.mattermostServerURL(kept:)` on the Mac.
+pub(crate) fn mattermost_url_in_force(kept: Option<String>) -> String {
+    kept.map(|kept| kept.trim().to_string())
+        .filter(|kept| !kept.is_empty())
+        .unwrap_or_else(|| MATTERMOST_DEFAULT_URL.to_string())
+}
 
 /// ClickMassa's keys, kept only so a fresh start can delete what an older
 /// build left in the Credential Manager — one of them is a password.
