@@ -13,6 +13,9 @@
 // character on the end of the page title; the title change is heard here, and
 // the outbox is drained with an eval whose result comes back to Rust.
 //
+// The welcome never shows that window: it asks for the QR code itself, as a
+// picture, and draws it on a screen of its own (`link`).
+//
 // The window exists only while it has something to do: the pill on and this
 // machine linked, or a sign-in under way. It runs on a WebView2 profile of its
 // own, and a profile is a whole set of Edge processes; it used to be built at
@@ -24,13 +27,12 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tokio::sync::oneshot;
 
-use crate::integrations::PAUSED;
 use crate::log;
 use crate::message_proto::{
     base64_encode, mime_for, whatsapp_display_name, whatsapp_events, whatsapp_is_summary,
@@ -53,6 +55,11 @@ const SUPERVISOR_POLL: Duration = Duration::from_secs(5);
 /// Long enough for a reply with a few files; the bridge gives up on each step
 /// well before this.
 const SEND_TIMEOUT: Duration = Duration::from_secs(120);
+/// How long a page being linked has to come up with a code.
+const CODE_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long a page that may have been scanned is given to show its chats after
+/// the screen with the code has gone — the Mac's `lingerTimeout`.
+const LINGER_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// Whether the page is meant to be running, as last applied.
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -72,6 +79,39 @@ static SIGNING_IN: AtomicBool = AtomicBool::new(false);
 /// it, until it is on screen: the page may still be loading, or asking for the
 /// QR code first.
 static WANTED: Mutex<Option<(String, Option<String>)>> = Mutex::new(None);
+
+/// A phone being linked from the welcome.
+struct Linking {
+    /// The screen is up, and every code goes to it.
+    wanted: bool,
+    /// The page is asking to be scanned.
+    at_code: bool,
+    /// It was, and has taken the code down: scanned, most likely.
+    left_code: bool,
+    /// Nothing came in time. A new try loads the page again.
+    failed: bool,
+    /// When the wait is over: for a code while the screen is up, for the chats
+    /// once it has gone.
+    until: Option<Instant>,
+}
+
+static LINKING: Mutex<Linking> =
+    Mutex::new(Linking { wanted: false, at_code: false, left_code: false, failed: false, until: None });
+
+impl Linking {
+    /// The page has to run for it: somebody is looking at the code, or has just
+    /// scanned one and left.
+    fn needs_page(&self) -> bool {
+        self.wanted || self.until.is_some()
+    }
+
+    fn over(&mut self) {
+        self.wanted = false;
+        self.left_code = false;
+        self.failed = false;
+        self.until = None;
+    }
+}
 
 // ── Window ───────────────────────────────────────────────────────────────────
 
@@ -199,13 +239,28 @@ pub fn is_linked() -> bool {
 pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
-            let wanted = !PAUSED.load(Ordering::Relaxed)
-                && messages::pill_enabled(&app, messages::WHATSAPP_PILL)
-                && is_linked();
-            apply(&app, wanted);
+            watch_linking(&app);
+            settle(&app);
             tokio::time::sleep(SUPERVISOR_POLL).await;
         }
     });
+}
+
+/// Serialises starting and stopping the page: the supervisor, and the welcome's
+/// screen coming and going.
+static SETTLING: Mutex<()> = Mutex::new(());
+
+/// Starts or stops the page, as things stand. Never on the main thread, which
+/// building the window needs.
+fn settle(app: &AppHandle) {
+    let _settling = SETTLING.lock().unwrap();
+    let linked = !messages::held_back(messages::WHATSAPP)
+        && messages::pill_enabled(app, messages::WHATSAPP_PILL)
+        && is_linked();
+    // Read before `apply`, not inside its call: the lock would be held for as
+    // long as the window takes to build.
+    let linking = LINKING.lock().unwrap().needs_page();
+    apply(app, linked || linking);
 }
 
 fn apply(app: &AppHandle, wanted: bool) {
@@ -217,6 +272,7 @@ fn apply(app: &AppHandle, wanted: bool) {
         // Built here, on the supervisor's thread, the first time it is wanted.
         let Some(win) = ensure(app) else { return };
         RUNNING.store(true, Ordering::SeqCst);
+        LINKING.lock().unwrap().at_code = false;
         set_state(app, "connecting", None);
         navigate(&win, WHATSAPP_URL);
         log::line("whatsapp: page started");
@@ -310,6 +366,94 @@ fn present(app: &AppHandle) {
     }
 }
 
+/// Links a phone without the window: the page loads out of sight, and its QR
+/// code goes to the welcome, each new one as it comes, until the phone has
+/// scanned one or `stop_linking`. The Mac's `link`.
+pub fn link(app: &AppHandle) {
+    if *PAGE_STATE.lock().unwrap() == "connected" {
+        return;
+    }
+    let again = {
+        let mut linking = LINKING.lock().unwrap();
+        let again = linking.failed;
+        linking.over();
+        linking.wanted = true;
+        linking.until = Some(Instant::now() + CODE_TIMEOUT);
+        again
+    };
+    on_a_thread("whatsapp-link", app, move |app| {
+        let running = RUNNING.load(Ordering::SeqCst);
+        settle(app);
+        if !running {
+            return;
+        }
+        let Some(win) = window(app) else { return };
+        if again {
+            LINKING.lock().unwrap().at_code = false;
+            set_state(app, "connecting", None);
+            navigate(&win, WHATSAPP_URL);
+        } else {
+            // A page already asking to be scanned says so only once.
+            show_code(&win);
+        }
+    });
+}
+
+/// The screen with the code has gone. Without a scan the page goes too — but a
+/// phone may have just scanned it, and the chats take a while to load: then it
+/// is given the time to say so.
+pub fn stop_linking(app: &AppHandle) {
+    {
+        let mut linking = LINKING.lock().unwrap();
+        if !linking.wanted {
+            return;
+        }
+        let scanned = linking.left_code;
+        linking.over();
+        if scanned {
+            linking.until = Some(Instant::now() + LINGER_TIMEOUT);
+        }
+    }
+    on_a_thread("whatsapp-link", app, |app| {
+        if let Some(win) = window(app) {
+            show_code(&win);
+        }
+        settle(app);
+    });
+}
+
+/// Tells the page whether its codes are wanted, as things stand.
+fn show_code(win: &WebviewWindow) {
+    let wanted = LINKING.lock().unwrap().wanted;
+    let _ = win.eval(format!("window.__notchy && window.__notchy.showCode({wanted})"));
+}
+
+/// Gives up on what took too long.
+fn watch_linking(app: &AppHandle) {
+    {
+        let mut linking = LINKING.lock().unwrap();
+        if !linking.until.is_some_and(|until| Instant::now() >= until) {
+            return;
+        }
+        let waiting = linking.wanted;
+        linking.until = None;
+        if !waiting {
+            return;
+        }
+        linking.failed = true;
+    }
+    log::line("whatsapp: no code to scan");
+    set_state(app, "failed", Some("WhatsApp Web did not load".to_string()));
+}
+
+/// Runs `work` away from the main thread, which cannot build the window.
+fn on_a_thread(name: &str, app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static) {
+    let app = app.clone();
+    if let Err(err) = std::thread::Builder::new().name(name.into()).spawn(move || work(&app)) {
+        log::line(format!("thread {name} failed to start — {err}"));
+    }
+}
+
 /// Unlinks this machine: the window goes and its profile is cleared — through
 /// WebView2, which is what knows where in it the link is kept, so the window
 /// is built for that if it is not up.
@@ -361,6 +505,11 @@ fn drain(app: &AppHandle, win: &WebviewWindow) {
 fn handle(app: &AppHandle, event: WhatsAppEvent) {
     match event {
         WhatsAppEvent::State("connected") => {
+            {
+                let mut linking = LINKING.lock().unwrap();
+                linking.over();
+                linking.at_code = false;
+            }
             if !is_linked() {
                 let _ = secrets::set(messages::WHATSAPP_LINKED_KEY, "1");
             }
@@ -381,12 +530,53 @@ fn handle(app: &AppHandle, event: WhatsAppEvent) {
                 open_wanted(&win);
             }
         }
-        WhatsAppEvent::State("qr") => set_state(
-            app,
-            "failed",
-            Some("Scan the QR code in Settings to connect WhatsApp.".to_string()),
-        ),
-        WhatsAppEvent::State(_) => {}
+        WhatsAppEvent::State("qr") => {
+            let wanted = {
+                let mut linking = LINKING.lock().unwrap();
+                linking.at_code = true;
+                linking.left_code = false;
+                linking.failed = false;
+                // With the screen gone, not a scan after all: a new code, for
+                // nobody. The supervisor stops the page.
+                linking.until = linking.wanted.then(|| Instant::now() + CODE_TIMEOUT);
+                linking.wanted
+            };
+            set_state(
+                app,
+                "failed",
+                Some("Scan the QR code in Settings to connect WhatsApp.".to_string()),
+            );
+            if wanted {
+                // A page just loaded has not been asked yet.
+                if let Some(win) = window(app) {
+                    show_code(&win);
+                }
+            }
+        }
+        WhatsAppEvent::State(_) => {
+            let wanted = {
+                let mut linking = LINKING.lock().unwrap();
+                if linking.wanted {
+                    linking.left_code |= linking.at_code;
+                    linking.until = (!linking.left_code).then(|| Instant::now() + CODE_TIMEOUT);
+                }
+                linking.at_code = false;
+                linking.wanted
+            };
+            if wanted {
+                messages::emit_whatsapp_code(app, None);
+            }
+        }
+        WhatsAppEvent::Code { image } => {
+            {
+                let mut linking = LINKING.lock().unwrap();
+                if !linking.wanted {
+                    return;
+                }
+                linking.until = None;
+            }
+            messages::emit_whatsapp_code(app, Some(image));
+        }
         WhatsAppEvent::Message { key, chat, body, timestamp_ms } => {
             let summary = whatsapp_is_summary(&chat);
             if !summary {

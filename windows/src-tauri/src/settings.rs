@@ -29,6 +29,15 @@ pub struct Settings {
     pub enabled: bool,
     pub sound_enabled: bool,
     pub sound_volume: f64,
+    /// The timer's alarm: one of `ALARM_SOUNDS`, 0…1, and whether it starts
+    /// softly. Its volume is its own, because an alarm is there to be heard
+    /// from the next room and the other sounds are not.
+    #[serde(default = "default_alarm_sound")]
+    pub alarm_sound: String,
+    #[serde(default = "default_alarm_volume")]
+    pub alarm_volume: f64,
+    #[serde(default = "default_alarm_soft_start")]
+    pub alarm_soft_start: bool,
     /// Seconds a notification holds the island open before folding away.
     /// Counted from the end of the open animation, so it is readable throughout.
     pub auto_close_interval: f64,
@@ -449,7 +458,7 @@ pub const KNOWN_PILLS: [&str; 5] = [
 ];
 
 /// The four a fresh install switches on. WhatsApp is not among them: it is
-/// switched on by connecting it, and there are only four slots.
+/// switched on by connecting it.
 const DEFAULT_PILLS: [&str; 4] = [
     "integration_notifications",
     "integration_mattermost",
@@ -489,6 +498,18 @@ fn default_site_url() -> String {
     "https://caus-macbook-pro.tail8e18f9.ts.net/".to_string()
 }
 
+fn default_alarm_sound() -> String {
+    "arcade".to_string()
+}
+
+fn default_alarm_volume() -> f64 {
+    0.6
+}
+
+fn default_alarm_soft_start() -> bool {
+    true
+}
+
 fn default_model() -> String {
     crate::claude::DEFAULT_MODEL.to_string()
 }
@@ -499,6 +520,9 @@ impl Default for Settings {
             enabled: true,
             sound_enabled: true,
             sound_volume: 0.12,
+            alarm_sound: default_alarm_sound(),
+            alarm_volume: default_alarm_volume(),
+            alarm_soft_start: default_alarm_soft_start(),
             auto_close_interval: DEFAULT_AUTO_CLOSE,
             absence_interval: 180.0,
             standby: false,
@@ -699,7 +723,7 @@ pub fn load_from_disk() -> (Settings, bool) {
     }
     // `AppState.loadIntegrationTasks`: only pills this build offers. Now
     // Playing is in the defaults, and on Linux, which cannot play it, it would
-    // hold one of the four slots behind a row the page never shows.
+    // stay on behind a row the page never shows.
     settings.active_integrations.retain(|id| pill_available(id));
     if settings.active_integrations.is_empty() {
         settings.active_integrations = default_active_integrations();

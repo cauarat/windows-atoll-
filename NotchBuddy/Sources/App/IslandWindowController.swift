@@ -81,6 +81,7 @@ final class IslandWindowController: NSWindowController {
     /// event, which is the only way a pasted screenshot reaches the reply.
     private var pasteMonitor: Any?
     private var viewSubscription: AnyCancellable?
+    private var alarmSubscription: AnyCancellable?
     private var modeSubscription: AnyCancellable?
     private var closeHotkeySubscription: AnyCancellable?
 
@@ -394,7 +395,7 @@ final class IslandWindowController: NSWindowController {
         case .mochi:
             openByRequest(.overview)
         case .cue:
-            if FocusTimer.shared.isActive {
+            if FocusTimer.shared.isEngaged {
                 openByRequest(.timer)
             } else {
                 openByRequest(nil)
@@ -969,6 +970,11 @@ final class IslandWindowController: NSWindowController {
     private func deliverPending() {
         guard !isTouring, let view = pendingNotifyView else { return }
         pendingNotifyView = nil
+        if view == .approval {
+            // Answered in the terminal, or timed out, while its card waited.
+            guard state.pendingApproval != nil else { return }
+            state.isPinned = true
+        }
         notify(view)
     }
 
@@ -1393,6 +1399,19 @@ final class IslandWindowController: NSWindowController {
                 self.islandPanel.makeKey()
             }
 
+        // An alarm was answered, or has rung for its minute: its card stops
+        // being held, and whatever waited behind it comes up. A moment later,
+        // so a card closed by its X is seen to close first.
+        alarmSubscription = FocusTimer.shared.$alarm
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] alarm in
+                guard let self, alarm?.fresh != true else { return }
+                if self.state.showsTimer, self.fsm.state == .home, !self.fsm.pointerInside { self.fsm.mouseLeft() }
+                guard self.pendingNotifyView != nil else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.deliverPending() }
+            }
+
         // Clicking into the reply field is a request, and the panel has to be key
         // before the field can take a keystroke. Posted from the field itself and
         // delivered synchronously, so the window is key by the time SwiftUI makes
@@ -1519,7 +1538,7 @@ final class IslandWindowController: NSWindowController {
                 // whatever the user had opened the moment the pointer arrived.
                 // A request (`openByRequest`) lands on the view it asked for.
                 let landing = self.state.mode == .expanded ? self.state.view
-                                                           : self.requestedLanding ?? self.defaultView()
+                                                           : self.requestedLanding ?? self.landingView()
                 self.expand(to: landing)
 
             case .coucou:
@@ -1586,6 +1605,9 @@ final class IslandWindowController: NSWindowController {
                 // A message on its way, and the moment it is seen to have gone
                 // or not: the field gives the cursor up while it sends.
                 || SendGlow.shared.holdsCard
+                // An alarm, for the minute it rings: its Stop has to be there
+                // for whoever comes to press it.
+                || (state.showsTimer && FocusTimer.shared.alarm?.fresh == true)
         }
 
         // The built-in chat, while something is typed in it or an answer is on
@@ -2090,6 +2112,7 @@ final class IslandWindowController: NSWindowController {
         guard state.view.isScreen else { return }
         if state.pendingApproval != nil { expand(to: .approval); return }
         if state.pendingQuestion != nil { expand(to: .question); return }
+        if FocusTimer.shared.isRinging { expand(to: .timer); return }
         fsm.collapse()
         setMode(.compact)          // resets state.view through the guard above
     }
@@ -2138,6 +2161,8 @@ final class IslandWindowController: NSWindowController {
             frameTimer = nil
             islandPanel.ignoresMouseEvents = true
             islandPanel.orderOut(nil)
+            // Nothing on screen could stop it.
+            FocusTimer.shared.mute()
             #if !APPSTORE
             // "Off" has to mean nothing of ours is running, and a live WebContent process
             // holding a chatgpt.com socket would contradict that loudest of all.
@@ -2166,6 +2191,16 @@ final class IslandWindowController: NSWindowController {
             pendingNotifyView = view
             return
         }
+        // An alarm is ringing and its Stop is on screen: nothing takes its
+        // place until it has been answered, or its minute is over.
+        // Then an approval goes first.
+        if FocusTimer.shared.alarm?.fresh == true {
+            if view == .timer, state.pendingApproval != nil { pendingNotifyView = .approval }
+            if view != .timer, state.showsTimer {
+                if pendingNotifyView != .approval { pendingNotifyView = view }
+                return
+            }
+        }
         // The greeting plays to the end. A card arriving mid-animation used to
         // replace it on the spot — `expand(to:)` below swaps the island's view
         // out from under it — so it waits for the island to settle instead. The
@@ -2186,8 +2221,10 @@ final class IslandWindowController: NSWindowController {
         fsm.openedExternally()
         expand(to: view)
         // The FSM skips the hold when the pointer is already on the island or a
-        // reply is half-written; the hairline has to agree with it.
-        state.holdingUntil = fsm.holdRunning ? Date.now + fsm.holdDuration : nil
+        // reply is half-written; the hairline has to agree with it. An alarm's
+        // card outstays the hold, for as long as it rings.
+        let held = view == .timer && fsm.isHeldOpen?() == true
+        state.holdingUntil = fsm.holdRunning && !held ? Date.now + fsm.holdDuration : nil
     }
 
     func expand(to view: IslandView) {
@@ -2248,11 +2285,20 @@ final class IslandWindowController: NSWindowController {
         state.composeHasDraft = false
         state.isPinned = false
         islandPanel.makeFirstResponder(nil)
+        answerAlarm()
         #if !APPSTORE
         // The X is the one way out of a pinned Jarvis card.
         if state.view == .jarvis { JarvisStore.shared.close() }
         #endif
         collapse()
+    }
+
+    /// Putting the alarm's card away is an answer to it, the same as its Stop:
+    /// a sound that went on behind a closed island would have nothing on
+    /// screen to end it.
+    private func answerAlarm() {
+        guard state.showsTimer, FocusTimer.shared.isRinging else { return }
+        FocusTimer.shared.stop()
     }
 
     // MARK: - Keyboard (Escape closes)
@@ -2289,6 +2335,7 @@ final class IslandWindowController: NSWindowController {
                         // Out of a card to its list, and out of that to the four.
                         if self.state.view == .jarvis, JarvisStore.shared.stepBack() { return }
                         #endif
+                        self.answerAlarm()
                         self.collapse()
                     }
                 }
@@ -2301,6 +2348,13 @@ final class IslandWindowController: NSWindowController {
             guard let self, event.keyCode == 53 else { return event }
             var handled = false
             MainActor.assumeIsolated {
+                // The timer's wheels take the keyboard when they are clicked,
+                // so its Escape comes this way too.
+                if self.state.showsTimer {
+                    self.dismiss()
+                    handled = true
+                    return
+                }
                 guard self.state.viewHoldsIslandOpen else { return }
                 self.closeScreen()
                 handled = true
@@ -2655,7 +2709,7 @@ final class IslandWindowController: NSWindowController {
                             self.tabClick(at: event.locationInWindow)
                         } else if self.fsm.state == .home {
                             // FSM already thinks it's open (e.g. the view folded it): just reopen.
-                            self.expand(to: self.defaultView())
+                            self.expand(to: self.landingView())
                         } else {
                             self.fsm.click()   // FSM petit/hidden→home; onTransition calls expand(to:)
                         }
@@ -2911,6 +2965,8 @@ final class IslandWindowController: NSWindowController {
 
     func defaultView() -> IslandView {
         if state.pendingApproval != nil { return .approval }
+        // An alarm nobody has answered.
+        if FocusTimer.shared.isRinging { return .timer }
         // A reminder nobody answered is still a question: opening the island
         // by hand finds it where the notification left it.
         if HydrationStore.shared.enabled, HydrationStore.shared.awaiting { return .sip }
@@ -2922,6 +2978,24 @@ final class IslandWindowController: NSWindowController {
         // And so is a trick nobody has said yes or no to.
         if WhatsNew.shared.awaiting { return .news }
         return state.tasks.isEmpty ? .empty : .overview
+    }
+
+    /// Where the closed island opens. On the countdown, the timer: pointing at
+    /// the time left is asking about it. Anywhere else, where it always has.
+    private func landingView() -> IslandView {
+        let usual = defaultView()
+        guard state.pendingApproval == nil, FocusTimer.shared.isEngaged, pointerOnCountdown else { return usual }
+        return .timer
+    }
+
+    /// Over the right-hand end of the closed bar, where the time left is.
+    private var pointerOnCountdown: Bool {
+        guard state.mode == .compact, state.islandPlacement.form == .bar,
+              let panel = window as? IslandPanel else { return false }
+        let mouse = simulatedMouse ?? NSEvent.mouseLocation
+        let island = panel.currentIslandFrame(nw: notchW, nh: notchH)
+        let x: CGFloat = mouse.x - panel.frame.minX
+        return x > island.maxX - CompactTimerBadge.reach && x < island.maxX + Self.enterMargin
     }
 
     func baseMode() -> IslandMode {
@@ -3261,7 +3335,7 @@ final class IslandFrameProbe: NSObject {
 extension IslandWindowController {
     /// `island=open` in the ring preview: what a click on the closed island does.
     func debugClickOpen() {
-        if fsm.state == .home { expand(to: defaultView()) } else { fsm.click() }
+        if fsm.state == .home { expand(to: landingView()) } else { fsm.click() }
     }
 }
 #endif

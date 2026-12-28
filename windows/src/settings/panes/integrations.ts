@@ -18,7 +18,7 @@ import { Bridge, type MessageSource } from "../../core/bridge";
 import { DEFAULT_LEAD_MINUTES, LEAD_CHOICES } from "../../core/agendaRules";
 import { t } from "../../core/i18n";
 import { WEBSITE_SETTING } from "../../core/pillOpen";
-import { PILL_FOR_SOURCE, SOURCE_COLOR } from "../../core/state";
+import { MATTERMOST_SERVER, PILL_FOR_SOURCE, SOURCE_COLOR } from "../../core/state";
 import { h } from "../../views/dom";
 import { atoMark } from "../../views/logos";
 import { boxedSymbol } from "../icons";
@@ -28,7 +28,7 @@ import {
   type StatusChip,
 } from "../controls";
 import {
-  MAX_ACTIVE, connection, emit, save, secrets, setStatus, settings, subscribe,
+  connection, emit, save, secrets, setStatus, settings, subscribe,
 } from "../store";
 
 /** The colours the Mac draws its chips in: SwiftUI's system ones. */
@@ -141,6 +141,8 @@ interface CredentialDef {
   placeholder: string;
   /** What the field holds — for "(stored)", and for a screen reader. */
   label: string;
+  /** What Rust uses while nothing is stored: shown in the field, and never missing. */
+  standard?: string;
   secret: boolean;
 }
 
@@ -171,7 +173,7 @@ const SERVICES: ServiceDef[] = [
     name: "Mattermost",
     mark: () => colorDot(SOURCE_COLOR.mattermost, 8),
     fields: [
-      { key: "mattermost-url", placeholder: "Server URL  (https://chat.example.com)", label: "Server URL", secret: false },
+      { key: "mattermost-url", placeholder: "Server URL  (https://chat.example.com)", label: "Server URL", secret: false, standard: MATTERMOST_SERVER },
       { key: "mattermost-login", placeholder: "Username or email", label: "Username or email", secret: false },
       { key: "mattermost-password", placeholder: "Password", label: "Password", secret: true },
     ],
@@ -240,7 +242,8 @@ function atoListsBlock(): HTMLElement {
  */
 function credentialRow(def: CredentialDef, saved: () => void): HTMLElement {
   const placeholder = () => (secrets[def.key] ? `${t(def.label)}  ${t("(stored)")}` : t(def.placeholder));
-  const field = (def.secret ? secureField : textField)("", () => {}, {
+  const shown = () => (secrets[def.key] ? "" : def.standard ?? "");
+  const field = (def.secret ? secureField : textField)(shown(), () => {}, {
     placeholder: placeholder(),
     ariaLabel: t(def.label),
   });
@@ -249,7 +252,7 @@ function credentialRow(def: CredentialDef, saved: () => void): HTMLElement {
     try {
       await Bridge.secretSet(def.key, value);
       secrets[def.key] = value.length > 0;
-      field.value = "";
+      field.value = shown();
       field.placeholder = placeholder();
       saved();
     } catch (err) {
@@ -263,7 +266,7 @@ function credentialRow(def: CredentialDef, saved: () => void): HTMLElement {
 function serviceBlock(def: ServiceDef): HTMLElement {
   const pill = PILL_FOR_SOURCE[def.source];
   const chip = statusChip("", CHIP_COLOR.grey);
-  const stored = () => def.fields.every((field) => secrets[field.key] === true);
+  const stored = () => def.fields.every((field) => secrets[field.key] === true || field.standard !== undefined);
 
   // A refused sign-in leaves the supervisor waiting for the credentials to
   // change rather than retrying on a timer. This is for the person who has
@@ -301,7 +304,7 @@ function serviceBlock(def: ServiceDef): HTMLElement {
     if (!stored()) {
       setStatus(def.fields.length === 2
         ? t("Fill in the email and the password.")
-        : t("Fill in the address, the login and the password."));
+        : t("Fill in the username and the password."));
     } else if (!settings.activeIntegrations.includes(pill)) {
       setStatus(t("Pill switched off — nothing connects to it."));
     } else {
@@ -434,13 +437,6 @@ function agendaBlock(): HTMLElement {
 // ── WhatsApp ─────────────────────────────────────────────────────────────────
 
 /**
- * Set when Connect could not switch the pill on because every slot is taken,
- * so there was nothing to connect — said out loud, because otherwise the
- * button looks broken. The Mac's whatsAppNeedsPill.
- */
-let whatsAppNeedsPill = false;
-
-/**
  * WhatsApp has nothing to type: a phone links this machine by QR code, the
  * way WhatsApp Web does in a browser. The Mac's labels over today's two calls:
  * Connect (Show, once connected) puts the page up, Unlink signs out.
@@ -448,24 +444,14 @@ let whatsAppNeedsPill = false;
 function whatsappBlock(): HTMLElement {
   const pill = PILL_FOR_SOURCE.whatsapp;
   const chip = statusChip("", CHIP_COLOR.grey);
-  const note = hint(t("All 4 pill slots are in use. Turn one off under Active pills, then "
-    + "turn WhatsApp on and connect again."), 10);
-  note.classList.add("ig-note");
 
-  // Linking is asking for the page, and the pill is what lets it run: it is
-  // switched on when a slot is free, and the note says so when none is.
+  // Linking is asking for the page, and the pill is what lets it run.
   async function showLogin() {
     if (!settings.activeIntegrations.includes(pill)) {
-      if (settings.activeIntegrations.length >= MAX_ACTIVE) {
-        whatsAppNeedsPill = true;
-        paint();
-        return;
-      }
       settings.activeIntegrations = [...settings.activeIntegrations, pill];
       emit("active");
       await save();
     }
-    whatsAppNeedsPill = false;
     paint();
     try {
       await Bridge.whatsappShowLogin();
@@ -493,7 +479,6 @@ function whatsappBlock(): HTMLElement {
     connect.style.display = state === "connected" ? "none" : "";
     show.style.display = state === "connected" ? "" : "none";
     busy.style.display = state === "connecting" ? "" : "none";
-    note.style.display = whatsAppNeedsPill && !settings.activeIntegrations.includes(pill) ? "" : "none";
   }
   painters.push(paint);
   paint();
@@ -504,7 +489,6 @@ function whatsappBlock(): HTMLElement {
       + "WhatsApp on your phone: Settings → Linked devices → Link a device."), 10),
     // HStack(spacing: 8): the buttons, the spinner while connecting, Spacer.
     inlineRow(show, connect, unlinkButton, busy),
-    note,
     openWithRow("whatsappOpenTarget"),
     // The Mac's sentence says "reach the notch"; a PC has the island instead.
     hint(t("Messages reach the island while the WhatsApp pill is on, and stay unread on your "

@@ -12,7 +12,8 @@ import { CarryTwin } from "../core/carryTwin";
 import { position as displayPosition } from "../core/displays";
 import { asleepFor, drawModeFor, foldFor, refoldNeeded, type Fold } from "../core/fold";
 import { Gesture, HoverGate, THRESHOLD, handleZone, headerZone } from "../core/grab";
-import { FocusTimer, TIMER_COLOR } from "../core/timer";
+import { AlarmPlayer } from "../core/alarmPlayer";
+import { FocusTimer } from "../core/timer";
 import { Guard } from "../core/tourGuard";
 import { Hydration } from "../core/hydrationStore";
 import { Updates } from "../core/updates";
@@ -48,6 +49,7 @@ import { UploadCanvas } from "../upload/canvas";
 import { USC, UploadSeq } from "../upload/sequence";
 import { buildHeader, buildViews, type ViewActions, type ViewHost } from "../views/views";
 import { buildCompactSip } from "../views/hydration";
+import { BADGE_REACH, TimerBadge } from "../views/timerBadge";
 import { jarvisExtraHeight } from "../views/jarvis";
 import { h, svg, clear, measureBodyHeight } from "../views/dom";
 import { ICONS } from "../views/icons";
@@ -77,6 +79,7 @@ import type { CaptionButton, CaptionState } from "../aside/caption";
 import { Asides } from "./asides";
 import { DisplayPicker } from "./displayPicker";
 import { TwinLayer, blobOf, flightFrame, rectOf } from "./twin";
+import { TimerLight, TimerLightLayer } from "./timerLight";
 import { BAND as SNOW_BAND, SnowLayer } from "./snowLayer";
 import { ChristmasMusic, mediaCommand } from "./christmasMusic";
 import type { RingDo } from "../core/appRing/protocol";
@@ -325,10 +328,12 @@ export class Island implements TourIsland {
   private botGlow!: HTMLElement;
   private greetingCanvas!: HTMLCanvasElement;
   private miniGrid!: HTMLElement;
-  private compactTimer!: HTMLElement;
+  /** The time left, in the closed bar. */
+  private compactTimer = new TimerBadge();
+  /** The same as a light, around the island. */
+  private readonly timeLight = new TimerLightLayer();
   /** The little glass on the closed island while a reminder waits for an answer. */
   private compactSip = buildCompactSip();
-  private lastTimerSync = 0;
   private countdown!: HTMLElement;
   /** Snow on the island's floor, in season. */
   private snow = new SnowLayer();
@@ -630,10 +635,7 @@ export class Island implements TourIsland {
         this.setView(State.defaultView());
       },
       toggleSound: () => {
-        State.settings.soundEnabled = !State.settings.soundEnabled;
-        Sound.setEnabled(State.settings.soundEnabled);
-        void Bridge.saveSettings(State.settings);
-        State.notify();
+        this.toggleSound();
       },
       setVolume: (v) => {
         State.settings.soundVolume = v;
@@ -689,7 +691,6 @@ export class Island implements TourIsland {
     this.botCanvas = h("canvas", { id: "bot-canvas" });
     this.greetingCanvas = h("canvas", { id: "greeting-canvas" });
     this.miniGrid = h("div", { id: "mini-grid" });
-    this.compactTimer = h("div", { id: "compact-timer" });
     this.countdown = h("div", { id: "countdown" });
 
     this.header = buildHeader(actions);
@@ -736,7 +737,7 @@ export class Island implements TourIsland {
       this.botGlow,
       this.botCanvas,
       this.miniGrid,
-      this.compactTimer,
+      this.compactTimer.el,
       this.compactSip.el,
       this.countdown,
     );
@@ -781,9 +782,12 @@ export class Island implements TourIsland {
       this.ensureRunning();
     };
 
-    this.root.append(this.wakeStrip, this.zonesEl, this.landingEl, this.twinLayer.el, this.glow.halo,
-                     this.tourLight.halo, this.ringEl, this.handleEl, this.islandEl, this.tabSlotsEl, this.pickerEl,
-                     this.twinLayer.over, this.tourStage.el);
+    // It shines past the island's edge, which the small windows end at.
+    TimerLight.onSwitch = () => this.updateWindowCollapsed();
+
+    this.root.append(this.wakeStrip, this.zonesEl, this.landingEl, this.twinLayer.el, this.timeLight.el,
+                     this.glow.halo, this.tourLight.halo, this.ringEl, this.handleEl, this.islandEl,
+                     this.tabSlotsEl, this.pickerEl, this.twinLayer.over, this.tourStage.el);
     // Before the first paint: boot() has not answered yet, so this is the
     // default until applySettings() says otherwise a moment later.
     this.applyPosition(this.position);
@@ -822,7 +826,7 @@ export class Island implements TourIsland {
           // No leave-collapse here. An island opened with nobody on it folds
           // away on the hold `forceHome()` armed, which is the whole point of
           // the hold; scheduling the 0.12 s grace as well closed it instantly.
-          this.expand(this.restingView());
+          this.expand(this.landingView());
           break;
         case "coucou":
           // In season, the Christmas music starts with the hello — with or
@@ -872,9 +876,13 @@ export class Island implements TourIsland {
     // A focus or break ran out: open on the timer so the end is visible, not
     // just audible. `alert` gives it the same hold every notification gets.
     FocusTimer.onFinished = () => Guard.later(() => this.alert("timer"));
-    // Starting, pausing or stopping repaints at once rather than waiting for
-    // the next half-second tick.
+    // Starting, pausing or stopping repaints. The seconds in between are the
+    // card's and the badge's own.
+    let rang = false;
     FocusTimer.subscribe(() => {
+      const ringing = this.alarmRings;
+      if (rang && !ringing) this.alarmOver();
+      rang = ringing;
       this.dirty = true;
       this.ensureRunning();
     });
@@ -929,6 +937,8 @@ export class Island implements TourIsland {
    * their own card — so water only ever takes the place of Home.
    */
   private restingView(): IslandViewName {
+    // An alarm nobody has answered, unless there is an approval to give.
+    if (FocusTimer.isRinging && !State.pendingApproval) return "timer";
     if (Hydration.enabled && Hydration.awaiting) return "sip";
     // So is a new version nobody has said Later to — `defaultView()` on the Mac.
     if (Updates.awaitsAnswer) return "update";
@@ -937,6 +947,73 @@ export class Island implements TourIsland {
     // And a card of Jarvis's nobody has closed.
     if (Jarvis.awaits) return "jarvis";
     return State.defaultView();
+  }
+
+  /**
+   * Where the closed island opens. On the countdown, the timer: pointing at
+   * the time left is asking about it. Anywhere else, where it always has.
+   */
+  private landingView(): IslandViewName {
+    return !State.pendingApproval && FocusTimer.isEngaged && this.pointerOnCountdown() ? "timer" : this.restingView();
+  }
+
+  /** Over the right-hand end of the closed bar, where the time left is. */
+  private pointerOnCountdown(): boolean {
+    if (State.mode !== "compact" || this.form() !== "bar") return false;
+    const rect = this.islandRect(), end = rect.x + rect.w;
+    return State.mouse.x > end - BADGE_REACH && State.mouse.x < end + ENTER_MARGIN;
+  }
+
+  /** The timer is the card on screen: its tab, or Home when Home is it. */
+  private get showsTimer(): boolean {
+    return State.mode === "expanded"
+      && (State.view === "timer" || (State.view === "overview" && State.settings.homeContent === "timer"));
+  }
+
+  /** The timer ran out less than a minute ago, and nobody has answered it. */
+  private get alarmRings(): boolean {
+    return FocusTimer.alarm?.fresh === true;
+  }
+
+  /**
+   * An alarm was answered, or has rung for its minute: its card stops being
+   * held, and whatever waited behind it comes up. A moment later, so a card
+   * closed by its X is seen to close first.
+   */
+  private alarmOver() {
+    this.fsm.heldOpen = this.holdsOpen();
+    if (this.showsTimer && this.fsm.state === "home" && !this.fsm.pointerInside) this.fsm.mouseLeft();
+    if (this.pendingAlertView == null) return;
+    window.setTimeout(() => {
+      const view = this.pendingAlertView;
+      this.pendingAlertView = null;
+      if (view === "approval") {
+        // Answered in the terminal, or timed out, while its card waited.
+        if (!State.pendingApproval) return;
+        State.isPinned = true;
+      }
+      if (view) this.alert(view);
+    }, 400);
+  }
+
+  /**
+   * Putting the alarm's card away is an answer to it, the same as its Stop: a
+   * sound that went on behind a closed island would have nothing on screen to
+   * end it.
+   */
+  private answerAlarm() {
+    if (this.showsTimer && FocusTimer.isRinging) FocusTimer.stop();
+  }
+
+  private toggleSound() {
+    const on = !State.settings.soundEnabled;
+    State.settings.soundEnabled = on;
+    Sound.setEnabled(on);
+    // The speaker in the header is in reach while an alarm rings, and pressing
+    // it means this one too.
+    if (!on) FocusTimer.mute();
+    void Bridge.saveSettings(State.settings);
+    State.notify();
   }
 
   // ── Mode / view ─────────────────────────────────────────────────────────────
@@ -1135,6 +1212,8 @@ export class Island implements TourIsland {
       || VoicePlayer.busy()
       // A message on its way, and the moment it is seen to have gone or not.
       || SendGlow.holdsCard() || SendGlow.holdsHome()
+      // An alarm, for the minute it rings: the way to stop it is on this card.
+      || (this.showsTimer && this.alarmRings)
       // A Jarvis card he pinned, or one still waiting for its answer.
       || (State.mode === "expanded" && State.view === "jarvis" && Jarvis.holdsIsland)
       || this.viewHoldsIslandOpen;
@@ -1248,6 +1327,11 @@ export class Island implements TourIsland {
       this.expand("approval");
       return;
     }
+    // The same for an alarm nobody has answered.
+    if (FocusTimer.isRinging) {
+      this.expand("timer");
+      return;
+    }
     this.fsm.forcePetit();
     // The machine was not where it thought it was; the island still folds.
     if (State.mode === "expanded") this.setMode("compact");
@@ -1263,6 +1347,7 @@ export class Island implements TourIsland {
       this.closeScreen();
       return;
     }
+    this.answerAlarm();
     // The X is the one way out of a pinned Jarvis card.
     if (State.view === "jarvis") Jarvis.close();
     this.collapse();
@@ -1320,6 +1405,16 @@ export class Island implements TourIsland {
       this.pendingCarryView = view;
       return;
     }
+    // An alarm is ringing and its Stop is on screen: nothing takes its place
+    // until it has been answered, or its minute is over. Then an approval goes
+    // first.
+    if (this.alarmRings) {
+      if (view === "timer" && State.pendingApproval) this.pendingAlertView = "approval";
+      if (view !== "timer" && this.showsTimer) {
+        if (this.pendingAlertView !== "approval") this.pendingAlertView = view;
+        return;
+      }
+    }
     // The greeting plays to the end. A card arriving mid-animation used to
     // replace it on the spot — `expand()` below swaps the island's view out
     // from under it — so it waits for the island to settle instead. The
@@ -1338,8 +1433,9 @@ export class Island implements TourIsland {
       : State.settings.autoCloseInterval;
     this.fsm.forceHome();
     this.expand(view);
-    // expand() clears the countdown; re-arm it to mirror the FSM's hold.
-    if (this.fsm.holdRunning) {
+    // expand() clears the countdown; re-arm it to mirror the FSM's hold. An
+    // alarm's card outstays the hold, for as long as it rings.
+    if (this.fsm.holdRunning && !this.fsm.heldOpen) {
       this.homeCollapseAt = performance.now() + this.fsm.holdDurationMs;
     }
   }
@@ -1579,8 +1675,9 @@ export class Island implements TourIsland {
   private fold(): Fold {
     // The "+" card hangs beside the tab, outside the two small windows a
     // docked island rests in: while it is up the window is the panel, as the
-    // Mac's always is (docs/parity/README.md).
-    if (this.pickerOpen) return "panel";
+    // Mac's always is (docs/parity/README.md). And while a timer's light is
+    // around the island, which is outside both of them too.
+    if (this.pickerOpen || TimerLight.isOn) return "panel";
     return foldFor(
       State.mode,
       State.settings.alwaysVisible,
@@ -1839,6 +1936,10 @@ export class Island implements TourIsland {
     };
     this.glow.place(place);
     this.tourLight.place(place);
+    this.timeLight.place({
+      x: rect.x, y: rect.y, width: w, height: hh, corner: r,
+      edge: this.held ? "none" : square ?? "none", shoulder: dock ? s : 0, lift: lifted,
+    });
     const reach = eared && square === "bottom" ? BEZEL_EAR : 0;
     this.snow.resize(w, hh, reach,
       shouldered ? "" : islandOutlineD(this.held ? null : square, w, hh, r, eared, reach, SNOW_BAND - hh));
@@ -1858,19 +1959,7 @@ export class Island implements TourIsland {
     this.miniGrid.style.left = `${c.x - 14.5}px`;
     this.miniGrid.style.top = `${c.y - 14.5}px`;
     this.miniGrid.style.transform = resting.miniGridScale < 1 ? `scale(${resting.miniGridScale})` : "";
-    if (resting.isVertical) {
-      // A tab is narrower than the clock, and the bar never is: it shrinks to
-      // fit, down to six tenths — the Mac's `minimumScaleFactor`.
-      const natural = this.compactTimer.offsetWidth || 1;
-      const fit = clamp((w - 4) / natural, 0.6, 1);
-      this.compactTimer.style.left = `${c.x}px`;
-      this.compactTimer.style.top = `${c.y}px`;
-      this.compactTimer.style.transform = `translate(-50%, -50%) scale(${fit})`;
-    } else {
-      this.compactTimer.style.left = `${w - 62}px`;
-      this.compactTimer.style.top = `${hh / 2 - 7}px`;
-      this.compactTimer.style.transform = "";
-    }
+    this.compactTimer.place(w, hh, resting.isVertical ? c : null);
     // The glass is 12 × 14.4 and takes the mini grid's seat: its centre 40 px
     // in from the right, where Mochi's is 40 px in from the left.
     this.compactSip.el.style.left = `${c.x - 6}px`;
@@ -2276,9 +2365,10 @@ export class Island implements TourIsland {
     const caption = message?.text ?? null;
     // The body is in the key because a voice message keeps its id while its
     // transcript arrives and grows it; the photo, because one can be put on a
-    // message after it arrived; the media, because a server that left the
-    // files out of the post adds them later.
+    // message after it arrived, and measured only once it is here; the media,
+    // because a server that left the files out of the post adds them later.
     const key = `${message?.id ?? "-"}|${message?.body.length ?? 0}|${voice}|${photo?.fileId ?? ""}`
+      + `|${photo?.pixelWidth ?? 0}×${photo?.pixelHeight ?? 0}`
       + `|${media}|${caption?.length ?? 0}|${full}|${hidden}`;
     if (this.bodyOverflowMemo?.key === key) return this.bodyOverflowMemo.value;
     let value: number;
@@ -2544,7 +2634,7 @@ export class Island implements TourIsland {
     const s = State.settings;
     const known = (s.tabPinned ?? []).filter((id) => tabCanPin(id)
       && (id !== "agenda" || s.agendaEnabled) && (id !== "jarvis" || Jarvis.enabled));
-    const cue = FocusTimer.isActive || (Hydration.enabled && Hydration.awaiting);
+    const cue = FocusTimer.isEngaged || (Hydration.enabled && Hydration.awaiting);
     return slotsFor(known, this.tabCharacterIds(), cue, s.tabHidden ?? [], s.tabOrder ?? []);
   }
 
@@ -2825,7 +2915,7 @@ export class Island implements TourIsland {
         this.openFromTab("overview");
         return;
       case "cue":
-        if (FocusTimer.isActive) {
+        if (FocusTimer.isEngaged) {
           this.openFromTab("timer");
         } else {
           this.openFromTab(null);
@@ -4279,6 +4369,8 @@ export class Island implements TourIsland {
         if (this.held) this.cancelCarry();
         else if (this.pickerOpen) this.setPickerOpen(false);
         else if (this.viewHoldsIslandOpen) this.closeScreen();
+        // The timer's card pins nothing: that is an approval waiting behind it.
+        else if (this.showsTimer) this.dismiss();
         else if (State.mode === "expanded" && !State.isPinned) {
           // Out of a card of Jarvis's to its list, and out of that to the four.
           if (State.view !== "jarvis" || !Jarvis.stepBack()) this.collapse();
@@ -4379,6 +4471,10 @@ export class Island implements TourIsland {
       } else if (this.anchorGeom.hug == null && State.mode !== "expanded") {
         // Out in the open, crossing it is not asking for it.
         this.openAfter(FREE_HOVER_DELAY_MS, () => this.wasHovering);
+      } else if (this.anchorGeom.edge !== "top" && State.mode !== "expanded") {
+        // Closed in the window of an open one, for the light of a timer: this
+        // edge asks for the same rest as in its own (`wakeFromDom`).
+        this.openAfter(WAKE_DWELL_MS, () => this.wasHovering);
       } else {
         this.fsm.mouseEntered();
       }
@@ -4529,14 +4625,6 @@ export class Island implements TourIsland {
     if (carry?.phase === "landing" && !carry.homeward && this.carryX.settled && this.carryY.settled
         && !this.width.animating && !this.height.animating && nowMs >= this.kickUntil && !this.crossing) {
       this.settleCarry();
-    }
-
-    // A running clock has to redraw without anything else happening, and twice
-    // a second is enough to move a `m:ss` display. Not every frame: syncDom
-    // touches the whole panel.
-    if (FocusTimer.isActive && nowMs - this.lastTimerSync > 500) {
-      this.lastTimerSync = nowMs;
-      this.dirty = true;
     }
 
     if (this.tabLeavingUntil > 0 && nowMs >= this.tabLeavingUntil) {
@@ -4864,9 +4952,11 @@ export class Island implements TourIsland {
   /**
    * Dancing to music, on the same conditions as BotCanvasView: something
    * playing, the Now Playing pill on, a calm state, and the island either
-   * folded or showing the player. The resting copies dance by it too.
+   * folded or showing the player. And to the timer's alarm, for as long as it
+   * rings. The resting copies dance by it too.
    */
   private get dancing(): boolean {
+    if (this.alarmRings) return !reducedMotion();
     const calm: BotStateName[] = ["idle", "working", "thinking", "searching", "finished"];
     return State.media.isPlaying
       && State.settings.activeIntegrations.includes("integration_music")
@@ -5043,7 +5133,7 @@ export class Island implements TourIsland {
     //
     // Both sides of the compact bar are spoken for: Mochi on the left, this on
     // the right. A running timer is the more urgent of the two.
-    const counting = FocusTimer.isActive;
+    const counting = FocusTimer.isEngaged;
     // Four little faces and nothing else, so with the characters off this side
     // of the bar simply goes quiet. Mochi keeps the left.
     // `drawMode` for the same reason Mochi uses it: a bar resting out in the
@@ -5064,11 +5154,7 @@ export class Island implements TourIsland {
     const sipping = compact && cued && !counting && Hydration.enabled && Hydration.awaiting;
     this.compactSip.sync(sipping);
     const showGrid = compact && !tab && !counting && !sipping && !State.settings.hideCharacters;
-    this.compactTimer.style.opacity = compact && cued && counting ? "1" : "0";
-    if (compact && cued && counting) {
-      this.compactTimer.textContent = FocusTimer.clock;
-      this.compactTimer.style.color = FocusTimer.isPaused ? "#9398a1" : TIMER_COLOR[FocusTimer.kind];
-    }
+    this.compactTimer.sync(compact && cued && counting, tab);
     this.miniGrid.style.opacity = showGrid ? "1" : "0";
     if (showGrid) {
       const others = State.otherTasks.slice(0, 4);
@@ -5111,12 +5197,17 @@ export class Island implements TourIsland {
     syncMiniBotStates(State.tasks);
     // What is drawn, not the pill's own state: asleep when the pill he is
     // wearing is not in use (`State.displayState`).
-    this.engine.setState(State.displayState);
+    this.engine.setState(this.mochiState);
     // The row's Mochi follows the same state for as long as he exists, as the
     // Mac's `BotCanvasView` does from the moment the island builds its views —
     // a "finished" while folded is no spark kept for later.
-    this.liveRow()?.setState(State.displayState);
+    this.liveRow()?.setState(this.mochiState);
     this.publishResting();
+  }
+
+  /** What Mochi is, and pleased about it when the timer has run out. */
+  private get mochiState(): BotStateName {
+    return this.alarmRings ? "finished" : State.displayState;
   }
 
   /**
@@ -5143,7 +5234,7 @@ export class Island implements TourIsland {
     const ato = State.tasks.find((t) => t.id === ATO_PILL)?.state ?? "idle";
     return {
       mode: State.mode,
-      botState: State.displayState,
+      botState: this.mochiState,
       owner,
       ownerColor: State.displayOwnerColor,
       dancing: this.dancing,
@@ -5152,9 +5243,11 @@ export class Island implements TourIsland {
       water: this.glass ? { level: Hydration.level, paused: Hydration.paused } : null,
       // The moment it ends rather than what is left, so nothing changes from
       // one second to the next while it runs.
-      timer: FocusTimer.isActive
+      timer: FocusTimer.isEngaged
         ? {
           kind: FocusTimer.kind,
+          total: FocusTimer.total,
+          ringing: FocusTimer.isRinging,
           paused: FocusTimer.isPaused,
           endsAt: FocusTimer.endsAtEpoch,
           remaining: FocusTimer.isPaused ? FocusTimer.remaining : 0,
@@ -5205,17 +5298,14 @@ export class Island implements TourIsland {
         case "openIsland": this.openFromTab("overview"); return;
         case "clipboard": void Bridge.openClipboardMemory(); return;
         case "timer":
-          if (FocusTimer.isActive) FocusTimer.stop();
+          if (FocusTimer.isEngaged) FocusTimer.stop();
           else {
             this.openFromTab(null);
             this.setView("timer");
           }
           return;
         case "muteSounds":
-          State.settings.soundEnabled = !State.settings.soundEnabled;
-          Sound.setEnabled(State.settings.soundEnabled);
-          void Bridge.saveSettings(State.settings);
-          State.notify();
+          this.toggleSound();
           return;
         case "settings": void Bridge.openSettingsWindow("island"); return;
         case "playPause": mediaCommand("playpause"); return;
@@ -5323,6 +5413,8 @@ export class Island implements TourIsland {
     // One line covers all 28 sounds, at every call site.
     Sound.setEnabled(State.settings.soundEnabled && State.settings.enabled);
     Sound.setVolume(State.settings.soundVolume);
+    AlarmPlayer.setVolume(State.settings.alarmVolume);
+    if (!(State.settings.soundEnabled && State.settings.enabled)) FocusTimer.mute();
     this.fsm.notificationHoldDelay = State.settings.autoCloseInterval;
     // The fold-away delay, which was a minute written into the machine and a
     // preference nobody read. Moot while `alwaysVisible` is on — the timer it

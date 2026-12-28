@@ -15,10 +15,22 @@ import AppKit
 /// The non-secret half of the Mattermost configuration. The password and the
 /// session token live in the Keychain; these do not.
 enum MattermostSettings {
+    /// Actuar's own server, which is where a Notchy signs in until somebody
+    /// types another address. Mirrored in windows/src-tauri/src/messages.rs.
+    static let defaultServerURL = "https://team.actuar.group"
+
+    /// The address typed, or the default while none is — a field emptied and
+    /// saved included.
     static var serverURL: String {
-        get { UserDefaults.standard.string(forKey: "mattermostServerURL") ?? "" }
+        get {
+            let stored = UserDefaults.standard.string(forKey: "mattermostServerURL") ?? ""
+            return stored.isEmpty ? defaultServerURL : stored
+        }
         set { UserDefaults.standard.set(newValue, forKey: "mattermostServerURL") }
     }
+
+    /// The same address, the way a person would say it.
+    static var serverHost: String { URL(string: serverURL)?.host() ?? serverURL }
 
     static var username: String {
         get { UserDefaults.standard.string(forKey: "mattermostUsername") ?? "" }

@@ -70,6 +70,21 @@ enum InboxPhotoTests {
         check("…and an extension outranks a wrong MIME type",
               "\(InboxPhoto.isPhoto(name: "notes.txt", extension: "txt", mimeType: "image/png"))", "false")
 
+        print("Which files are photos, for a service that says the type")
+
+        func typed(_ type: String?, _ name: String?) -> String {
+            "\(InboxPhoto.isPhoto(contentType: type, fileName: name))"
+        }
+        check("a jpeg with no name is", typed("image/jpeg", nil), "true")
+        check("…and with an empty one", typed("image/jpeg", ""), "true")
+        check("…and with one that ends in no extension of ours", typed("image/jpeg", "foto 16.14"), "true")
+        check("a type outranks a name that says otherwise", typed("application/pdf", "foto.jpg"), "false")
+        check("its case and its parameters do not matter", typed(" Image/PNG ; q=1", nil), "true")
+        check("with no type the name decides", typed(nil, "IMG_1.JPEG"), "true")
+        check("…and with the one that says nothing", typed("application/octet-stream", "a.webp"), "true")
+        check("neither says anything", typed("application/octet-stream", "foto"), "false")
+        check("an SVG is not, by its type either", typed("image/svg+xml", "logo.svg"), "false")
+
         print("A post's files")
 
         let mixed = files("""

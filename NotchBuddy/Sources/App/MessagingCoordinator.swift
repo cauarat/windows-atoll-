@@ -61,6 +61,28 @@ final class MessagingCoordinator {
         }
     }
 
+    /// Signs in to Mattermost with what was just typed, in Settings or in the
+    /// welcome. The pill has to be on for it to connect.
+    func signInToMattermost(url: String, login: String, password: String) {
+        MattermostSettings.serverURL = url.trimmed
+        MattermostTokenStore.shared.setCredentials(loginID: login, password: password)
+        // A stale session token would be tried first and fail, reporting the
+        // new password as wrong.
+        MattermostTokenStore.shared.setSessionToken("")
+        reconnect(.mattermost)
+    }
+
+    /// The same for Ato, whose account the Agenda signs in with too. Only a
+    /// digest of the password is kept.
+    func signInToAto(email: String, password: String) {
+        AtoTokenStore.shared.setCredentials(email: email, password: password)
+        // A session from another account would be tried first and answer for
+        // the wrong person.
+        AtoTokenStore.shared.clearSession()
+        AgendaClient.shared.credentialsChanged()
+        reconnect(.ato)
+    }
+
     /// ClickMassa was removed; what it left behind goes with it. Its Keychain
     /// items held a password, which is not something to leave lying around
     /// for an integration that no longer exists. Idempotent and cheap, so it

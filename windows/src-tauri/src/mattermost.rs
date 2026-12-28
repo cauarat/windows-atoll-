@@ -237,7 +237,7 @@ fn ready(app: &AppHandle) -> bool {
 /// The pill is on and the app is not paused: the cheap half of `ready`, a flag
 /// and a setting, with none of its three reads of the credential store.
 fn switched_on(app: &AppHandle) -> bool {
-    !crate::integrations::PAUSED.load(Ordering::Relaxed)
+    !messages::held_back(messages::MATTERMOST)
         && messages::pill_enabled(app, messages::MATTERMOST_PILL)
 }
 
@@ -266,11 +266,11 @@ async fn park_until_changed(
     }
 }
 
-/// The server address, login and password, or None when any of the three is
-/// missing. Reported as "not configured" rather than as a failure.
+/// The server address, login and password, or None while there is no login or
+/// password, or the address typed is not one. Reported as "not configured"
+/// rather than as a failure.
 fn credentials() -> Option<(String, String, String)> {
-    let raw_base: String = secrets::get(messages::MATTERMOST_URL_KEY)?;
-    let base: String = proto::normalized_base(&raw_base)?;
+    let base: String = proto::normalized_base(&messages::mattermost_server())?;
     let login: String = secrets::get(messages::MATTERMOST_LOGIN_KEY)?;
     let password: String = secrets::get(messages::MATTERMOST_PASSWORD_KEY)?;
     Some((base, login, password))
@@ -686,7 +686,7 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
 
 /// What the list, the pill and the ticker say for a photo: that it is one, and
 /// what was written with it. `MattermostClient.cardBody(for:)` on the Mac.
-fn photo_body(photo: &proto::MessagePhoto) -> String {
+pub(crate) fn photo_body(photo: &proto::MessagePhoto) -> String {
     match &photo.caption {
         Some(caption) => format!("\u{1F4F7} {caption}"),
         None => format!(
@@ -952,17 +952,22 @@ pub async fn original_photo_file(file_id: String, name: &str, mime_type: &str, r
     if !proto::is_mattermost_id(&file_id) {
         return Err(failed());
     }
-    let file = crate::message_copy::local_file(
-        &file_id,
-        &safe_photo_name(name, mime_type),
-        &std::env::temp_dir().join("Notchy Photos"),
-        "photo.jpg",
-    );
+    let file = photo_path(&file_id, name, mime_type);
     if !file.exists() {
         let bytes = photo_bytes(file_id, true, false, remote_url).await.map_err(|_| failed())?;
         crate::message_copy::write_file(&file, &bytes).map_err(|_| failed())?;
     }
     Ok(file)
+}
+
+/// Where a photo's original goes, whichever service it came from.
+pub(crate) fn photo_path(file_id: &str, name: &str, mime_type: &str) -> std::path::PathBuf {
+    crate::message_copy::local_file(
+        file_id,
+        &safe_photo_name(name, mime_type),
+        &std::env::temp_dir().join("Notchy Photos"),
+        "photo.jpg",
+    )
 }
 
 /// A name the file system will take: the last component only, nothing
@@ -977,7 +982,8 @@ fn safe_photo_name(name: &str, mime_type: &str) -> String {
     if clean.is_empty() {
         clean = "photo".to_string();
     }
-    if std::path::Path::new(&clean).extension().is_none() {
+    // None, or one no viewer would know: a made-up name can end in `16.14`.
+    if !proto::has_photo_extension(&clean) {
         let ext = mime_type.to_lowercase().strip_prefix("image/").map(str::to_string)
             .filter(|ext| proto::PHOTO_EXTENSIONS.contains(&ext.as_str()))
             .unwrap_or_else(|| "jpg".to_string());

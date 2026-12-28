@@ -29,6 +29,7 @@ struct IslandRootView: View {
         _islandBounds = State(initialValue: twin ?? CGSize(width: IslandConst.notchWidth,
                                                            height: IslandConst.notchHeight))
     }
+    @ObservedObject private var timeLight = TimerLight.shared
 
     var body: some View {
         // Where the placement puts the island, as an offset from the top centre
@@ -47,14 +48,18 @@ struct IslandRootView: View {
         ZStack(alignment: .top) {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A timer's light spills out from under the island and stays for as
+            // long as it runs: these stand in front of it, not behind it.
             if !twin {
                 IslandEdgeRingView(state: state, islandSize: islandBounds)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .offset(x: dx, y: dy)
+                    .zIndex(timeLight.isOn ? 1 : 0)
             }
             IslandDockHandle(state: state, islandSize: islandBounds)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .offset(x: dx, y: dy)
+                .zIndex(timeLight.isOn ? 1 : 0)
             IslandContainer(state: state, islandBounds: $islandBounds, twin: twin)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .offset(x: dx, y: dy)
@@ -71,6 +76,7 @@ struct IslandRootView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .offset(x: origin.x + o.x - (IslandWindowController.panelWidth - size.width) / 2,
                             y: origin.y + o.y)
+                    .zIndex(2)
                     .transition(.scale(scale: 0.96).combined(with: .opacity))
             }
         }
@@ -238,6 +244,12 @@ struct IslandContainer: View {
                                       gap: gap)
             SendGlowHalo(shape: outline, radius: state.mode == .expanded ? 17 : 8)
             DragTourHalo(shape: outline)
+
+            // What is left of a timer, as a light round the same edge.
+            Color.clear
+                .frame(width: islandWidth, height: islandHeight)
+                .modifier(TimerLightHalo(shape: outline))
+                .allowsHitTesting(false)
 
             // Black island shape
             outline.fill(Color.black)
@@ -702,10 +714,11 @@ private struct IslandCompactContent: View, Animatable {
         // grid. Both sides of the compact bar are spoken for —
         // Mochi on the left, this on the right — and the middle is
         // the physical notch, where nothing can be drawn.
-        if timer.isActive {
+        if timer.isEngaged {
             CompactTimerBadge()
+                .frame(maxWidth: CompactTimerBadge.reach)
                 .scaleEffect(scale)
-                .position(x: width - 44 + shift, y: height / 2)
+                .position(x: width - CompactTimerBadge.reach / 2 + shift, y: height / 2)
                 .transition(.opacity)
         } else if hydration.enabled && hydration.awaiting {
             // A reminder nobody has answered yet: the glass waits
@@ -1241,36 +1254,6 @@ struct IslandContentView: View {
         .padding(.top, 8)
         .padding(.bottom, 10)
         .foregroundColor(Color(hex: "#F5F6F8"))
-    }
-}
-
-/// The time left, in the compact bar, while the island is closed.
-///
-/// Its own ticker rather than the card's: this is on screen precisely when the
-/// timer tab is not, so the one that gates on `state.view == .timer` would never
-/// run here. Gated on a timer actually counting, so an idle island still costs
-/// nothing.
-struct CompactTimerBadge: View {
-    @ObservedObject private var timer = FocusTimer.shared
-    @State private var tick = Date.now
-
-    var body: some View {
-        let _ = tick
-        Text(timer.clock)
-            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-            // A docked tab is narrower than the clock; the bar never is.
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .foregroundColor(Color(hex: timer.isPaused ? "#8E939C" : timer.kind.hex))
-            .background(
-                Group {
-                    if timer.isRunning {
-                        TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
-                            Color.clear.onChange(of: ctx.date) { _, d in tick = d }
-                        }
-                    }
-                }
-            )
     }
 }
 

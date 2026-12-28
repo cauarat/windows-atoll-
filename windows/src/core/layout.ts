@@ -337,6 +337,11 @@ export const PHOTO_MIN_HEIGHT = 72;
 export const PHOTO_CAPTION_GAP = 6;
 export const PHOTO_FALLBACK_ASPECT = 4 / 3;
 
+/** Whether a photo's size is known. Until it is, the card assumes a shape. `InboxPhoto.isMeasured`. */
+export function photoMeasured(photo: { pixelWidth: number; pixelHeight: number }): boolean {
+  return photo.pixelWidth > 0 && photo.pixelHeight > 0;
+}
+
 /**
  * The box a photo is drawn in on a card `maxWidth` wide — the twin of
  * `InboxPhoto.displaySize`, checked against it by tests/inbox-photo-parity.ts.
@@ -349,7 +354,7 @@ export function photoDisplaySize(
   pixelHeight: number,
   maxWidth: number,
 ): { w: number; h: number } {
-  const known = pixelWidth > 0 && pixelHeight > 0;
+  const known = photoMeasured({ pixelWidth, pixelHeight });
   const aspect = known ? pixelWidth / pixelHeight : PHOTO_FALLBACK_ASPECT;
   let height = Math.min(PHOTO_MAX_HEIGHT, maxWidth / aspect);
   if (known) height = Math.min(height, pixelHeight);

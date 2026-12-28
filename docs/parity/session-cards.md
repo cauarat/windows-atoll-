@@ -238,6 +238,7 @@ MAC (source of truth). IslandRootView -> ZStack[IslandEdgeRingView, IslandContai
 
 - **Mac:** `NotchBuddy/Sources/App/IslandWindowController.swift:1903 (compact = nw + 160); IslandScreenGeometry.swift:41-61 (no-notch bar 80x24 scaled by height; botDiameter, miniGridScale, miniGridCenterX = w-40); IslandRootView.swift:188-216, 684-703 (timer badge 11 semibold mono, paused #8E939C, centre x w-44), 873-893 (grid 2x12pt, spacing 4, 28x28, mini canvas 20)` — On a notched Mac the bar is notch width + 160 (184 fallback -> 344) by the notch height. On a Mac display without a notch it is 80*(h/24)+160 wide (240x24 measured, about 267x32 at a chosen 32). The grid is 12pt cells with 4pt spacing in 28pt, scaled to (h-4)/28.
 - **Windows:** `windows/src/core/layout.ts:79-83 (COMPACT_W = NOTCH_W + 104 = 288, from the old SPEC); windows/src/style.css:235-245 (#mini-grid 29px, 13px cells, gap 3); windows/src/island/island.ts:918-921, 2019 (paused #9398a1), 2029 (createMiniBot 13)` — 288x32. Grid of 13px cells with 3px gap in 29px. Paused timer colour #9398a1.
+- **Timer colour done (2026-12-23):** paused is #8E939C, with the badge redrawn on both platforms (IC-G30).
 - **Fix:** Use Mac's no-notch formula: COMPACT_W = (80*NOTCH_H/24) + 160 (≈267 at 32), or 344 if the owner wants the notched-Mac look. Grid: 12px cells, gap 4, 28px box, createMiniBot(t, 12), with scale min(1,(h-4)/28). Paused timer colour #8E939C. Put COMPACT_W under the island-resting-bar test.
 - **Phase:** Phase 4
 

@@ -1,17 +1,18 @@
 // Dev harness: a received photo on the message card — landscape, portrait
 // with a caption, a post holding more than one, one that could not be
-// fetched, and a GIF from the picker — built twice, caption clamped and whole.
+// fetched, a GIF from the picker, and the customers' photos Ato hands over
+// with no name and no size — built twice, caption clamped and whole.
 //
 // Each stage is the height `islandSize` asks for with the same overflow
 // `island.bodyOverflow` works out, so a photo drawn taller than the card made
 // room for pushes the reply bar out of the stage where it can be seen. The
-// photos are painted on a canvas: nothing here can reach a Mattermost server.
+// photos are painted on a canvas: nothing here can reach Mattermost or Ato.
 
 import "../src/style.css";
 import { buildMessage } from "../src/views/message";
 import type { ViewActions } from "../src/views/views";
 import { State, type InboxMessage } from "../src/core/state";
-import { Bridge, type MessagePhoto } from "../src/core/bridge";
+import { Bridge, type MessagePhoto, type MessageSource } from "../src/core/bridge";
 import * as InboxPhoto from "../src/island/inboxPhoto";
 import {
   MESSAGE_BODY_TWO_LINES, MESSAGE_EXPANDED_CAP, PHOTO_CAPTION_GAP, botPosition, emojiTrayHeight, islandSize,
@@ -108,6 +109,12 @@ Bridge.mattermostPhoto = async (fileId: string, _hasPreview: boolean, remoteUrl:
   if (!bytes) throw new Error("not here");
   return bytes;
 };
+Bridge.atoPhoto = async (fileId: string) => {
+  if (fileId === "ato-gif") return animatedGIF(356, 200, 12);
+  const bytes = BYTES.get(fileId.replace("ato-", ""));
+  if (!bytes) throw new Error("not here");
+  return bytes;
+};
 
 function photo(fileId: string, w: number, h: number, caption: string | null): MessagePhoto {
   return {
@@ -116,7 +123,12 @@ function photo(fileId: string, w: number, h: number, caption: string | null): Me
   };
 }
 
-const FIXTURES: { label: string; photo: MessagePhoto }[] = [
+/** Ato says what kind of file it is and how heavy, never how large. */
+function atoPhoto(fileId: string, mimeType: string, caption: string | null): MessagePhoto {
+  return { ...photo(fileId, 0, 0, caption), name: "", mimeType, hasPreview: false, byteCount: 111_616 };
+}
+
+const FIXTURES: { label: string; photo: MessagePhoto; source?: MessageSource }[] = [
   { label: "landscape, alone", photo: photo("landscape", 2400, 1800, null) },
   { label: "portrait, with a caption", photo: photo("portrait", 1800, 2400, CAPTION) },
   { label: "two more on the post", photo: { ...photo("landscape", 2400, 1800, "três fotos"), more: 2 } },
@@ -127,12 +139,17 @@ const FIXTURES: { label: string; photo: MessagePhoto }[] = [
     name: "Speed Wow GIF by STRAPPED!.gif", mimeType: "image/gif", hasPreview: false, byteCount: 0,
     remoteUrl: GIPHY,
   } },
+  { label: "Ato: a JPEG with no name", source: "ato", photo: atoPhoto("ato-landscape", "image/jpeg", null) },
+  { label: "Ato: portrait, with a caption", source: "ato", photo: atoPhoto("ato-portrait", "image/jpeg", CAPTION) },
+  { label: "Ato: a GIF", source: "ato", photo: atoPhoto("ato-gif", "image/gif", null) },
+  { label: "Ato: could not be fetched", source: "ato", photo: atoPhoto("ato-missing", "image/jpeg", null) },
 ];
 
-function message(p: MessagePhoto): InboxMessage {
+function message(p: MessagePhoto, source: MessageSource): InboxMessage {
+  const ato = source === "ato";
   return {
-    id: `m-${p.fileId}-${p.caption ?? ""}`, source: "mattermost", kind: "directMessage",
-    sender: "maria.eduarda", channel: null, conversationId: "c1",
+    id: `m-${p.fileId}-${p.caption ?? ""}`, source, kind: "directMessage",
+    sender: ato ? "Marina Costa" : "maria.eduarda", channel: ato ? "Sistema" : null, conversationId: "c1",
     body: `📷 ${p.caption ?? (InboxPhoto.isGIF(p) ? "GIF" : "Photo")}`, timestampMs: Date.now() - 40_000,
     link: "https://example.invalid/", read: false, photo: p,
   };
@@ -151,15 +168,15 @@ function overflow(p: MessagePhoto, full: boolean): number {
 
 function column(id: string, full: boolean) {
   const host = document.getElementById(id)!;
-  for (const fixture of FIXTURES) {
+  for (const [at, fixture] of FIXTURES.entries()) {
     State.settings = { ...State.settings, messageFullBody: full };
     const view = buildMessage(actions);
-    const msg = message(fixture.photo);
+    const msg = MESSAGES[at];
     State.messages = [msg];
     State.activeMessageId = msg.id;
 
     const { h } = islandSize("expanded", "message", 0, "automatic", 0, false, false,
-                             overflow(fixture.photo, full) + emojiTrayHeight(msg.conversationId != null, false));
+                             overflow(msg.photo!, full) + emojiTrayHeight(msg.conversationId != null, false));
     const bot = botPosition("expanded", "message", h);
 
     host.append(Object.assign(document.createElement("div"),
@@ -186,8 +203,11 @@ function column(id: string, full: boolean) {
   }
 }
 
-// The photos first, so each card is built with its photo already here.
-for (const fixture of FIXTURES) InboxPhoto.load(fixture.photo);
+// The photos first, so each card is built with its photo already here, and
+// measured: a photo with no size is told its own once it has been read.
+const MESSAGES = FIXTURES.map((fixture) => message(fixture.photo, fixture.source ?? "mattermost"));
+State.messages = MESSAGES;
+for (const msg of MESSAGES) InboxPhoto.load(msg.photo!, msg.source);
 setTimeout(() => {
   column("clamped", false);
   column("full", true);

@@ -70,6 +70,23 @@ final class WhatsAppWebController: NSObject, ObservableObject {
     /// page may still be loading, or asking for the QR code first.
     private var wanted: (chat: String, key: String?)?
 
+    /// How a sign-in without that window is going: one that shows the page's QR
+    /// code on a screen of Notchy's own, as the welcome does (`link`).
+    enum Linking: Equatable {
+        case none
+        /// The code is on its way — or was scanned, and the chats are loading.
+        case waiting
+        case code(NSImage)
+    }
+
+    @Published private(set) var linking: Linking = .none
+
+    /// Whether a screen is showing the code, and so wants the next one too.
+    private var wantsCode = false
+    /// The page had a code up and has taken it down: scanned, most likely.
+    private var leftCode = false
+    private var linger: DispatchWorkItem?
+
     private var webView: WKWebView?
     private var loginWindow: NSWindow?
     private var storeID: UUID?
@@ -80,6 +97,9 @@ final class WhatsAppWebController: NSObject, ObservableObject {
     private static let storeIDKey = "whatsAppStoreID"
     private static let handlerName = "notchy"
     private static let loadTimeout: TimeInterval = 60
+    /// How long a page that may have been scanned is given to show its chats
+    /// after the screen with the code has gone.
+    private static let lingerTimeout: TimeInterval = 180
 
     /// Safari's own UA. WhatsApp Web turns unsupported browsers away, and the
     /// WKWebView default lacks the `Version/… Safari/…` tail it looks for.
@@ -102,7 +122,11 @@ final class WhatsAppWebController: NSObject, ObservableObject {
     func connect() {
         retry?.cancel()
         retry = nil
-        if webView == nil {
+        if let webView {
+            // Asked for again after a failure: now, rather than when the
+            // retry just cancelled would have come round.
+            if case .failed = state { load(webView) }
+        } else {
             _ = makeWebView()
         }
         if state != .connected && state != .needsQR {
@@ -177,6 +201,45 @@ final class WhatsAppWebController: NSObject, ObservableObject {
         NSApp.activate(ignoringOtherApps: true)
         if !window.isVisible { window.center() }
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Starts the page out of sight and hands its QR code over in `linking`,
+    /// for a screen of Notchy's own to show. Each new code WhatsApp makes
+    /// follows, until the phone has scanned one or `stopLinking`.
+    func link() {
+        guard !state.isConnected else { return }
+        linger?.cancel()
+        linger = nil
+        wantsCode = true
+        leftCode = false
+        linking = .waiting
+        connect()
+        askForCode()
+        armLoadDeadline()
+    }
+
+    /// The screen with the code has gone. Without a scan the page goes too, as
+    /// it does for anyone who has not linked this Mac — but a phone may have
+    /// just scanned it, and the chats take a while to load: then it is given
+    /// the time to say so.
+    func stopLinking() {
+        guard wantsCode else { return }
+        wantsCode = false
+        askForCode()
+        guard !WhatsAppSettings.isLinked, !isShowingLogin else {
+            linking = .none
+            return
+        }
+        guard leftCode else {
+            disconnect()
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.wantsCode, !self.isShowingLogin, !WhatsAppSettings.isLinked else { return }
+            self.disconnect()
+        }
+        linger = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.lingerTimeout, execute: work)
     }
 
     /// Stops the page and keeps the session: turning the pill back on picks
@@ -291,13 +354,22 @@ final class WhatsAppWebController: NSObject, ObservableObject {
         view.allowsMagnification = false
 
         webView = view
-        view.load(URLRequest(url: WhatsAppRules.webURL))
-        armLoadDeadline()
+        load(view)
         log("page started")
         return view
     }
 
+    private func load(_ view: WKWebView) {
+        view.load(URLRequest(url: WhatsAppRules.webURL))
+        armLoadDeadline()
+    }
+
     private func tearDown() {
+        linger?.cancel()
+        linger = nil
+        wantsCode = false
+        leftCode = false
+        linking = .none
         loadDeadline?.cancel()
         loadDeadline = nil
         retry?.cancel()
@@ -359,10 +431,19 @@ final class WhatsAppWebController: NSObject, ObservableObject {
                                     in: nil, in: .page, completionHandler: nil)
     }
 
+    /// Tells the bridge whether a screen is showing the page's QR code. A page
+    /// still loading has no bridge to tell: it is told once it says it has one.
+    private func askForCode() {
+        webView?.evaluateJavaScript("window.__notchy && window.__notchy.showCode(\(wantsCode))",
+                                    in: nil, in: .page, completionHandler: nil)
+    }
+
     private func armLoadDeadline() {
         loadDeadline?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.state == .connecting else { return }
+            guard let self else { return }
+            let noCode = self.wantsCode && self.linking == .waiting && !self.leftCode
+            guard self.state == .connecting || noCode else { return }
             self.fail(L("WhatsApp Web did not load"))
         }
         loadDeadline = work
@@ -370,6 +451,8 @@ final class WhatsAppWebController: NSObject, ObservableObject {
     }
 
     private func fail(_ reason: String) {
+        if linking != .none { linking = .waiting }
+        leftCode = false
         state = .failed(reason)
         log("failed: \(reason)")
         scheduleRetry()
@@ -384,8 +467,7 @@ final class WhatsAppWebController: NSObject, ObservableObject {
         let work = DispatchWorkItem { [weak self] in
             guard let self, let view = self.webView else { return }
             self.state = .connecting
-            view.load(URLRequest(url: WhatsAppRules.webURL))
-            self.armLoadDeadline()
+            self.load(view)
         }
         retry = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -401,6 +483,11 @@ final class WhatsAppWebController: NSObject, ObservableObject {
                 if state != .connected { log("connected") }
                 state = .connected
                 WhatsAppSettings.isLinked = true
+                wantsCode = false
+                leftCode = false
+                linking = .none
+                linger?.cancel()
+                linger = nil
                 if isShowingLogin {
                     // Long enough to see it work; then out of the way.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
@@ -413,9 +500,26 @@ final class WhatsAppWebController: NSObject, ObservableObject {
             case .qr:
                 if state != .needsQR { log("needs QR") }
                 state = .needsQR
+                leftCode = false
+                if wantsCode {
+                    // A page just loaded has not been asked yet.
+                    if linking == .waiting { armLoadDeadline() }
+                    askForCode()
+                } else if linger != nil {
+                    // Not a scan after all: a new code, for nobody.
+                    disconnect()
+                }
             case .loading:
                 if state != .connected && state != .needsQR { state = .connecting }
+                if wantsCode {
+                    if state == .needsQR { leftCode = true } else { armLoadDeadline() }
+                    linking = .waiting
+                }
             }
+        case .code(let png):
+            guard wantsCode, let image = NSImage(data: png) else { return }
+            loadDeadline?.cancel()
+            linking = .code(image)
         case .message(let incoming):
             ingest(incoming)
         case .sent, .sendFailed:
@@ -501,12 +605,18 @@ extension WhatsAppWebController: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        fail(error.localizedDescription)
+        loadFailed(error)
     }
 
     func webView(_ webView: WKWebView,
                  didFailProvisionalNavigation navigation: WKNavigation!,
                  withError error: Error) {
+        loadFailed(error)
+    }
+
+    private func loadFailed(_ error: Error) {
+        // A load given up for a newer one is not a failure of the newer one.
+        guard (error as NSError).code != NSURLErrorCancelled else { return }
         fail(error.localizedDescription)
     }
 
@@ -515,8 +625,9 @@ extension WhatsAppWebController: WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         log("web content process terminated")
         state = .connecting
-        webView.load(URLRequest(url: WhatsAppRules.webURL))
-        armLoadDeadline()
+        leftCode = false
+        if linking != .none { linking = .waiting }
+        load(webView)
     }
 }
 

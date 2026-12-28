@@ -8,7 +8,7 @@
 // Run by scripts/test-message-copy.sh, which supplies TABLE.
 
 import { readFileSync } from "node:fs";
-import { copyFiles, copyKind, type CopyFile } from "../windows/src/core/messageCopy.ts";
+import { LINE_MARKS, copyFiles, copyKind, splitMark, type CopyFile } from "../windows/src/core/messageCopy.ts";
 import { fileDetail, fileDisplayName, fileSymbol, isAudio, messageMedia } from "../windows/src/core/messageMedia.ts";
 import { FILE_ROW_HEIGHT, VOICE_GAP, VOICE_PLAYER_HEIGHT } from "../windows/src/core/layout.ts";
 
@@ -57,6 +57,21 @@ check(album.map((file) => file.fileId).join(",") === "abc,f1,f2", album.map((fil
 // "📎 Sent a file" and nothing else for every document and every Mattermost
 // voice message: a message with a file must draw it, in the order Copy hands
 // it on.
+console.log("\nAn emoji the app wrote becomes an icon");
+const split = (line: string, written?: string) => {
+  const { mark, words } = splitMark(line, written);
+  return `${mark ?? "-"}|${words}`;
+};
+check(split("📎 Sent a file") === "file|Sent a file", "a file");
+check(split("📷 boleto", "boleto") === "photo|boleto", "a photo, with what was written beside it");
+check(split("🎤 Voice message") === "voice|Voice message", "a voice message");
+check(split("⚠ failed") === "failed|failed", "a step that failed");
+check(split("📷 olha isso", "📷 olha isso") === "-|📷 olha isso", "the sender's own emoji stays");
+check(split("⚠️ urgente") === "-|⚠️ urgente" && split("🎉 oi") === "-|🎉 oi", "so does any other");
+const swiftMarks = /case (file = .*)/.exec(readFileSync("NotchBuddy/Sources/App/MessageCopy.swift", "utf8"))?.[1];
+check(Object.entries(LINE_MARKS).map(([emoji, mark]) => `${mark} = "${emoji}"`).join(", ") === swiftMarks,
+      "the same marks as the Mac");
+
 console.log("\nThe card draws what Swift says it draws");
 const voice = { storageFileId: "s1" };
 check(messageMedia({ audio: voice, files: [audioFile] }) === "voice", "a voice message draws the player");

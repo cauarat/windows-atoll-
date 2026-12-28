@@ -10,6 +10,7 @@
 
 import { h, svg, clear, dot } from "./dom";
 import { ICONS } from "./icons";
+import { sayLine } from "./lineMark";
 import { messageAgo } from "./integrations";
 import { card, stack, type ViewActions, type ViewHost } from "./views";
 import {
@@ -56,11 +57,13 @@ function row(message: InboxMessage, onOpen: () => void, onClear: () => void): HT
     ),
   );
 
+  const body = h("div", { class: "msg-body" });
+  sayLine(body, message.body, message.text);
   const el = h(
     "div",
     { class: "msg-row", onclick: onOpen },
     head,
-    h("div", { class: "msg-body", text: message.body }),
+    body,
   );
   el.style.setProperty("--accent", accent);
   return el;

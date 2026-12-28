@@ -25,6 +25,25 @@ export interface Copyable {
   files?: CopyFile[] | null;
 }
 
+/** The marks the app writes in front of its own lines — `LineMark` on the Mac. */
+export const LINE_MARKS = { "📎": "file", "📷": "photo", "🎤": "voice", "⚠": "failed" } as const;
+export type LineMark = (typeof LINE_MARKS)[keyof typeof LINE_MARKS];
+
+/**
+ * The mark `line` opens with and the words after it. The mark stays in the
+ * string for the phone, which reads it; the island draws an icon in its
+ * place. `written` is what the sender wrote: when that is the whole line, any
+ * emoji in front of it is theirs. `LineMark.split`.
+ */
+export function splitMark(line: string, written?: string | null): { mark: LineMark | null; words: string } {
+  if (line !== written) {
+    for (const [emoji, mark] of Object.entries(LINE_MARKS)) {
+      if (line.startsWith(`${emoji} `)) return { mark, words: line.slice(emoji.length + 1) };
+    }
+  }
+  return { mark: null, words: line };
+}
+
 /**
  * What there is to copy, or null when there is nothing real to hand on.
  *

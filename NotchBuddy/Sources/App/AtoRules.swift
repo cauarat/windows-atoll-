@@ -720,6 +720,12 @@ enum AtoRules {
         return text.isEmpty ? nil : text
     }
 
+    /// What the customer wrote, or nil when the preview only stands in for a
+    /// file: `[anexo]` is Ato saying one came, not the customer saying it.
+    static func words(_ update: AtoConversationUpdate) -> String? {
+        isAttachmentPreview(update.lastMessagePreview) ? nil : body(update)
+    }
+
     // MARK: Voice messages
 
     /// Whether a preview stands in for a file rather than saying anything.
@@ -863,6 +869,27 @@ enum AtoRules {
             )
         }
         return nil
+    }
+
+    /// The first photo on a message, or nil when it carries none — or when it
+    /// carries a voice message, which is what the card plays then.
+    ///
+    /// Ato says how large the file is but not the picture, and keeps no
+    /// smaller copy of it: the size stays zero until the photo is here and
+    /// `InboxPhotoStore` has measured it, and what the card fetches is the
+    /// file itself. `caption` is what the customer wrote with it.
+    static func photo(in row: AtoMessageRow, caption: String?) -> InboxPhoto? {
+        guard voiceNote(in: row) == nil else { return nil }
+        let photos = (row.Attachments ?? []).filter {
+            $0.StorageFileId?.isEmpty == false
+                && InboxPhoto.isPhoto(contentType: $0.ContentType, fileName: $0.FileName)
+        }
+        guard let first = photos.first, let storage = first.StorageFileId else { return nil }
+        return InboxPhoto(
+            fileID: storage, name: first.FileName ?? "", mimeType: InboxPhoto.bareType(first.ContentType),
+            pixelWidth: 0, pixelHeight: 0, hasPreview: false, byteCount: max(0, first.SizeBytes ?? 0),
+            miniPreview: nil, caption: caption?.isEmpty == false ? caption : nil, more: photos.count - 1
+        )
     }
 
     /// Every file on a message, the voice note included — what Copy hands

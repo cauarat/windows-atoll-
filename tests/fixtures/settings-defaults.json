@@ -9,6 +9,9 @@
   "defaults": {
     "soundEnabled": true,
     "soundVolume": 0.12,
+    "alarmSound": "arcade",
+    "alarmVolume": 0.6,
+    "alarmSoftStart": true,
     "autoCloseInterval": 5,
     "absenceInterval": 180,
     "closeShortcutEnabled": false,
@@ -24,6 +27,7 @@
   },
   "ranges": {
     "soundVolume": [0, 0.2],
+    "alarmVolume": [0, 1],
     "autoCloseInterval": [2, 120],
     "absenceInterval": [5, 3600],
     "skipBackSeconds": [1, 120],

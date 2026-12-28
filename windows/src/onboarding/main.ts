@@ -1,4 +1,4 @@
-// The welcome's window: seven screens before the island says hello, the twin of
+// The welcome's window: eight screens before the island says hello, the twin of
 // the Mac's OnboardingWindowController. Rust owns the window — created hidden
 // at launch, shown for a first run or for Settings' "Show the welcome again…",
 // hidden again at the end (lib.rs) — and this page only puts the screens
@@ -17,6 +17,8 @@ import { Bridge, IS_TAURI, onEvent } from "../core/bridge";
 import { DEFAULT_SETTINGS, type Settings } from "../core/state";
 import { resolve, setLanguage, type Language } from "../core/i18n";
 import { ONBOARDING_STEPS } from "../core/onboarding";
+import { previewServices } from "./preview";
+import { liveServices } from "./services";
 import {
   refreshWelcome, startWelcome, stepWelcomeMochi, stopWelcome, welcomeEngine, welcomeShowing,
   type LookStart, type WelcomeHost,
@@ -39,12 +41,14 @@ async function begin() {
   settings = { ...settings, ...boot.settings };
   applyLanguage();
   if (!boot.welcome) return;
+  const services = await liveServices();
   const host: WelcomeHost = {
     settings: () => settings,
     save: () => void Bridge.saveSettings(settings),
     applyLanguage,
     accountName: boot.accountName ?? null,
     media: boot.media,
+    services,
     finish: () => void Bridge.finishOnboarding(),
     drag: () => void Bridge.dragOnboardingWindow(),
   };
@@ -89,12 +93,14 @@ function preview() {
   if (pills !== null) settings.activeIntegrations = pills.split(",").filter(Boolean);
   setLanguage(lang);
 
+  const services = previewServices();
   const host: WelcomeHost = {
     settings: () => settings,
     save: () => {},
     applyLanguage: () => setLanguage(settings.language),
     accountName: query.get("account"),
     media: query.get("media") !== "0",
+    services,
     // Nothing to hand back to: start over, as a fresh first run would.
     finish: () => startWelcome(root, host, "welcome"),
     drag: () => {},
@@ -108,6 +114,7 @@ function preview() {
   (window as unknown as { welcome: unknown }).welcome = {
     steps: ONBOARDING_STEPS,
     settings: () => settings,
+    services,
     show: (step: string, again: LookStart = look) => startWelcome(root, host, step, again),
     step: (seconds: number) => stepWelcomeMochi(seconds),
     engine: () => welcomeEngine(),

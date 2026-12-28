@@ -99,8 +99,18 @@ struct BotCanvasView: View {
                 // every line of the engine draws as it always has.
                 engine.waterLevel = HydrationStore.shared.mascotLevel(view: state.view, mode: state.mode)
 
+                // The timer ran out: pleased about it, and dancing to its alarm
+                // for as long as that rings.
+                let ringing = FocusTimer.shared.alarm?.fresh == true
+                if ringing {
+                    engine.setState(.finished)
+                } else if engine.state == .finished, state.displayState != .finished {
+                    engine.setState(state.displayState)
+                }
+
                 // Compute shouldDance per-frame (no observer lag)
                 let dancing: Bool = {
+                    if ringing { return !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
                     #if !APPSTORE
                     guard AppState.shared.musicPlaying else { return false }
                     guard AppState.shared.activeIntegrations.contains("integration_music") else { return false }

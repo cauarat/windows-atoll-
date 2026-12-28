@@ -1,7 +1,6 @@
 // Active pills — the Mac's activePillsSection and pillRow (SettingsView.swift):
-// one untitled GroupBox saying which pills are switched on, how many of the
-// four slots that spends, and what Home shows. Every pill switch lives here,
-// as it does on the Mac — the message services' sign-in blocks under
+// one untitled GroupBox saying which pills are switched on and what Home shows.
+// Every pill switch lives here, as it does on the Mac — the message services' sign-in blocks under
 // Integrations no longer carry one.
 
 import "./activePills.css";
@@ -15,7 +14,7 @@ import {
   caption, checkbox, colorDot, divider, groupBox, hint, inlineRow, popup, spacer,
   type Checkbox, type Child, type PopupOption,
 } from "../controls";
-import { MAX_ACTIVE, boot, emit, save, settings, subscribe } from "../store";
+import { boot, emit, save, settings, subscribe } from "../store";
 
 /**
  * PillCategory.swift's two cases, in its order, and the caption each is drawn
@@ -48,8 +47,8 @@ function availablePills(): AgentTask[] {
 }
 
 /**
- * `AppState.toggleIntegration`: a pill only goes on while one of the four slots
- * is free, and the last one stays on — an island with no pill has no Mochi.
+ * `AppState.toggleIntegration`: any number of them, and the last one stays
+ * on — an island with no pill has no Mochi.
  */
 function togglePill(id: string): void {
   const active = settings.activeIntegrations;
@@ -60,12 +59,8 @@ function togglePill(id: string): void {
       return;
     }
     settings.activeIntegrations = active.filter((x) => x !== id);
-  } else if (active.length < MAX_ACTIVE) {
-    settings.activeIntegrations = [...active, id];
   } else {
-    // Unreachable through the disabled checkbox; repaint so it unticks.
-    emit("active");
-    return;
+    settings.activeIntegrations = [...active, id];
   }
   emit("active");
   void save();
@@ -75,14 +70,12 @@ function togglePill(id: string): void {
 interface PillRow {
   id: string;
   row: HTMLElement;
-  name: HTMLElement;
   box: Checkbox;
 }
 
 /**
- * `pillRow`: a 10px dot, the name at 12px, and on the far end a checkbox. With
- * all four slots taken, a pill that is off greys its name and its checkbox
- * stops answering; so does the checkbox of the last pill that is on.
+ * `pillRow`: a 10px dot, the name at 12px, and on the far end a checkbox. The
+ * checkbox of the last pill that is on stops answering.
  */
 function pillRow(def: AgentTask): PillRow {
   const name = h("span", { class: "ap-name", text: t(def.name) });
@@ -90,7 +83,7 @@ function pillRow(def: AgentTask): PillRow {
     { ariaLabel: t(def.name) });
   const row = inlineRow(colorDot(def.color, 10), name, spacer(), box);
   row.classList.add("ap-row");
-  return { id: def.id, row, name, box };
+  return { id: def.id, row, box };
 }
 
 /** What the "Home shows" popup offers, in HomeContent's order. */
@@ -107,9 +100,6 @@ function homeHintText(): string {
 
 /** The Active pills pane. */
 export function render(): Node[] {
-  const slots = hint("");
-  slots.classList.add("ap-slots");
-
   const homeHint = hint(homeHintText());
   const home = popup<HomeContent>(homeOptions(), settings.homeContent, (value) => {
     settings.homeContent = value;
@@ -134,17 +124,12 @@ export function render(): Node[] {
   /** Everything that follows the pill set and the Home choice, in place. */
   function paint(): void {
     const active = settings.activeIntegrations;
-    const count = active.length;
-    slots.textContent = t("%lld/4 slots used", count);
-    slots.classList.toggle("full", count >= MAX_ACTIVE);
-    for (const { id, name, box } of rows) {
+    for (const { id, box } of rows) {
       const on = active.includes(id);
-      const atMax = count >= MAX_ACTIVE && !on;
       // The last one stays on: `togglePill` refuses it, so the box says so.
-      const isLast = on && count === 1;
+      const isLast = on && active.length === 1;
       box.set(on);
-      box.setDisabled(atMax || isLast);
-      name.classList.toggle("at-max", atMax);
+      box.setDisabled(isLast);
     }
     // Another window, or the island, may have changed it.
     if (home.value() !== settings.homeContent) home.set(settings.homeContent);
@@ -158,7 +143,6 @@ export function render(): Node[] {
   return [
     groupBox({ title: null, gap: 10 },
       hint(t("Choose the tools you use. Notchy only shows what you declare here.")),
-      slots,
       home,
       homeHint,
       ...list,

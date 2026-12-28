@@ -1,6 +1,6 @@
 /* Integrations pane (panes/integrations.ts) — the parts of the Mac's
    integrationsSection (SettingsView.swift) the control kit does not draw: a
-   service's header, its mark, the 11pt secondary labels and the orange note.
+   service's header, its mark, and the 11pt secondary labels.
    The status chip is the kit's (SettingsView.statusChip). Colours come from
    the tokens in settings.css, so light and dark both follow. */
 
@@ -43,9 +43,4 @@
   display: flex;
   justify-content: center;
   min-width: 0;
-}
-
-/* The note under Connect when every pill slot is taken: 10pt, orange. */
-.ig-note {
-  color: var(--orange);
 }

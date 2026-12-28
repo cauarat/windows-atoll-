@@ -113,6 +113,17 @@ rouge `rgba(244,80,94,.55)`, vert `rgba(52,211,153,.5)`, rose `rgba(244,114,182,
 
 Centre vertical du bonhomme : 36 + (hauteur − 46) / 2, sauf `result` (y = 86).
 
+### Le minuteur (`timer`)
+
+Hauteur 190. Contenu à 108 du bord gauche, 20 du bord droit. Quatre faces dans la même carte, en fondu :
+
+- **Choisir** : trois roues (heures, minutes, secondes) à glisser, lancer, faire défiler ou taper ; à droite Focus 25 min, Pause 5 min, Deep Work 45 min, l'heure à laquelle ça sonnera avec le son choisi, et Démarrer.
+- **Les sons** : 11 sons ordinaires et 6 de Noël. Un clic choisit et fait écouter. Son d'origine : Arcade, toute l'année.
+- **En cours** : le temps restant en grand, +1 min, pause (entourée d'un anneau), Annuler. Les dix dernières secondes, le chiffre seul.
+- **L'alarme** : Répéter, Arrêter. La carte reste une minute, le temps que dure la sonnerie ; la lumière et la cloche restent jusqu'à la réponse. Fermer l'island (✕, Échap) arrête l'alarme. Une autre carte attend derrière elle ; une autorisation passe la première ensuite.
+
+**La lumière.** Autour de l'island, ouverte ou fermée, une ligne de la couleur du minuteur dit ce qu'il reste : toute la longueur au départ, plus rien à la fin. Elle avance sans à-coups, avec le compte à rebours, et chaque changement (départ, pause, +1 min, dernières secondes, alarme) glisse depuis ce qui est à l'écran. En pause elle est grise ; à l'alarme elle suit le son, en couleurs et avec des étincelles pour les sons de Noël ; à la réponse elle devient verte et s'éteint. Sans minuteur il n'y a pas de lumière ; en pause elle reste affichée sans être redessinée. Avec « Réduire les animations », elle change sans bouger.
+
 ## 5bis. Le site (vue `web`)
 
 Une intégration qui ne passe pas par une pastille : son icône vit **à côté du notch**, pas dedans.
@@ -326,6 +337,8 @@ Fichiers `assets/sounds/*.wav` (48 kHz stéréo), rendus depuis le moteur du pro
 | envoi (prompt, mail) / attache fenêtre | `send` / `attach` |
 | émotes | `love`, `pop`, `proud`, `wink`, `yawn`, `sleep` |
 
+**Le minuteur** a ses propres sons (`alarm-<id>.wav`) et son propre lecteur : volume à part (0 à 1, défaut 0,6), départ en douceur, boucle sans couture pendant une minute. Sons coupés, l'alarme se voit mais ne s'entend pas.
+
 Pas de son pour les mises à jour silencieuses (défilé de tâches, mini-bonhommes qui changent d'état sauf alerte).
 
 ## 10. Barre de menus et réglages
@@ -339,9 +352,9 @@ Fenêtre Réglages (SwiftUI, simple), sections dans l'ordre d'affichage :
 - **Gemini CLI Hooks** *(build GitHub)* : état des hooks, bouton Installer / Désinstaller.
 - **Antigravity Hooks** *(build GitHub)* : état des hooks, bouton Installer / Désinstaller.
 - **Integrations** : clé ou token (Trousseau) pour chaque service (n8n, Stripe, GitHub, Vercel, Resend, Notion, Cal.com).
-- **Sound** : son on/off, volume.
+- **Sound** : son on/off, volume ; volume de l'alarme du minuteur, départ en douceur.
 - **Behavior** : fermeture après N s d'inactivité ; masquage après N min sans mouvement.
-- **Active pills** : pastilles actives (VS Code toujours actif + jusqu'à 4 autres) ; sélecteur de pastille principale (affiché uniquement si une pastille workspace est active) ; liste par catégorie (voir catalogue §5).
+- **Active pills** : pastilles actives (autant que l'on veut, au moins une) ; sélecteur de pastille principale (affiché uniquement si une pastille workspace est active) ; liste par catégorie (voir catalogue §5).
 - **Hotkey** : raccourci global pour ouvrir le notch.
 - **Startup** : lancer au démarrage (`SMAppService.mainApp`).
 - **Characters** : visage par pastille (corps, tête, accessoire, yeux) ; en tête de section, l'interrupteur **Hide the characters** (voir §7). Quand il est activé, le reste du panneau reste affiché mais grisé et inerte.

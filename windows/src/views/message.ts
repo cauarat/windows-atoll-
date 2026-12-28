@@ -12,6 +12,7 @@
 
 import { h, svg, clear, measureBodyHeight } from "./dom";
 import { ICONS } from "./icons";
+import { sayLine } from "./lineMark";
 import { messageAgo } from "./integrations";
 import { buildMessageBar } from "./messageBar";
 import { buildOrigin, canOpen, messageOrigin, senderName } from "./origin";
@@ -304,6 +305,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
 
   /** The photo on the card, so a click and a broken image know which. */
   let shownPhoto: InboxMessage["photo"] = null;
+  let shownPhotoSource: InboxMessage["source"] = "mattermost";
 
   // A click on the photo copies the message when there is something to copy,
   // and seeing it whole moves to the enlarge mark in its corner — the Mac's
@@ -312,7 +314,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     if (!shownPhoto) return;
     const onMark = (event.target as Element | null)?.closest(".ph-zoom") != null;
     if (copyOnClick && !onMark) copyCurrent();
-    else InboxPhoto.open(shownPhoto);
+    else InboxPhoto.open(shownPhoto, shownPhotoSource);
   });
   photoImg.addEventListener("error", () => {
     if (shownPhoto && photoImg.getAttribute("src")) InboxPhoto.markBroken(shownPhoto.fileId);
@@ -321,6 +323,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
   function syncPhoto(message: InboxMessage, problem: string | null, room: number): boolean {
     const photo = message.photo ?? null;
     shownPhoto = photo;
+    shownPhotoSource = message.source;
     if (!photo) {
       photoBox.style.display = "none";
       return false;
@@ -875,7 +878,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
         - messageCardHeight(State.replyAttachments.length, State.replyNotice != null,
                             emojiTrayHeight(canReply, State.replyEmojisOpen));
       body.setAttribute("style", State.settings.messageFullBody ? full(room) : CLAMPED);
-      body.textContent = problem ?? message.body;
+      sayLine(body, problem ?? message.body, problem ?? message.text);
       body.style.color = problem ? "var(--red-text)" : "";
       // A failed reply still takes the whole body, voice message or not: what
       // went wrong matters more than the message being answered. A photo is

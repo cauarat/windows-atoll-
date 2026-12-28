@@ -179,7 +179,8 @@ export async function invoke<T>(cmd: string, args: Record<string, any> = {}): Pr
     case "media_open_source":
       outside("Music");
       return null as T;
-    case "mattermost_photo": {
+    case "mattermost_photo":
+    case "ato_photo": {
       const url = mediaUrl(String(args.fileId));
       if (!url) throw new Error("no photo");
       return (await (await fetch(url)).arrayBuffer()) as T;
@@ -241,6 +242,7 @@ export async function invoke<T>(cmd: string, args: Record<string, any> = {}): Pr
     case "open_in_vscode":
     case "agenda_open":
     case "mattermost_open_photo":
+    case "ato_open_photo":
       outside(cmd);
       return null as T;
     default:

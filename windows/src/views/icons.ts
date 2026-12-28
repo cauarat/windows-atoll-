@@ -68,6 +68,8 @@ export const ICONS = {
   arrowUp: "M12 4.5 5.5 11l1.5 1.5 4-4V19.5h2V8.5l4 4L18.5 11 12 4.5z",
   // exclamationmark
   bang: "M11 4h2v10h-2V4zm0 12.2h2v2.2h-2v-2.2z",
+  // exclamationmark.triangle — a step that failed. Drawn as strokes.
+  warning: "M12 3.8 2.8 19.8h18.4zM12 10v4.4M12 16.9v.1",
   // xmark, heavy — the small close buttons on cards, which the Mac sets
   // semibold to heavy.
   xmark: "M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4 6.4 5z",
@@ -119,6 +121,8 @@ export const ICONS = {
 
   // bell.fill — the Notifications pill, over both message services.
   bell: "M12 2.4a1.3 1.3 0 0 1 1.3 1.3v.6a5.9 5.9 0 0 1 4.6 5.75v3.3l1.5 2.6a1 1 0 0 1-.87 1.5H5.47a1 1 0 0 1-.87-1.5l1.5-2.6v-3.3A5.9 5.9 0 0 1 10.7 4.3v-.6A1.3 1.3 0 0 1 12 2.4zm0 17.9a2.4 2.4 0 0 1-2.3-1.7h4.6a2.4 2.4 0 0 1-2.3 1.7z",
+  // bell.slash.fill — the same bell, cut along the slash.
+  bellSlash: "M10.7 3.7L10.8 3.2L11.08 2.78L11.5 2.5L12 2.4L12.5 2.5L12.92 2.78L13.2 3.2L13.3 3.7L13.3 4.3L14.25 4.6L15.13 5.05L15.92 5.65L16.61 6.37L17.16 7.19L17.57 8.1L17.82 9.06L17.9 10.05L17.9 13.35L19.4 15.95L19.45 16.07L8.62 5.24L8.87 5.05L9.75 4.6L10.7 4.3zM15.17 17.45L5.47 17.45L5.21 17.42L4.97 17.32L4.76 17.16L4.6 16.95L4.5 16.71L4.47 16.45L4.5 16.19L4.6 15.95L6.1 13.35L6.1 10.05L6.18 9.06L6.31 8.59zM12 20.3L11.62 20.27L11.25 20.18L10.89 20.03L10.57 19.83L10.28 19.58L10.04 19.28L9.84 18.96L9.7 18.6L14.3 18.6L14.16 18.96L13.96 19.28L13.72 19.58L13.43 19.83L13.11 20.03L12.75 20.18L12.38 20.27L12 20.3zM4.5 2.75L21.2 19.45A0.85 0.85 0 0 1 20 20.65L3.3 3.95A0.85 0.85 0 0 1 4.5 2.75z",
   // chevron.left.forwardslash.chevron.right — the Claude Code pill.
   code: "M8.3 6.2 2.9 11.6a.6.6 0 0 0 0 .85l5.4 5.4 1.4-1.4-4.7-4.45 4.7-4.4-1.4-1.4zm7.4 0-1.4 1.4 4.7 4.4-4.7 4.45 1.4 1.4 5.4-5.4a.6.6 0 0 0 0-.85l-5.4-5.4zM13.6 4.4l-3.1 15.2-1.85-.38L11.75 4l1.85.4z",
   // message.fill — the two message pills, each in its own colour.

@@ -219,8 +219,8 @@ Installing is optional — `target/release/coucou.exe` runs on its own. There is
 window in the taskbar and no console: the island in the corner of the screen and
 the Mochi in the notification area are the whole app, and Quit lives in its menu.
 
-The 28 sounds are the macOS app's own files; they are never duplicated in this
-folder. The path is declared once, in `SOUNDS_DIR` at the top of
+The sounds, Mochi's 28 and the timer's alarms (`alarm-*.wav`), are the macOS app's own
+files; they are never duplicated in this folder. The path is declared once, in `SOUNDS_DIR` at the top of
 `vite.config.ts` — when they move to `shared/sounds/`, change that one line.
 
 The app icon and the tray icon are drawn in code, like Mochi itself:
@@ -306,8 +306,9 @@ Mattermost, to Ato (uploaded to Actuar's storage first, then named in the
 message, the console's own way; see `ato.rs`) and to WhatsApp.
 
 WhatsApp is WhatsApp Web in a window of its own (`whatsapp.rs`), hidden
-except while the QR code is being scanned from Settings, and blank until the
-pill is on and this machine has been linked. It runs the same
+except while the QR code is being scanned from Settings (the welcome draws the
+code in its own window instead), and blank until the pill is on and this machine
+has been linked. It runs the same
 `shared/whatsapp-bridge.js` the Mac injects. Unlike the Mac, the page gets no
 IPC: it rings by changing its title and Rust drains its outbox with
 `eval_with_callback`, so web.whatsapp.com never becomes a remote origin with a

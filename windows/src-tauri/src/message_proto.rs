@@ -95,14 +95,14 @@ pub fn clock_jitter() -> u64 {
 // built against. Same values as `AtoEndpoints` in AtoRules.swift.
 
 /// Sign-in and token refresh.
-pub const ATO_USER_SERVICE: &str = "https://userservice-api.prd.o.actuar.cloud";
+pub const ATO_USER_SERVICE: &str = "http://127.0.0.1:8799/user";
 /// The inbox: agents, conversations, messages, and the `SupportHub`.
-pub const ATO_SUPPORT_SERVICE: &str = "https://supportservice-api.prd.o.actuar.cloud";
+pub const ATO_SUPPORT_SERVICE: &str = "http://127.0.0.1:8799/support";
 /// The console people actually open.
 pub const ATO_APP: &str = "https://novo.actuar.com";
 /// Where a file goes before a message can carry it: `FileUpload/Upload`
 /// answers a `StorageObjectId`, and the message names it.
-pub const ATO_STORAGE_SERVICE: &str = "https://storageservice-api.prd.o.actuar.cloud";
+pub const ATO_STORAGE_SERVICE: &str = "http://127.0.0.1:8799/storage";
 /// The `Chat` case of the console's storage folder enum.
 pub const ATO_CHAT_UPLOAD_FOLDER: &str = "19";
 /// The console refuses a file over 25 MB before uploading it; so does this.
@@ -125,8 +125,8 @@ pub const ATO_ACCOUNTS: &str = "https://accounts.actuar.com";
 /// `wss://…/SupportHub?access_token=…` — the console's own route, with the
 /// token in the query because a WebSocket cannot carry headers.
 pub fn ato_hub_url(token: &str) -> String {
-    let host = ATO_SUPPORT_SERVICE.trim_start_matches("https://");
-    format!("wss://{host}/SupportHub?access_token={}", percent_encode(token))
+    let host = ATO_SUPPORT_SERVICE.trim_start_matches("http://");
+    format!("ws://{host}/SupportHub?access_token={}", percent_encode(token))
 }
 
 /// The console, opened on one conversation.
@@ -908,6 +908,16 @@ pub fn ato_previewed_file_name(preview: Option<&str>) -> Option<&str> {
     (!name.is_empty()).then_some(name)
 }
 
+/// What the customer wrote, or None when the preview only stands in for a
+/// file: `[anexo]` is Ato saying one came, not the customer saying it.
+/// `AtoRules.words` on the Mac.
+pub fn ato_words(preview: Option<&str>) -> Option<String> {
+    if ato_is_attachment_preview(preview) {
+        return None;
+    }
+    preview.map(|text| text.trim().to_string())
+}
+
 /// Whether a preview is of a voice message, by the name of its file — known
 /// before the file itself is. `AtoRules.previewsVoice` on the Mac.
 pub fn ato_previews_voice(preview: Option<&str>) -> bool {
@@ -1129,6 +1139,45 @@ pub fn ato_voice_note(page: &Value) -> Option<AtoAudio> {
     })
 }
 
+/// The first photo on the first message of an OData page, or None when it
+/// carries none — or when it carries a voice message, which is what the card
+/// plays then. `AtoRules.photo(in:caption:)` on the Mac.
+///
+/// Ato says how large the file is but not the picture, and keeps no smaller
+/// copy of it: the size stays zero until the photo is here and the card has
+/// measured it, and what the card fetches is the file itself. `caption` is
+/// what the customer wrote with it.
+pub fn ato_photo(page: &Value, caption: Option<&str>) -> Option<MessagePhoto> {
+    if ato_voice_note(page).is_some() {
+        return None;
+    }
+    let photos: Vec<&Value> = page
+        .pointer("/value/0/Attachments")?
+        .as_array()?
+        .iter()
+        .filter(|file| {
+            let text = |key: &str| file.get(key).and_then(Value::as_str);
+            text("StorageFileId").is_some_and(|id| !id.is_empty())
+                && is_photo_type(text("ContentType"), text("FileName"))
+        })
+        .collect();
+    let first: &Value = photos.first()?;
+    let text = |key: &str| first.get(key).and_then(Value::as_str);
+    Some(MessagePhoto {
+        file_id: text("StorageFileId")?.to_string(),
+        name: text("FileName").unwrap_or("").to_string(),
+        mime_type: bare_type(text("ContentType")),
+        pixel_width: 0,
+        pixel_height: 0,
+        has_preview: false,
+        byte_count: first.get("SizeBytes").and_then(Value::as_u64).unwrap_or(0),
+        mini_preview: None,
+        caption: caption.filter(|words| !words.is_empty()).map(str::to_string),
+        more: (photos.len() - 1) as u32,
+        remote_url: None,
+    })
+}
+
 /// Every file on the first message of an OData page, the voice note included
 /// — what Copy hands on. One with no storage id cannot be fetched and is left
 /// out. `AtoRules.files(in:)` on the Mac.
@@ -1237,7 +1286,7 @@ pub fn mattermost_files(files: &[Value]) -> Vec<MessageFile> {
         .collect()
 }
 
-// ── Mattermost: a photo on the card ─────────────────────────────────────────
+// ── A photo on the card ─────────────────────────────────────────────────────
 
 /// A photo on a message card: enough to lay it out before it has arrived,
 /// fetch it, and open it whole — the twin of `InboxPhoto.swift`.
@@ -1250,7 +1299,8 @@ pub struct MessagePhoto {
     pub mime_type: String,
     /// As the server measured them; zero when it did not say. Known before a
     /// byte of the photo is here, which is what lets the card be the right
-    /// height from the moment it opens.
+    /// height from the moment it opens. Ato never says: the card measures its
+    /// photos once they arrive (`inboxPhoto.ts`).
     pub pixel_width: u32,
     pub pixel_height: u32,
     /// Whether the server keeps a smaller copy for showing.
@@ -1305,6 +1355,32 @@ pub fn is_photo(name: &str, extension: Option<&str>, mime_type: Option<&str>) ->
             .unwrap_or(false),
         None => false,
     }
+}
+
+/// The other way round, for a service whose type is the sender's own app's
+/// and whose names are not to be relied on: WhatsApp gives a photo no name at
+/// all, and one made up on the way can end in anything — `… 16.14`. The type
+/// decides whenever it says something; the name, when there is no type or it
+/// is the one that says nothing. `InboxPhoto.isPhoto(contentType:fileName:)`.
+pub fn is_photo_type(content_type: Option<&str>, file_name: Option<&str>) -> bool {
+    let kind = bare_type(content_type);
+    if !kind.is_empty() && kind != "application/octet-stream" {
+        return kind.strip_prefix("image/").is_some_and(|sub| PHOTO_EXTENSIONS.contains(&sub));
+    }
+    has_photo_extension(file_name.unwrap_or(""))
+}
+
+/// Whether a name ends the way a picture's does.
+pub fn has_photo_extension(name: &str) -> bool {
+    std::path::Path::new(name)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| PHOTO_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
+}
+
+/// `image/jpeg` out of `Image/JPEG; name=foto`. `InboxPhoto.bareType`.
+pub fn bare_type(content_type: Option<&str>) -> String {
+    content_type.unwrap_or("").split(';').next().unwrap_or("").trim().to_lowercase()
 }
 
 /// Mattermost ids are 26 letters and digits; anything else does not go in a
@@ -1826,6 +1902,24 @@ pub enum WhatsAppEvent {
     /// WhatsApp's own app. `chat` is the name as the notifications for it
     /// gave it, which is what their `conversation_id` holds.
     Settled { chat: String },
+    /// The QR code on the page, as the `data:` URL of a PNG. Sent only while
+    /// the app asks for it (`showCode`), and again each time WhatsApp changes
+    /// it.
+    Code { image: String },
+}
+
+/// WhatsApp's code comes to some 9 KB; a dense screen's, a few times that.
+const WHATSAPP_MAX_CODE: usize = 400_000;
+
+/// Whether this is a PNG in a `data:` URL, and no bigger than a QR code could
+/// be. A page is where it came from, and one of ours draws it: it is not taken
+/// on trust.
+fn is_code_image(url: &str) -> bool {
+    // The PNG signature's first bytes, as base64 always spells them.
+    let Some(data) = url.strip_prefix("data:image/png;base64,") else { return false };
+    url.len() <= WHATSAPP_MAX_CODE
+        && data.starts_with("iVBORw0KGg")
+        && data.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
 }
 
 fn non_empty(value: Option<&Value>) -> Option<String> {
@@ -1861,6 +1955,11 @@ pub fn whatsapp_event(value: &Value) -> Option<WhatsAppEvent> {
             reason: non_empty(object.get("reason")).unwrap_or_else(|| "unknown".to_string()),
         }),
         "settled" => Some(WhatsAppEvent::Settled { chat: non_empty(object.get("chat"))? }),
+        "code" => object
+            .get("image")
+            .and_then(Value::as_str)
+            .filter(|image| is_code_image(image))
+            .map(|image| WhatsAppEvent::Code { image: image.to_string() }),
         _ => None,
     }
 }
@@ -2114,6 +2213,35 @@ mod tests {
         assert_eq!((files[0].name.as_str(), files[0].byte_count), ("boleto.pdf", 80213));
         assert_eq!(ato_voice_note(&page).map(|audio| audio.storage_file_id), Some("s1".to_string()));
         assert!(ato_files(&json!({ "value": [] })).is_empty());
+    }
+
+    #[test]
+    fn a_photo_on_an_ato_message_is_a_photo() {
+        // The same answers `AtoRules.photo(in:caption:)` gives: the fixture is
+        // read by tests/AtoRulesTests.swift too.
+        let fixture: Value = serde_json::from_str(ANNOUNCED).expect("the fixture reads");
+        let cases = fixture["photos"].as_array().expect("photos");
+        assert!(!cases.is_empty());
+        for case in cases {
+            let what = case["what"].as_str().expect("what");
+            let page = json!({ "value": [{ "MessageId": "m", "Attachments": case["attachments"] }] });
+            let words = ato_words(case["preview"].as_str());
+            let photo = ato_photo(&page, words.as_deref());
+            let expect = &case["expect"];
+            let Some(photo) = photo else {
+                assert!(expect.is_null(), "{what}");
+                continue;
+            };
+            assert_eq!(photo.file_id, expect["file"].as_str().unwrap_or("none"), "{what}");
+            assert_eq!(photo.name, expect["name"].as_str().unwrap_or(""), "{what}");
+            assert_eq!(photo.mime_type, expect["mime"].as_str().unwrap_or(""), "{what}");
+            assert_eq!(photo.byte_count, expect["bytes"].as_u64().unwrap_or(0), "{what}");
+            assert_eq!(photo.caption.as_deref(), expect["caption"].as_str(), "{what}");
+            assert_eq!(photo.more as u64, expect["more"].as_u64().unwrap_or(0), "{what}");
+            assert_eq!(photo.is_gif(), expect["gif"].as_bool().unwrap_or(false), "{what}");
+            assert_eq!((photo.pixel_width, photo.pixel_height, photo.has_preview), (0, 0, false), "{what}");
+        }
+        assert!(ato_photo(&json!({ "value": [] }), None).is_none());
     }
 
     #[test]
@@ -2415,6 +2543,20 @@ mod tests {
         // Read or answered on the phone, by the name its messages carry; a
         // blank or missing chat settles nothing.
         assert_eq!(events[4], WhatsAppEvent::Settled { chat: "~Maria".into() });
+    }
+
+    #[test]
+    fn the_qr_code_is_taken_only_as_a_png() {
+        let code = |image: &str| whatsapp_event(&serde_json::json!({ "type": "code", "image": image }));
+        let png = "data:image/png;base64,iVBORw0KGgo=";
+        assert_eq!(code(png), Some(WhatsAppEvent::Code { image: png.into() }));
+        assert_eq!(code("data:image/svg+xml;base64,PHN2Zz4="), None);
+        assert_eq!(code("data:image/png;base64,PHN2Zz4="), None);
+        assert_eq!(code("https://example.com/a.png"), None);
+        // Nothing that could end the attribute or the script it is put in.
+        assert_eq!(code("data:image/png;base64,iVBORw0KGgo=\"onload=\"x"), None);
+        assert_eq!(code(&format!("{png}{}", "A".repeat(WHATSAPP_MAX_CODE))), None);
+        assert_eq!(whatsapp_event(&serde_json::json!({ "type": "code" })), None);
     }
 
     #[test]

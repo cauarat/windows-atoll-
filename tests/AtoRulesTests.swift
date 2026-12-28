@@ -397,6 +397,32 @@ enum AtoRulesTests {
         check("a size Ato did not give is zero",
               "\((row.map(AtoRules.files(in:)) ?? []).first?.byteCount ?? -1)", "0")
 
+        print("Ato — a photo on the card")
+        // Shared with the Rust twin: the same files, the same photo.
+        for c in shared["photos"] as! [[String: Any]] {
+            let files = try! JSONDecoder().decode([AtoMessageAttachment].self,
+                                                  from: JSONSerialization.data(withJSONObject: c["attachments"]!))
+            let row = AtoMessageRow(MessageId: "m", Body: nil, AddedOnUtc: nil, Attachments: files)
+            let update = frame(at: shared["announcedAt"] as! String, preview: c["preview"] as? String)
+            let photo = AtoRules.photo(in: row, caption: AtoRules.words(update))
+            let expect = c["expect"] as? [String: Any]
+            func told(_ file: String, _ name: String, _ mime: String, _ bytes: Int, _ caption: String?,
+                      _ more: Int, _ gif: Bool) -> String {
+                "\(file) “\(name)” \(mime) \(bytes) \(caption ?? "no caption") +\(more)\(gif ? " gif" : "")"
+            }
+            check(c["what"] as! String,
+                  photo.map { told($0.fileID, $0.name, $0.mimeType, $0.byteCount, $0.caption, $0.more, $0.isGIF) } ?? "none",
+                  expect.map {
+                      told($0["file"] as! String, $0["name"] as? String ?? "", $0["mime"] as? String ?? "",
+                           $0["bytes"] as? Int ?? 0, $0["caption"] as? String, $0["more"] as? Int ?? 0,
+                           $0["gif"] as? Bool ?? false)
+                  } ?? "none")
+            if let photo {
+                check("…with no size until it is here to be measured, and no smaller copy to ask for",
+                      "\(photo.isMeasured) \(photo.cardShowsOriginal) \(photo.canShowInline)", "false true true")
+            }
+        }
+
         func status(_ json: String) -> String {
             let file = try! JSONDecoder().decode(AtoMessageAttachment.self, from: Data(json.utf8))
             switch AtoRules.transcript(status: file.TranscriptionStatusType, text: file.TranscriptText) {

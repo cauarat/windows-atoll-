@@ -166,7 +166,7 @@ const SIDE_TITLE: Readonly<Record<EdgeSide, string>> = {
  * (`edgeButtonsFor` in core/state.ts), so the two cannot disagree.
  */
 function currentRing(): EdgeButton[] {
-  return edgeButtonsFor(settings).filter((b) => !Jarvis.missing(b.action));
+  return edgeButtonsFor(settings);
 }
 
 /**
@@ -237,8 +237,7 @@ function ringEditor(): HTMLElement {
   let painted = "";
 
   function store(next: EdgeButton[], spot = focusedSpot(editor)): void {
-    // A button this computer does not show is kept as it was.
-    settings.islandEdgeButtons = [...next, ...edgeButtonsFor(settings).filter((b) => Jarvis.missing(b.action))];
+    settings.islandEdgeButtons = next;
     void save();
     paint(spot);
   }
@@ -611,7 +610,7 @@ function pinnedEditor(): HTMLElement {
   let painted = "";
 
   function store(next: string[], spot = focusedSpot(editor)): void {
-    settings.tabPinned = [...next, ...(settings.tabPinned ?? []).filter((a) => Jarvis.missing(a))];
+    settings.tabPinned = next;
     void save();
     paint(spot);
   }
@@ -682,7 +681,7 @@ function pinnedEditor(): HTMLElement {
   }
 
   function paint(spot = focusedSpot(editor)): void {
-    const list = (settings.tabPinned ?? []).filter((a) => !Jarvis.missing(a));
+    const list = settings.tabPinned ?? [];
     const signature = JSON.stringify([list, settings.tabMascots ?? [], Jarvis.enabled]);
     if (signature === painted) return;
     painted = signature;

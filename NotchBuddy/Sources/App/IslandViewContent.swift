@@ -81,7 +81,7 @@ struct OverviewView: View {
     @ViewBuilder private var homeChoice: some View {
         switch state.homeContent {
         case .timer:
-            FocusTimerView(state: state)
+            FocusTimerView(state: state, home: true)
         case .notifications, .automatic, .ato, .mattermost, .whatsapp:
             HomeMessageView(state: state, content: state.homeContent)
         case .claudeCode:
@@ -514,12 +514,14 @@ struct FinishedView: View {
             } else {
                 VStack(alignment: .leading, spacing: 5) {
                     AgentWho(task: state.focusTask, label: "Claude Code finished")
-                    Text({
-                        if let fl = state.focusTask?.finalLine { return fl }
-                        if let s = state.focusTask?.steps.last(where: { !$0.isDiffStep }) { return s }
-                        return "Session finished"
-                    }())
-                        .font(.system(size: 15, weight: .semibold))
+                    let last = LineMark.split(state.focusTask?.finalLine
+                        ?? state.focusTask?.steps.last(where: { !$0.isDiffStep })
+                        ?? "Session finished", written: state.focusTask?.finalLine)
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        if let mark = last.mark { LineMarkIcon(mark: mark, size: 13) }
+                        Text(last.words)
+                    }
+                    .font(.system(size: 15, weight: .semibold))
                     HStack(spacing: 8) {
                         #if !APPSTORE
                         PrimaryButton("Open terminal") {
@@ -1899,11 +1901,18 @@ struct TickerRowView: View {
                 }
                 .frame(width: 12, alignment: .center)
 
+                let line = LineMark.split(text)
+                if let mark = line.mark {
+                    LineMarkIcon(mark: mark, size: 11)
+                        .foregroundColor(Color(hex: "#8E939C"))
+                        .opacity(1 - 0.35 * phase)
+                }
+
                 // Text: shimmer fades out, dim completed text fades in (overlapping cross-fade)
                 ZStack(alignment: .leading) {
-                    TickerShimmerText(text: text)
+                    TickerShimmerText(text: line.words)
                         .opacity(shimmerOpacity)
-                    Text(text)
+                    Text(line.words)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(staticColor)
                         .lineLimit(1).truncationMode(.tail)
@@ -1912,6 +1921,23 @@ struct TickerRowView: View {
             }
             .frame(height: 22, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// A `LineMark`, drawn. A failure is red wherever it is; the others take the
+/// colour of the words beside them.
+struct LineMarkIcon: View {
+    let mark: LineMark
+    let size: CGFloat
+
+    var body: some View {
+        if mark == .failed {
+            Image(systemName: mark.symbol)
+                .font(.system(size: size, weight: .medium))
+                .foregroundColor(Color(hex: "#FF8D97"))
+        } else {
+            Image(systemName: mark.symbol).font(.system(size: size))
         }
     }
 }
@@ -2262,6 +2288,10 @@ struct SecondaryButton: View {
 /// `MessageBodyMetrics` measurement, so the scroll view here only catches what
 /// is past the cap: a message longer than the island is allowed to get.
 struct MessageBody: View {
+    /// What somebody wrote or said: lighter than the labels round it, so the
+    /// eye lands on the message before the row of emoji. `--words` on Windows.
+    static let wordsHex = "#D5D8DE"
+
     let text: String
     let isFailure: Bool
     let full: Bool
@@ -2298,12 +2328,16 @@ struct MessageBody: View {
     }
 
     private var line: some View {
-        Text(text)
-            .font(.system(size: 12))
-            .foregroundColor(Color(hex: isFailure ? "#FF8D97" : "#9398A1"))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
+        let line = LineMark.split(text, written: isFailure ? text : caption)
+        return HStack(alignment: .firstTextBaseline, spacing: 5) {
+            if let mark = line.mark { LineMarkIcon(mark: mark, size: 11) }
+            Text(line.words)
+                .font(.system(size: 12))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+        .foregroundColor(Color(hex: isFailure ? "#FF8D97" : Self.wordsHex))
     }
 
     var body: some View {
@@ -2335,7 +2369,7 @@ struct MessageBody: View {
             if let caption, !caption.isEmpty {
                 let words = Text(caption)
                     .font(.system(size: 12))
-                    .foregroundColor(Color(hex: "#9398A1"))
+                    .foregroundColor(Color(hex: Self.wordsHex))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
@@ -2366,7 +2400,7 @@ struct MessageBody: View {
             if let caption = photo.caption, !caption.isEmpty {
                 let words = Text(caption)
                     .font(.system(size: 12))
-                    .foregroundColor(Color(hex: "#9398A1"))
+                    .foregroundColor(Color(hex: Self.wordsHex))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
@@ -2415,7 +2449,7 @@ struct MessageBody: View {
         case .words:
             Text(audio.transcript.text ?? "")
                 .font(.system(size: 12))
-                .foregroundColor(Color(hex: "#9398A1"))
+                .foregroundColor(Color(hex: Self.wordsHex))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -2869,11 +2903,15 @@ struct MessageRow: View {
                 .onHover { hoveringClear = $0 }
                 .help("Mark as read")
             }
-            Text(message.body)
-                .font(.system(size: 10.5))
-                .foregroundColor(Color(hex: "#9398A1"))
-                .lineLimit(1).truncationMode(.tail)
-                .padding(.leading, 10)
+            let line = LineMark.split(message.body, written: message.text)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                if let mark = line.mark { LineMarkIcon(mark: mark, size: 9.5) }
+                Text(line.words)
+                    .font(.system(size: 10.5))
+                    .lineLimit(1).truncationMode(.tail)
+            }
+            .foregroundColor(Color(hex: "#9398A1"))
+            .padding(.leading, 10)
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
