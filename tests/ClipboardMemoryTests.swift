@@ -104,6 +104,14 @@ enum ClipboardMemoryTests {
             let got = ClipboardMemory.moving(list[at].id, to: to, in: list)?.map(\.text)
             check(got == c["expect"] as? [String], "\(list.map(\.text)), #\(at) → \(to) → \(String(describing: c["expect"]))")
         }
+        for c in cases("dragging") {
+            let from = c["from"] as? Int ?? 0, count = c["count"] as? Int ?? 0, now = c["now"] as? Int ?? 0
+            let by = c["by"] as? Double ?? 0
+            let to = ClipboardMemory.landing(from: from, by: by, height: 46, count: count, now: now)
+            let carried = ClipboardMemory.carried(from: from, by: by, height: 46, count: count)
+            check(to == c["to"] as? Int && carried == c["carried"] as? Double,
+                  "#\(from) of \(count) dragged \(by), about to land at \(now) → \(to), carried \(carried)")
+        }
         check(ClipboardMemory.moving(UUID(), to: 0, in: ab) == nil, "a phrase that is gone is not moved")
         let stored = MemoryPhrase(id: UUID(), text: "Boa tarde, saúde", savedAt: Date(), nickname: "Boa tarde,")
         check(stored.badge == "Boa tarde", "a nickname kept with a comma shows without it")

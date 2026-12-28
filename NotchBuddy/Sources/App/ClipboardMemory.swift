@@ -106,6 +106,28 @@ enum ClipboardMemory {
         return out
     }
 
+    /// Where a row dragged `offset` from its place lands, in the list without
+    /// it. It takes the next row's place a little past half of it, and gives
+    /// it back a little past half the other way: held right between the two,
+    /// a hand's tremble does not send that row back and forth. `now` is where
+    /// it would have landed a moment ago.
+    static func landing(from: Int, by offset: Double, height: Double, count: Int, now: Int) -> Int {
+        let place = Double(from) + offset / height
+        let to = abs(place - Double(now)) <= 0.5 + landingSlack ? now : Int(place.rounded())
+        return min(max(to, 0), count - 1)
+    }
+    /// Of a row's height.
+    static let landingSlack = 0.1
+
+    /// How far the row itself goes: with the pointer all along the list, and
+    /// past its ends less and less, never as far as `endGive`.
+    static func carried(from: Int, by offset: Double, height: Double, count: Int) -> Double {
+        let inside = min(max(offset, -Double(from) * height), Double(count - 1 - from) * height)
+        let past = offset - inside
+        return inside + endGive * past / (abs(past) + endGive)
+    }
+    static let endGive = 12.0
+
     /// An edit keeps the phrase's place; emptied, the phrase is left as it was.
     static func editing(_ id: UUID, to typed: String, nickname: String = "", in list: [MemoryPhrase],
                         now: Date = Date()) -> [MemoryPhrase]? {
