@@ -150,7 +150,7 @@ final class JarvisStore: ObservableObject {
 
     private init() {
         let d = UserDefaults.standard
-        enabled = d.bool(forKey: Self.enabledKey)
+        enabled = JarvisPermit.switchedOn(d.object(forKey: Self.enabledKey) as? Bool)
         settings = Self.load(Self.settingsKey) ?? JarvisSettings()
         seen = Self.load(Self.seenKey) ?? JarvisSeen()
         let env = ProcessInfo.processInfo.environment
@@ -205,7 +205,7 @@ final class JarvisStore: ObservableObject {
     // MARK: - Lifecycle
 
     func start() {
-        guard !started else { return }
+        guard JarvisPermit.here, !started else { return }
         started = true
         watchIsland()
         AppState.shared.$mode.removeDuplicates().dropFirst()
@@ -322,7 +322,7 @@ final class JarvisStore: ObservableObject {
     }
 
     func setEnabled(_ on: Bool) {
-        guard on != enabled else { return }
+        guard JarvisPermit.here || previewing, on != enabled else { return }
         enabled = on
         if !previewing { defaults.set(on, forKey: Self.enabledKey) }
         if on {

@@ -6,6 +6,27 @@ import Foundation
 // choices in Settings, and says what is new. The clock, the network and the
 // island are in `JarvisStore`; `tests/JarvisRulesTests.swift` holds this half.
 
+// MARK: - Where he is
+
+/// He is not in every copy: only on a computer that has a file named
+/// `jarvis-on` in Notchy's own folder. Twin of `jarvis.rs`. Notchy never writes
+/// it, and no update touches it. What is in it does not matter.
+enum JarvisPermit {
+    static let file = "jarvis-on"
+    /// Read once, as the app opens.
+    static let here = given(in: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Notchy"))
+
+    static func given(in folder: URL) -> Bool {
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: folder.appendingPathComponent(file).path, isDirectory: &isFolder)
+            && !isFolder.boolValue
+    }
+
+    /// On, where he is, until somebody switches him off.
+    static func switchedOn(_ kept: Bool?, here: Bool = here) -> Bool { here && kept != false }
+}
+
 // MARK: - What can be told
 
 /// The notices, in the order Settings lists them. The raw value is stored.

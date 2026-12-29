@@ -28,6 +28,20 @@ struct JarvisRulesTests {
     static func json(_ o: Any) -> Data { try! JSONSerialization.data(withJSONObject: o) }
 
     static func main() {
+        print("Jarvis rules — where he is")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("notchy-permit-\(UUID().uuidString)")
+        let file = folder.appendingPathComponent("jarvis-on")
+        try! FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        check("a folder of that name does not count", !JarvisPermit.given(in: folder))
+        try! FileManager.default.removeItem(at: file)
+        check("without the file he is not there", !JarvisPermit.given(in: folder))
+        try! Data().write(to: file)
+        check("an empty file is enough", JarvisPermit.given(in: folder))
+        try? FileManager.default.removeItem(at: folder)
+        check("without it, whatever was switched on before is off", ![nil, true, false].contains { JarvisPermit.switchedOn($0, here: false) })
+        check("with it he is on until switched off", JarvisPermit.switchedOn(nil, here: true) && JarvisPermit.switchedOn(true, here: true)
+              && !JarvisPermit.switchedOn(false, here: true))
+
         print("Jarvis rules — what is news")
         var seen = JarvisSeen()
         var r = JarvisReading(cases: [one("1"), one("2", tracking: "aguardando")], arrivals: [], faults: [], masks: [], contacted: [])
