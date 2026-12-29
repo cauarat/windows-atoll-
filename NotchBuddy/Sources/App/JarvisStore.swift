@@ -112,6 +112,8 @@ final class JarvisStore: ObservableObject {
     private var askingMeetings = false
     private var shownAt = Date.distantPast
     private var work = 0
+    /// Where his window is being taken to right now.
+    private var opening: String?
     private var cancellables = Set<AnyCancellable>()
     private var started = false
     /// Made-up notices for a look at the cards: nothing of it is saved.
@@ -688,27 +690,35 @@ final class JarvisStore: ObservableObject {
     /// or the list it speaks of.
     ///
     /// He puts his own window in front, folded away or closed: it lives in a
-    /// browser of his, which is not always the Mac's default one. One from
-    /// before that question, or one who is away, opens as an address.
+    /// browser of his, which is not always the Mac's default one. From another
+    /// machine he cannot, and `JarvisWindow` does it here. One from before that
+    /// question, or one who is away, opens as an address.
     func openJarvis(at list: String = "") {
         let page = refreshCurrent().map(JarvisRules.page) ?? list
-        let client = client, body = Self.json(JarvisRules.asked(page))
+        // A second click while he is on his way brings nothing twice.
+        guard opening != page else { return }
+        opening = page
+        let client = client, body = Self.json(JarvisRules.asked(page)), base = base
         let ticket = begin(work: L("Opening Jarvis"), unless: current == nil)
         Task { [weak self] in
-            let data = try? await client.post("/api/mostrar", body)
-            let o = data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+            let shown: Bool
+            if JarvisWindow.isHere(base) {
+                let data = try? await client.post("/api/mostrar", body)
+                let o = data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+                shown = o["ok"] as? Bool == true
+            } else {
+                shown = await JarvisWindow(base: base).show(at: page)
+            }
             guard let self else { return }
-            if o["ok"] as? Bool != true { self.openAddress(at: page) }
+            if self.opening == page { self.opening = nil }
+            if !shown { self.openAddress(at: page) }
             guard self.work == ticket, self.day == nil else { return }
             self.finish()
         }
     }
 
     private func openAddress(at page: String) {
-        var address = URLComponents(url: base, resolvingAgainstBaseURL: true)
-        if address?.path.isEmpty == true { address?.path = "/" }
-        if !page.isEmpty { address?.fragment = page }
-        NSWorkspace.shared.open(address?.url ?? base)
+        NSWorkspace.shared.open(JarvisWindow.address(base, at: page))
     }
 
     private func open(_ address: String?) -> Bool {
