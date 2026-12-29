@@ -589,6 +589,7 @@
 "Play" = "Reproducir";
 "Pause" = "Pausar";
 "Voice message" = "Mensaje de voz";
+"Playback speed" = "Velocidad de reproducción";
 "Notchy needs permission to use the microphone." = "Notchy necesita permiso para usar el micrófono.";
 "The microphone would not start." = "El micrófono no se pudo iniciar.";
 "Could not make a file for the recording." = "No se pudo crear un archivo para la grabación.";

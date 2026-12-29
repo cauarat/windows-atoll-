@@ -233,6 +233,27 @@ enum VoiceNote {
         let total = Int(max(0, seconds).rounded())
         return String(format: "%d:%02d", total / 60, total % 60)
     }
+
+    /// How fast a received one can be heard, in the order a click goes through
+    /// them: WhatsApp's three, and round to the first again.
+    static let speeds: [Double] = [1, 1.5, 2]
+
+    static func speed(after speed: Double) -> Double {
+        guard let at = speeds.firstIndex(of: speed) else { return speeds[0] }
+        return speeds[(at + 1) % speeds.count]
+    }
+
+    /// The one kept from last time. Anything that is not one of the three is
+    /// the first: a clip must never play at a speed the button cannot say.
+    static func speed(saved: Double?) -> Double {
+        saved.flatMap { speeds.contains($0) ? $0 : nil } ?? speeds[0]
+    }
+
+    /// `1x`, `1.5x`, `2x` — with a point in every language, as WhatsApp's own
+    /// button is read.
+    static func speedLabel(_ speed: Double) -> String {
+        speed == speed.rounded() ? "\(Int(speed))x" : "\(speed)x"
+    }
 }
 
 // MARK: - Intake

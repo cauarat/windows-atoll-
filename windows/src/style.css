@@ -5383,17 +5383,20 @@ button.jv-day-row:hover .jv-day-text {
   to { transform: rotate(360deg); }
 }
 
+/* The Mac's bar is 4 px in a 12 px row, with 5 px to the times under it. */
 .vn-track {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 9px;
+  padding-top: 4px;
 }
 
+/* Centred on the 4 px bar. */
 .vn-thumb {
   position: absolute;
-  top: 3.5px;
+  top: -2.5px;
   width: 9px;
   height: 9px;
   margin-left: -4.5px;
@@ -5421,6 +5424,28 @@ button.jv-day-row:hover .jv-day-text {
 }
 
 .vn-label.bad { color: var(--red-text); }
+
+/* How fast it is heard, at the end of the bar: one button, a click for the
+   next speed. `speedButton` in VoiceNoteRow.swift. */
+.vn-speed {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.14);
+  font: 600 11.5px var(--font);
+  font-variant-numeric: tabular-nums;
+  color: #f1f2f4;
+  cursor: pointer;
+  transition: background 0.18s ease-out, color 0.18s ease-out;
+}
+.vn-speed:hover { background: rgba(255, 255, 255, 0.24); }
+.vn-speed.fast {
+  background: var(--ink);
+  color: #0b0c0e;
+}
 
 .vn-transcript {
   overflow-y: auto;

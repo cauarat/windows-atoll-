@@ -589,6 +589,7 @@
 "Play" = "Play";
 "Pause" = "Pause";
 "Voice message" = "Voice message";
+"Playback speed" = "Playback speed";
 "Notchy needs permission to use the microphone." = "Notchy needs permission to use the microphone.";
 "The microphone would not start." = "The microphone would not start.";
 "Could not make a file for the recording." = "Could not make a file for the recording.";

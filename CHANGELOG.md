@@ -11,6 +11,9 @@ The timer, all over again: wheels to set it, a light around the island that show
 - **An alarm you can answer.** Repeat or Stop, right on the card. Closing the island stops it too, and the light stays until you have answered.
 - **The alarm has its own volume**, in Settings → General, and starts softly unless you ask it not to.
 - **A photo from Ato is a photo**, even when it comes with no name: a JPEG used to show as "JPEG · 109 KB" and nothing else. If it is late, the card fills in when it lands; if it cannot be opened, the card says so.
+- **Voice messages at 1x, 1.5x or 2x.** A button at the end of the bar, as in WhatsApp: a click for the next speed, without the voice going squeaky. Notchy keeps the one you chose for the next audios.
+- **Every audio, to the last word.** On the Mac, an audio recorded on WhatsApp lost its last two seconds, jumped back to the beginning when you moved along the bar, and sometimes did not play. Now it plays whole, from wherever you want, and what is written under it goes to the end too.
+- **Several audios at once are several messages.** Sent together on Mattermost, or beside a photo or a few words, each one has its own player and its own transcript. Only the first used to show.
 - **Connect WhatsApp, Ato and Mattermost as you start.** The welcome has a step for them now, with the QR code and the sign-ins right there. Skip it and do it later in Settings.
 
 **In more detail**
@@ -20,6 +23,8 @@ The timer, all over again: wheels to set it, a light around the island that show
 - **With Reduce Motion on**, the light changes without moving about.
 - **Writing to somebody**, the field says who it is for: "Message Ana Beatriz Lima…".
 - **On Windows and Linux**, a service that connected before the island was ready no longer shows as not connected.
+- **On Windows and Linux**, clicking an audio's bar before pressing play no longer leaves its time standing still.
+- **On the Mac**, skipping past the end of an audio ends it, instead of playing it all over again.
 - **On Linux**, the closed island rests on the edge of the screen again, instead of a little above it.
 - **On the Mac, Windows and Linux.**
 

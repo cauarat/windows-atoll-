@@ -848,6 +848,12 @@ export interface MessageEvent {
    * the service has not said yet.
    */
   files?: MessageFile[] | null;
+  /**
+   * True for all but the last message of one post that carried several voice
+   * messages: they are all taken in, and the sound and the card say it once.
+   * `announcing` in `MessageInbox.ingest` on the Mac.
+   */
+  quiet?: boolean;
 }
 
 /** `message_proto::MessageFile`: a file that came with a message — `InboxFile` on the Mac. */
