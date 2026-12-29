@@ -1,5 +1,5 @@
 {
-  "about": "Which message an Ato update announced, and what its preview says of the file on it. AtoRules.announcedRow (Swift) and ato_announced_row (Rust) both answer from here, so a voice message finds its player on every system.",
+  "about": "Which message an Ato update announced, what its preview says of the file on it, and which of its files is drawn as a photo. AtoRules (Swift) and message_proto (Rust) both answer from here, so a voice message finds its player and a photo its picture on every system.",
   "announcedAt": "2026-11-15T19:33:53Z",
   "cases": [
     {"what": "a file's preview takes the message added when it was announced", "rows": [{"MessageId": "now", "AddedOnUtc": "2026-11-15T19:33:52.8123456Z", "Attachments": [{"MessageAttachmentId": "a-now", "FileName": "audio.ogg", "StorageFileId": "s-now"}]}, {"MessageId": "old", "AddedOnUtc": "2026-11-15T18:10:00Z", "Attachments": [{"MessageAttachmentId": "a-old", "FileName": "audio.ogg", "StorageFileId": "s-old"}]}], "preview": "[anexo]", "settled": false, "expect": "now"},
@@ -25,5 +25,22 @@
     {"preview": "Oi, tudo bem?", "file": null, "voice": false},
     {"preview": "", "file": null, "voice": false},
     {"preview": null, "file": null, "voice": false}
+  ],
+  "photos": [
+    {"what": "a WhatsApp photo comes with a type and no name", "preview": "[anexo]", "attachments": [{"MessageAttachmentId": "a1", "FileName": null, "ContentType": "image/jpeg", "SizeBytes": 111616, "StorageFileId": "s1"}], "expect": {"file": "s1", "mime": "image/jpeg", "bytes": 111616}},
+    {"what": "an empty name is no name", "preview": "[anexo]", "attachments": [{"MessageAttachmentId": "a1", "FileName": "", "ContentType": "image/jpeg", "SizeBytes": 111616, "StorageFileId": "s1"}], "expect": {"file": "s1", "mime": "image/jpeg", "bytes": 111616}},
+    {"what": "a made-up name does not hide what the type says", "preview": "[anexo] 5588900000000 - Marina Costa - 2026-12-28 16.14", "attachments": [{"MessageAttachmentId": "a1", "FileName": "5588900000000 - Marina Costa - 2026-12-28 16.14", "ContentType": "image/png", "StorageFileId": "s1"}], "expect": {"file": "s1", "name": "5588900000000 - Marina Costa - 2026-12-28 16.14", "mime": "image/png"}},
+    {"what": "the type is read whatever its case and what follows it", "preview": "[anexo]", "attachments": [{"MessageAttachmentId": "a1", "FileName": "foto.jpg", "ContentType": "Image/JPEG; name=foto", "StorageFileId": "s1"}], "expect": {"file": "s1", "name": "foto.jpg", "mime": "image/jpeg"}},
+    {"what": "a GIF is one, and moves", "preview": "[anexo] festa.gif", "attachments": [{"MessageAttachmentId": "a1", "FileName": "festa.gif", "ContentType": "image/gif", "SizeBytes": 90000, "StorageFileId": "s1"}], "expect": {"file": "s1", "name": "festa.gif", "mime": "image/gif", "bytes": 90000, "gif": true}},
+    {"what": "with no type the name says so", "preview": "[anexo] IMG_2034.JPEG", "attachments": [{"MessageAttachmentId": "a1", "FileName": "IMG_2034.JPEG", "ContentType": null, "StorageFileId": "s1"}], "expect": {"file": "s1", "name": "IMG_2034.JPEG"}},
+    {"what": "and with the type that says nothing", "preview": "[anexo] foto.webp", "attachments": [{"MessageAttachmentId": "a1", "FileName": "foto.webp", "ContentType": "application/octet-stream", "StorageFileId": "s1"}], "expect": {"file": "s1", "name": "foto.webp", "mime": "application/octet-stream"}},
+    {"what": "what was written with it is its caption", "preview": "  Olha o erro que aparece ", "attachments": [{"MessageAttachmentId": "a1", "FileName": "", "ContentType": "image/jpeg", "StorageFileId": "s1"}], "expect": {"file": "s1", "mime": "image/jpeg", "caption": "Olha o erro que aparece"}},
+    {"what": "the first of several, and how many more there are", "preview": "[anexo]", "attachments": [{"MessageAttachmentId": "a0", "FileName": "boleto.pdf", "ContentType": "application/pdf", "StorageFileId": "s0"}, {"MessageAttachmentId": "a1", "FileName": "", "ContentType": "image/jpeg", "StorageFileId": "s1"}, {"MessageAttachmentId": "a2", "FileName": "", "ContentType": "image/png", "StorageFileId": "s2"}], "expect": {"file": "s1", "mime": "image/jpeg", "more": 1}},
+    {"what": "a voice message is played, not drawn over", "preview": "[anexo]", "attachments": [{"MessageAttachmentId": "a0", "FileName": "foto.jpg", "ContentType": "image/jpeg", "StorageFileId": "s0"}, {"MessageAttachmentId": "a1", "FileName": "audio.ogg", "ContentType": "audio/ogg", "StorageFileId": "s1"}], "expect": null},
+    {"what": "a PDF is a file", "preview": "[anexo] boleto.pdf", "attachments": [{"MessageAttachmentId": "a1", "FileName": "boleto.pdf", "ContentType": "application/pdf", "StorageFileId": "s1"}], "expect": null},
+    {"what": "a PDF named like a photo is still a PDF", "preview": "[anexo] foto.jpg", "attachments": [{"MessageAttachmentId": "a1", "FileName": "foto.jpg", "ContentType": "application/pdf", "StorageFileId": "s1"}], "expect": null},
+    {"what": "a drawing the card cannot show is a file", "preview": "[anexo] logo.svg", "attachments": [{"MessageAttachmentId": "a1", "FileName": "logo.svg", "ContentType": "image/svg+xml", "StorageFileId": "s1"}], "expect": null},
+    {"what": "one with no storage id cannot be fetched", "preview": "[anexo]", "attachments": [{"MessageAttachmentId": "a1", "FileName": "foto.jpg", "ContentType": "image/jpeg", "StorageFileId": ""}], "expect": null},
+    {"what": "no files is no photo", "preview": "Oi, tudo bem?", "attachments": [], "expect": null}
   ]
 }

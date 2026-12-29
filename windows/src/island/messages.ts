@@ -48,12 +48,21 @@ export function registerMessageHandlers(island: Island) {
     const before = State.messages.find((m) => m.id === update.id)?.body;
     const message = State.updateMessage(update, VoiceText.untold());
     if (!message) return;
-    if (message.photo) InboxPhoto.load(message.photo);
+    if (message.photo) InboxPhoto.load(message.photo, message.source);
     sayOnPill(message, before);
     VoiceText.consider(message);
   });
+  // A service can connect before this page is there to hear it, and stayed
+  // "Not connected" here until it next dropped. So where each one stands is
+  // asked for once listening; anything heard in the meantime is newer.
+  const heard = new Set<string>();
   void onEvent<ConnectionStatus>("message-status", (status) => {
+    heard.add(status.source);
     State.setMessageStatus(status.source, { state: status.state, detail: status.detail });
+  }).then(() => Bridge.messageStanding()).then((standing) => {
+    for (const { source, state, detail } of standing ?? []) {
+      if (!heard.has(source)) State.setMessageStatus(source, { state, detail });
+    }
   });
   // Answered from the console or the app, or read there: done with here too,
   // the way the badge goes everywhere else.
@@ -105,6 +114,16 @@ export async function replyToMessage(
   Sound.play("send");
 }
 
+let quiet = false;
+
+/**
+ * Under the first-run welcome: a message is taken in and counted, and says
+ * nothing until the island has said hello — `MessageInbox.isQuiet` on the Mac.
+ */
+export function keepMessagesQuiet(on: boolean) {
+  quiet = on;
+}
+
 function handle(island: Island, event: MessageEvent) {
   if (State.paused) return;
 
@@ -123,7 +142,7 @@ function handle(island: Island, event: MessageEvent) {
   if (typing && held != null) State.activeMessageId = held;
   // Asked for now rather than when the card draws, so the photo is usually
   // here by the time the island has finished opening onto it.
-  if (event.photo) InboxPhoto.load(event.photo);
+  if (event.photo) InboxPhoto.load(event.photo, event.source);
   const taken = State.messages.find((m) => m.id === event.id);
   if (taken) VoiceText.consider(taken);
 
@@ -139,6 +158,10 @@ function handle(island: Island, event: MessageEvent) {
     scheduleClear(pillId);
   }
 
+  if (quiet) {
+    State.notify();
+    return;
+  }
   Sound.play("question");
   // Nor over a screen — ChatGPT, the site — or a message being written to
   // somebody: the inbox has taken it in and the pill carries it, and it is

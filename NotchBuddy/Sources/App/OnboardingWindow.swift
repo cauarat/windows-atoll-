@@ -32,6 +32,9 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         self.onFinish = onFinish
 
         let model = OnboardingModel(start: start) { [weak self] in self?.finish() }
+        #if !APPSTORE
+        model.services.goLive()
+        #endif
         if !persist {
             // A screenshot run can also open the look screen on a tab and on one
             // pill's Mochi: `NOTCHY_ONBOARDING_TAB=face|body|christmas`,

@@ -50,7 +50,7 @@ struct HomeMessageView: View {
                                 copyStatus: problem == nil ? copier.status(for: message.id) : nil,
                                 animates: state.mode == .expanded && state.view == .overview)
                         .modifier(SendGlowInk())
-                    if !state.replyAttachments.isEmpty {
+                    if ReplyAttachmentsRow.isNeeded(state) {
                         ReplyAttachmentsRow(state: state)
                     }
                     MessageReplySection(state: state, message: message, text: $text, sending: sending,

@@ -970,6 +970,8 @@ pub fn apply_geometry(app: &AppHandle, collapsed: bool) {
     // still offers the user nothing to resize it by. (Found by @YossiYad, #44.)
     #[cfg(target_os = "linux")]
     let _ = win.set_resizable(true);
+    #[cfg(target_os = "linux")]
+    platform::place(&win, x, y, pw, ph);
     let _ = win.set_size(PhysicalSize::new(pw, ph));
     let _ = win.set_position(PhysicalPosition::new(x, y));
     // Moving across displays can rescale the window: re-assert the physical size.

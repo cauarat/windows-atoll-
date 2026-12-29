@@ -145,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let welcome = OnboardingWindowController()
 
     /// `NOTCHY_ONBOARDING=<screen>` opens the welcome on that screen
-    /// (`welcome`, `name`, `language`, `look`, `tools`, `startup`, `ready`)
+    /// (`welcome`, `name`, `language`, `look`, `tools`, `connect`, `startup`, `ready`)
     /// whatever has been seen, and never marks it done — for screenshots, since
     /// nothing here can press Continue.
     private var welcomePreviewStep: OnboardingStep? {
@@ -212,6 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The first-run welcome is over: what it held back starts now.
     private func startAfterWelcome() {
         #if !APPSTORE
+        MessageInbox.shared.isQuiet = false
         MessagingCoordinator.shared.start()
         #endif
         // Switched off from the menu bar while the welcome was up: stays off.
@@ -425,6 +426,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             islandController?.setRunning(false)
             // Everything is new to somebody new.
             if preview == nil { WhatsNew.shared.settle() }
+            #if !APPSTORE
+            MessageInbox.shared.isQuiet = true
+            #endif
             welcome.show(from: preview ?? .welcome, persist: preview == nil,
                          place: placeBelowIsland) { [weak self] in
                 self?.startAfterWelcome()

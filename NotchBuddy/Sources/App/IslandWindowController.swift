@@ -21,9 +21,13 @@ final class IslandWindowController: NSWindowController {
     /// Whether a drag arriving now should land on a reply rather than in the
     /// bin. Asked on the way in and again on drop, because a drag can begin
     /// before the card is showing and finish after it is.
+    ///
+    /// Only a card that is open: a folded island goes on saying which view it
+    /// was on, and a file dropped on it was staged on a card nobody could see.
     @MainActor
     static var replyIsCatching: Bool {
-        MessageInbox.shared.replyAcceptsFiles(for: AppState.shared.view)
+        AppState.shared.mode == .expanded
+            && MessageInbox.shared.replyAcceptsFiles(for: AppState.shared.view)
     }
 
 
@@ -81,6 +85,7 @@ final class IslandWindowController: NSWindowController {
     /// event, which is the only way a pasted screenshot reaches the reply.
     private var pasteMonitor: Any?
     private var viewSubscription: AnyCancellable?
+    private var alarmSubscription: AnyCancellable?
     private var modeSubscription: AnyCancellable?
     private var closeHotkeySubscription: AnyCancellable?
 
@@ -138,6 +143,8 @@ final class IslandWindowController: NSWindowController {
     private var pendingIslandClick = false   // any island click → expand on mouseUp
     private var inAttachDrag = false
     private var dropView: FileDropNSView?
+    /// The trip out to Finder for a file, with a card waiting. See `FileFetch`.
+    private var fileFetch = FileFetch()
     private var dragGhostPanel: NSPanel? = nil
     private var dragGhostSize: CGFloat = 0
     private var ghostCurrentOrigin: NSPoint = .zero
@@ -394,7 +401,7 @@ final class IslandWindowController: NSWindowController {
         case .mochi:
             openByRequest(.overview)
         case .cue:
-            if FocusTimer.shared.isActive {
+            if FocusTimer.shared.isEngaged {
                 openByRequest(.timer)
             } else {
                 openByRequest(nil)
@@ -969,6 +976,11 @@ final class IslandWindowController: NSWindowController {
     private func deliverPending() {
         guard !isTouring, let view = pendingNotifyView else { return }
         pendingNotifyView = nil
+        if view == .approval {
+            // Answered in the terminal, or timed out, while its card waited.
+            guard state.pendingApproval != nil else { return }
+            state.isPinned = true
+        }
         notify(view)
     }
 
@@ -1393,6 +1405,19 @@ final class IslandWindowController: NSWindowController {
                 self.islandPanel.makeKey()
             }
 
+        // An alarm was answered, or has rung for its minute: its card stops
+        // being held, and whatever waited behind it comes up. A moment later,
+        // so a card closed by its X is seen to close first.
+        alarmSubscription = FocusTimer.shared.$alarm
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] alarm in
+                guard let self, alarm?.fresh != true else { return }
+                if self.state.showsTimer, self.fsm.state == .home, !self.fsm.pointerInside { self.fsm.mouseLeft() }
+                guard self.pendingNotifyView != nil else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.deliverPending() }
+            }
+
         // Clicking into the reply field is a request, and the panel has to be key
         // before the field can take a keystroke. Posted from the field itself and
         // delivered synchronously, so the window is key by the time SwiftUI makes
@@ -1436,6 +1461,18 @@ final class IslandWindowController: NSWindowController {
                      + "waiting=\(hoverGate.awaitingPointer) on it=\(wasInIsland)")
     }
 
+    /// What a fold leaves behind: whether files dragged from now on bring the
+    /// card back (`FileFetch`), and no word about a file it could not take.
+    /// Asked before the fold takes the words and the person off the card.
+    private func noteFold() {
+        let unwritten = fsm.foldedBy == IslandStateMachine.pointerLeftWord
+            && (state.view == .direct || state.view == .compose)
+            && !state.composeHasDraft
+            && MessageInbox.shared.replyAcceptsFiles(for: state.view)
+        fileFetch.folded(unwritten: unwritten, at: .now)
+        ReplyAttachmentStore.forgetLoneNotice(state: state)
+    }
+
     /// Carries the two fold preferences into the machine.
     ///
     /// Called once from `wireFSM` and again from `AppState` whenever either
@@ -1459,7 +1496,7 @@ final class IslandWindowController: NSWindowController {
 
         fsm.onTransition = { [weak self] from, to in
             guard let self else { return }
-            if from == .home, to != .home { self.logFold() }
+            if from == .home, to != .home { self.logFold(); self.noteFold() }
             switch to {
             case .hidden:
                 self.setMode(.hidden)
@@ -1519,7 +1556,7 @@ final class IslandWindowController: NSWindowController {
                 // whatever the user had opened the moment the pointer arrived.
                 // A request (`openByRequest`) lands on the view it asked for.
                 let landing = self.state.mode == .expanded ? self.state.view
-                                                           : self.requestedLanding ?? self.defaultView()
+                                                           : self.requestedLanding ?? self.landingView()
                 self.expand(to: landing)
 
             case .coucou:
@@ -1565,7 +1602,7 @@ final class IslandWindowController: NSWindowController {
         // asking to leave. `viewHoldsIslandOpen` is what both now go through.
         // Writing to somebody is held by the words, not by the cursor, which is
         // in that card from the start: see `ComposeRules.holdsCard`.
-        fsm.isHeldOpen = { () -> Bool in
+        fsm.isHeldOpen = { [weak self] () -> Bool in
             let state = AppState.shared
             let writing = ComposeRules.holdsCard(composing: state.isComposing,
                                                  hasDraft: state.composeHasDraft,
@@ -1586,17 +1623,91 @@ final class IslandWindowController: NSWindowController {
                 // A message on its way, and the moment it is seen to have gone
                 // or not: the field gives the cursor up while it sends.
                 || SendGlow.shared.holdsCard
+                // An alarm, for the minute it rings: its Stop has to be there
+                // for whoever comes to press it.
+                || (state.showsTimer && FocusTimer.shared.alarm?.fresh == true)
+                // Files on their way to it, in the user's hand.
+                || (self?.fileFetch.dragging == true && Self.replyIsCatching)
         }
 
         // The built-in chat, while something is typed in it or an answer is on
         // its way. Blocks only the pointer-leave timer, never an explicit
         // collapse — which is the whole reason this hook is separate from
         // `isHeldOpen`: Escape and the tabs have to keep working on a card.
-        fsm.holdsHomeOpen = { AppState.shared.chatHoldsIsland || SendGlow.shared.holdsHome }
+        //
+        // And a card waiting for the file somebody went to Finder for, on the
+        // same terms: its X and Escape still put it away. One that got its file
+        // in the grace after the pointer left is asked here too — by then the
+        // fold was already counting.
+        fsm.holdsHomeOpen = { [weak self] in
+            let state = AppState.shared
+            return state.chatHoldsIsland || SendGlow.shared.holdsHome
+                || !state.replyAttachments.isEmpty
+                || self?.waitsForFile == true
+        }
 
         // A voice message still being written down has nothing to read yet, and
         // its card does not fold on that. See `wordsCame`.
         fsm.awaitsWords = { Self.messageAwaitingWords() != nil }
+    }
+
+    /// Whether the open card is kept for a file being fetched. See `FileFetch`.
+    private var waitsForFile: Bool {
+        fileFetch.holds(
+            catching: Self.replyIsCatching, composing: state.isComposing,
+            finderInFront: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder",
+            now: .now)
+    }
+
+    /// Looks for files being dragged while a card could use them: one open on a
+    /// message, or one that folded a moment ago with nothing written on it.
+    private func watchForFiles() {
+        let now = Date.now
+        let open = state.mode == .expanded
+        let watching = open ? state.isComposing || state.view == .message : fileFetch.callsBack(now: now)
+        guard watching || fileFetch.dragging else {
+            _ = fileFetch.frame(watching: false, buttonDown: false, changeCount: 0) { false }
+            return
+        }
+        let board = NSPasteboard(name: .drag)
+        switch fileFetch.frame(watching: watching, buttonDown: NSEvent.pressedMouseButtons & 1 != 0,
+                               changeCount: board.changeCount,
+                               holdsFiles: { board.types?.contains(.fileURL) == true }) {
+        case .began: if !open { bringCardBack() }
+        case .ended: filesLetGo()
+        case nil: break
+        }
+    }
+
+    /// Files are being dragged and the card they were for has folded: up it
+    /// comes again, addressed to the same person.
+    private func bringCardBack() {
+        let composer = MessageComposer.shared
+        guard state.isEnabled, fsm.state != .coucou, !grab.isActive, !isTouring,
+              let person = composer.recipient else { return }
+        composer.begin(composer.source, recipient: person)
+        openByRequest(ComposeRules.writesOnCard(composer.source) ? .direct : .compose)
+        guard state.isComposing else { return }
+        fileFetch.cameBack()
+        appendAppLog("island.log", "brought the card back for the files being dragged")
+    }
+
+    /// The files were let go of. Looked at a moment later, once a drop on the
+    /// card has had time to land on it.
+    private func filesLetGo() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.state.mode == .expanded, !self.fileFetch.dragging else { return }
+            let holdsSomething = !self.state.replyAttachments.isEmpty || self.state.composeHasDraft
+                || self.state.replyNotice != nil
+            if self.fileFetch.settles(visited: !self.hoverGate.awaitingPointer, holdsSomething: holdsSomething) {
+                self.fsm.collapse()
+                // Let go of too soon: the next drag brings it back as well.
+                self.fileFetch.folded(unwritten: true, at: .now)
+            } else if !self.wasHovering {
+                // The drag was what held it. Nothing else counts it down.
+                self.fsm.mouseLeft()
+            }
+        }
     }
 
     /// The message on the open card whose words are still being written, if
@@ -1637,6 +1748,7 @@ final class IslandWindowController: NSWindowController {
         guard let panel = window as? IslandPanel else { return }
 
         watchForWords()
+        watchForFiles()
 
         let mouse = NSEvent.mouseLocation
 
@@ -1859,6 +1971,7 @@ final class IslandWindowController: NSWindowController {
 
         // Feed FSM hover enter/leave
         if hovering && !wasHovering {
+            fileFetch.pointerCame()
             guard !inAttachDrag else { wasHovering = hovering; wasInIsland = inIsland; return }
             // Whatever was counting down is off: the island stays until the
             // pointer leaves.
@@ -1892,6 +2005,7 @@ final class IslandWindowController: NSWindowController {
             // stay rect once open, so a pointer on its way to a button does not
             // start the countdown either.
             state.holdingUntil = nil
+            fileFetch.pointerLeft(at: .now)
             fsm.mouseLeft()
         }
         wasHovering  = hovering
@@ -2090,6 +2204,7 @@ final class IslandWindowController: NSWindowController {
         guard state.view.isScreen else { return }
         if state.pendingApproval != nil { expand(to: .approval); return }
         if state.pendingQuestion != nil { expand(to: .question); return }
+        if FocusTimer.shared.isRinging { expand(to: .timer); return }
         fsm.collapse()
         setMode(.compact)          // resets state.view through the guard above
     }
@@ -2138,6 +2253,8 @@ final class IslandWindowController: NSWindowController {
             frameTimer = nil
             islandPanel.ignoresMouseEvents = true
             islandPanel.orderOut(nil)
+            // Nothing on screen could stop it.
+            FocusTimer.shared.mute()
             #if !APPSTORE
             // "Off" has to mean nothing of ours is running, and a live WebContent process
             // holding a chatgpt.com socket would contradict that loudest of all.
@@ -2166,6 +2283,16 @@ final class IslandWindowController: NSWindowController {
             pendingNotifyView = view
             return
         }
+        // An alarm is ringing and its Stop is on screen: nothing takes its
+        // place until it has been answered, or its minute is over.
+        // Then an approval goes first.
+        if FocusTimer.shared.alarm?.fresh == true {
+            if view == .timer, state.pendingApproval != nil { pendingNotifyView = .approval }
+            if view != .timer, state.showsTimer {
+                if pendingNotifyView != .approval { pendingNotifyView = view }
+                return
+            }
+        }
         // The greeting plays to the end. A card arriving mid-animation used to
         // replace it on the spot — `expand(to:)` below swaps the island's view
         // out from under it — so it waits for the island to settle instead. The
@@ -2186,8 +2313,10 @@ final class IslandWindowController: NSWindowController {
         fsm.openedExternally()
         expand(to: view)
         // The FSM skips the hold when the pointer is already on the island or a
-        // reply is half-written; the hairline has to agree with it.
-        state.holdingUntil = fsm.holdRunning ? Date.now + fsm.holdDuration : nil
+        // reply is half-written; the hairline has to agree with it. An alarm's
+        // card outstays the hold, for as long as it rings.
+        let held = view == .timer && fsm.isHeldOpen?() == true
+        state.holdingUntil = fsm.holdRunning && !held ? Date.now + fsm.holdDuration : nil
     }
 
     func expand(to view: IslandView) {
@@ -2248,11 +2377,20 @@ final class IslandWindowController: NSWindowController {
         state.composeHasDraft = false
         state.isPinned = false
         islandPanel.makeFirstResponder(nil)
+        answerAlarm()
         #if !APPSTORE
         // The X is the one way out of a pinned Jarvis card.
         if state.view == .jarvis { JarvisStore.shared.close() }
         #endif
         collapse()
+    }
+
+    /// Putting the alarm's card away is an answer to it, the same as its Stop:
+    /// a sound that went on behind a closed island would have nothing on
+    /// screen to end it.
+    private func answerAlarm() {
+        guard state.showsTimer, FocusTimer.shared.isRinging else { return }
+        FocusTimer.shared.stop()
     }
 
     // MARK: - Keyboard (Escape closes)
@@ -2289,6 +2427,7 @@ final class IslandWindowController: NSWindowController {
                         // Out of a card to its list, and out of that to the four.
                         if self.state.view == .jarvis, JarvisStore.shared.stepBack() { return }
                         #endif
+                        self.answerAlarm()
                         self.collapse()
                     }
                 }
@@ -2301,6 +2440,13 @@ final class IslandWindowController: NSWindowController {
             guard let self, event.keyCode == 53 else { return event }
             var handled = false
             MainActor.assumeIsolated {
+                // The timer's wheels take the keyboard when they are clicked,
+                // so its Escape comes this way too.
+                if self.state.showsTimer {
+                    self.dismiss()
+                    handled = true
+                    return
+                }
                 guard self.state.viewHoldsIslandOpen else { return }
                 self.closeScreen()
                 handled = true
@@ -2655,7 +2801,7 @@ final class IslandWindowController: NSWindowController {
                             self.tabClick(at: event.locationInWindow)
                         } else if self.fsm.state == .home {
                             // FSM already thinks it's open (e.g. the view folded it): just reopen.
-                            self.expand(to: self.defaultView())
+                            self.expand(to: self.landingView())
                         } else {
                             self.fsm.click()   // FSM petit/hidden→home; onTransition calls expand(to:)
                         }
@@ -2911,6 +3057,8 @@ final class IslandWindowController: NSWindowController {
 
     func defaultView() -> IslandView {
         if state.pendingApproval != nil { return .approval }
+        // An alarm nobody has answered.
+        if FocusTimer.shared.isRinging { return .timer }
         // A reminder nobody answered is still a question: opening the island
         // by hand finds it where the notification left it.
         if HydrationStore.shared.enabled, HydrationStore.shared.awaiting { return .sip }
@@ -2922,6 +3070,24 @@ final class IslandWindowController: NSWindowController {
         // And so is a trick nobody has said yes or no to.
         if WhatsNew.shared.awaiting { return .news }
         return state.tasks.isEmpty ? .empty : .overview
+    }
+
+    /// Where the closed island opens. On the countdown, the timer: pointing at
+    /// the time left is asking about it. Anywhere else, where it always has.
+    private func landingView() -> IslandView {
+        let usual = defaultView()
+        guard state.pendingApproval == nil, FocusTimer.shared.isEngaged, pointerOnCountdown else { return usual }
+        return .timer
+    }
+
+    /// Over the right-hand end of the closed bar, where the time left is.
+    private var pointerOnCountdown: Bool {
+        guard state.mode == .compact, state.islandPlacement.form == .bar,
+              let panel = window as? IslandPanel else { return false }
+        let mouse = simulatedMouse ?? NSEvent.mouseLocation
+        let island = panel.currentIslandFrame(nw: notchW, nh: notchH)
+        let x: CGFloat = mouse.x - panel.frame.minX
+        return x > island.maxX - CompactTimerBadge.reach && x < island.maxX + Self.enterMargin
     }
 
     func baseMode() -> IslandMode {
@@ -3261,7 +3427,14 @@ final class IslandFrameProbe: NSObject {
 extension IslandWindowController {
     /// `island=open` in the ring preview: what a click on the closed island does.
     func debugClickOpen() {
-        if fsm.state == .home { expand(to: defaultView()) } else { fsm.click() }
+        if fsm.state == .home { expand(to: landingView()) } else { fsm.click() }
+    }
+
+    /// `drop=` in the ring preview: files let go of over the island, through
+    /// the same two calls a real drag makes.
+    func debugDrop(_ urls: [URL]) {
+        dropView?.onDragEntered?(.zero)
+        dropView?.onFilesDropped?(urls)
     }
 }
 #endif

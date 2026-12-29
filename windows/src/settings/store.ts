@@ -22,9 +22,6 @@ export async function save(): Promise<void> {
   await Bridge.saveSettings(settings);
 }
 
-/** Never more pills than this switched on at once. */
-export const MAX_ACTIVE = 4;
-
 // ── What boot said ────────────────────────────────────────────────────────────
 
 export const boot = {

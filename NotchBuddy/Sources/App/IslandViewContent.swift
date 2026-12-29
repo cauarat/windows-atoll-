@@ -81,7 +81,7 @@ struct OverviewView: View {
     @ViewBuilder private var homeChoice: some View {
         switch state.homeContent {
         case .timer:
-            FocusTimerView(state: state)
+            FocusTimerView(state: state, home: true)
         case .notifications, .automatic, .ato, .mattermost, .whatsapp:
             HomeMessageView(state: state, content: state.homeContent)
         case .claudeCode:
@@ -2554,7 +2554,7 @@ struct MessageView: View {
                     bodyRow(message).modifier(SendGlowInk())
                     // Only present once something is staged, so a text-only
                     // reply is the three-row card it has always been.
-                    if !state.replyAttachments.isEmpty {
+                    if ReplyAttachmentsRow.isNeeded(state) {
                         ReplyAttachmentsRow(state: state)
                     }
                     MessageReplySection(state: state, message: message, text: $text, sending: sending,

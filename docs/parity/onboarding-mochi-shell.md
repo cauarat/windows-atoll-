@@ -23,7 +23,7 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [ ] **OB-G17** · low · visual · S — Tile and chip borders and name colours — _Phase 8_
 - [ ] **OB-G18** · low · visual · M — Screen change is not a crossfade — _Phase 8_
 - [ ] **OB-G19** · low · extra on windows · S — Whole row toggles a switch on Windows — _Phase 8_
-- [ ] **OB-G20** · low · visual · S — '4/4 slots used' warning colour — _Phase 8_
+- [x] **OB-G20** · low · visual · S — '4/4 slots used' warning colour — _moot since 2026-12-23: the cap and its counter are gone on both_
 - [ ] **OB-G21** · low · visual · S — Selected language row tint — _Phase 8_
 - [ ] **OB-G22** · low · extra on windows · S — 'Use the default for this one' underlines on hover — _Phase 8_
 - [ ] **OB-G23** · low · platform forced · S — Look grid scrollbar takes room on both sides — _Phase 8_
@@ -286,11 +286,14 @@ Organisation: the Windows welcome mirrors the Mac screen for screen and constant
 
 ## Already matches
 
-- Seven screens in the same order, 'N of 5' progress, first-run gate and onboardingVersion=1, NOTCHY_ONBOARDING preview variable with the same step names (parity-tested by tests/welcome-parity.ts)
+- Eight screens in the same order, 'N of 6' progress, first-run gate and onboardingVersion=1, NOTCHY_ONBOARDING preview variable with the same step names (parity-tested by tests/welcome-parity.ts, against `ONBOARDING_STEPS` in lib.rs too). The App Store source leaves the "connect" screen out: it has no messaging. Adding it did not raise onboardingVersion: who has been through the welcome is not shown it again
+- 'Let's connect your messages' (OnboardingConnect.swift ↔ onboarding/connect.ts + services.ts): three rows (WhatsApp, Ato, Mattermost), one open at a time, never required. Signing in switches the pill on and goes through the clients Settings uses, with the same Keychain / Credential Manager entries. Mattermost starts from the address in force (https://team.actuar.group by default). Fields are held only during a sign-in asked for here: a client trying again by itself leaves them, and the reason it gave, alone; a refusal puts the cursor in the password; a password is dropped from memory once it has worked
+- WhatsApp's code in that screen: the page loads out of sight and the code it shows is drawn in the row, redrawn each time WhatsApp renews it. 60 s without a code is a failure with 'Try again'. Closing the row or leaving the screen stops the page, unless a code had just gone from it (scanned): then it has 180 s to show its chats. Finishing the welcome stops it too
+- Under a first-run welcome the clients asked for from it run although the island is parked, and what they receive is kept quiet (no card, no sound) until the greeting; the other clients wait for the end, as before
 - Name rules: typed name cleaning (40 graphemes), account first-name heuristic (32 max, handle detection), greeting fallback, day periods 5-12/12-18/else, greeting keys (parity-tested)
 - Welcome window 520x660, above other windows, no taskbar/Dock, centred horizontally next to the island, brought forward instead of duplicated, 'Open Notchy' and second launch bring it back while up, island parked under it, greeting replayed when it ends, 'Show the welcome again…' folds the island
 - Palette (Ink #F5F6F8/#B8BCC4/#8E939C/#3B9EFF, field .07, row .06, edge .10), all font sizes/weights, paddings (32/26), top bar 22+10, Mochi 84/56 with 34 overhang, screen top 16, row heights 34/40 r10, name field 300x42 r10 with accent focus stroke, greeting preview capsule #101113 h36, 7-column grid gap 6, tile 30, chip 20 / 66 wide, reset line h18, Christmas badge colours, section label 10.5 @0.8
-- Behaviour: choices saved immediately, name saved on leaving its screen, Skip keeps choices, language switch re-renders in place without losing step or draft, 4-slot rule with disabled fifth, Claude Code excluded from welcome, Ato listed only with Christmas, face pick removes Christmas, body pick keeps it, 'Use the default for this one', love emote on every pick, greet/proud/happy per screen with 0.45 s hello delay, Enter = primary button
+- Behaviour: choices saved immediately, name saved on leaving its screen, Skip keeps choices, language switch re-renders in place without losing step or draft, no cap on pills (four at most until 2026-12-23), Claude Code excluded from welcome, Ato listed only with Christmas, face pick removes Christmas, body pick keeps it, 'Use the default for this one', love emote on every pick, greet/proud/happy per screen with 0.45 s hello delay, Enter = primary button
 - Header Mochi interaction: gaze tanh(dx/260), -tanh(dy/200) eased over 0.28 s, eyes x0.3/x0.24, lean 3 px / 2.5 px / 0.07 rad; hover blink + 1.08 eyes + hover sound, hearts after 1.9 s, 6 s cooldown, 40 px restart; slap squash/annoyed; 3 slaps in 1.7 s dizzy for 3.3 s then idle + happy; Ato orb in header while dressing Ato
 - 18 character presets, accessories, eye kinds, storage string format, preset matching by face (parity-tested by tests/mochi-character-parity.ts); Christmas season 15 Nov–6 Jan (parity-tested)
 - Six body shapes, outlines/anchors/metrics, fur hash and tile (parity-tested by tests/mochi-shape-parity.ts); Christmas artwork JSON byte-identical on both sides, catalogue sizes and names in i18n (tests/mochi-festive.mjs)
@@ -311,9 +314,11 @@ Organisation: the Windows welcome mirrors the Mac screen for screen and constant
 - **forced** — Linux: Mochi's eyes follow the pointer only while it is over the island (Wayland gives no global cursor) Forced by Wayland. In the welcome window eyes already track within the window on both platforms, which is exactly what the Mac does there (onContinuousHover is window-local).
 - **closable** — Now Playing pill hidden on Linux (no MPRIS yet), so the welcome's tools and look screens list one service fewer Closable by implementing MPRIS in media.rs (the BootInfo.media flag then becomes true and the pill reappears); until then forced.
 
+- **forced** — WhatsApp Web that failed to load: the Mac's page reloads by itself after a failure (as it does from Settings), so the row can recover before anyone presses 'Try again'; Windows waits for the button. The words, the waits and the button are the same.
+
 ## Parity tests to add
 
-- Welcome layout constants: window 520x660, Mochi diameters 84/56, overhang 34, tile 30, chip 20, chip width 66, slots 4, grid columns 7 — dump from OnboardingView and compare with welcome.ts/onboarding.css values
+- Welcome layout constants: window 520x660, Mochi diameters 84/56, overhang 34, tile 30, chip 20, chip width 66, grid columns 7 — dump from OnboardingView and compare with welcome.ts/onboarding.css values
 - Welcome interaction constants: hello delay 0.45 s, dizzy recovery 3.3 s, love wait 1.9 s, love cooldown 6 s, hover restart 40 pt, gaze divisors 260/200, gaze time constant 0.28 s, eye pull 0.3/0.24, lean 3/2.5/0.07
 - Per-screen copy keys (title, hint, button word, row labels, tips) as a step→[catalog keys] table on both sides, so a sentence present on one platform only fails the build
 - Look-screen rules: lookChoices (who is listed incl. Ato season rule), lookTabs/shownTab, what each tile writes — as input/output tables like welcome-parity

@@ -123,7 +123,7 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
             #endif
         case .clipboard: ClipboardPanelController.shared.toggle()
         case .timer:
-            FocusTimer.shared.isActive ? FocusTimer.shared.stop() : FocusTimer.shared.startFromPicker()
+            FocusTimer.shared.isEngaged ? FocusTimer.shared.stop() : FocusTimer.shared.startFromPicker()
         case .settings:
             NotificationCenter.default.post(name: .openFullSettings, object: "island")
         case .site:

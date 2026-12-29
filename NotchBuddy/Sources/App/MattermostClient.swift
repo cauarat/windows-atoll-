@@ -15,10 +15,22 @@ import AppKit
 /// The non-secret half of the Mattermost configuration. The password and the
 /// session token live in the Keychain; these do not.
 enum MattermostSettings {
+    /// Actuar's own server, which is where a Notchy signs in until somebody
+    /// types another address. Mirrored in windows/src-tauri/src/messages.rs.
+    static let defaultServerURL = "https://team.actuar.group"
+
+    /// The address typed, or the default while none is — a field emptied and
+    /// saved included.
     static var serverURL: String {
-        get { UserDefaults.standard.string(forKey: "mattermostServerURL") ?? "" }
+        get {
+            let stored = UserDefaults.standard.string(forKey: "mattermostServerURL") ?? ""
+            return stored.isEmpty ? defaultServerURL : stored
+        }
         set { UserDefaults.standard.set(newValue, forKey: "mattermostServerURL") }
     }
+
+    /// The same address, the way a person would say it.
+    static var serverHost: String { URL(string: serverURL)?.host() ?? serverURL }
 
     static var username: String {
         get { UserDefaults.standard.string(forKey: "mattermostUsername") ?? "" }
@@ -120,6 +132,11 @@ final class MattermostClient: ObservableObject {
     private var teamNames: [String: String] = [:]
     private var fallbackTeamName: String?
 
+    /// The largest file this server takes, once it has said so. Nil until then,
+    /// and on a server that does not say: `AttachmentLimits` has the number to
+    /// go by meanwhile.
+    private(set) var maxFileSize: Int?
+
     private let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.waitsForConnectivity = true
@@ -168,6 +185,7 @@ final class MattermostClient: ObservableObject {
         MattermostTokenStore.shared.clear()
         MattermostSettings.username = ""
         currentUserID = nil
+        maxFileSize = nil
     }
 
     func disconnect() {
@@ -189,6 +207,7 @@ final class MattermostClient: ObservableObject {
             return
         }
 
+        if baseURL != base { maxFileSize = nil }   // another server's word
         baseURL = base
         state = .connecting
 
@@ -256,6 +275,8 @@ final class MattermostClient: ObservableObject {
         currentUserID = me.id
         MattermostSettings.username = me.username
 
+        // By itself, so a server slow to say it holds nothing up.
+        Task { await loadMaxFileSize(base: base, token: token, generation: gen) }
         await loadTeams(base: base, token: token)   // best effort; only affects links
 
         guard gen == generation, !Task.isCancelled else { return }
@@ -894,7 +915,9 @@ final class MattermostClient: ObservableObject {
 
         let contents: Data
         do {
-            contents = try Data(contentsOf: url)
+            // Mapped, not read: the body below is a copy of the whole of it,
+            // and a video does not need to be in memory twice.
+            contents = try Data(contentsOf: url, options: .mappedIfSafe)
         } catch {
             throw ClientError(L("Could not read \(url.lastPathComponent)"))
         }
@@ -984,6 +1007,22 @@ final class MattermostClient: ObservableObject {
 
         teamNames = Dictionary(teams.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         fallbackTeamName = teams.first?.name
+    }
+
+    /// How large a file this server takes. It is in the settings the server
+    /// hands every client that signed in, never in the ones it hands a visitor.
+    private func loadMaxFileSize(base: URL, token: String, generation gen: Int) async {
+        var components = URLComponents(url: base.appendingPathComponent("api/v4/config/client"),
+                                       resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "format", value: "old")]
+        guard let url = components?.url else { return }
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        guard let (data, response) = try? await session.data(for: request, delegate: TokenStaysOnServer()),
+              (response as? HTTPURLResponse)?.statusCode == 200, gen == generation
+        else { return }
+        maxFileSize = AttachmentLimits.mattermostMaximum(inClientConfig: data)
     }
 
     // MARK: - URLs

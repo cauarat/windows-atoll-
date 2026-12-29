@@ -18,6 +18,13 @@ enum SettingsDefaults {
     static let soundVolume: Double = 0.12
     /// The Volume slider's range. Its top is also 100 % in the readout beside it.
     static let soundVolumeRange: ClosedRange<Double> = 0...0.2
+    /// The timer's alarm: which one (`AlarmSound`), how loud, and whether it
+    /// starts softly. A volume of its own, because an alarm is there to be
+    /// heard from the next room and the other sounds are not.
+    static let alarmSound = "arcade"
+    static let alarmVolume: Double = 0.6
+    static let alarmVolumeRange: ClosedRange<Double> = 0...1
+    static let alarmSoftStart = true
 
     // MARK: Behavior
 

@@ -13,10 +13,15 @@
 // Everything decided purely by its inputs lives in `message_proto`, where it
 // is unit-tested. This file is the part that needs a running app.
 
+use std::sync::atomic::Ordering;
+use std::sync::Mutex;
+
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::integrations::PAUSED;
 use crate::island::WINDOW_LABEL;
+use crate::ONBOARDING_LABEL;
 
 /// A message that arrived. One shape for both sources, so the island never
 /// switches on a source string — the mistake Atoll had to undo after the same
@@ -46,7 +51,7 @@ pub struct MessageEvent {
     /// about audio.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio: Option<crate::message_proto::AtoAudio>,
-    /// A photo, when one came — Mattermost only, so far. `body` then says so,
+    /// A photo, when one came — from Mattermost or Ato. `body` then says so,
     /// with what was written beside it; the card draws the photo itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub photo: Option<crate::message_proto::MessagePhoto>,
@@ -119,6 +124,10 @@ pub const WHATSAPP_PILL: &str = "integration_whatsapp";
 
 /// Credential Manager keys, alongside the ones `integrations.ts` already maps.
 pub const MATTERMOST_URL_KEY: &str = "mattermost-url";
+/// Actuar's own server, which is where a Notchy signs in until somebody types
+/// another address — `MattermostSettings.defaultServerURL` on the Mac, and
+/// `MATTERMOST_SERVER` in core/state.ts for the pages.
+pub const MATTERMOST_SERVER: &str = "https://team.actuar.group";
 pub const MATTERMOST_LOGIN_KEY: &str = "mattermost-login";
 pub const MATTERMOST_PASSWORD_KEY: &str = "mattermost-password";
 pub const MATTERMOST_TOKEN_KEY: &str = "mattermost-token";
@@ -134,6 +143,11 @@ pub const AGENDA_TOKEN_ID_KEY: &str = "agenda-token-id";
 /// the others because `integrations.ts` reads a pill's "configured" from here.
 /// The WhatsApp session itself lives in the page's own WebView2 profile.
 pub const WHATSAPP_LINKED_KEY: &str = "whatsapp-linked";
+
+/// The Mattermost address typed, or the default while none is.
+pub fn mattermost_server() -> String {
+    crate::secrets::get(MATTERMOST_URL_KEY).unwrap_or_else(|| MATTERMOST_SERVER.to_string())
+}
 
 /// ClickMassa's keys, kept only so a fresh start can delete what an older
 /// build left in the Credential Manager — one of them is a password.
@@ -153,22 +167,72 @@ pub fn emit_settled(app: &AppHandle, source: &'static str, conversation_id: &str
     let _ = app.emit_to(WINDOW_LABEL, "message-settled", settled);
 }
 
-/// Both windows that draw a dot for a source hear this.
+/// Where each source stands, as last said: for a page that was not there to
+/// hear it (`standing`).
+static STANDING: Mutex<Vec<ConnectionStatus>> = Mutex::new(Vec::new());
+
+/// Every window that draws a source's status hears this.
 ///
 /// The island paints the one on the pill, the settings window the one beside
 /// the credentials. Addressing only the island left Settings with no live
 /// status at all: it fell back to what was stored, so a failure it had once
 /// latched stayed on screen however the credentials changed -- see the note
-/// above the `message-status` listener in settings/main.ts.
+/// above the `message-status` listener in settings/main.ts. The welcome's rows
+/// are the third to listen.
 pub fn emit_status(app: &AppHandle, source: &'static str, state: &'static str, detail: Option<String>) {
     let status = ConnectionStatus { source, state, detail };
-    let _ = app.emit_to(WINDOW_LABEL, "message-status", status.clone());
-    let _ = app.emit_to(SETTINGS_LABEL, "message-status", status);
+    {
+        let mut standing = STANDING.lock().unwrap();
+        standing.retain(|known| known.source != source);
+        standing.push(status.clone());
+    }
+    for window in [WINDOW_LABEL, SETTINGS_LABEL, ONBOARDING_LABEL] {
+        let _ = app.emit_to(window, "message-status", status.clone());
+    }
     // An account that can bring a voice message is an account that will, so
     // what writes it down is fetched before the first one is waiting on it.
     if state == "connected" && matches!(source, ATO | MATTERMOST) {
         tauri::async_runtime::spawn(crate::voice_text::prepare(app.path().resource_dir().ok()));
     }
+}
+
+/// Where every source that has said anything stands.
+pub fn standing() -> Vec<ConnectionStatus> {
+    STANDING.lock().unwrap().clone()
+}
+
+/// The QR code WhatsApp Web is showing, as a picture, for the welcome to draw;
+/// None once it is no longer the one to scan. Links whoever scans it to this
+/// machine, so it goes to that one window, while it is asked for, and is never
+/// written anywhere.
+pub fn emit_whatsapp_code(app: &AppHandle, image: Option<String>) {
+    let _ = app.emit_to(ONBOARDING_LABEL, "whatsapp-code", image);
+}
+
+// ── Under the welcome ────────────────────────────────────────────────────────
+
+/// The sources signed in to from the first-run welcome. Everything is paused
+/// under it, these excepted: somebody is waiting to hear how it went.
+static ASKED_FOR: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+
+/// Lets `source` run under the welcome.
+pub fn ask_for(source: &'static str) {
+    let mut asked = ASKED_FOR.lock().unwrap();
+    if !asked.contains(&source) {
+        asked.push(source);
+    }
+}
+
+/// The welcome is over, or Notchy was switched off: the master switch alone
+/// decides again.
+pub fn forget_asked() {
+    ASKED_FOR.lock().unwrap().clear();
+}
+
+/// Whether `source` has to stay quiet: Notchy is off or waiting under the
+/// welcome, and nobody has asked for this one there.
+pub fn held_back(source: &'static str) -> bool {
+    PAUSED.load(Ordering::Relaxed) && !ASKED_FOR.lock().unwrap().contains(&source)
 }
 
 /// True when the user has this source's pill switched on.

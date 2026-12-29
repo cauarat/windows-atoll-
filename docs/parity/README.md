@@ -9,7 +9,7 @@ On 2026-11-20 seven read-only audits compared every Swift view with its Tauri tw
 | Settings window | 54 | 21 | [settings.md](settings.md) |
 | ChatGPT, the site and WhatsApp Web | 41 | 11 | [web-pages.md](web-pages.md) |
 | Claude Code cards and Home | 34 | 11 | [session-cards.md](session-cards.md) |
-| Built-in chat and message services | 50 | 14 | [chat-messages.md](chat-messages.md) |
+| Built-in chat and message services | 51 | 14 | [chat-messages.md](chat-messages.md) |
 | The island, its ring and pills | 38 | 4 | [island-chrome.md](island-chrome.md) |
 | Feature views | 46 | 4 | [feature-views.md](feature-views.md) |
 | Welcome, Mochi, tray and updater | 33 | 3 | [onboarding-mochi-shell.md](onboarding-mochi-shell.md) |
@@ -46,7 +46,7 @@ Gap ids repeat between some reports, so three surfaces are prefixed: `SC-` (Clau
   - The notch row of W-17 and the Accessibility row of W-32 are platform-forced.
   - Platform-forced on Linux: a link to another site in ChatGPT opens in its page window rather than the browser, because WebKitGTK's navigation hook cannot tell a frame from the page; the proper fix is connecting decide-policy ourselves.
   - Platform-forced on Linux: Now Playing has no volume row, draws the note in its corner rather than the application's icon, and its disc's second click brings nothing up — the readers Windows uses (GSMTC, IAudioEndpointVolume, the process list) have no Linux twin without an MPRIS and a PulseAudio/PipeWire dependency.
-  - Platform-forced: a received HEIC photo the Mattermost server made no preview of shows as a placeholder on Windows and Linux (the webview cannot decode HEIC), where the Mac draws it; a click still opens it in the system's viewer.
+  - Platform-forced: a received HEIC photo with no preview — one the Mattermost server made none of, or any from Ato, which never sends one — shows as a placeholder on Windows and Linux (the webview cannot decode HEIC), where the Mac draws it; a click still opens it in the system's viewer.
   - Platform-forced: the update card. Sparkle downloads and verifies a new Mac version in the background before the card appears, so the Mac's Update now goes straight to "Restarting…", and a version nobody clicks installs when Notchy quits. Tauri's updater downloads on the click, so the Windows and Linux card has a "Downloading…" bar between the two (a candy cane from 15 November to 6 January, the festive season), plus the states Sparkle answers with its own window: a copy that cannot replace itself (portable .zip, .deb/.rpm, a replaced signing key) and a failed install. Same card, same strings, same layout otherwise (`UpdateCardView.swift`, `views/update.ts`).
   - Platform-forced: Copy on a message card puts one form on the Windows and Linux clipboard — words as text, a photo as the image (or the file, for a format the decoder there does not read: HEIC, WebP, GIF), a voice message as the file, a PDF or any other file as the files, and a photo that came with other files as every one of those files — because arboard writes one kind per copy. The Mac lays a photo down as the file, its bytes, TIFF/PNG and its caption at once, with the post's other files after it as files; a voice message as the file with its transcript as the text; and other files as the files with what was written beside them as the text. So a message with words and a PDF copies the PDF alone on Windows and Linux.
   - Platform-forced: who writes a received voice message down. The Mac has a recogniser of its own (`SpeechTranscriber`, `VoiceTranscriber.swift`); Windows and Linux have none that takes a file and works in every language Notchy speaks, so the app carries one beside it (`windows/voice`, whisper.cpp) and downloads its model once, about 190 MB, after Ato or Mattermost connects. The sound stays on the computer on all three, and what the card shows is decided by the same rules, held to the same answers (`InboxAudio.swift`, `core/voiceTranscript.ts`, `scripts/test-voice-transcript.sh`).
@@ -102,6 +102,14 @@ To see the cards without a Jarvis: `NOTCHY_SEED_JARVIS=<scene>` on the Mac, `dev
 - **The engine's own, and small:** his wink is drawn whole, and the ink of his eyes is one shade.
 - **His colours are the Mac's**, cat-ear pink and the arc of a sleeping eye included, where the other characters on Windows still keep their own values.
 - **The resting island's cue does not count his notices**, on either side: it is for the timer and the water.
+
+## The timer and its light (2026-12-23)
+
+The timer's card, its 17 alarms and the light around the island are one design on every platform (the owner's choices: the wheels, the light as the time left, one alarm by default all year, a volume of the alarm's own). The light's shape and timing, the clock's wording, the wheels and the alarm's turns are the same arithmetic in both, checked by `scripts/test-timer.sh` against the fixtures the Swift suite writes. What differs:
+
+- **Platform-forced: the window stays full-size while the light is on.** A closed island on a PC rests in a window hardly larger than its bar, and the light reaches 335 px to each side of its middle. So the page asks for the panel for as long as there is a light (`fold()` in island.ts, `TimerLight.onSwitch`), as it does for the "+" card of a docked tab. Clicks outside the island still go through. The Mac's panel is always full-size.
+- **Platform-forced: how the glow is made.** The Mac blurs strokes in a SwiftUI `Canvas`; a PC draws the same strokes as canvas shadows, because WebKitGTK has no canvas filter. The widths, the blurs and the opacities are the same numbers (`TimerLightMotion.solid`, `.gauge` ↔ `SOLID`, `GAUGE`).
+- **Both:** the light is on the island in use. A resting copy on another display has the badge with its ring, and no light.
 
 ## Where the island sits (2026-11-28)
 

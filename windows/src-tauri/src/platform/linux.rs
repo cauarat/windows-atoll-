@@ -457,6 +457,30 @@ pub fn set_layer_anchor(win: &Window, edge: Edge, align: Align) {
     anchor(gtk_window_ptr(&gw), edge, align);
 }
 
+/// Puts the island's window where it goes, in physical pixels: place and size
+/// in one request.
+///
+/// `set_size` waits for GTK's next idle and `set_position` does not, so a window
+/// on its way to being small was moved while it was still the panel. A window
+/// manager that keeps part of every window on screen then held back the resting
+/// bar by a tenth of the panel's height, and it hung above the bottom edge.
+pub fn place(win: &Window, x: i32, y: i32, w: u32, h: u32) {
+    if LAYER_SURFACE.load(Ordering::Relaxed) {
+        return;
+    }
+    let island = win.clone();
+    let _ = win.run_on_main_thread(move || {
+        let Ok(gw) = island.gtk_window() else { return };
+        let Some(surface) = gw.window() else { return };
+        // Until it has been resizable once, the window manager holds it to the
+        // panel's size: `set_resizable` is as late as `set_size`.
+        let any = gtk::gdk::Geometry::new(0, 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, gtk::gdk::Gravity::NorthWest);
+        surface.set_geometry_hints(&any, gtk::gdk::WindowHints::empty());
+        let scale = gw.scale_factor().max(1);
+        surface.move_resize(x / scale, y / scale, (w as i32 / scale).max(1), (h as i32 / scale).max(1));
+    });
+}
+
 /// Puts a dropped island where it was dropped.
 ///
 /// `set_position` is ignored on Wayland, so the way to place a layer surface

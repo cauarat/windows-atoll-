@@ -144,6 +144,8 @@ final class IslandStateMachine {
     /// A card that "closed by itself" was chased three times through temporary
     /// logging before it was one.
     private(set) var foldedBy = ""
+    /// What it says of a card the pointer came to and left.
+    static let pointerLeftWord = "the pointer left"
 
     /// True while the panel is open only because the pointer is on it, having
     /// opened from nothing. Leaving then returns to nothing rather than parking
@@ -360,7 +362,7 @@ final class IslandStateMachine {
             // holding. On its own cadence: leaveGraceDelay is 0.12s, and re-checking a held
             // view eight times a second would be pure waste.
             if self.holdsHomeOpen?() == true { self.scheduleHomeCollapse(delay: 1.0); return }
-            self.foldedBy = "the pointer left"
+            self.foldedBy = Self.pointerLeftWord
             self.openedByHover = false
             self.transition(to: back)
         }

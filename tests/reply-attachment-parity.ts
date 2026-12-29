@@ -10,8 +10,8 @@
 
 import { readFileSync } from "node:fs";
 import {
-  AttachmentLimits, KNOWN_EXTENSIONS, SUPPORTS_ATTACHMENTS, acceptAttachments,
-  kindFor, mimeTypeFor, rejectionMessage, sizeLabel, baseName, extensionOf,
+  AttachmentLimits, KNOWN_EXTENSIONS, SUPPORTS_ATTACHMENTS, acceptAttachments, ceilingFor,
+  kindFor, limitLabel, mimeTypeFor, rejectionMessage, sizeLabel, baseName, extensionOf,
   type AttachmentKind,
 } from "../windows/src/core/attachments.ts";
 
@@ -49,6 +49,21 @@ const limits: Record<string, number> = {
 };
 for (const [, key, value] of rows.filter((r) => r[0] === "limit")) {
   check(limits[key] === Number(value), `${key} = ${value}`);
+}
+
+// What each service takes, with and without a word from the server.
+const ceilings = rows.filter((r) => r[0] === "ceiling");
+check(ceilings.length >= 8, `${ceilings.length} ceilings to compare`);
+for (const [, source, told, perFile, total] of ceilings) {
+  const mine = ceilingFor(source === "-" ? null : source!, told === "-" ? null : Number(told));
+  check(String(mine.perFile) === perFile && String(mine.total ?? "-") === total,
+        `${source}, told ${told}: ${perFile} a file, ${total} in all`);
+}
+
+const types = rows.filter((r) => r[0] === "mime");
+check(types.length > KNOWN_EXTENSIONS.length, `${types.length} types to compare`);
+for (const [, ext, type] of types) {
+  if (mimeTypeFor(ext!) !== type) check(false, `${ext} is ${type} (got ${mimeTypeFor(ext!)})`);
 }
 
 // ── The same answer about who can carry a file ───────────────────────────────
@@ -99,6 +114,21 @@ check(rejectionMessage(heavy.rejected[0]!) === "v4.mov would take the reply over
 const mixed = acceptAttachments([file("huge.mov", 99 * 1024 * 1024), file("fine.txt")], []);
 check(mixed.accepted.map((a) => a.name).join(",") === "fine.txt",
       "a refusal never costs an acceptance");
+
+// The video this was reported with, 27.9 MB: too much for one number for every
+// service, and well inside what the one it was going to takes.
+const clip = file("notchy-v8-16x9-suave.mp4", 27_935_667);
+check(acceptAttachments([clip], [], ceilingFor("mattermost")).accepted.length === 1,
+      "a 28 MB video goes to Mattermost");
+check(rejectionMessage(acceptAttachments([clip], [], ceilingFor("ato")).rejected[0]!)
+        === "notchy-v8-16x9-suave.mp4 is over 25 MB.", "Ato's storage stops at 25");
+check(rejectionMessage(acceptAttachments([clip], [], ceilingFor("mattermost", 10 * 1024 * 1024)).rejected[0]!)
+        === "notchy-v8-16x9-suave.mp4 is over 10 MB.", "and the server's own word wins");
+const together = acceptAttachments(
+  [clip, file("note 1.m4a", 90_000), file("note 2.m4a", 120_000), file("shot.png")], [], ceilingFor("mattermost"));
+check(together.accepted.map((a) => a.kind).join(",") === "video,audio,audio,image",
+      "a video, two voice notes and a picture in one message");
+check(limitLabel(512 * 1024) === "512 KB", "a limit under a megabyte");
 
 // ── Sizes and types read the same ────────────────────────────────────────────
 

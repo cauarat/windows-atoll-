@@ -1,4 +1,4 @@
-// The welcome's seven screens, with Mochi alive at the top of each — the twin of
+// The welcome's eight screens, with Mochi alive at the top of each — the twin of
 // NotchBuddy/Sources/App/OnboardingView.swift, screen for screen and point for
 // point. The window is Rust's (lib.rs, create_onboarding_window) and main.ts
 // beside this file starts and stops it; which screens there are, in what order
@@ -30,6 +30,7 @@ import { atoPreview, characterPreview } from "../mochi/preview";
 import { MOCHI_SHAPE_LABEL } from "../mochi/shape";
 import { h, clear, svg } from "../views/dom";
 import { ICONS } from "../views/icons";
+import { connectScreen, leaveConnect, resetConnect, type Services } from "./connect";
 
 /** What the screens need from whoever put them up — main.ts, or a preview. */
 export interface WelcomeHost {
@@ -46,6 +47,8 @@ export interface WelcomeHost {
   accountName: string | null;
   /** Whether this build can read what is playing — `BootInfo.media`. */
   media: boolean;
+  /** WhatsApp, Ato and Mattermost: what signs in to them, and where each stands. */
+  services: Services;
   /** The welcome is over: Open Notchy, Skip, or the red button. */
   finish(): void;
   /** The panel's background was pressed: the window follows the pointer. */
@@ -60,7 +63,7 @@ export interface LookStart {
   tab?: string | null;
 }
 
-/** Mochi on the hello and the last screen, and on the five questions. */
+/** Mochi on the hello and the last screen, and on the six questions. */
 const BIG = 84;
 const SMALL = 56;
 /** Headroom above him for hearts and stars, as `BotPlacement` leaves. */
@@ -68,8 +71,6 @@ const OVERHANG = 34;
 /** The look screen's tiles, and the chips that say whose look it is. */
 const TILE = 30;
 const CHIP = 20;
-/** Pills the island has room for, Claude Code aside. */
-const SLOTS = 4;
 /** How long Mochi takes to change size between screens — the Mac's step animation. */
 const RESIZE_MS = 200;
 /** Everyone's Mochi: the island's white, as Claude Code's pill gives him. */
@@ -126,6 +127,8 @@ let dizzyTimer = 0;
 
 /** Whose look is being changed: "" for everyone — the default — or a pill's id. */
 let editing = "";
+/** The service whose row is open on the messages screen, as a pill's id: Mochi dresses as it. */
+let connecting = "";
 /** The tab last picked. Ato, which only wears Christmas, shows that one whatever this says. */
 let lookTab: LookTab = "face";
 /** How far down each tab was scrolled, so going back to one finds it where it was left. */
@@ -198,6 +201,8 @@ export function startWelcome(
   editing = lookable(pill, by.media) ? pill : "";
   lookTab = LOOK_TABS.find((tab) => tab === look.tab) ?? "face";
   lookScroll = {};
+  connecting = "";
+  resetConnect(null, by.services.server);
   pointer = null;
   pull.x = 0;
   pull.y = 0;
@@ -246,6 +251,12 @@ export function stopWelcome() {
   hover.on = false;
   stopLoop();
   const had = host !== null;
+  if (host) {
+    host.services.onChange(null);
+    leaveConnect(host.services);
+    // Nothing typed there stays behind in a window that is only hidden.
+    resetConnect();
+  }
   host = null;
   primary = null;
   repaintLook = null;
@@ -309,10 +320,15 @@ function go(to: number) {
   react();
 }
 
-/** Saves the name, which is only written once its screen is left. */
+/** What a screen has to finish before it goes. */
 function leaveStep() {
-  if (!host || ONBOARDING_STEPS[index] !== "name") return;
-  commitName();
+  if (!host) return;
+  switch (ONBOARDING_STEPS[index]) {
+    // Only written once its screen is left.
+    case "name": commitName(); break;
+    // A code nobody is looking at is let go.
+    case "connect": leaveConnect(host.services); break;
+  }
 }
 
 function commitName() {
@@ -358,6 +374,7 @@ const SCREENS: Record<OnboardingStep, () => Screen> = {
   language: languageScreen,
   look: lookScreen,
   tools: toolsScreen,
+  connect: messagesScreen,
   startup: startupScreen,
   ready: readyScreen,
 };
@@ -373,6 +390,8 @@ function render(fade: boolean) {
   document.documentElement.lang = language();
 
   repaintLook = null;
+  connecting = "";
+  host.services.onChange(null);
   const screen = SCREENS[step]();
   const button = h("button", {
     type: "button", class: "ob-go", text: screen.go ?? t("Continue"), onclick: advance,
@@ -411,7 +430,7 @@ function topBar(step: OnboardingStep): HTMLElement {
   return bar;
 }
 
-/** Back, a bar, and "2 of 5" — the hydration questionnaire's row, on the five questions. */
+/** Back, a bar, and "2 of 6" — the hydration questionnaire's row, on the six questions. */
 function progressRow(): HTMLElement | null {
   const progress = onboardingProgress(index);
   if (!progress) return null;
@@ -439,7 +458,7 @@ function heading(title: string, hint?: string): HTMLElement {
   );
 }
 
-// ── The seven screens ─────────────────────────────────────────────────────────
+// ── The eight screens ─────────────────────────────────────────────────────────
 
 function welcomeScreen(): Screen {
   return {
@@ -906,20 +925,10 @@ function shownTab(c: MochiCharacter): LookTab {
 
 function toolsScreen(): Screen {
   const by = host!;
-  const counter = h("p", { class: "ob-count" });
   const rows: { id: string; row: HTMLElement; sw: HTMLButtonElement }[] = [];
   const update = () => {
     const active = host?.settings().activeIntegrations ?? [];
-    const used = active.length;
-    counter.textContent = t("%lld/4 slots used", used);
-    counter.classList.toggle("full", used >= SLOTS);
-    for (const { id, row, sw } of rows) {
-      const on = active.includes(id);
-      const full = used >= SLOTS && !on;
-      setSwitch(sw, on);
-      sw.disabled = full;
-      row.classList.toggle("full", full);
-    }
+    for (const { id, sw } of rows) setSwitch(sw, active.includes(id));
   };
   // Services only, in the catalogue's order. Claude Code is reached and
   // switched in Settings, never from the welcome.
@@ -939,14 +948,13 @@ function toolsScreen(): Screen {
   return {
     nodes: [h("div", { class: "ob-col gap12" },
       heading(t("What should I keep an eye on?"),
-        t("Up to four. Mattermost, Ato and WhatsApp ask you to sign in, under Settings › Integrations.")),
+        t("As many as you like. Mattermost, Ato and WhatsApp ask you to sign in, on the next screen.")),
       h("div", { class: "ob-rows" }, ...rows.map((r) => r.row)),
-      counter,
     )],
   };
 }
 
-/** On or off, the way Settings does it: four at most, and a fifth refused. */
+/** On or off, the way Settings does it: any number of them. */
 function togglePill(id: string, after: () => void) {
   if (!host) return;
   const s = host.settings();
@@ -954,11 +962,31 @@ function togglePill(id: string, after: () => void) {
   if (active.includes(id)) {
     s.activeIntegrations = active.filter((x) => x !== id);
   } else {
-    if (active.length >= SLOTS) return;
     s.activeIntegrations = [...active, id];
   }
   host.save();
   after();
+}
+
+/** WhatsApp, Ato and Mattermost, signed in to here rather than in Settings (connect.ts). */
+function messagesScreen(): Screen {
+  const by = host!;
+  return {
+    nodes: [h("div", { class: "ob-col gap14" },
+      heading(t("Let's connect your messages"), t("Only the ones you use. It can also wait for later, in Settings.")),
+      connectScreen({
+        services: by.services,
+        active: () => by.settings().activeIntegrations,
+        turnOn(id) {
+          const s = by.settings();
+          s.activeIntegrations = [...s.activeIntegrations.filter((x) => x !== id), id];
+          by.save();
+        },
+        opened: (id) => { connecting = id ?? ""; },
+        connected: picked,
+      }),
+    )],
+  };
 }
 
 function startupScreen(): Screen {
@@ -1042,7 +1070,7 @@ function onPress(e: MouseEvent) {
     mochi.engine?.slap();
     return;
   }
-  if ((e.target as Element | null)?.closest(`button, input, label, a, ${LOOK_CONTROLS}`)) return;
+  if ((e.target as Element | null)?.closest(`button, input, label, a, .ob-svc, ${LOOK_CONTROLS}`)) return;
   host.drag();
 }
 
@@ -1088,7 +1116,8 @@ function drawMochi(now: number, dt: number) {
   // Whoever the look screen is dressing — everyone, or one pill in its own
   // colour — and everyone everywhere else. Read every frame, so a pick changes
   // him under the user's eyes.
-  const who = ONBOARDING_STEPS[index] === "look" ? editing : "";
+  const step = ONBOARDING_STEPS[index];
+  const who = step === "look" ? editing : step === "connect" ? connecting : "";
   const colour = colourOf(who);
   if (colour !== mochi.colour) {
     mochi.colour = colour;

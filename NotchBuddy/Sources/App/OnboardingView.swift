@@ -1,7 +1,7 @@
 import SwiftUI
 import ServiceManagement
 
-// The welcome a first run shows before the island opens: seven screens in a dark
+// The welcome a first run shows before the island opens: eight screens in a dark
 // window that hangs under the notch, with Mochi alive at the top of each.
 //
 // Which screens, in what order, and when it shows are Onboarding.swift's rules;
@@ -36,6 +36,9 @@ final class OnboardingModel: ObservableObject {
 
     /// The look screen's tab.
     @Published var lookTab: LookTab = .face
+
+    /// WhatsApp, Ato and Mattermost, for the messages screen.
+    let services = OnboardingServices()
 
     enum LookTab: Hashable { case face, body, christmas }
 
@@ -198,10 +201,14 @@ final class OnboardingModel: ObservableObject {
 
     /// Saves what the current screen holds that is not saved as it changes —
     /// the name, which is only written once its screen is left, so a name
-    /// half-typed is never what the greeting says.
+    /// half-typed is never what the greeting says — and lets go of WhatsApp's
+    /// code, which there is nobody left to scan.
     func leaveStep() {
-        guard flow.step == .name else { return }
-        AppState.shared.userName = name
+        switch flow.step {
+        case .name:    AppState.shared.userName = name
+        case .connect: services.leave()
+        default:       break
+        }
     }
 
     /// A look was picked: Mochi likes it.
@@ -248,12 +255,18 @@ private enum Ink {
 struct OnboardingView: View {
     @ObservedObject var model: OnboardingModel
     @ObservedObject private var state = AppState.shared
+    @ObservedObject private var services: OnboardingServices
+
+    init(model: OnboardingModel) {
+        self.model = model
+        services = model.services
+    }
 
     static let size = CGSize(width: 520, height: 660)
 
     var body: some View {
         // The hello and the last screen ask nothing: Mochi is bigger there and
-        // the words sit in the middle. The five questions keep him small and
+        // the words sit in the middle. The six questions keep him small and
         // start at the top, under their progress row.
         let isQuestion = model.flow.progress != nil
         VStack(spacing: 0) {
@@ -310,7 +323,7 @@ struct OnboardingView: View {
         .padding(.top, 10)
     }
 
-    /// The hydration questionnaire's row: Back, a bar, and "2 of 5".
+    /// The hydration questionnaire's row: Back, a bar, and "2 of 6".
     private func progressRow(_ progress: (current: Int, total: Int)) -> some View {
         HStack(spacing: 10) {
             Button(action: model.back) {
@@ -339,7 +352,12 @@ struct OnboardingView: View {
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .tint(Ink.accent)
-        .keyboardShortcut(.defaultAction)
+        // A sign-in being typed has Return; this has it everywhere else.
+        .keyboardShortcut(isSigningIn ? nil : .defaultAction)
+    }
+
+    private var isSigningIn: Bool {
+        model.flow.step == .connect && (services.open == .ato || services.open == .mattermost)
     }
 
     private var primaryTitle: Text {
@@ -359,6 +377,7 @@ struct OnboardingView: View {
         case .language: language
         case .look:     OnboardingLookScreen(model: model, state: state)
         case .tools:    tools
+        case .connect:  OnboardingConnectScreen(model: model, services: services, state: state)
         case .startup:  startup
         case .ready:    ready
         }
@@ -421,27 +440,23 @@ struct OnboardingView: View {
 
     private var tools: some View {
         let services = PillCatalog.available.filter { $0.category == .service }
-        let used = state.activeIntegrations.count
         return VStack(spacing: 12) {
             heading(Text("What should I keep an eye on?"),
-                    hint: Text("Up to four. Mattermost, Ato and WhatsApp ask you to sign in, under Settings › Integrations."))
+                    hint: Text("As many as you like. Mattermost, Ato and WhatsApp ask you to sign in, on the next screen."))
             // Services only. Claude Code is reached and switched in Settings,
             // never from the welcome.
             VStack(spacing: 5) {
                 ForEach(services, id: \.id) { def in
                     let on = state.activeIntegrations.contains(def.id)
-                    pillRow(def, on: on, full: used >= 4 && !on)
+                    pillRow(def, on: on)
                 }
             }
-            Text("\(used)/4 slots used")
-                .font(.system(size: 11))
-                .foregroundColor(used >= 4 ? .orange : Ink.secondary)
         }
     }
 
     /// A pill and its switch. Through `toggleIntegration`, the way Settings does
-    /// it, so the island's pills follow and a fifth one is refused.
-    private func pillRow(_ def: PillDefinition, on: Bool, full: Bool) -> some View {
+    /// it, so the island's pills follow and the last one stays on.
+    private func pillRow(_ def: PillDefinition, on: Bool) -> some View {
         HStack(spacing: 10) {
             Circle()
                 .fill(Color(hex: def.color))
@@ -456,12 +471,10 @@ struct OnboardingView: View {
             .labelsHidden()
             .toggleStyle(.switch)
             .controlSize(.small)
-            .disabled(full)
         }
         .padding(.horizontal, 12)
         .frame(height: 34)
         .background(RoundedRectangle(cornerRadius: 10).fill(Ink.row))
-        .opacity(full ? 0.5 : 1)
     }
 
     private var startup: some View {
@@ -618,8 +631,14 @@ struct OnboardingMochiView: View {
     @StateObject private var ato = AtoBotDriver(lively: true)
 
     /// Whoever is on show: the Mochi being dressed on the look screen, everyone
-    /// else's everywhere else.
-    private var who: String { model.flow.step == .look ? model.editing : "" }
+    /// else's everywhere else. On the messages screen, the service being signed in to.
+    private var who: String {
+        switch model.flow.step {
+        case .look:    return model.editing
+        case .connect: return model.services.open?.pillID ?? ""
+        default:       return ""
+        }
+    }
 
     var body: some View {
         let side = diameter / 0.6
@@ -666,7 +685,10 @@ struct OnboardingMochiView: View {
                     if id == MessageSource.ato.pillID {
                         // Ato wears its own mascot, moved by this engine's
                         // reactions, as `BotCanvasView` draws it on the island.
-                        let frame = ato.frame(now: now, state: AtoState.current(.idle),
+                        // Not signed in yet is the whole point of the messages
+                        // screen: awake there, not in the grey of a lost session.
+                        let mood = model.flow.step == .connect ? AtoState.idle : AtoState.current(.idle)
+                        let frame = ato.frame(now: now, state: mood,
                                               reaction: AtoReaction.from(engine))
                         AtoBotView.draw(frame, in: ctx, size: size, overhang: overhang,
                                         festive: engine.character.festive, time: now)

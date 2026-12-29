@@ -5,8 +5,8 @@
 // holds the two to the same answers. No imports, so that test can load it in
 // plain Node. What the screens look like is settings/onboarding.ts's business.
 
-/** The seven screens, in the order they come. */
-export const ONBOARDING_STEPS = ["welcome", "name", "language", "look", "tools", "startup", "ready"] as const;
+/** The eight screens, in the order they come. */
+export const ONBOARDING_STEPS = ["welcome", "name", "language", "look", "tools", "connect", "startup", "ready"] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
 /**
@@ -25,7 +25,7 @@ export function shouldShowOnboarding(seen: number | undefined, enabled: boolean)
 }
 
 /**
- * "2 of 5" for the five questions; null on the hello and on the last screen,
+ * "2 of 6" for the six questions; null on the hello and on the last screen,
  * which ask nothing and so carry no progress row.
  */
 export function onboardingProgress(index: number): { current: number; total: number } | null {

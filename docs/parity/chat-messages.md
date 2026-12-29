@@ -263,11 +263,10 @@ WINDOWS (Tauri, vanilla TS). views/chat.ts buildPrompt: .card.wash.chat-card (--
 - **Fix:** New Rust command stat_paths(paths) → [{path,size,isDir}]; run acceptAttachments on the ORIGINAL paths (isRegularFile:false for dirs); send originals (Rust reads at send time). Keep ingest_bytes only for pastes and recordings.
 - **Phase:** Phase 6
 
-### MSG-14 — Rejection notice shown with nothing staged (squeezes the 160 card)
+### MSG-14 — Rejection notice shown with nothing staged
 
-- **Mac:** `NotchBuddy/Sources/App/IslandViewContent.swift:2388-2392; ReplyAttachmentsRow.swift:33-38; VoiceRecordButton.swift:45-55; IslandTypes.swift:408-441` — The notice lives inside the attachments row, which exists only while something is staged; a refused microphone instead opens System Settings › Privacy › Microphone.
-- **Windows:** `windows/src/views/message.ts:274-275, 521-522; windows/src/core/layout.ts:210-218; windows/src/island/voiceNote.ts:62-72, 188-202` — The notice row shows whenever replyNotice is set, but the card only grows for it when attachments>0, so 14px is squeezed into 160 and rows clip.
-- **Fix:** Show .chip-notice only when staged.length > 0 (inside the chip block); on NotAllowedError open 'ms-settings:privacy-microphone' via the opener (closest equivalent).
+- **Decided on 2026-12-28, the other way round from the audit:** the notice shows whenever there is one, on both platforms. The audit had the Mac hide it until something was staged; that is how a 28 MB video dropped on a Mattermost card was turned away without a word. Both cards now grow by the line and its gap (`IslandView.loneNoticeHeight` = `LONE_NOTICE_HEIGHT`, 20, parity-tested by tests/message-height-parity.ts), and a notice with nothing beside it goes when the island folds.
+- **Still open:** a refused microphone opens System Settings › Privacy › Microphone on the Mac (`VoiceRecordButton.swift:45-55`); on NotAllowedError Windows should open 'ms-settings:privacy-microphone' via the opener.
 - **Phase:** Phase 6
 
 ### MSG-15 — Received voice-note player sizes, font and label
@@ -441,6 +440,14 @@ The owner approved it from a side-by-side preview on 2026-12-22, and both sides 
 - **What it does:** The send arrow points right (it was up until 0.1.43), and flies that way as it turns into the mark. The colour leaves the arrow that was pressed and crosses the black at one speed, 0.4 s from the arrow to the far corner. Sent: a tick, "Sent to Ana", Mochi hops, and a card that closes after sending waits 0.9 s, closes still green and goes dark at rest. Not sent: a cross, "Not sent to Ana", in red; the card stays, and what was typed comes back with the reason under it. Typing puts the light out at once. With reduced motion nothing travels.
 - **Looking at it:** `windows/dev/send-preview.html` (`scene=message|home|direct|compose`, `fail=1`), and on the Mac a debug build started with `NOTCHY_SEED_SEND=<scene>` or `<scene>-fail`, which sends to nobody.
 
+### MSG-39 — The card folds while a file is fetched for it
+
+- Found on 2026-12-28, after the audit.
+- **Mac:** `NotchBuddy/Sources/App/FileFetch.swift; IslandWindowController.swift (watchForFiles, bringCardBack, filesLetGo)` — A card for writing to somebody with nothing written on it still folds when the pointer leaves, except while a file is being fetched for it: it stays up to 30 s with Finder in front, stays for as long as files are being dragged, and comes back for the same person when files are picked up within 2 minutes of it folding (and folds again if they are let go elsewhere). Files already staged hold it open.
+- **Windows:** `windows/src/island/island.ts (holdsOpen, onDragDrop)` — Staged files hold it, and so does a file over it (`replyDragOver`). The rest is missing: Tauri reports a drag only once it is over the window, so a card that folded on the way to Explorer is not there to drop on.
+- **Fix:** In Rust, poll while a writing card is open or within 2 minutes of one folding: the foreground window's process is explorer.exe (`platform/windows.rs` reads it already) for the 30 s hold; the left button held with an OLE drag window (class `SysDragImage`) on screen for the drag. The rules are `FileFetch.swift`, pure, to be ported with its test.
+- **Phase:** Phase 6
+
 ## Already matches
 
 - Chat user bubble: right-aligned, 32px min left gap, white .13, radius 12, padding 6/10, 12.5px #F1F2F4, selectable
@@ -461,7 +468,7 @@ The owner approved it from a side-by-side preview on 2026-12-22, and both sides 
 - Failure replaces the body in #FF8D97 and keeps the typed text; voice note hides on failure
 - Open button (secondary capsule) only when a link exists; reply pins the island on focus; picker holds the card (pickingFile)
 - Green 1.5px drop outline on the reply bar while a file hovers
-- Attachment rules: kinds, extensions, MIME table, limits 10 / 20 MB / 50 MB, rejection sentences, size labels (parity-tested by scripts/test-reply-attachments.sh)
+- Attachment rules: kinds, extensions, MIME table, limits 10 files and what each service takes (Mattermost: what the server says in `config/client` `MaxFileSize`, 100 MB until it has, never past 256, no total; Ato 25 / 50 MB; WhatsApp 20 / 50 MB), rejection sentences, size labels (parity-tested by scripts/test-reply-attachments.sh)
 - Message card height growth with chips/notice/overflow and 650 cap (parity-tested by tests/message-height-parity.ts)
 - A voice message always has its player and a line under it, on every source that has the audio (Ato, Mattermost): the service's words, or this machine's when it sends none, or 'Transcribing…', 'Nothing is said in this audio', 'Couldn't transcribe it just now.' with a 'Try again' button. The line is decided in one table per platform (InboxAudio.swift = core/voiceTranscript.ts, held to the same answers by scripts/test-voice-transcript.sh); 'Couldn't load the audio' takes the player's label when there is nothing to play. The queue that asks again after 5 and 30 s is VoiceTranscriber.swift = core/voiceQueue.ts
 - Received clip semantics: toggle/seek/skip load on demand, end leaves it loaded at 0 paused, listening holds the card

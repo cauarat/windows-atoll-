@@ -57,9 +57,13 @@ export interface RestingTask {
   miniEye: EyeShape | null;
 }
 
-/** A focus or break countdown, as another page can count it down too. */
+/** A countdown, or its alarm, as another page can count it down too. */
 export interface RestingTimer {
   kind: TimerKind;
+  /** Seconds, start to end. */
+  total: number;
+  /** The time is up, and nobody has answered yet. */
+  ringing: boolean;
   paused: boolean;
   /** When it ends, ms since the epoch; null while paused. */
   endsAt: number | null;

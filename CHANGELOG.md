@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+The timer, all over again: wheels to set it, a light around the island that shows how much time is left, and an alarm you will want to hear.
+
+- **A light that is the time left.** Start a timer and a line of light goes round the island, as long as what remains. It shrinks smoothly with the countdown, whether Notchy is open or closed, turns grey when you pause and grows back when you add a minute.
+- **17 alarms, 6 of them for Christmas.** Arcade, Aurora, Marimba, Samba, a real rooster, a duck, a microwave, Mochi himself; Jingle Bells, Silent Night, church bells, a sleigh. Click one on the timer's card to hear it. Arcade is the one it comes with.
+- **Set it with a flick.** Hours, minutes and seconds are three wheels: drag, scroll, or type the number. Focus, Break and Deep Work are one click away, and the card says at what time it will ring.
+- **A big, plain countdown**, with one more minute, pause and cancel beside it. For the last ten seconds, just the number.
+- **An alarm you can answer.** Repeat or Stop, right on the card. Closing the island stops it too, and the light stays until you have answered.
+- **The alarm has its own volume**, in Settings → General, and starts softly unless you ask it not to.
+- **A photo from Ato is a photo**, even when it comes with no name: a JPEG used to show as "JPEG · 109 KB" and nothing else. If it is late, the card fills in when it lands; if it cannot be opened, the card says so.
+- **Connect WhatsApp, Ato and Mattermost as you start.** The welcome has a step for them now, with the QR code and the sign-ins right there. Skip it and do it later in Settings.
+
+**In more detail**
+
+- **The closed island** shows the time left inside a small ring, and opens on the timer when you point at it.
+- **With the sounds off**, the alarm is seen and not heard.
+- **With Reduce Motion on**, the light changes without moving about.
+- **Writing to somebody**, the field says who it is for: "Message Ana Beatriz Lima…".
+- **On Windows and Linux**, a service that connected before the island was ready no longer shows as not connected.
+- **On Linux**, the closed island rests on the edge of the screen again, instead of a little above it.
+- **On the Mac, Windows and Linux.**
+
 ## 0.1.44 — December 23, 2026
 
 Hear a voice message and read what it says without leaving what you are doing. And from now on, after an update, Notchy shows you what is new himself.

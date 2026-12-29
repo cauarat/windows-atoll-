@@ -108,6 +108,10 @@ pub fn island_live(app: &AppHandle) -> bool {
 fn apply_enabled(app: &AppHandle, shared: &Shared, enabled: bool) {
     let live = enabled && !shared.welcome.lock().unwrap().parked;
     integrations::apply_master(live);
+    if !enabled {
+        // Off is off, for what the welcome was signing in to as well.
+        messages::forget_asked();
+    }
     if let Some(win) = island::window(app) {
         if live {
             island::apply_geometry(app, false);
@@ -173,7 +177,7 @@ pub fn toggle_enabled(app: &AppHandle) {
 
 // ── The welcome ───────────────────────────────────────────────────────────────
 //
-// Seven screens in a window of their own (src/onboarding/), the twin of the
+// Eight screens in a window of their own (src/onboarding/), the twin of the
 // Mac's OnboardingWindowController. A first run opens on it, with the island
 // parked underneath exactly as if Notchy were off; Settings' "Show the welcome
 // again…" opens it over an island that keeps running. Either way it ends in
@@ -183,15 +187,16 @@ pub fn toggle_enabled(app: &AppHandle) {
 /// The welcome's window. Created hidden at launch, like the settings window and
 /// for the same reason (see `create_settings_window`), and only ever shown and
 /// hidden after that.
-const ONBOARDING_LABEL: &str = "onboarding";
+pub(crate) const ONBOARDING_LABEL: &str = "onboarding";
 
 /// The window's size in logical px — `OnboardingView.size` on the Mac.
 const ONBOARDING_W: f64 = 520.0;
 const ONBOARDING_H: f64 = 660.0;
 
-/// The welcome's seven screens, in order — `ONBOARDING_STEPS` in
+/// The welcome's eight screens, in order — `ONBOARDING_STEPS` in
 /// src/core/onboarding.ts and `OnboardingStep` on the Mac.
-const ONBOARDING_STEPS: [&str; 7] = ["welcome", "name", "language", "look", "tools", "startup", "ready"];
+const ONBOARDING_STEPS: [&str; 8] =
+    ["welcome", "name", "language", "look", "tools", "connect", "startup", "ready"];
 
 /// Where the welcome stands.
 #[derive(Default)]
@@ -208,9 +213,10 @@ pub struct Welcome {
 }
 
 /// `NOTCHY_ONBOARDING=<screen>` opens the welcome on that screen at launch
-/// (`welcome`, `name`, `language`, `look`, `tools`, `startup`, `ready`), whatever
-/// has been seen, and never marks it done — for screenshots, the Mac's
-/// variable with the Mac's names. Anything else it says opens on the hello.
+/// (`welcome`, `name`, `language`, `look`, `tools`, `connect`, `startup`,
+/// `ready`), whatever has been seen, and never marks it done — for screenshots,
+/// the Mac's variable with the Mac's names. Anything else it says opens on the
+/// hello.
 fn welcome_preview() -> Option<String> {
     let raw = std::env::var("NOTCHY_ONBOARDING").ok()?;
     let step = ONBOARDING_STEPS.iter().find(|s| **s == raw.trim()).copied().unwrap_or("welcome");
@@ -336,6 +342,8 @@ fn finish_onboarding_now(app: &AppHandle, shared: &Shared) {
     if welcome.step.is_none() {
         return;
     }
+    // Nobody is looking at the code any more, however the welcome was closed.
+    whatsapp::stop_linking(app);
     let updated = {
         let mut current = shared.settings.lock().unwrap();
         // A screenshot run never marks it done.
@@ -356,12 +364,13 @@ fn finish_onboarding_now(app: &AppHandle, shared: &Shared) {
     let _ = app.emit("settings-changed", updated.clone());
     // The page stops drawing and forgets where it was.
     let _ = app.emit_to(ONBOARDING_LABEL, "onboarding-finished", ());
-    if !updated.enabled {
-        return;
-    }
-    if welcome.parked {
+    if updated.enabled && welcome.parked {
         apply_enabled(app, shared, true);
     }
+    // After the island is up, so what was signed in to meanwhile never stops.
+    messages::forget_asked();
+    // To a switched-off island too: it says no hello, but may announce messages
+    // again once it is back on.
     let _ = app.emit_to(island::WINDOW_LABEL, "onboarding-finished", ());
 }
 
@@ -930,7 +939,7 @@ fn open_message_service(source: String) {
     // Ato has no address to store: it is one Actuar product, always at the
     // same console.
     let (website, target) = match source.as_str() {
-        "mattermost" => (secrets::get(messages::MATTERMOST_URL_KEY), s.mattermost_open_target),
+        "mattermost" => (Some(messages::mattermost_server()), s.mattermost_open_target),
         "ato" => (Some(message_proto::ato_conversation_link(None)), s.ato_open_target),
         "whatsapp" => (Some(message_proto::WHATSAPP_URL.to_string()), s.whatsapp_open_target),
         _ => return,
@@ -1098,6 +1107,12 @@ fn agenda_open(department: String) {
     platform::open_url(&agenda::agenda_url(&department));
 }
 
+/// The largest file the Mattermost server takes, once it has said so.
+#[tauri::command]
+fn mattermost_max_file_size() -> Option<u64> {
+    mattermost::max_file_size()
+}
+
 #[tauri::command]
 async fn mattermost_send_reply(
     conversation_id: String,
@@ -1233,17 +1248,33 @@ async fn mattermost_open_photo(file_id: String, name: String, mime_type: String,
     mattermost::open_photo(file_id, name, mime_type, remote_url).await
 }
 
+/// A received Ato photo, as raw bytes the card makes a blob of: the file
+/// itself, since the storage service keeps no smaller copy.
+#[tauri::command]
+async fn ato_photo(file_id: String) -> Result<tauri::ipc::Response, String> {
+    ato::photo_bytes(file_id).await.map(tauri::ipc::Response::new)
+}
+
+/// Opens a received Ato photo whole, in the system's image viewer.
+#[tauri::command]
+async fn ato_open_photo(file_id: String, name: String, mime_type: String) -> Result<(), String> {
+    ato::open_photo(file_id, name, mime_type).await
+}
+
 /// Copy on a message card, for words: the sender's own, as they wrote them.
 #[tauri::command]
 fn copy_message_text(text: String) -> Result<(), String> {
     message_copy::copy_text(&text)
 }
 
-/// Copy on a message card, for a Mattermost photo: the original, as the image.
+/// Copy on a message card, for a photo: the original, as the image. `source`
+/// is "ato" or "mattermost"; absent means Mattermost, as it always did.
 #[tauri::command]
-async fn copy_message_photo(file_id: String, name: String, mime_type: String, remote_url: Option<String>)
-    -> Result<(), String> {
-    message_copy::copy_photo(file_id, name, mime_type, remote_url).await
+async fn copy_message_photo(
+    file_id: String, name: String, mime_type: String, remote_url: Option<String>, source: Option<String>,
+) -> Result<(), String> {
+    let source = source.unwrap_or_else(|| "mattermost".to_string());
+    message_copy::copy_photo(source, file_id, name, mime_type, remote_url).await
 }
 
 /// Copy on a message card, for a voice message: the audio, as a file.
@@ -1277,6 +1308,42 @@ fn whatsapp_show_login(app: AppHandle) {
     whatsapp::show_login(&app);
 }
 
+/// Links a phone from the welcome, which draws the QR code itself: each one
+/// goes to it as "whatsapp-code".
+#[tauri::command]
+fn whatsapp_link(app: AppHandle) {
+    asked_in_welcome(&app, messages::WHATSAPP);
+    whatsapp::link(&app);
+}
+
+/// The welcome's screen with the code has gone.
+#[tauri::command]
+fn whatsapp_stop_linking(app: AppHandle) {
+    whatsapp::stop_linking(&app);
+}
+
+/// Where the message services stand, for a page that was not there to hear it.
+#[tauri::command]
+fn message_standing() -> Vec<messages::ConnectionStatus> {
+    messages::standing()
+}
+
+/// The Mattermost address in force, for the welcome's field to start from, as
+/// the Mac's does. An address, not a secret, unlike the rest of what is kept
+/// beside it.
+#[tauri::command]
+fn mattermost_server() -> String {
+    messages::mattermost_server()
+}
+
+/// Signing in while the welcome is up: this service runs under it, where the
+/// others wait for it to end.
+fn asked_in_welcome(app: &AppHandle, source: &'static str) {
+    if welcome_up(app) {
+        messages::ask_for(source);
+    }
+}
+
 /// Unlinks this machine and clears the page's profile.
 #[tauri::command]
 fn whatsapp_sign_out(app: AppHandle) {
@@ -1287,6 +1354,7 @@ fn whatsapp_sign_out(app: AppHandle) {
 /// person who has just typed a password and is watching the dot.
 #[tauri::command]
 fn ato_sign_in(app: AppHandle) {
+    asked_in_welcome(&app, messages::ATO);
     ato::sign_in_now(app);
 }
 
@@ -1299,6 +1367,7 @@ fn ato_sign_in(app: AppHandle) {
 /// wonder whether anything is happening.
 #[tauri::command]
 fn mattermost_sign_in(app: AppHandle) {
+    asked_in_welcome(&app, messages::MATTERMOST);
     mattermost::sign_in_now(app);
 }
 
@@ -1949,6 +2018,7 @@ pub fn run() {
             drag_onboarding_window,
             set_enabled,
             mattermost_send_reply,
+            mattermost_max_file_size,
             ato_send_reply,
             compose_recents,
             compose_search,
@@ -1960,6 +2030,8 @@ pub fn run() {
             ato_read_states,
             mattermost_photo,
             mattermost_open_photo,
+            ato_photo,
+            ato_open_photo,
             copy_message_text,
             copy_message_photo,
             copy_message_voice,
@@ -1970,7 +2042,11 @@ pub fn run() {
             mattermost_sign_in,
             whatsapp_send_reply,
             whatsapp_show_login,
+            whatsapp_link,
+            whatsapp_stop_linking,
             whatsapp_sign_out,
+            message_standing,
+            mattermost_server,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

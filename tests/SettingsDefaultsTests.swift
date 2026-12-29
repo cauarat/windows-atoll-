@@ -45,6 +45,9 @@ enum SettingsDefaultsTests {
     static let macDefaults: [String: Value] = [
         "soundEnabled":         .bool(SettingsDefaults.soundEnabled),
         "soundVolume":          .number(SettingsDefaults.soundVolume),
+        "alarmSound":           .text(SettingsDefaults.alarmSound),
+        "alarmVolume":          .number(SettingsDefaults.alarmVolume),
+        "alarmSoftStart":       .bool(SettingsDefaults.alarmSoftStart),
         "autoCloseInterval":    .number(SettingsDefaults.autoClose),
         "absenceInterval":      .number(SettingsDefaults.absence),
         "closeShortcutEnabled": .bool(SettingsDefaults.closeShortcutEnabled),
@@ -73,6 +76,7 @@ enum SettingsDefaultsTests {
     /// Every key of the fixture's `ranges`, and what the Mac's field accepts.
     static let macRanges: [String: ClosedRange<Double>] = [
         "soundVolume":        SettingsDefaults.soundVolumeRange,
+        "alarmVolume":        SettingsDefaults.alarmVolumeRange,
         "autoCloseInterval":  SettingsDefaults.autoCloseRange,
         "absenceInterval":    SettingsDefaults.absenceRange,
         "skipBackSeconds":    Double(SettingsDefaults.skipSecondsRange.lowerBound)...Double(SettingsDefaults.skipSecondsRange.upperBound),

@@ -303,11 +303,12 @@ final class AppState: ObservableObject {
     private func bodyOverflow(of message: InboxMessage?) -> CGFloat {
         // The body is in the key because a voice message keeps its id while
         // its transcript arrives and grows it.
-        // And the photo, because one can be put on a message after it arrived.
+        // And the photo, because one can be put on a message after it arrived,
+        // and measured only once it is here.
         // And the files, which a server that left them out of the post adds later.
         let media = message.map { MessageMedia.of(audio: $0.audio, photo: $0.photo, files: $0.files) }
         let key = "\(message?.id ?? "-")|\(message?.body.hashValue ?? 0)|\(message?.audio != nil)"
-            + "|\(message?.photo?.fileID ?? "")|\(media?.rawValue ?? "")|\(messageFullBody)|\(hideCharacters)"
+            + "|\(message?.photo?.fileID ?? "")|\(message?.photo?.pixelWidth ?? 0)×\(message?.photo?.pixelHeight ?? 0)|\(media?.rawValue ?? "")|\(messageFullBody)|\(hideCharacters)"
         if let memo = bodyOverflowMemo, memo.key == key { return memo.value }
         let value = MessageBodyMetrics.overflow(message?.body,
                                                 voiceNote: message?.audio != nil,
@@ -332,7 +333,12 @@ final class AppState: ObservableObject {
 
     // Sound enabled — persisted
     @Published var soundEnabled: Bool = SettingsDefaults.soundEnabled {
-        didSet { UserDefaults.standard.set(soundEnabled, forKey: "soundEnabled") }
+        didSet {
+            UserDefaults.standard.set(soundEnabled, forKey: "soundEnabled")
+            // The speaker in the header is in reach while an alarm rings, and
+            // pressing it means this one too.
+            if !soundEnabled { FocusTimer.shared.mute() }
+        }
     }
 
     /// Whether an arriving Mattermost or Ato message also gets a macOS
@@ -609,6 +615,21 @@ final class AppState: ObservableObject {
         }
     }
 
+    // The timer's alarm: an `AlarmSound` id, a volume of its own (0–1) and
+    // whether it starts softly — persisted, the volume synced to AlarmPlayer
+    @Published var alarmSound: String = SettingsDefaults.alarmSound {
+        didSet { UserDefaults.standard.set(alarmSound, forKey: "alarmSound") }
+    }
+    @Published var alarmVolume: Double = SettingsDefaults.alarmVolume {
+        didSet {
+            UserDefaults.standard.set(alarmVolume, forKey: "alarmVolume")
+            AlarmPlayer.shared.volume = Float(alarmVolume)
+        }
+    }
+    @Published var alarmSoftStart: Bool = SettingsDefaults.alarmSoftStart {
+        didSet { UserDefaults.standard.set(alarmSoftStart, forKey: "alarmSoftStart") }
+    }
+
     // Context for prompt (window attach / file)
     @Published var promptContext: PromptContext? = nil
 
@@ -809,7 +830,7 @@ final class AppState: ObservableObject {
         let known = tabPinned.filter {
             Self.tabCanPin($0) && (IslandEdgeAction(rawValue: $0)?.isAvailable ?? true)
         }
-        let cue = FocusTimer.shared.isActive
+        let cue = FocusTimer.shared.isEngaged
             || (HydrationStore.shared.enabled && HydrationStore.shared.awaiting)
         return IslandTabLayout.slots(pinned: known, characters: tabCharacterIDs, cue: cue,
                                      hidden: tabHidden, order: tabOrder)
@@ -1175,6 +1196,12 @@ final class AppState: ObservableObject {
             skipForwardSeconds = Self.clampSkip(v)
         }
         if let v = ud.object(forKey: "soundVolume")  as? Double { soundVolume  = v }
+        if let v = ud.string(forKey: "alarmSound") { alarmSound = AlarmSound.find(v).id }
+        if let v = ud.object(forKey: "alarmVolume") as? Double {
+            alarmVolume = min(max(v, SettingsDefaults.alarmVolumeRange.lowerBound),
+                              SettingsDefaults.alarmVolumeRange.upperBound)
+        }
+        if let v = ud.object(forKey: "alarmSoftStart") as? Bool { alarmSoftStart = v }
         if let v = ud.string(forKey: "claudeModel"),
            !v.trimmingCharacters(in: .whitespaces).isEmpty { claudeModel = v }
         if let v = ud.string(forKey: "chatProvider"), let p = ChatProvider(rawValue: v) { chatProvider = p }
@@ -1293,6 +1320,7 @@ final class AppState: ObservableObject {
 
         // Sync SoundEngine volume on launch
         SoundEngine.shared.volume = Float(soundVolume)
+        AlarmPlayer.shared.volume = Float(alarmVolume)
 
         // Always load integration pills
         loadIntegrationTasks()
@@ -1302,6 +1330,11 @@ final class AppState: ObservableObject {
     #endif
 
     // MARK: - Computed
+
+    /// The timer is the card on screen: its tab, or Home when Home is it.
+    var showsTimer: Bool {
+        mode == .expanded && (view == .timer || (view == .overview && homeContent == .timer && !homeShowsPlayer))
+    }
 
     /// Home is holding the player, with something in it.
     ///
@@ -1487,8 +1520,8 @@ final class AppState: ObservableObject {
         if tabCharacter != Self.tabCharacterAutomatic && !catalogIds.contains(tabCharacter) {
             tabCharacter = Self.tabCharacterAutomatic
         }
-        // The always-loaded pill never sits in `activeIntegrations`: it would
-        // spend one of the four slots on something the user cannot turn off.
+        // The always-loaded pill never sits in `activeIntegrations`: that is
+        // what the user switched on, and this one they cannot turn off.
         if let always = PillCatalog.alwaysLoadedID { activeIntegrations.remove(always) }
         for def in catalog {
             let shouldLoad = def.id == PillCatalog.alwaysLoadedID || activeIntegrations.contains(def.id)
@@ -1516,8 +1549,8 @@ final class AppState: ObservableObject {
 
     /// Toggle a catalog pill on/off.
     /// The always-loaded pill is not toggleable: it has no off state.
-    /// Max 4 of the rest active at once, and — where nothing is always
-    /// loaded — never fewer than one.
+    /// Any number of the rest, and — where nothing is always loaded — never
+    /// fewer than one. (Four at most until 2026-12-23; the owner's call.)
     func toggleIntegration(_ id: String) {
         guard id != PillCatalog.alwaysLoadedID else { return }
         guard PillCatalog.available.contains(where: { $0.id == id }) else { return }
@@ -1530,7 +1563,6 @@ final class AppState: ObservableObject {
             tasks.removeAll { $0.id == id }
             if focusId == id { focusId = restingFocusID }
         } else {
-            guard activeIntegrations.count < 4 else { return }
             activeIntegrations.insert(id)
             if let def = PillCatalog.available.first(where: { $0.id == id }),
                !tasks.contains(where: { $0.id == id }) {

@@ -533,6 +533,8 @@ export const Bridge = {
    */
   mattermostSendReply: (conversationId: string, body: string, attachments: string[] = []) =>
     callOrThrow<void>("mattermost_send_reply", replyArgs(conversationId, body, attachments)),
+  /** The largest file the Mattermost server takes, in bytes, once it has said so. */
+  mattermostMaxFileSize: () => callOrThrow<number | null>("mattermost_max_file_size"),
   /** Posts a reply into an Ato conversation, files uploaded first. */
   atoSendReply: (conversationId: string, body: string, attachments: string[] = []) =>
     callOrThrow<void>("ato_send_reply", replyArgs(conversationId, body, attachments)),
@@ -600,11 +602,20 @@ export const Bridge = {
   /** Opens a received Mattermost photo whole, in the system's image viewer. */
   mattermostOpenPhoto: (fileId: string, name: string, mimeType: string, remoteUrl: string | null = null) =>
     callOrThrow<void>("mattermost_open_photo", { fileId, name, mimeType, remoteUrl }),
+  /**
+   * A received Ato photo, as raw bytes — always the file itself: the storage
+   * service keeps no smaller copy.
+   */
+  atoPhoto: (fileId: string) => callOrThrow<ArrayBuffer>("ato_photo", { fileId }),
+  /** Opens a received Ato photo whole, in the system's image viewer. */
+  atoOpenPhoto: (fileId: string, name: string, mimeType: string) =>
+    callOrThrow<void>("ato_open_photo", { fileId, name, mimeType }),
   /** Copy on a message card: the sender's words, on the clipboard. */
   copyMessageText: (text: string) => callOrThrow<void>("copy_message_text", { text }),
-  /** Copy on a message card: a Mattermost photo's original, as the image. */
-  copyMessagePhoto: (fileId: string, name: string, mimeType: string, remoteUrl: string | null = null) =>
-    callOrThrow<void>("copy_message_photo", { fileId, name, mimeType, remoteUrl }),
+  /** Copy on a message card: a photo's original, as the image, fetched from `source`. */
+  copyMessagePhoto: (
+    source: MessageSource, fileId: string, name: string, mimeType: string, remoteUrl: string | null = null,
+  ) => callOrThrow<void>("copy_message_photo", { source, fileId, name, mimeType, remoteUrl }),
   /** Copy on a message card: a voice message, as the audio file, fetched from `source`. */
   copyMessageVoice: (source: MessageSource, storageFileId: string, fileName: string) =>
     callOrThrow<void>("copy_message_voice", { source, storageFileId, fileName }),
@@ -616,6 +627,17 @@ export const Bridge = {
     callOrThrow<void>("copy_message_files", { source, files }),
   /** Shows WhatsApp Web for the QR code. Linking a phone is the sign-in. */
   whatsappShowLogin: () => callOrThrow<void>("whatsapp_show_login"),
+  /**
+   * Links a phone from the welcome instead: the page loads out of sight, and
+   * each QR code it shows arrives as "whatsapp-code".
+   */
+  whatsappLink: () => callOrThrow<void>("whatsapp_link"),
+  /** The welcome's screen with the code has gone. */
+  whatsappStopLinking: () => call<void>("whatsapp_stop_linking"),
+  /** Where each message service stands, for a page that was not there to hear it. */
+  messageStanding: () => call<ConnectionStatus[]>("message_standing"),
+  /** The Mattermost address in force: the one typed, or the default. */
+  mattermostServer: () => call<string>("mattermost_server"),
   /** Unlinks this machine and clears the page's profile. */
   whatsappSignOut: () => callOrThrow<void>("whatsapp_sign_out"),
 
@@ -809,8 +831,8 @@ export interface MessageEvent {
    */
   audio?: AtoAudio | null;
   /**
-   * A photo, when one came — Mattermost only. `body` then says so, with what
-   * was written beside it; the card draws the photo itself.
+   * A photo, when one came — from Mattermost or Ato. `body` then says so, with
+   * what was written beside it; the card draws the photo itself.
    */
   photo?: MessagePhoto | null;
   /**
@@ -841,11 +863,14 @@ export interface MessageFile {
 
 /** `message_proto::MessagePhoto`: a received photo — `InboxPhoto` on the Mac. */
 export interface MessagePhoto {
-  /** What `mattermostPhoto` is asked for. */
+  /** What `mattermostPhoto` or `atoPhoto` is asked for. */
   fileId: string;
   name: string;
   mimeType: string;
-  /** Zero when the server did not say. */
+  /**
+   * Zero when the server did not say — Ato never does. Measured once the photo
+   * is here, then (`State.measurePhoto`).
+   */
   pixelWidth: number;
   pixelHeight: number;
   hasPreview: boolean;
@@ -941,6 +966,8 @@ export type BridgeEvent =
   | { name: "hook"; payload: Record<string, unknown> }
   | { name: "message"; payload: MessageEvent }
   | { name: "message-status"; payload: ConnectionStatus }
+  /** The QR code to scan, as a data URL, or null once it is not the one. The welcome's. */
+  | { name: "whatsapp-code"; payload: string | null }
   | { name: "message-updated"; payload: MessageUpdate }
   | { name: "message-settled"; payload: MessageSettled }
   | { name: "update-state"; payload: UpdateState }

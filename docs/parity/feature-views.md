@@ -19,8 +19,8 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [ ] **HY-7** · medium · behaviour · S — Next-mark progress uses a different formula and disappears after 365 days — _Phase 8_
 - [ ] **HY-9** · medium · visual · S — Reminder (sip) card sizes, name styling and slide-in differ — _Phase 8_
 - [ ] **HY-10** · medium · missing on windows · S — Default name is not taken from the OS account — _Phase 8_
-- [ ] **TM-1** · medium · copy · S — Timer strings not localized — _Phase 8_
-- [ ] **TM-2** · medium · visual · S — Running timer: clock size, paused dimming, padding — _Phase 8_
+- [x] **TM-1** · medium · copy · S — Timer strings not localized — _Phase 8 — the timer was redrawn on both sides at once (2026-12-23)_
+- [x] **TM-2** · medium · visual · S — Running timer: clock size, paused dimming, padding — _Phase 8 — redrawn (2026-12-23)_
 - [ ] **CB-2** · medium · behaviour · S — Clipboard window opens centred instead of under the island on the active display — _Phase 8_
 - [ ] **CB-3** · medium · behaviour · S — Clicking outside does not dismiss the clipboard window; not draggable; resizable — _Phase 8_
 - [ ] **CB-4** · medium · behaviour · M — Image entries cannot be copied back (row still says 'Copied') and image favourites are not persisted — _Phase 8_
@@ -41,7 +41,7 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [ ] **AG-1** · low · visual · S — Agenda header controls styled as island tabs; Updated label size/format — _Phase 8_
 - [ ] **AG-2** · low · visual · S — Agenda padding, empty state layout and past-row colours — _Phase 8_
 - [ ] **AG-3** · low · behaviour · S — Heads-up highlight lifetime and failure text — _Phase 8_
-- [ ] **TM-3** · low · behaviour · S — Timer picker: drag-to-nudge missing, wheel added; Reset/Start glyphs — _Phase 8_
+- [x] **TM-3** · low · behaviour · S — Timer picker: drag-to-nudge missing, wheel added; Reset/Start glyphs — _Phase 8 — redrawn (2026-12-23)_
 - [ ] **CB-6** · low · visual · S — Clipboard glyphs, empty-state position, tooltips and copy sound — _Phase 8_
 - [ ] **UP-4** · low · platform forced · M — Swallowed file uses a generic sheet instead of the real file icon — _Phase 8_
 - [ ] **UP-5** · low · behaviour · S — Fallback Uploading/Choose views drift (static progress, label, sizes) — _Phase 8_
@@ -58,10 +58,10 @@ MAC (SwiftUI, every IslandView body built at once, inactive ones opacity 0; sing
 - NowPlayingCardView tree: ZStack{CardBackground(nil); HStack(14){[ChristmasAlbumView 52x108], artwork 108x108 r12 (+source badge 22 bottom-left, mini Mochi 28 bottom-right), VStack(0){titleRows(title 13 semibold / artist 11.5 · source 11), Spacer>=6, scrubber(bar 4 + 5 + times 10 mono-digit), Spacer>=8, transport HStack(18) [skipBack, prev 13, play 17, next 13, skipFwd], Spacer>=8, volumeRow(speaker + 4pt bar)]} padding 14/12}. Data: MusicController (follows master switch, cleans titles) <- NowPlayingController (MediaRemote via perl adapter) | ChristmasMusicPlayer (offscreen WKWebView).
 - HydrationView: intro | main (glass 96 + portion pill | header row[Who, weekDots, StreakPill, pause 20] / count 26 / message / portions / log) | streak card (Who / flake+headline 24 / weekDiscs 26 / next-mark bar 84 + rest pill | glass 62 + total + Undo). HydrationSipView: Who + title/sub/buttons | glass 46 + total. CompactHydrationCue. Store: HydrationStore singleton (UserDefaults JSON).
 - AgendaView: header(Mochi seat 26, calendar, 'Agenda · today', Updated, refresh 22, open 22) + ScrollView of AgendaRow; AgendaClient owns polling/heads-up.
-- FocusTimerView: idle = picker (3 tiles 54x42 + Start/Reset) + presets column; running = header row + 4pt bar + Secondary buttons.
+- FocusTimerView, since 2026-12-23: four faces in one card, one fading into the next — the wheels (TimerWheels: hours, minutes, seconds) beside the presets, the sound row and Start; the sounds, in two groups; the running clock with +1, pause and Cancel; the alarm with Repeat and Stop. The light around the island is TimerLight, its arithmetic TimerLightMotion; what the clock says is TimerFace; the alarm is AlarmPlayer over AlarmMix, its sounds AlarmSound.
 
 WINDOWS (Tauri, vanilla TS, views built once and kept, sync()/tick() from island frame loop):
-- views/views.ts buildOverview hosts four 'home faces' (timer, message, player=buildNowPlaying, pill) swapped by homeKind(); buildTimer lives inside views.ts (there IS a Focus timer view on Windows, tab 'timer' + Home 'timer'). views/nowplaying.ts mirrors the NP card as DOM (.np flex row: .np-xmas, .np-art, .np-main column with justify-content:center gap 6 — no volume row). views/hydration.ts: buildHydration (intro/main/streak), buildSip, buildCompactSip; glass is inline SVG + CSS animations. views/agenda.ts reuses the message-list classes (.msg-head/.msg-list/.tab). views/upload.ts: buildUpload/buildUploading/buildChoose fallbacks; upload/canvas.ts + upload/sequence.ts are a line-for-line port of UploadCanvasView/UploadSequenceEngine (sequence is faithful; canvas omits MochiDress + file icon and adds a Cancel button). Clipboard is a separate Tauri window (clipboard.html + clipboard/main.ts + clipboard.css; Rust clipboard.rs poller + lib.rs window). Snow: island/snowLayer.ts (two canvases) over island/snow.ts arithmetic. Ato: ato/view.ts + ato/bot.ts (port, drawn by island + minibots). Data: media.rs (GSMTC poll 1 s, gated on the Now Playing PILL) -> island/media.ts -> State.media; island/christmasMusic.ts (hidden YouTube iframe); core/hydrationStore.ts (localStorage, shared with Settings window); island/agenda.ts + agenda.rs; core/timer.ts.
+- views/views.ts buildOverview hosts four 'home faces' (timer, message, player=buildNowPlaying, pill) swapped by homeKind(); buildTimer is views/timer.ts with views/timerWheels.ts and views/timerBadge.ts (tab 'timer' + Home 'timer'). views/nowplaying.ts mirrors the NP card as DOM (.np flex row: .np-xmas, .np-art, .np-main column with justify-content:center gap 6 — no volume row). views/hydration.ts: buildHydration (intro/main/streak), buildSip, buildCompactSip; glass is inline SVG + CSS animations. views/agenda.ts reuses the message-list classes (.msg-head/.msg-list/.tab). views/upload.ts: buildUpload/buildUploading/buildChoose fallbacks; upload/canvas.ts + upload/sequence.ts are a line-for-line port of UploadCanvasView/UploadSequenceEngine (sequence is faithful; canvas omits MochiDress + file icon and adds a Cancel button). Clipboard is a separate Tauri window (clipboard.html + clipboard/main.ts + clipboard.css; Rust clipboard.rs poller + lib.rs window). Snow: island/snowLayer.ts (two canvases) over island/snow.ts arithmetic. Ato: ato/view.ts + ato/bot.ts (port, drawn by island + minibots). Data: media.rs (GSMTC poll 1 s, gated on the Now Playing PILL) -> island/media.ts -> State.media; island/christmasMusic.ts (hidden YouTube iframe); core/hydrationStore.ts (localStorage, shared with Settings window); island/agenda.ts + agenda.rs; core/timer.ts.
 Mirroring quality: logic twins (hydration rules, snow, Ato pose, agenda rules, upload sequence, timer store, Christmas player) are close ports; the DOM/CSS views are hand-copied approximations with many small numeric drifts, several Windows-only embellishments, missing i18n on hard-coded strings, and a few missing features (volume row, title cleaning, app icons, character dress in the drop canvas, rounded/anchored clipboard window).
 
 ## Gaps
@@ -286,6 +286,7 @@ Mirroring quality: logic twins (hydration rules, snow, Ato pose, agenda rules, u
 - **Mac:** `NotchBuddy/Sources/App/FocusTimerView.swift:59-63,114,147; FocusTimer.swift:20-26` — Tile labels Hours/Minutes/Seconds and kind labels Focus/Break/Deep Work go through Text(loc:) (catalog has all six).
 - **Windows:** `windows/src/views/views.ts:417-419,438,486,492; windows/src/core/timer.ts:19-20` — Hard-coded English for tile labels, preset names, running label and Pause/Resume.
 - **Fix:** Wrap with t(): tile(…, t('Hours')) etc.; t(TIMER_LABEL[kind]) in presets and running label; pauseBtn.textContent = t(isPaused ? 'Resume' : 'Pause') (add 'Resume' to the catalog if missing).
+- **Done (2026-12-23):** the card was redrawn with the owner on both platforms (views/timer.ts ↔ FocusTimerView.swift) and every string of it is in the catalogue: the presets, "Rings at …", the sounds, the last ten seconds, the alarm, the buttons' names for a screen reader.
 - **Phase:** Phase 8
 
 ### TM-2 — Running timer: clock size, paused dimming, padding
@@ -293,6 +294,7 @@ Mirroring quality: logic twins (hydration rules, snow, Ato pose, agenda rules, u
 - **Mac:** `NotchBuddy/Sources/App/FocusTimerView.swift:27-29,150-158` — Clock 26 semibold monospaced digits #F5F6F8 always (paused or not); 'paused' 11 #8E939C; card padding 10 vertical, 16 trailing, lead(108, flush 16).
 - **Windows:** `windows/src/style.css:537,699-710; windows/src/views/views.ts:489` — Clock 22px and greyed to --dim while paused; 'paused' #9398A1; padding 12 vertical.
 - **Fix:** .timer-clock font-size 26px; remove the paused colour switch; .timer-paused color var(--dim-2); .timer-wrap padding 10px 16px 10px 108px.
+- **Done (2026-12-23):** the clock is 66/300 tabular in a line 70 high, in the timer's colour, grey while paused and amber for the last ten seconds, in both. The card's box is 108 from the left, 20 from the right, 122 high.
 - **Phase:** Phase 8
 
 ### TM-3 — Timer picker: drag-to-nudge missing, wheel added; Reset/Start glyphs
@@ -300,6 +302,7 @@ Mirroring quality: logic twins (hydration rules, snow, Ato pose, agenda rules, u
 - **Mac:** `NotchBuddy/Sources/App/FocusTimerView.swift:66-89,107-113` — Vertical drag on a tile changes it by 1 per 12pt (up = more); no wheel handling. Start uses play.fill, Reset arrow.counterclockwise.
 - **Windows:** `windows/src/views/views.ts:410-413,422-425; windows/src/style.css:627-633` — Mouse wheel nudges by 1; no drag. Reset uses the text glyph '↺'; Start a CSS triangle.
 - **Fix:** Add pointerdown/move handling on .t-tile (setPicker(start - Math.trunc(dy/12))) keeping wheel optional; use proper svg play and counter-clockwise arrow icons at 12px.
+- **Done (2026-12-23):** the tiles are three wheels in both, `TimerWheels.swift` ↔ `views/timerWheels.ts`: dragged, flicked, scrolled, clicked above or below the middle, typed into, or moved with the arrow keys. Same friction, same snap, same limits.
 - **Phase:** Phase 8
 
 ### CB-1 — Clipboard window is square and flat — no 16px rounded panel, hairline or shadow
@@ -410,7 +413,7 @@ Mirroring quality: logic twins (hydration rules, snow, Ato pose, agenda rules, u
 - Hydration rules/store logic (estimate, streak settle/freeze, schedule/next reminder, amount formatting, day key) are parity-tested via tests/hydration-parity.ts; message() precedence and all copy keys match; portions [150,250,350,500]; snooze 30 min; 2.6 s celebration; proud/happy emotes and gulp/proud sounds; glass SVG geometry (cavity, outline, rim, shine, glint, drop path, level travel 93.6) identical.
 - Hydration header row (Who dot 7 + 'Hydration' 12/600 + 'today' 12 #9398A1, week dots 8px gap 4), entry chips text, '+N today', streak copy keys, rest pill colours #B7C2D0 on #94A3B8 .16, frozen disc gradient white->#D9EFF9 with #2E8DB8 flake, sip copy for all four prompts and button rows.
 - Agenda: polling every 10 min + after midnight, 60 s tab freshness, 2 min reminder freshness, notified-keys per day, heads-up opens agenda with 'approval' sound; row layout (times 38 wide 12/600 + 10 #6B7079, 2x26 accent bar r1, title 11.5/600 #E6E8EB, public id chip 9/700 mono, subtitle 10 #7D828B, phase 10.5 with #34D399/#FBBF24/#C5C8CD/#6B7079), accent tints .05/.12/.16, heads-up .8 outline, department colours #A78BFA/#22D3EE, all empty-state copy.
-- Focus timer store: presets 25/5/45, colours #FF9F0A/#30D158/#D946EF, clamp rules, extend +60 s, reset to preset, blip on start, finish sound and island alert; picker tile 54x42 r10 bg .08 22/600, labels 9.5 #8E939C, colon dots 3px #5F646D padding 17, Start #30D158 h30 r9 pad 18, Reset white .12 pad 16, presets 128x30 r8 hover .06 with 20px dots.
+- Focus timer store: presets 25/5/45, colours #FF9F0A/#30D158/#D946EF, clamp rules, extend +60 s, blip on start, the alarm and the island's alert at the end. The card's metrics are the ones in FocusTimerView.swift, repeated in style.css under "The timer"; the light, the clock's wording and the alarm's turns are compared by `scripts/test-timer.sh`.
 - Clipboard: 380x460 size, header/tab/search paddings (14/14/10, tabs gap 10, tab h30 r9 pad 12, active #0A84FF, count capsule black .25), search h32 r9 white .08, divider .08, rows h46 pad 14 gap 10, 26px r6 icons, title 13/600, sub 11 #8E939C, hover .06, copied green .14 for 1.1 s, actions replace time on hover, limits 60 entries / 12 images / 20 000 chars, de-dup moves to top, text-only favourites stored 0600, Escape closes, watching starts when opened.
 - Ato orb: AtoDriver/AtoReaction/state mapping and festive dressing mirror AtoBotView.swift; pose and SVG are parity-tested against actuar-bot-v3.js (tests/ato-bot-parity.ts).
 - Snow: bank/plough/flake arithmetic parity-tested (tests/island-snow-parity.ts); 28px band, #FFFFFF->#D3E2F2 bank gradient, 60 fps while touched / 0.5 s while growing / stopped when settled, snowfall 30 fps with screen blend, steps aside for the auto-close hairline, reduce-motion behaviour.
@@ -437,7 +440,7 @@ Mirroring quality: logic twins (hydration rules, snow, Ato pose, agenda rules, u
 - HydrationSnowflake path points (computed from `half` + rotations) vs the hard-coded SNOWFLAKE path string in views/hydration.ts.
 - CardBackground.washColor table (red/green/pink/amber/cyan/indigo/soft) vs washRGBA() in views/views.ts and the hydration WASH_* constants.
 - ClipEntry.title/subtitle/size/ago for sample inputs vs clipboard/main.ts title/subtitle/sizeLabel/ago (including localized keys).
-- FocusTimer.presets/Kind.label/Kind.hex and clock for sample remainders vs TIMER_PRESETS/TIMER_LABEL/TIMER_COLOR/FocusTimer.clock.
+- FocusTimer.presets/Kind.label/Kind.hex vs TIMER_PRESETS/TIMER_LABEL/TIMER_COLOR. The clock's wording, the wheels, the light and the alarm are already compared (`scripts/test-timer.sh`, `tests/fixtures/timer-*.tsv`, `alarm-mix.tsv`).
 - AgendaRow phaseText/phaseHex/accent for sample phases vs views/agenda.ts phaseText and DEPARTMENT_COLOR.
 - USC constants, usProgressCurve(u) samples and computeFrame(t) outputs at fixed t (engine is pure) vs upload/sequence.ts — currently a hand-kept pair with no test.
 - ChristmasMusicPlayer constants (videoID, 3 s yield grace, 5 s report cadence, artwork URL order) vs christmasMusic.ts.

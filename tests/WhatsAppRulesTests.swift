@@ -27,6 +27,7 @@ enum WhatsAppRulesTests {
         case .sent(let id): return "sent \(id ?? "-")"
         case .sendFailed(let id, let reason): return "sendFailed \(id ?? "-") \(reason)"
         case .settled(let chat): return "settled \(chat)"
+        case .code(let png): return "code \(png.count) bytes"
         }
     }
 
@@ -63,6 +64,21 @@ enum WhatsAppRulesTests {
               describe(WhatsAppRules.event(from: ["type": "settled", "chat": " "])), "nil")
         check("nor one with the chat missing",
               describe(WhatsAppRules.event(from: ["type": "settled"])), "nil")
+        let code = "data:image/png;base64,iVBORw0KGgo="
+        check("the QR code, as the picture in it",
+              describe(WhatsAppRules.event(from: ["type": "code", "image": code])), "code 8 bytes")
+        check("only a PNG is a code",
+              describe(WhatsAppRules.event(from: ["type": "code", "image": "data:image/svg+xml;base64,PHN2Zz4="])), "nil")
+        check("whatever it calls itself",
+              describe(WhatsAppRules.event(from: ["type": "code", "image": "data:image/png;base64,PHN2Zz4="])), "nil")
+        check("an address is not a picture",
+              describe(WhatsAppRules.event(from: ["type": "code", "image": "https://example.com/a.png"])), "nil")
+        check("nor is one far too big for a code",
+              describe(WhatsAppRules.event(from: [
+                  "type": "code", "image": code + String(repeating: "A", count: WhatsAppRules.maxCodeLength),
+              ])), "nil")
+        check("a code with no picture",
+              describe(WhatsAppRules.event(from: ["type": "code"])), "nil")
         check("something that is not ours",
               describe(WhatsAppRules.event(from: ["hello": "world"])), "nil")
         check("not even a dictionary",

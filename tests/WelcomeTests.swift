@@ -116,12 +116,12 @@ enum WelcomeTests {
         check(flow.step == .welcome, "Back on the first screen goes nowhere")
         check(flow.progress == nil, "the hello carries no progress row")
         flow.advance()
-        check(flow.step == .name && flow.progress.map { $0 == (1, 5) } == true, "the name is question 1 of 5")
+        check(flow.step == .name && flow.progress.map { $0 == (1, 6) } == true, "the name is question 1 of 6")
         for _ in 0..<10 { flow.advance() }
         check(flow.step == .ready && flow.isLast, "Continue stops on the last screen")
         check(flow.progress == nil, "the last screen carries no progress row")
-        check(OnboardingFlow(start: .startup).progress.map { $0 == (5, 5) } == true, "the startup screen is 5 of 5")
-        check(OnboardingFlow.steps.count == 7, "seven screens")
+        check(OnboardingFlow(start: .startup).progress.map { $0 == (6, 6) } == true, "the startup screen is 6 of 6")
+        check(OnboardingFlow.steps.count == 8, "eight screens")
 
         print("Whether it shows")
         check(OnboardingGate.shouldShow(seen: 0, enabled: true), "never seen: shown")

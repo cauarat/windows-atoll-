@@ -11,6 +11,7 @@ trap 'rm -rf "$TEST_DIR"' EXIT
 swiftc NotchBuddy/Sources/App/AtoRules.swift \
     NotchBuddy/Sources/App/InboxFile.swift \
     NotchBuddy/Sources/App/InboxAudio.swift \
+    NotchBuddy/Sources/App/InboxPhoto.swift \
     NotchBuddy/Sources/App/SignalRConnection.swift \
     tests/AtoRulesTests.swift -o "$TEST_DIR/ato-rules-tests"
 "$TEST_DIR/ato-rules-tests"

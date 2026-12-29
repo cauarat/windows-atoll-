@@ -1340,214 +1340,477 @@ div.dn-item { padding-left: 10px; }
 
 /* ── Timer tab ────────────────────────────────────────────────────────────── */
 
-.timer { height: 100%; }
+/* The light around the island: what is left of the time. Behind the island and
+   in front of nothing, and never in the pointer's way. */
+.timer-light {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* Declared, so that it can be faded: everything in the running face wears it. */
+@property --t-tone {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ff9f0a;
+}
 
 .timer-wrap {
   position: relative;
-  z-index: 1;
   height: 100%;
-  padding: 12px 16px 12px 108px;   /* 108 = the Mochi gutter every card leaves */
-  display: flex;
-  flex-direction: column;
+  padding: 9px 10px 0 98px;   /* 98 = the Mochi gutter, less the view's own */
 }
 
-/* ── The picker ───────────────────────────────────────────────────────────── */
+.timer-wrap button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--font);
+  cursor: default;
+}
 
-.t-idle {
+/* Four faces, one over the other. The old one goes, and the new one comes into
+   focus just behind it. */
+.t-face {
+  position: absolute;
+  inset: 9px 10px auto 98px;
+  opacity: 0;
+  visibility: hidden;
+  filter: blur(6px);
+  pointer-events: none;
+  transition: opacity 0.2s ease-out, filter 0s 0.2s, visibility 0s 0.2s;
+}
+
+.no-mochi .t-face { left: 16px; }
+
+.t-face.on {
+  opacity: 1;
+  visibility: visible;
+  filter: none;
+  pointer-events: auto;
+  transition: opacity 0.25s ease-out 0.06s, filter 0.25s ease-out 0.06s;
+}
+
+/* Off, the timer is only transparent: its face must not go on taking the
+   pointer from the card that is on. */
+.view:not(.on) .t-face,
+.home-face:not(.on) .t-face { transition: none; pointer-events: none; }
+
+/* ── Setting a length ─────────────────────────────────────────────────────── */
+
+.t-pick {
   display: flex;
   gap: 18px;
-  align-items: flex-start;
+  height: 122px;
+  margin-top: 2px;
 }
 
-.t-tiles {
+.t-wheels {
+  position: relative;
+  flex: none;
   display: flex;
-  gap: 6px;
-  align-items: flex-start;
+  width: 226px;
+  height: 122px;
+  padding: 0 4px;
 }
 
-.t-tile-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-}
-
-.t-tile {
-  width: 54px;
-  height: 42px;
-  border: 0;
-  outline: none;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--ink);
-  font-family: var(--font);
-  font-size: 22px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  user-select: text;
-}
-
-.t-tile-label {
-  font-size: 9.5px;
-  color: var(--dim-2);
-}
-
-.t-colon {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 17px;
-}
-
-.t-colon i {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--dim-4);
-}
-
-.t-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.t-start,
-.t-reset {
+.t-wheels::before {
+  content: "";
+  position: absolute;
+  inset: 46px 0 auto;
   height: 30px;
-  border: 0;
   border-radius: 9px;
-  font-family: var(--font);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.t-wheel {
+  position: relative;
+  flex: 1;
+  outline: none;
+  touch-action: none;
+}
+
+/* Only when it is being used by keyboard: a click says where it is by itself. */
+.t-wheels.keyed .t-wheel:focus::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border: 2px solid #4dadff;
+  border-radius: 9px;
+  pointer-events: none;
+}
+
+.t-rows {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(transparent, #000 40%, #000 60%, transparent);
+  mask-image: linear-gradient(transparent, #000 40%, #000 60%, transparent);
+}
+
+.t-rows b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 38px;
+  height: 30px;
+  line-height: 30px;
+  text-align: right;
+  font-size: 22px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.t-unit {
+  position: absolute;
+  top: 46px;
+  line-height: 31px;
   font-size: 12px;
   font-weight: 600;
-  cursor: default;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  color: var(--ink);
+  pointer-events: none;
 }
 
-.t-start {
-  padding: 0 18px;
-  background: #30d158;
-  color: #0b0c0e;
-}
-
-.t-start[disabled] { opacity: 0.4; }
-
-/* The play triangle, drawn rather than carried as another icon. */
-.t-play {
-  width: 0;
-  height: 0;
-  border-left: 7px solid #0b0c0e;
-  border-top: 4.5px solid transparent;
-  border-bottom: 4.5px solid transparent;
-}
-
-.t-reset {
-  padding: 0 16px;
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--ink-2);
-}
-
-.t-presets {
+.t-side {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-left: auto;
-}
-
-.t-preset {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 128px;
-  height: 30px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  cursor: default;
-}
-
-.t-preset:hover { background: rgba(255, 255, 255, 0.06); }
-
-.t-dot {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  flex: 0 0 20px;
-}
-
-.t-preset-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.15;
-}
-
-.t-preset-name { font-size: 12px; font-weight: 600; }
-.t-preset-time { font-size: 10px; color: var(--dim-2); font-variant-numeric: tabular-nums; }
-
-.timer-row {
-  display: flex;
-  align-items: center;
   gap: 7px;
 }
 
-.timer-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: 0 0 7px;
+.t-presets { display: flex; gap: 6px; }
+
+.t-presets .t-preset {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  text-align: left;
+  line-height: 1.25;
+  white-space: nowrap;
+  transition: background 0.15s ease-out;
 }
 
-.timer-label {
+.t-presets .t-preset:hover { background: rgba(255, 255, 255, 0.13); }
+.t-presets .t-preset[aria-pressed="true"] { background: color-mix(in srgb, var(--k) 24%, transparent); }
+
+.t-preset b {
+  display: block;
   font-size: 12px;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--k);
 }
 
-.timer-paused {
+.t-preset i {
+  display: block;
   font-size: 11px;
-  color: var(--dim);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: #b4b8c0;
 }
 
-.timer-clock {
-  margin-left: auto;
-  font-size: 22px;
+.t-side .t-sound {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  transition: background 0.15s ease-out;
+}
+
+.t-side .t-sound:hover { background: rgba(255, 255, 255, 0.13); }
+.t-sound .at { flex: 1; font-variant-numeric: tabular-nums; }
+.t-sound .at,
+.t-sound svg { flex-shrink: 0; color: #b4b8c0; }
+.t-sound b { font-weight: 600; color: var(--ink); }
+
+.t-bell { display: inline-flex; }
+.t-bell svg + svg,
+.t-bell.off svg { display: none; }
+.t-bell.off svg + svg { display: block; }
+
+.t-side .t-start {
+  height: 34px;
+  border-radius: 17px;
+  background: rgba(48, 209, 88, 0.24);
+  color: #3ddc68;
+  font-size: 13.5px;
   font-weight: 600;
+  transition: background 0.15s ease-out;
+}
+
+.t-side .t-start:hover:enabled { background: rgba(48, 209, 88, 0.34); }
+.t-start:disabled { opacity: 0.4; }
+
+/* ── Counting ─────────────────────────────────────────────────────────────── */
+
+.t-run {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 122px;
+  color: var(--t-tone);
+  transition: opacity 0.2s ease-out, filter 0s 0.2s, visibility 0s 0.2s, --t-tone 0.3s ease-in-out;
+}
+
+.t-run.on {
+  transition: opacity 0.25s ease-out 0.06s, filter 0.25s ease-out 0.06s, --t-tone 0.3s ease-in-out;
+}
+
+.t-left { flex: 1; min-width: 0; }
+
+.t-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 19px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.t-line .ends {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  color: #a3a8b1;
+}
+
+.t-clock {
+  margin-left: -3px;
+  font-size: 66px;
+  font-weight: 300;
+  line-height: 70px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform-origin: 0 60%;
+}
+
+.t-run .t-round {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.13);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  transition: transform 0.12s ease-out, background 0.15s ease-out;
+}
+
+.t-run .t-round:hover { background: rgba(255, 255, 255, 0.2); }
+.t-run .t-round:active { transform: scale(0.93); }
+
+.t-run .t-round.main {
+  width: 66px;
+  height: 66px;
+  background: color-mix(in srgb, var(--t-tone) 24%, transparent);
+  color: inherit;
+}
+
+.t-run .t-round.main:hover { background: color-mix(in srgb, var(--t-tone) 34%, transparent); }
+
+.timer-ring { display: block; }
+.t-round .timer-ring { position: absolute; left: 0.3px; top: 0.3px; }
+
+/* ── The time is up ───────────────────────────────────────────────────────── */
+
+.t-alarm {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 124px;
+}
+
+.t-alarm h4 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 30px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
   color: var(--ink);
 }
 
-.timer-track {
-  margin-top: 10px;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.12);
-  overflow: hidden;
-}
-
-.timer-fill {
-  height: 100%;
-  border-radius: 2px;
-  transition: width 0.3s linear;
-}
-
-.timer-actions {
-  margin-top: 10px;
+.t-alarm p {
   display: flex;
+  align-items: center;
   gap: 8px;
+  height: 20px;
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #b4b8c0;
 }
 
-/* The time left in the compact bar, while the island is closed. */
+.t-answers { display: flex; gap: 10px; }
+
+.t-answers button {
+  flex: 1;
+  height: 46px;
+  border-radius: 23px;
+  background: rgba(255, 255, 255, 0.15);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  transition: background 0.15s ease-out;
+}
+
+.t-answers button:hover { background: rgba(255, 255, 255, 0.22); }
+.t-answers button.stop { background: #ff9f0a; color: #1c1100; }
+.t-answers button.stop:hover { background: #ffb03a; }
+
+.t-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.t-bars i {
+  width: 2.5px;
+  height: 12px;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: 50% 100%;
+  animation: t-bars 0.7s infinite alternate ease-in-out both;
+}
+
+.t-bars i:nth-child(2) { animation-delay: -0.3s; }
+.t-bars i:nth-child(3) { animation-delay: -0.52s; }
+
+@keyframes t-bars {
+  from { transform: scaleY(0.2); }
+  to { transform: scaleY(1); }
+}
+
+/* ── The sound it ends with ───────────────────────────────────────────────── */
+
+.t-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  margin-bottom: 6px;
+}
+
+.t-top .back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px 0 2px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.15s ease-out;
+}
+
+.t-top .back:hover { background: rgba(255, 255, 255, 0.1); }
+
+.t-tabs {
+  display: flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.t-tabs button {
+  height: 22px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: #b4b8c0;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.t-tabs button[aria-pressed="true"] { background: #5a5e67; color: #fff; }
+
+.t-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px 6px;
+}
+
+.t-grid button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.15s ease-out;
+}
+
+.t-grid button:hover { background: rgba(255, 255, 255, 0.14); }
+.t-grid button[aria-pressed="true"] { background: rgba(255, 159, 10, 0.25); color: #ffb340; }
+.t-grid button span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.t-grid svg,
+.t-grid .t-bars { display: none; flex: none; }
+.t-grid [aria-pressed="true"] svg { display: block; }
+.t-grid .playing .t-bars { display: inline-flex; }
+.t-grid .playing svg { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .t-face { filter: none; }
+  .t-bars i { animation: none; transform: scaleY(0.7); }
+}
+
+/* The time left in the compact bar, while the island is closed: at the end of
+   the bar, or, docked, in the slot it is given (views/timerBadge.ts). */
 #compact-timer {
   position: absolute;
-  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 80px;
+  height: 32px;
+  padding-right: 17px;
+  font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   pointer-events: none;
+}
+
+#compact-timer .bell svg { display: block; }
+#compact-timer .figures { transform-origin: 0 60%; }
+#compact-timer.hours { gap: 5px; padding-right: 10px; font-size: 11.5px; }
+#compact-timer.last { font-size: 19px; font-weight: 700; }
+
+#compact-timer.narrow {
+  width: auto;
+  height: auto;
+  padding: 0;
+  font-size: 11px;
+  transform: translate(-50%, -50%);
 }
 
 /* Back from a card, a tab's cue comes in with its column, once the card has

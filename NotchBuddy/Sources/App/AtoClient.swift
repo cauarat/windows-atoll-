@@ -509,8 +509,9 @@ final class AtoClient: ObservableObject {
             let rows = await self.latestCustomerMessages(in: update.conversationId)
             let row = AtoRules.announcedRow(in: rows ?? [], for: update)
             let audio = row.flatMap(AtoRules.voiceNote(in:))
+            let photo = row.flatMap { AtoRules.photo(in: $0, caption: AtoRules.words(update)) }
             let files = row.map(AtoRules.files(in:)) ?? []
-            self.ingest(update, sender: sender, audio: audio, files: files)
+            self.ingest(update, sender: sender, audio: audio, photo: photo, files: files)
             if audio?.transcript.isPending == true {
                 self.followTranscript(messageID: AtoRules.messageID(update),
                                       conversationID: update.conversationId)
@@ -527,8 +528,8 @@ final class AtoClient: ObservableObject {
     // MARK: - Voice messages
 
     /// Asks again for the file of a message already on a card, until it is
-    /// there: the player and the transcript come in by update, never by
-    /// announcing the message twice.
+    /// there: the player, the transcript and the photo come in by update,
+    /// never by announcing the message twice.
     private func lookUpFile(for update: AtoConversationUpdate) {
         let id = AtoRules.messageID(update)
         logMessages("ato: a message's file was not there yet, asking again")
@@ -548,11 +549,16 @@ final class AtoClient: ObservableObject {
                     return
                 }
                 let audio = AtoRules.voiceNote(in: row)
+                let photo = AtoRules.photo(in: row, caption: AtoRules.words(update))
                 MessageInbox.shared.update(id) { message in
                     message.files = files
-                    guard let audio else { return }
-                    message.audio = audio
-                    message.body = Self.cardBody(for: audio)
+                    if let audio {
+                        message.audio = audio
+                        message.body = Self.cardBody(for: audio)
+                    } else if let photo {
+                        message.photo = photo
+                        message.body = MattermostClient.cardBody(for: photo)
+                    }
                 }
                 if audio?.transcript.isPending == true {
                     self.followTranscript(messageID: id, conversationID: update.conversationId)
@@ -640,6 +646,14 @@ final class AtoClient: ObservableObject {
         voiceNoteCache.insert((audio.storageFileID, data), at: 0)
         if voiceNoteCache.count > 6 { voiceNoteCache.removeLast() }
         return data
+    }
+
+    /// A photo on a customer's message, for the card, for opening and for
+    /// copying alike: the storage service keeps no smaller copy, so all three
+    /// take the file itself. `InboxPhoto.canShowInline` keeps the card's
+    /// within reason.
+    func photoData(_ photo: InboxPhoto) async throws -> Data {
+        try await storedFile(photo.fileID, failure: L("Couldn't load the photo"))
     }
 
     /// Any file on a customer's message, whole — what Copy hands on. Not
@@ -808,7 +822,7 @@ final class AtoClient: ObservableObject {
     }
 
     private func ingest(_ update: AtoConversationUpdate, sender: String, audio: InboxAudio? = nil,
-                        files: [InboxFile] = []) {
+                        photo: InboxPhoto? = nil, files: [InboxFile] = []) {
         let membership = memberships.first {
             $0.WorkspaceId.lowercased() == update.workspaceId?.lowercased()
         }
@@ -824,14 +838,14 @@ final class AtoClient: ObservableObject {
             sender: sender,
             channel: queueName,
             conversationID: update.conversationId,
-            body: audio.map(Self.cardBody(for:))
+            body: audio.map(Self.cardBody(for:)) ?? photo.map(MattermostClient.cardBody(for:))
                 ?? (AtoRules.previewsVoice(update.lastMessagePreview) ? VoiceTranscripts.voiceMessage : nil)
                 ?? AtoRules.body(update) ?? L("📎 Sent a file"),
             timestamp: AtoRules.date(update.lastMessageOnUtc) ?? Date(),
             link: AtoEndpoints.conversationLink(update.conversationId),
             audio: audio,
-            // `[anexo]` is Ato saying a file came, not the customer saying it.
-            text: AtoRules.isAttachmentPreview(update.lastMessagePreview) ? nil : AtoRules.body(update),
+            photo: photo,
+            text: AtoRules.words(update),
             files: files
         )
         MessageInbox.shared.ingest(message)

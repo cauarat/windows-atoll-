@@ -121,5 +121,17 @@ Coucou's LICENSE-ASSETS.md keeps the name Coucou, the Mochi character, the icon
 and the sounds out of the MIT licence. The phone apps use them as the Mac app
 does.
 
+The timer's alarms
+------------------
+
+NotchBuddy/Resources/sounds/alarm-*.wav are not Coucou's sounds. They were made
+for Notchy and are covered by the licence of Notchy as a whole. All but one are
+synthesised. The Christmas ones play old carols whose melodies are in the public
+domain, in arrangements written for Notchy.
+
+alarm-rooster.wav is cut from a recording: "Rooster, birds and sparse traffic",
+Fasano, Italy, on the Radio Aporee maps collection of the Internet Archive,
+https://archive.org/details/aporee_59290_68050, marked there as public domain.
+
 Further components are recorded here as they are introduced, with their own
 licences preserved.

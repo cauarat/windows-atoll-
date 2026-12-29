@@ -25,6 +25,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use futures_util::future::join;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tauri::AppHandle;
@@ -37,8 +38,14 @@ use crate::secrets;
 
 // ── Timings, matching the Swift client's ─────────────────────────────────────
 
-/// What a file upload gets instead of REQUEST_TIMEOUT. See `upload_client`.
-const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+/// What fetching a file gets instead of REQUEST_TIMEOUT. See `download_client`.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+/// What sending one gets: a deadline for the whole of it, so it has to leave a
+/// slow link the time a video takes. 100 MB in fifteen minutes is under 1 Mbit/s.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+/// And how long that may go without reaching anybody, so a dead server is not
+/// fifteen minutes of "Sending…".
+const UPLOAD_CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 /// Our own liveness check: a Wi-Fi drop leaves a read hanging rather than
 /// erroring, so something has to go out over the socket on its own.
@@ -237,7 +244,7 @@ fn ready(app: &AppHandle) -> bool {
 /// The pill is on and the app is not paused: the cheap half of `ready`, a flag
 /// and a setting, with none of its three reads of the credential store.
 fn switched_on(app: &AppHandle) -> bool {
-    !crate::integrations::PAUSED.load(Ordering::Relaxed)
+    !messages::held_back(messages::MATTERMOST)
         && messages::pill_enabled(app, messages::MATTERMOST_PILL)
 }
 
@@ -266,11 +273,11 @@ async fn park_until_changed(
     }
 }
 
-/// The server address, login and password, or None when any of the three is
-/// missing. Reported as "not configured" rather than as a failure.
+/// The server address, login and password, or None while there is no login or
+/// password, or the address typed is not one. Reported as "not configured"
+/// rather than as a failure.
 fn credentials() -> Option<(String, String, String)> {
-    let raw_base: String = secrets::get(messages::MATTERMOST_URL_KEY)?;
-    let base: String = proto::normalized_base(&raw_base)?;
+    let base: String = proto::normalized_base(&messages::mattermost_server())?;
     let login: String = secrets::get(messages::MATTERMOST_LOGIN_KEY)?;
     let password: String = secrets::get(messages::MATTERMOST_PASSWORD_KEY)?;
     Some((base, login, password))
@@ -686,7 +693,7 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
 
 /// What the list, the pill and the ticker say for a photo: that it is one, and
 /// what was written with it. `MattermostClient.cardBody(for:)` on the Mac.
-fn photo_body(photo: &proto::MessagePhoto) -> String {
+pub(crate) fn photo_body(photo: &proto::MessagePhoto) -> String {
     match &photo.caption {
         Some(caption) => format!("\u{1F4F7} {caption}"),
         None => format!(
@@ -842,9 +849,9 @@ impl Refused {
 }
 
 /// A GET with the stored session, logging in again once on a 401. A photo is
-/// not a 20-second request, so it takes the upload client.
+/// not a 20-second request, so it takes the download client.
 async fn authorized_bytes(url: &str, limit: usize, server: &Server<'_>) -> Result<Vec<u8>, Refused> {
-    let http: reqwest::Client = upload_client().map_err(|_| Refused::Status(0))?;
+    let http: reqwest::Client = download_client().map_err(|_| Refused::Status(0))?;
     let mut token: String = secrets::get(messages::MATTERMOST_TOKEN_KEY).unwrap_or_default();
     for attempt in 0..2 {
         let response = http.get(url).bearer_auth(&token).send().await.map_err(|_| Refused::Status(0))?;
@@ -873,7 +880,7 @@ async fn authorized_bytes(url: &str, limit: usize, server: &Server<'_>) -> Resul
 /// the Mac.
 async fn public_bytes(url: &str, limit: usize) -> Option<Vec<u8>> {
     let http: reqwest::Client = reqwest::Client::builder()
-        .timeout(UPLOAD_TIMEOUT)
+        .timeout(DOWNLOAD_TIMEOUT)
         .user_agent(USER_AGENT)
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.url().scheme() != "https" || attempt.previous().len() > 5 {
@@ -952,17 +959,22 @@ pub async fn original_photo_file(file_id: String, name: &str, mime_type: &str, r
     if !proto::is_mattermost_id(&file_id) {
         return Err(failed());
     }
-    let file = crate::message_copy::local_file(
-        &file_id,
-        &safe_photo_name(name, mime_type),
-        &std::env::temp_dir().join("Notchy Photos"),
-        "photo.jpg",
-    );
+    let file = photo_path(&file_id, name, mime_type);
     if !file.exists() {
         let bytes = photo_bytes(file_id, true, false, remote_url).await.map_err(|_| failed())?;
         crate::message_copy::write_file(&file, &bytes).map_err(|_| failed())?;
     }
     Ok(file)
+}
+
+/// Where a photo's original goes, whichever service it came from.
+pub(crate) fn photo_path(file_id: &str, name: &str, mime_type: &str) -> std::path::PathBuf {
+    crate::message_copy::local_file(
+        file_id,
+        &safe_photo_name(name, mime_type),
+        &std::env::temp_dir().join("Notchy Photos"),
+        "photo.jpg",
+    )
 }
 
 /// A name the file system will take: the last component only, nothing
@@ -977,7 +989,8 @@ fn safe_photo_name(name: &str, mime_type: &str) -> String {
     if clean.is_empty() {
         clean = "photo".to_string();
     }
-    if std::path::Path::new(&clean).extension().is_none() {
+    // None, or one no viewer would know: a made-up name can end in `16.14`.
+    if !proto::has_photo_extension(&clean) {
         let ext = mime_type.to_lowercase().strip_prefix("image/").map(str::to_string)
             .filter(|ext| proto::PHOTO_EXTENSIONS.contains(&ext.as_str()))
             .unwrap_or_else(|| "jpg".to_string());
@@ -1048,14 +1061,24 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|err| format!("Could not create the HTTP client: {err}"))
 }
 
-/// A second client for file uploads.
+/// A second client, for fetching the files on a post.
 ///
 /// `REQUEST_TIMEOUT` is 20 seconds and reqwest's `timeout` is a **total**
 /// request deadline, not an idle one — a 15 MB file on a slow link would be
 /// cut off mid-transfer and reported as unreachable. This one gives it room.
+fn download_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(DOWNLOAD_TIMEOUT)
+        .user_agent(USER_AGENT)
+        .build()
+        .map_err(|err| format!("Could not create the download client: {err}"))
+}
+
+/// And one for sending them, which is the slower way round on most links.
 fn upload_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(UPLOAD_TIMEOUT)
+        .connect_timeout(UPLOAD_CONNECT_TIMEOUT)
         .user_agent(USER_AGENT)
         .build()
         .map_err(|err| format!("Could not create the upload client: {err}"))
@@ -1072,7 +1095,8 @@ async fn open_session(
     if let Some(stored) = secrets::get(messages::MATTERMOST_TOKEN_KEY) {
         match fetch_me(http, base, &stored).await {
             Ok(Some((own_id, username))) => {
-                let (team_slugs, fallback_team) = load_teams(http, base, &stored).await;
+                let ((team_slugs, fallback_team), ()) =
+                    join(load_teams(http, base, &stored), load_file_limit(http, base, &stored)).await;
                 return Ok(Session {
                     base: base.to_string(),
                     token: stored,
@@ -1092,7 +1116,8 @@ async fn open_session(
     let Some((own_id, username)) = fetch_me(http, base, &token).await? else {
         return Err(ClientError::fatal("Signed in, but the server would not accept the session"));
     };
-    let (team_slugs, fallback_team) = load_teams(http, base, &token).await;
+    let ((team_slugs, fallback_team), ()) =
+        join(load_teams(http, base, &token), load_file_limit(http, base, &token)).await;
     Ok(Session { base: base.to_string(), token, own_id, username, team_slugs, fallback_team })
 }
 
@@ -1313,6 +1338,38 @@ async fn load_teams(
         }
     }
     (slugs, fallback)
+}
+
+/// The largest file the server takes, once it has said so — `maxFileSize` on
+/// the Mac. Kept beside the address that said it, so another server's word is
+/// never taken for this one's.
+static MAX_FILE_SIZE: Mutex<Option<(String, u64)>> = Mutex::new(None);
+
+/// Best effort: without it the page goes by what a server takes until somebody
+/// changes it, and a file past the real limit comes back as a 413.
+async fn load_file_limit(http: &reqwest::Client, base: &str, token: &str) {
+    let Ok(response) = http
+        .get(format!("{base}/api/v4/config/client?format=old"))
+        .bearer_auth(token)
+        .send()
+        .await
+    else {
+        return;
+    };
+    if !response.status().is_success() {
+        return;
+    }
+    let config: Value = response.json().await.unwrap_or(Value::Null);
+    if let Ok(mut guard) = MAX_FILE_SIZE.lock() {
+        *guard = proto::max_file_size(&config).map(|most| (base.to_string(), most));
+    }
+}
+
+/// What the server in force said it takes, if it has.
+pub fn max_file_size() -> Option<u64> {
+    let base: String = proto::normalized_base(&messages::mattermost_url())?;
+    let guard = MAX_FILE_SIZE.lock().ok()?;
+    guard.as_ref().filter(|(server, _)| *server == base).map(|(_, most)| *most)
 }
 
 /// Posts a reply into a channel, for the reply box on the notification card.

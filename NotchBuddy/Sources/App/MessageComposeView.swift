@@ -218,7 +218,7 @@ struct MessageComposeView: View {
 
             Spacer(minLength: 0)
 
-            if !state.replyAttachments.isEmpty {
+            if ReplyAttachmentsRow.isNeeded(state) {
                 ReplyAttachmentsRow(state: state)
             }
 
@@ -456,7 +456,7 @@ struct DirectMessageView: View {
                     editor(person)
                     // Only present once something is staged, as on the card a
                     // reply is written on.
-                    if !state.replyAttachments.isEmpty {
+                    if ReplyAttachmentsRow.isNeeded(state) {
                         ReplyAttachmentsRow(state: state)
                     }
                     bar(person)
