@@ -267,6 +267,7 @@ New-Item -ItemType Directory -Force -Path $cfg | Out-Null
 $settings = [System.IO.File]::ReadAllText("$here\settings-pronto.json")
 function Ready { [System.IO.File]::WriteAllText((Join-Path $cfg 'settings.json'), $settings, (New-Object System.Text.UTF8Encoding $false)) }
 
+if (Select-String -Path 'src-tauri/src/message_proto.rs' -Pattern 'ATO_(USER|SUPPORT|STORAGE)_SERVICE: &str = "https' -Quiet) { throw 'this copy still points at the real Ato: run hosts.py on it first' }
 $exe = (Resolve-Path 'target/debug/coucou.exe').Path
 $bytes = [System.IO.File]::ReadAllBytes($exe)
 $sub = [BitConverter]::ToInt32($bytes, 0x3C) + 4 + 20 + 68
@@ -323,6 +324,16 @@ function OpenIsland {
   $r = IslandRect
   if ($r) { [Win]::Click([int](($r.L + $r.R) / 2), [int]($r.B - 14)) }
 }
+function AddressTyped {
+  $mine = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$script:proc.Id)
+  $edit = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+  foreach ($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+    foreach ($el in $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, $edit)) {
+      try { if ($el.Current.Name -like '*URL*' -and -not $el.Current.IsOffscreen) { return $el.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } } catch {}
+    }
+  }
+  return ''
+}
 function Dump-Names([string]$what) {
   $mine = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$script:proc.Id)
   $names = foreach ($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
@@ -359,8 +370,11 @@ Go @('Ato*Conectar', 'Ato*'); Rest 1.2; Shot 'w1-ato'; Dump-Names 'ato open'
 Go @('E-mail*', 'Email*'); Keys 'teste@exemplo.com.br'; Keys '{TAB}'; Keys 'senha-de-teste'; Rest 0.6; Shot 'w2-ato-preenchido'
 Keys '{ENTER}'; Rest 0.9; Shot 'w3-ato-conectando'; Rest 4; Shot 'w4-ato-conectado'
 Go @('Mattermost*Conectar', 'Mattermost*'); Rest 1.2; Shot 'w5-mattermost'; Dump-Names 'mattermost open'
-Go @('Endere*', 'Server*', 'Servidor*', 'https://team*'); Rest 0.3; Keys '^a'; Keys 'http://127.0.0.1:8799/mm'; Keys '{TAB}'; Keys 'teste'; Keys '{TAB}'; Keys 'senha-de-teste'; Rest 0.5; Shot 'w6-mattermost-preenchido'
-Keys '{ENTER}'; Rest 4.5; Shot 'w7-os-dois-conectados'
+Go @('URL do servidor*', 'Server URL*'); Rest 0.4; Keys '^a'; Keys 'http://127.0.0.1:8799/mm'; Keys '{TAB}'; Keys 'teste'; Keys '{TAB}'; Keys 'senha-de-teste'; Rest 0.5; Shot 'w6-mattermost-preenchido'
+# Only ever to the made-up server: anything else in the address, and it is not sent.
+$address = AddressTyped; Note "address typed: '$address'"
+if ($address -eq 'http://127.0.0.1:8799/mm') { Keys '{ENTER}' } else { Note 'NOT signing in' }
+Rest 4.5; Shot 'w7-os-dois-conectados'
 Go @('Continuar', 'Continue'); Rest 2.5; Shot 'w8'
 Go @('Continuar', 'Concluir', 'Come*ar*', 'Pronto*'); Rest 3; Shot 'w9-pronto'
 "kept sign-ins:"; cmdkey /list | Select-String 'louisraille' | ForEach-Object { Note $_.Line.Trim() }
@@ -410,8 +424,8 @@ Go @('Parar') 146 40; Rest 1.5; Shot 'c8-parado'
 Go @('Fliperama*', '*Fliperama*', 'Toca*') 100 75; Rest 1.5; Shot 'c9-sons'; Dump-Names 'sounds'; Away; Rest 4
 
 # 4. The field that writes to somebody.
-Quit; ClearDesk; Launch; Rest 10; Go @('Agora n*o'); Rest 2; Away; Rest 3
-OpenIsland; Rest 1.5; Go @('(by place)') 577 137; Rest 2; Shot 'd1-nova-mensagem'; Dump-Names 'compose'
+# The debug build opens "New message" by itself, as a mascot's own menu does.
+Quit; ClearDesk; $env:NOTCHY_SMOKE_VIEW = 'compose'; Launch; Rest 14; Shot 'd1-nova-mensagem'; Dump-Names 'compose'
 Go @('Buscar por nome*'); Rest 0.5
 Keys 'Ana'; Rest 2; Shot 'd2-ana'; Dump-Names 'ana'
 Go @('Ana Beatriz Lima*', '*Ana Beatriz*'); Rest 1.8; Shot 'd3-campo'; Dump-Names 'field'
