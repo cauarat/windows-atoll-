@@ -95,14 +95,14 @@ pub fn clock_jitter() -> u64 {
 // built against. Same values as `AtoEndpoints` in AtoRules.swift.
 
 /// Sign-in and token refresh.
-pub const ATO_USER_SERVICE: &str = "http://127.0.0.1:8799/user";
+pub const ATO_USER_SERVICE: &str = "https://userservice-api.prd.o.actuar.cloud";
 /// The inbox: agents, conversations, messages, and the `SupportHub`.
-pub const ATO_SUPPORT_SERVICE: &str = "http://127.0.0.1:8799/support";
+pub const ATO_SUPPORT_SERVICE: &str = "https://supportservice-api.prd.o.actuar.cloud";
 /// The console people actually open.
 pub const ATO_APP: &str = "https://novo.actuar.com";
 /// Where a file goes before a message can carry it: `FileUpload/Upload`
 /// answers a `StorageObjectId`, and the message names it.
-pub const ATO_STORAGE_SERVICE: &str = "http://127.0.0.1:8799/storage";
+pub const ATO_STORAGE_SERVICE: &str = "https://storageservice-api.prd.o.actuar.cloud";
 /// The `Chat` case of the console's storage folder enum.
 pub const ATO_CHAT_UPLOAD_FOLDER: &str = "19";
 /// The console refuses a file over 25 MB before uploading it; so does this.
@@ -125,8 +125,8 @@ pub const ATO_ACCOUNTS: &str = "https://accounts.actuar.com";
 /// `wss://…/SupportHub?access_token=…` — the console's own route, with the
 /// token in the query because a WebSocket cannot carry headers.
 pub fn ato_hub_url(token: &str) -> String {
-    let host = ATO_SUPPORT_SERVICE.trim_start_matches("http://");
-    format!("ws://{host}/SupportHub?access_token={}", percent_encode(token))
+    let host = ATO_SUPPORT_SERVICE.trim_start_matches("https://");
+    format!("wss://{host}/SupportHub?access_token={}", percent_encode(token))
 }
 
 /// The console, opened on one conversation.

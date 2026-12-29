@@ -1,23 +1,8 @@
-# A look at the real thing: builds the Windows app, starts it on a GitHub
-# Windows runner and drives it the way a person would — clicks on the island,
-# keys typed into what opens — photographing the desktop at each step. SSH
-# cannot take Windows GUI screenshots and nothing on a Mac renders WebView2, so
-# this is how a change to the island — a page drawn inside it, say — gets
-# looked at before it reaches a PC.
-#
-# Runs by hand (`gh workflow run "Windows smoke" --ref <branch>`), or on a push
-# to claude/smoke-scratch whose head commit says [smoke]. The screenshots, the
-# window tree and the keyboard's whereabouts at each one, and the app's log
-# come back as the `smoke-shots` artifact: `gh run download <run> -n smoke-shots`.
+# The published installer, opened the way a person would: the previous release
+# installed and started first, then 0.1.45 over it, then 0.1.45 alone.
 name: Windows smoke
 
 on:
-  workflow_dispatch:
-  # The scratch branch alone, which is where a [smoke] commit is pushed (a
-  # commit-tree of the branch under test, so the pull request stays clean).
-  # On every claude/** branch this made two skipped runs per push — 94 of the
-  # last 300 runs in the repository were these — and a "skipped" row on every
-  # pull request.
   push:
     branches: ['claude/smoke-scratch']
 
@@ -25,94 +10,53 @@ permissions:
   contents: read
 
 jobs:
-  smoke:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[smoke]')
+  installer:
+    if: contains(github.event.head_commit.message, '[smoke]')
     runs-on: windows-2025
-    timeout-minutes: 50
-
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: windows/package-lock.json
-
-      # Restored and saved as two steps, so a run whose screenshots go wrong
-      # still leaves the next one a warm build.
-      - name: Restore the build cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            windows/target
-          key: windows-smoke-${{ hashFiles('windows/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: |
-            windows-smoke-${{ hashFiles('windows/Cargo.lock') }}-
-            windows-smoke-
-
-      - name: Voice engine
-        uses: ./.github/actions/voice
-
-      # A debug build, because the hook that opens a view on its own
-      # (NOTCHY_SMOKE_VIEW) only exists in one; with the front end built in,
-      # not served by Vite. The relay is built first because tauri.conf.json
-      # bundles it, and the build refuses to start without it.
-      - name: Build
-        working-directory: windows
+      - name: Install, open and photograph
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
         run: |
-          npm ci
-          cargo build --release -p coucou-hook
-          npx tauri build --debug --no-bundle
-          Get-ChildItem target/debug/*.exe | Format-Table Name, Length
-
-      - name: Save the build cache
-        if: always()
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            windows/target
-          key: windows-smoke-${{ hashFiles('windows/Cargo.lock') }}-${{ github.sha }}
-
-      - name: What the runner can show
-        shell: pwsh
-        run: |
+          New-Item -ItemType Directory shots | Out-Null
+          try { Set-DisplayResolution -Width 1440 -Height 900 -Force } catch { "resolution: $_" }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $wv2 = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue
-          "WebView2 runtime: $($wv2.pv)"
-          $s = [System.Windows.Forms.Screen]::PrimaryScreen
-          "Screen: $($s.Bounds.Width)x$($s.Bounds.Height), work area $($s.WorkingArea)"
-
-      - name: Run the app and photograph it
-        working-directory: windows
-        shell: powershell
-        timeout-minutes: 15
-        run: '& ..\smoke\roda.ps1'
-
+          function Shot($n) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($i)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $i.Save("$pwd/shots/$n.png"); $g.Dispose(); $i.Dispose()
+          }
+          function Entry { Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -like 'Notchy*' }
+          function Put($v) {
+            gh release download "windows-v$v" -R $env:R -p '*setup.exe' -D "dl-$v"
+            $p = Start-Process (Get-Item "dl-$v/*setup.exe").FullName -ArgumentList '/S' -Wait -PassThru
+            "installer $v exit $($p.ExitCode)"
+            foreach ($e in @(Entry)) { "installed: $($e.DisplayName) $($e.DisplayVersion) in $($e.InstallLocation)" }
+          }
+          function Open($n) {
+            $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter Notchy.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            "exe $($exe.FullName) $($exe.VersionInfo.FileVersion)"
+            $p = Start-Process $exe.FullName -PassThru
+            Start-Sleep 25
+            Shot $n
+            $p.Refresh(); "$n alive=$(-not $p.HasExited) notchy=$(@(Get-Process Notchy -ErrorAction SilentlyContinue).Count) webview=$(@(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count)"
+            if ($p.HasExited) { "exit code $($p.ExitCode)"; $script:bad = $true }
+            Get-Process Notchy -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 3
+          }
+          $bad = $false
+          Put '0.1.44'; Open '1-antes-0.1.44'
+          Put '0.1.45'; Open '2-atualizado-0.1.45'
+          if (@(Entry).Count -ne 1 -or (Entry).DisplayVersion -ne '0.1.45') { "wrong install record"; $bad = $true }
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -ErrorAction SilentlyContinue | Where-Object Message -like '*Notchy*' | Select-Object -First 3 -ExpandProperty Message
+          if ($bad) { exit 1 }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: smoke-shots
-          path: ${{ runner.temp }}/shots
-          retention-days: 7
-
-  sonda:
-    if: contains(github.event.head_commit.message, '[smoke]')
-    runs-on: windows-2025
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build the probe
-        shell: pwsh
-        working-directory: smoke/sonda
-        run: |
-          cargo build
-          cargo build --release
-      - name: Copy a photo, three ways
-        shell: powershell
-        run: '& .\smoke\sonda.ps1'
+          name: installer-shots
+          path: shots
