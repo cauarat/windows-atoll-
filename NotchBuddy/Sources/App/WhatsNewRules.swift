@@ -29,17 +29,18 @@ enum WhatsNewRules {
         "\(version) \(stories.map(\.rawValue).joined(separator: ","))"
     }
 
-    /// What was already answered for `version`. Before the list was kept with
-    /// it, the version alone was, and `drag` was all there was to answer.
+    /// What was already answered, for `version` or for one before it: a story
+    /// told once is not news again. Before the list was kept with the version,
+    /// the version alone was, and `drag` was all there was to answer.
     static func answered(_ version: String, settled: String?) -> [String] {
         let parts = (settled ?? "").split(separator: " ", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-        guard parts.first == version else { return [] }
-        return parts.count < 2 ? [Story.drag.rawValue] : parts[1].split(separator: ",").map(String.init)
+        if parts.count > 1 { return parts[1].split(separator: ",").map(String.init) }
+        return parts.first == version ? [Story.drag.rawValue] : []
     }
 
-    /// Whether Notchy brings the card himself on this launch: once for each
-    /// version with something to show, and again if that version has come to
-    /// show more. `settled` is the last answer, or what a first launch met,
+    /// Whether Notchy brings the card himself on this launch: once, when
+    /// `version` has something to show that was never answered, and again if it
+    /// has come to show more. `settled` is the last answer, or what a first launch met,
     /// when all of it is new anyway.
     static func offers(_ version: String, settled: String?, in table: [String: [String]]) -> Bool {
         let known = answered(version, settled: settled)
