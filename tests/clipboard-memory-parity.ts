@@ -3,7 +3,7 @@
 // windows/src-tauri/src/clipboard.rs.
 
 import { readFileSync } from "node:fs";
-import { badge, cleanedNickname, initials, landing, moved, phraseMatches } from "../windows/src/core/clipboardMemory.ts";
+import { badge, carried, cleanedNickname, initials, landing, moved, phraseMatches } from "../windows/src/core/clipboardMemory.ts";
 
 const cases = JSON.parse(readFileSync("tests/fixtures/clipboard-memory.json", "utf8"));
 let checks = 0;
@@ -28,8 +28,11 @@ equal(cleanedNickname("🙏🏼".repeat(21)), "🙏🏼".repeat(20), "a cut spli
 equal(phraseMatches({ text: "Segue o link", nickname: "Reunião" }, "reuni"), true, "found by its nickname");
 equal(phraseMatches({ text: "Segue o link" }, "LINK"), true, "found by its words");
 equal(phraseMatches({ text: "Segue o link", nickname: null }, "ata"), false, "not found");
-// A row is 46 high: past half of the next one, it takes its place.
-equal([22, 24, -22, -24, 500, -500].map((by) => landing(2, by, 46, 5)), [2, 3, 2, 1, 4, 0], "where a drag lands");
+for (const c of cases.dragging) {
+  const what = `#${c.from} of ${c.count} dragged ${c.by}`;
+  equal(landing(c.from, c.by, 46, c.count, c.now), c.to, `${what}, about to land at ${c.now}, lands`);
+  equal(carried(c.from, c.by, 46, c.count), c.carried, `${what} goes`);
+}
 
 if (failures > 0) {
   console.error(`\n${failures} of ${checks} failed`);
