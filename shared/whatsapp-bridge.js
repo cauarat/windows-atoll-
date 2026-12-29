@@ -11,6 +11,14 @@
  *    hands each one to the app instead of drawing it. The page is also told it
  *    is hidden and unfocused while nobody is looking at it, which is what keeps
  *    it announcing messages and what stops it marking them read.
+ *  - Hands over a voice message. A notification is a title and a line of
+ *    text; the message behind it is looked up in the page's own store, and
+ *    `__notchy.media(...)` fetches its sound the way the page's play button
+ *    does. Nothing is reported as listened to: that is WhatsApp's to say when
+ *    somebody presses play there.
+ *  - Catches up. WhatsApp keeps quiet about what came while the page was not
+ *    there. `__notchy.catchUp(...)` announces, from the chats still unread,
+ *    what WhatsApp would have announced had it been.
  *  - Reports whether the page is asking for the QR code or showing the chats.
  *  - Hands over that QR code, as a picture, while the app asks for it: the
  *    welcome shows it on a screen of its own. Never otherwise.
@@ -25,6 +33,8 @@
  *
  * WhatsApp changes its markup without notice. Every selector is in SELECTORS,
  * each with alternatives, so a break is a one-line fix here and nowhere else.
+ * The page's own modules are asked for by name in one place too (`pageModule`),
+ * and without them every message is still announced, as words alone.
  */
 (function () {
   "use strict";
@@ -119,9 +129,13 @@
     document.title = title.endsWith(BELL) ? title.slice(0, -1) : title + BELL;
   }
 
+  function macHandler() {
+    return window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.notchy;
+  }
+
   function post(event) {
     try {
-      const mac = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.notchy;
+      const mac = macHandler();
       if (mac) {
         mac.postMessage(event);
         return;
@@ -200,9 +214,22 @@
 
   function announce(title, options, handle) {
     const opts = options || {};
+    const msg = attempt(function () { return messageFor(opts); }, null);
+    const before = msg && told.get(idOf(msg));
+    if (before && before.late) {
+      // Caught up on already, a moment ago. The card is there; what this one
+      // brings is a way to open the chat.
+      before.late = false;
+      keep(before.key, handle);
+      return before.key;
+    }
+    // Said before the first message, so that what was missed is counted from
+    // before it and not from after.
+    sayResuming();
     const key = newKey();
     keep(key, handle);
     const chat = String(title == null ? "" : title);
+    if (msg) remember(msg, key, false);
     post({
       type: "message",
       key: key,
@@ -210,6 +237,11 @@
       body: String(opts.body == null ? "" : opts.body),
       tag: opts.tag == null ? null : String(opts.tag),
       ts: Date.now(),
+      // When WhatsApp says it was sent, for the app to know where to catch up
+      // from. Its clock, not this machine's.
+      at: msg ? sentAt(msg) : null,
+      voice: msg ? attempt(function () { return voiceOf(msg); }, null) : null,
+      quiet: false,
     });
     watchChat(chat);
     return key;
@@ -281,6 +313,345 @@
       }
       return realQuery(descriptor);
     };
+  }
+
+  // ---------------------------------------------------------------------------
+  // The message behind a notification. The page keeps its messages in modules
+  // of its own, reached by name the way its scripts reach each other. Read
+  // only: nothing here marks, sends or changes anything.
+  // ---------------------------------------------------------------------------
+
+  function attempt(work, otherwise) {
+    try {
+      const value = work();
+      return value === undefined ? otherwise : value;
+    } catch (_) {
+      return otherwise;
+    }
+  }
+
+  function pageModule(name) {
+    return attempt(function () { return window.require(name); }, null);
+  }
+
+  /// Messages the app has been told about, by WhatsApp's id: under which key,
+  /// and whether that was while catching up.
+  const told = new Map();
+  const MAX_TOLD = 1000;
+
+  function remember(msg, key, late) {
+    told.set(idOf(msg), { key: key, late: late });
+    while (told.size > MAX_TOLD) told.delete(told.keys().next().value);
+  }
+
+  function idOf(msg) {
+    return String(msg.id);
+  }
+
+  /// Milliseconds; WhatsApp counts in seconds.
+  function sentAt(msg) {
+    return Number(msg.t) * 1000 || null;
+  }
+
+  function isVoice(msg) {
+    return msg.type === "ptt" || msg.type === "audio";
+  }
+
+  /// The banner WhatsApp makes of a message: its own words, in its own
+  /// language, by its own rules.
+  function bannerOf(msg) {
+    const Banner = pageModule("WAWebMsgNotification").WAMsgNotification;
+    return new Banner({ msg: msg });
+  }
+
+  /// What was sent to us in a chat, as far as the page has it loaded, oldest
+  /// first.
+  function received(chat) {
+    return chat.msgs.getModelsArray()
+      .filter(function (msg) { return msg && msg.id && !msg.id.fromMe && msg.t > 0; })
+      .sort(function (a, b) { return a.t - b.t; });
+  }
+
+  /// A notification names its message, or only its chat, depending on the
+  /// build. Of the chat's latest, it is the one WhatsApp words the same way.
+  function messageFor(options) {
+    const tag = options.tag == null ? "" : String(options.tag);
+    const store = tag ? pageModule("WAWebCollections") : null;
+    if (!store) return null;
+    const exact = attempt(function () { return store.Msg.get(tag); }, null);
+    if (exact) return exact;
+    const chat = attempt(function () { return store.Chat.get(tag); }, null);
+    if (!chat) return null;
+    const all = received(chat);
+    const latest = all.filter(function (msg) { return all[all.length - 1].t - msg.t <= 120; });
+    const said = normalize(options.body);
+    const same = latest.filter(function (msg) {
+      return normalize(attempt(function () { return bannerOf(msg).getBannerOptions().body; }, "")) === said;
+    });
+    function isNew(msg) { return !told.has(idOf(msg)); }
+    return same.find(isNew)
+      || same.find(function (msg) { return told.get(idOf(msg)).late; })
+      // Worded some other way: good enough to say when, never to say it is a
+      // voice message.
+      || latest.find(function (msg) { return isNew(msg) && !isVoice(msg); })
+      || null;
+  }
+
+  /// What the app needs to play a message and write it down, or null when it
+  /// is not a voice message it may have: one sent to be heard once is heard on
+  /// the phone, and a locked chat stays locked.
+  function voiceOf(msg) {
+    if (!isVoice(msg)) return null;
+    const getters = pageModule("WAWebMsgGetters");
+    if (msg.isViewOnce || attempt(function () { return getters.getIsViewOnce(msg); }, false)) return null;
+    const chat = chatOf(msg);
+    if (chat && chat.isLocked) return null;
+    const seconds = Number(msg.duration);
+    const parts = attempt(function () {
+      return pageModule("WAWebNotificationsMsgNotification").getNotificationParts(msg);
+    }, null);
+    return {
+      id: idOf(msg),
+      mime: String(msg.mimetype || ""),
+      seconds: seconds > 0 ? seconds : null,
+      // Who is speaking, in a group: the conversation's name does not say.
+      from: parts && parts.author ? String(parts.author).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim() : null,
+    };
+  }
+
+  function chatOf(msg) {
+    return attempt(function () { return pageModule("WAWebFrontendMsgGetters").getChat(msg); }, null);
+  }
+
+  // ---------------------------------------------------------------------------
+  // The sound of a voice message, for the card's player and for writing it
+  // down. WhatsApp's servers only have it encrypted, and only the page has the
+  // key: it fetches and opens it here, and the app is handed the audio file.
+  // ---------------------------------------------------------------------------
+  const MAX_MEDIA_BYTES = 32 * 1024 * 1024;
+
+  async function media(request) {
+    const requestId = (request && request.requestId) || null;
+    try {
+      const audio = await within(60000, soundOf(String((request && request.id) || "")));
+      const answer = { ok: true, mime: audio.type || "", base64: toBase64(await audio.arrayBuffer()) };
+      if (!macHandler()) post({ type: "media", requestId: requestId, mime: answer.mime, base64: answer.base64 });
+      return answer;
+    } catch (error) {
+      const reason = String((error && error.message) || error);
+      if (!macHandler()) post({ type: "mediaFailed", requestId: requestId, reason: reason });
+      return { ok: false, reason: reason };
+    }
+  }
+
+  async function soundOf(id) {
+    const store = pageModule("WAWebCollections");
+    if (!store || !id) throw new Error("no message store");
+    let msg = store.Msg.get(id);
+    if (!msg) {
+      // Not in memory any more: it is in the page's database.
+      const found = await store.Msg.getMessagesById([id]);
+      msg = found && found.messages && found.messages[0];
+    }
+    if (!msg || !voiceOf(msg)) throw new Error("no such voice message");
+    // Asked for even when the page has it: what it kept can have been let go.
+    await msg.downloadMedia({ downloadEvenIfExpensive: true, rmrReason: 1, isUserInitiated: true });
+    const stage = String((msg.mediaData && msg.mediaData.mediaStage) || "");
+    if (/ERROR|FETCHING|REUPLOADING/.test(stage)) throw new Error("the audio did not come: " + stage);
+    const held = msg.mediaObject || {};
+    const cache = pageModule("WAWebMediaInMemoryBlobCache");
+    const blob = attempt(function () { return cache.InMemoryMediaBlobCache.get(held.filehash); }, null)
+      || attempt(function () { return held.mediaBlob.forceToBlob(); }, null);
+    if (!blob || !blob.size) throw new Error("the audio came empty");
+    if (blob.size > MAX_MEDIA_BYTES) throw new Error("the audio is too large");
+    return blob;
+  }
+
+  function within(ms, work) {
+    return Promise.race([
+      work,
+      sleep(ms).then(function () { throw new Error("took too long"); }),
+    ]);
+  }
+
+  function toBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 32768) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    }
+    return btoa(binary);
+  }
+
+  // ---------------------------------------------------------------------------
+  // What came while the page was not there: the app closed, the computer
+  // asleep, the network down. WhatsApp delivers all of it in one go when it is
+  // back, and announces none of it.
+  //
+  // So the app is told each time a delivery begins (`resuming`), answers with
+  // the moment to look from, and once the delivery is over the unread chats
+  // are gone through for what came after. Unread, because what has been read
+  // on the phone is no news here; and by WhatsApp's own rules for what it
+  // announces, because a muted group is muted here too.
+  // ---------------------------------------------------------------------------
+  const CATCH_UP_LIMIT = 30;
+  // Words from one conversation, so that a busy group cannot push a voice
+  // message out.
+  const CATCH_UP_PER_CHAT = 5;
+  // What a person sends, as opposed to what WhatsApp notes in a chat.
+  const SENT_BY_PEOPLE = new Set([
+    "chat", "ptt", "audio", "image", "video", "ptv", "instant_image", "instant_video", "document", "sticker",
+    "location", "vcard", "multi_vcard", "poll_creation", "event_creation", "product", "order", "list",
+    "list_response", "buttons_response", "template_button_reply", "interactive", "interactive_response", "hsm",
+  ]);
+
+  let resuming = false;
+  let catching = 0;
+  let caughtUp = true;
+
+  /// Once for each time the page comes back.
+  function sayResuming() {
+    if (resuming) return;
+    resuming = true;
+    post({ type: "resuming" });
+  }
+
+  function hasDelivered() {
+    return attempt(function () { return pageModule("WAWebCmd").Cmd.isOfflineDeliveryEnd === true; }, false);
+  }
+
+  function watchDelivery(tries) {
+    const cmd = attempt(function () { return pageModule("WAWebCmd").Cmd; }, null);
+    if (!cmd || typeof cmd.on !== "function") {
+      if (tries > 0) setTimeout(function () { watchDelivery(tries - 1); }, 1000);
+      return;
+    }
+    // The connection dropped and is back, with the page open all along.
+    cmd.on("offline_delivery_state_reset_from_bridge", function () {
+      resuming = false;
+      sayResuming();
+    });
+    // One nobody saw begin.
+    cmd.on("offline_delivery_end_from_bridge", function () {
+      if (!caughtUp) return;
+      resuming = false;
+      sayResuming();
+    });
+  }
+
+  /// Answers nothing: what it finds goes out as messages, and `caughtUp` once
+  /// there is no more. Asked again, it starts over from the new moment.
+  async function catchUp(request) {
+    const since = Number(request && request.since);
+    if (!(since > 0)) return;
+    catching += 1;
+    const mine = catching;
+    caughtUp = false;
+    for (let waited = 0; !hasDelivered(); waited += 1) {
+      if (waited >= 600) {
+        // No network, by the look of it. The end of the delivery will say.
+        caughtUp = true;
+        return;
+      }
+      await sleep(1000);
+      if (mine !== catching) return;
+    }
+    // Twice: the chats are still being put in order just after, and what was
+    // read on the phone meanwhile takes a moment to be known here.
+    for (const pause of [2000, 15000]) {
+      await sleep(pause);
+      if (mine !== catching) return;
+      try {
+        await sweep(since, function () { return mine === catching; });
+      } catch (_) {
+        // The page is not what it was. Left owing, for the next time.
+        caughtUp = true;
+        return;
+      }
+    }
+    if (mine !== catching) return;
+    caughtUp = true;
+    post({ type: "caughtUp" });
+  }
+
+  async function sweep(since, stillWanted) {
+    const found = [];
+    for (const chat of pageModule("WAWebCollections").Chat.getModelsArray()) {
+      const unread = Number(chat.unreadCount);
+      if (!(unread > 0) || Number(chat.t) * 1000 <= since) continue;
+      await loadBack(chat, unread, since);
+      const waiting = received(chat).filter(isSentByPeople).slice(-unread);
+      for (const msg of waiting) {
+        if (sentAt(msg) <= since || told.has(idOf(msg))) continue;
+        const banner = bannerOf(msg);
+        if (await banner.shouldMute(null)) continue;
+        if (typeof banner.shouldShowBanner === "function" && !banner.shouldShowBanner()) continue;
+        const options = banner.getBannerOptions();
+        const voice = attempt(function () { return voiceOf(msg); }, null);
+        found.push({ msg: msg, options: options, voice: voice });
+      }
+    }
+    if (!stillWanted()) return;
+    // Less what was announced live while the rest was being looked at.
+    const fresh = found.filter(function (one) { return !told.has(idOf(one.msg)); });
+    const news = newest(fresh);
+    // Those left out stay out: the second look is for what the first missed,
+    // not for more of the same.
+    fresh.forEach(function (one) { remember(one.msg, null, false); });
+    news.forEach(function (one, index) {
+      const key = newKey();
+      const chat = String(one.options.title || "");
+      keep(key, null);
+      remember(one.msg, key, true);
+      post({
+        type: "message",
+        key: key,
+        chat: chat,
+        body: String(one.options.body || ""),
+        tag: null,
+        ts: sentAt(one.msg),
+        at: sentAt(one.msg),
+        voice: one.voice,
+        // All of them are there; the sound and the island say it once.
+        quiet: index < news.length - 1,
+      });
+      watchChat(chat);
+    });
+  }
+
+  function isSentByPeople(msg) {
+    return SENT_BY_PEOPLE.has(msg.type);
+  }
+
+  /// The page starts with the last message of each chat; the ones before it
+  /// are in its database.
+  async function loadBack(chat, unread, since) {
+    const loader = pageModule("WAWebChatLoadMessages");
+    for (let round = 0; round < 6; round += 1) {
+      const have = received(chat);
+      if (have.filter(isSentByPeople).length >= unread) return;
+      if (have.length > 0 && sentAt(have[0]) <= since) return;
+      const more = await within(10000, loader.loadEarlierMsgs({ chat: chat }))
+        .catch(function () { return null; });
+      if (!more || !more.length) return;
+    }
+  }
+
+  /// Voice messages first, then the latest words, and out in the order they
+  /// were sent.
+  function newest(found) {
+    const latest = found.slice().sort(function (a, b) { return b.msg.t - a.msg.t; });
+    const kept = latest.filter(function (one) { return one.voice; }).slice(0, CATCH_UP_LIMIT);
+    const perChat = new Map();
+    for (const one of latest) {
+      if (kept.length >= CATCH_UP_LIMIT) break;
+      if (one.voice) continue;
+      const count = perChat.get(one.options.title) || 0;
+      if (count >= CATCH_UP_PER_CHAT) continue;
+      perChat.set(one.options.title, count + 1);
+      kept.push(one);
+    }
+    return kept.sort(function (a, b) { return a.msg.t - b.msg.t; });
   }
 
   // ---------------------------------------------------------------------------
@@ -413,6 +784,9 @@
     if (state === lastState) return;
     lastState = state;
     post({ type: "state", state: state });
+    if (state === "connected") sayResuming();
+    // Signed out: the next connection is another one.
+    if (state === "qr") resuming = false;
   }
 
   function scheduleState() {
@@ -432,6 +806,7 @@
       attributes: true, attributeFilter: ["data-ref"],
     });
     scheduleState();
+    watchDelivery(300);
   }
 
   // ---------------------------------------------------------------------------
@@ -786,6 +1161,8 @@
     value: Object.freeze({
       send: send,
       open: open,
+      media: media,
+      catchUp: catchUp,
       setShown: setShown,
       showCode: showCode,
       state: currentState,

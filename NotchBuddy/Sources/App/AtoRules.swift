@@ -206,6 +206,10 @@ struct AtoMessageRow: Decodable {
     let Body: String?
     let AddedOnUtc: String?
     let Attachments: [AtoMessageAttachment]?
+    /// `Customer`, `Agent`, `System` or `Ai`, spelled out as OData does.
+    var SenderType: String? = nil
+    /// `Internal` for a note between colleagues, which answers nobody.
+    var VisibilityType: String? = nil
 }
 
 /// One file on a message. The transcript fields are the console's: it shows
@@ -918,6 +922,189 @@ enum AtoRules {
         updated.transcript = transcript(status: event.transcriptionStatusType, text: event.transcriptText)
         if let seconds = event.durationSeconds, seconds > 0 { updated.duration = seconds }
         return updated
+    }
+
+    // MARK: What came while nobody was listening
+
+    /// The most conversations looked into after a reconnection, the latest
+    /// first. The same as ``readPollLimit``: each one is asked about by id.
+    static let missedConversationLimit = 25
+
+    /// The open conversations of one workspace that have had a message since
+    /// `since`, newest first, with the fields an update on the hub carries.
+    ///
+    /// Without `since` it is the same list whatever its age, for a service
+    /// that will not filter by time: what is old is then left out here.
+    static func missedConversationsQuery(workspaceID: String, since: Date?) -> [URLQueryItem] {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let after = since.map { " and LastMessageOnUtc gt \(formatter.string(from: $0))" } ?? ""
+        return [
+            URLQueryItem(name: "$filter",
+                         value: "WorkspaceId eq \(workspaceID)"
+                             + " and StatusType ne 'Closed' and StatusType ne 'Archived'" + after),
+            URLQueryItem(name: "$orderby", value: "LastMessageOnUtc desc"),
+            URLQueryItem(name: "$select",
+                         value: "ConversationId,Number,ContactId,StatusType,AssignedToAgentId,QueueId,"
+                             + "LastMessageOnUtc,LastMessagePreview,LastMessageSenderType"),
+            URLQueryItem(name: "$top", value: "200"),
+        ]
+    }
+
+    /// A page of conversations as the updates the hub would have sent for
+    /// them, so the same rules decide which are yours. Nil when it is not one.
+    static func missedConversations(inPage data: Data, workspaceID: String) -> [AtoConversationUpdate]? {
+        struct Row: Decodable {
+            let ConversationId: String?
+            let Number: Int?
+            let ContactId: String?
+            let StatusType: AtoName?
+            let AssignedToAgentId: String?
+            let QueueId: String?
+            let LastMessageOnUtc: String?
+            let LastMessagePreview: String?
+            let LastMessageSenderType: AtoName?
+        }
+        struct Page: Decodable { let value: [Row] }
+        guard let page = try? JSONDecoder().decode(Page.self, from: data) else { return nil }
+        return page.value.compactMap { row in
+            guard let id = row.ConversationId, !id.isEmpty else { return nil }
+            return AtoConversationUpdate(
+                conversationId: id, number: row.Number, workspaceId: workspaceID, contactId: row.ContactId,
+                channelType: nil, statusType: row.StatusType?.value(in: statusNames),
+                assignedToAgentId: row.AssignedToAgentId, queueId: row.QueueId,
+                lastMessageOnUtc: row.LastMessageOnUtc, lastMessagePreview: row.LastMessagePreview,
+                lastMessageSenderType: row.LastMessageSenderType?.value(in: senderNames),
+                lastMessageSenderId: nil)
+        }
+    }
+
+    /// An enum as OData spells it out, or as the number the hub uses.
+    private struct AtoName: Decodable {
+        let number: Int?
+        let name: String?
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            number = try? container.decode(Int.self)
+            name = try? container.decode(String.self)
+        }
+
+        func value(in names: [String: Int]) -> Int? { number ?? name.flatMap { names[$0.lowercased()] } }
+    }
+
+    private static let senderNames = [
+        "customer": AtoSenderType.customer.rawValue, "agent": AtoSenderType.agent.rawValue,
+        "system": AtoSenderType.system.rawValue, "ai": AtoSenderType.ai.rawValue,
+    ]
+    private static let statusNames = [
+        "open": AtoStatusType.open.rawValue, "waitingcustomer": AtoStatusType.waitingCustomer.rawValue,
+        "waitingagent": AtoStatusType.waitingAgent.rawValue, "closed": AtoStatusType.closed.rawValue,
+        "archived": AtoStatusType.archived.rawValue,
+    ]
+
+    /// A conversation found after the fact, as the update its customer's
+    /// message made at the time — or nil when nothing in it is waiting.
+    ///
+    /// Live, that update says the customer spoke last. Asked later, the bot's
+    /// out-of-hours reply may have come after them, and the customer is still
+    /// waiting exactly as before. An agent having spoken last settles it.
+    static func asItArrived(_ conversation: AtoConversationUpdate, since: Date) -> AtoConversationUpdate? {
+        guard !settles(conversation),
+              let last = date(conversation.lastMessageOnUtc), last > since
+        else { return nil }
+        return update(conversation, on: conversation.lastMessageOnUtc, preview: conversation.lastMessagePreview)
+    }
+
+    /// The last things anybody said in a conversation, with their files:
+    /// enough to find what the customer said since somebody last answered.
+    static func missedMessagesQuery(conversationID: String) -> [URLQueryItem] {
+        [
+            URLQueryItem(name: "$filter", value: "ConversationId eq \(conversationID)"),
+            URLQueryItem(name: "$orderby", value: "AddedOnUtc desc"),
+            URLQueryItem(name: "$top", value: "30"),
+            URLQueryItem(name: "$expand", value: "Attachments"),
+        ]
+    }
+
+    /// The customer's messages nobody has answered or read, oldest first, each
+    /// with the update it would have made: after `since`, after the last thing
+    /// an agent told them, and after the conversation was last opened in the
+    /// console.
+    ///
+    /// The newest one, when it is the conversation's last message, keeps the
+    /// conversation's own stamp and preview. That is what the hub repeats on
+    /// every later change, so a repeat is known for one.
+    static func missedMessages(in conversation: AtoConversationUpdate, rows: [AtoMessageRow],
+                               since: Date, readAt: Date?) -> [(row: AtoMessageRow, update: AtoConversationUpdate)] {
+        let answered = rows.compactMap { row -> Date? in
+            guard row.SenderType?.lowercased() == "agent", row.VisibilityType?.lowercased() != "internal"
+            else { return nil }
+            return date(row.AddedOnUtc)
+        }.max()
+        let after = max(since, max(readAt ?? .distantPast, answered ?? .distantPast))
+        let waiting = rows
+            .compactMap { row -> (row: AtoMessageRow, added: Date)? in
+                guard row.SenderType?.lowercased() == "customer", let added = date(row.AddedOnUtc), added > after
+                else { return nil }
+                return (row, added)
+            }
+            .sorted { $0.added < $1.added }
+        return waiting.enumerated().map { index, item in
+            let isLast = index == waiting.count - 1
+                && conversation.lastMessageSenderType == AtoSenderType.customer.rawValue
+                && sameStamp(item.row.AddedOnUtc, conversation.lastMessageOnUtc, within: 5)
+            let words = (item.row.Body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return (item.row, update(
+                conversation,
+                on: isLast ? conversation.lastMessageOnUtc : item.row.AddedOnUtc,
+                preview: words.isEmpty ? (isLast ? conversation.lastMessagePreview : nil) : words))
+        }
+    }
+
+    private static func update(_ conversation: AtoConversationUpdate, on stamp: String?,
+                               preview: String?) -> AtoConversationUpdate {
+        AtoConversationUpdate(
+            conversationId: conversation.conversationId, number: conversation.number,
+            workspaceId: conversation.workspaceId, contactId: conversation.contactId,
+            channelType: conversation.channelType, statusType: conversation.statusType,
+            assignedToAgentId: conversation.assignedToAgentId, queueId: conversation.queueId,
+            lastMessageOnUtc: stamp, lastMessagePreview: preview,
+            lastMessageSenderType: AtoSenderType.customer.rawValue, lastMessageSenderId: nil)
+    }
+
+    /// A message the island already holds, as far as knowing it again needs.
+    struct Told: Equatable {
+        let conversationID: String?
+        let at: Date
+        let text: String?
+        let files: [InboxFile]
+    }
+
+    /// Whether a missed message is one the island was told about after all:
+    /// the hub came back while the question was out. The same file is the same
+    /// message; without files, the same words at the same time.
+    static func isTold(_ held: Told, _ update: AtoConversationUpdate, files: [InboxFile]) -> Bool {
+        guard held.conversationID?.lowercased() == update.conversationId.lowercased() else { return false }
+        if !held.files.isEmpty, !files.isEmpty {
+            return !Set(held.files.map(\.fileID)).isDisjoint(with: files.map(\.fileID))
+        }
+        guard let at = date(update.lastMessageOnUtc), abs(at.timeIntervalSince(held.at)) <= 5 else { return false }
+        let text = isAttachmentPreview(update.lastMessagePreview) ? nil : body(update)
+        guard let mine = text, let theirs = held.text else { return text == held.text }
+        // A preview may stop short of the whole message.
+        func start(_ words: String) -> String {
+            String(words.trimmingCharacters(in: CharacterSet(charactersIn: "….").union(.whitespacesAndNewlines)).prefix(60))
+        }
+        return start(mine).hasPrefix(start(theirs)) || start(theirs).hasPrefix(start(mine))
+    }
+
+    /// Whether two stamps are the same moment, however many digits each was
+    /// written with.
+    static func sameStamp(_ a: String?, _ b: String?, within seconds: TimeInterval = 0.002) -> Bool {
+        if a == b { return true }
+        guard let a = date(a), let b = date(b) else { return false }
+        return abs(a.timeIntervalSince(b)) <= seconds
     }
 
     /// Where `StorageObject/GetObject` says the file can be downloaded from.

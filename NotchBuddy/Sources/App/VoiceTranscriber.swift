@@ -330,7 +330,7 @@ final class VoiceTranscripts {
             switch job.source {
             case .ato: data = try await AtoClient.shared.voiceNoteData(audio)
             case .mattermost: data = try await MattermostClient.shared.voiceNoteData(audio)
-            case .whatsapp: throw CocoaError(.fileReadUnsupportedScheme)
+            case .whatsapp: data = try await WhatsAppWebController.shared.voiceNoteData(audio)
             }
             outcome = await VoiceTranscriber.transcribe(data, fileName: audio.fileName)
         } catch {

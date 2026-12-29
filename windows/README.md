@@ -161,14 +161,14 @@ below.
 
 ## Voice messages
 
-A voice message from Ato or Mattermost shows a player and, under it, what was
-said. When the service has no transcript, this machine writes one: the page
+A voice message from Ato, Mattermost or WhatsApp shows a player and, under it,
+what was said. When the service has no transcript, this machine writes one: the page
 decodes the audio, and `coucou-voice.exe`, a program of its own beside the app,
 listens to it (whisper.cpp, on the processor). **The audio never leaves the
 computer.**
 
 The model it reads is 190 MB, so it does not travel in the installer. It is
-downloaded once from Hugging Face, a minute after Ato or Mattermost connects,
+downloaded once from Hugging Face, a minute after one of them connects,
 checked against the hash in `voice/models.json`, and kept in
 `%LOCALAPPDATA%\Coucou\voice\` (`~/.local/share/coucou/voice/` on Linux). On a
 network that blocks huggingface.co, put the two files listed there in that folder

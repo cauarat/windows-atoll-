@@ -84,11 +84,12 @@ function setRate(element: HTMLAudioElement): void {
 }
 
 /**
- * The clip's bytes, from the service it came from: Ato's storage, or the file
- * on a Mattermost post — `VoiceNoteRow.data(for:)` on the Mac.
+ * The clip's bytes, from the service it came from: Ato's storage, the file on
+ * a Mattermost post, or WhatsApp's page — `VoiceNoteRow.load()` on the Mac.
  */
 export function fetchClip(id: string, source: MessageSource): Promise<ArrayBuffer> {
   if (source === "mattermost") return Bridge.mattermostVoiceNote(id);
+  if (source === "whatsapp") return Bridge.whatsappVoiceNote(id);
   return Bridge.atoVoiceNote(id);
 }
 

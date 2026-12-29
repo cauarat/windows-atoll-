@@ -43,8 +43,8 @@ const DEFAULT_PILL_NAME: Record<string, string> = Object.fromEntries(
 const clearTimers = new Map<string, number>();
 
 export function registerMessageHandlers(island: Island) {
-  void onEvent<MessageEvent>("message", (event) => handle(island, event));
-  void onEvent<MessageUpdate>("message-updated", (update) => {
+  const message = onEvent<MessageEvent>("message", (event) => handle(island, event));
+  const updated = onEvent<MessageUpdate>("message-updated", (update) => {
     const before = State.messages.find((m) => m.id === update.id)?.body;
     const message = State.updateMessage(update, VoiceText.untold());
     if (!message) return;
@@ -66,9 +66,12 @@ export function registerMessageHandlers(island: Island) {
   });
   // Answered from the console or the app, or read there: done with here too,
   // the way the badge goes everywhere else.
-  void onEvent<MessageSettled>("message-settled", (settled) => {
-    State.markConversationRead(settled.source, settled.conversationId);
+  const settled = onEvent<MessageSettled>("message-settled", (done) => {
+    State.markConversationRead(done.source, done.conversationId);
   });
+  // Only now can anything be told here: what came while the window was still
+  // loading has been kept for this moment.
+  void Promise.all([message, updated, settled]).then(() => Bridge.messagesHeard());
   window.setInterval(() => void clearWhatWasRead(), READ_POLL_MS);
 }
 
@@ -148,7 +151,9 @@ function handle(island: Island, event: MessageEvent) {
 
   const pillId = PILL_FOR_SOURCE[event.source];
   const task = State.tasks.find((t) => t.id === pillId);
-  if (task) {
+  // One that came while nobody was listening is told late: older than what is
+  // here already, it is not what the pill says.
+  if (task && State.lastBySource[event.source]?.id === event.id) {
     // The pill shows who is waiting, the way the music pill shows the track.
     task.state = "question";
     task.name = event.sender || SOURCE_LABEL[event.source];

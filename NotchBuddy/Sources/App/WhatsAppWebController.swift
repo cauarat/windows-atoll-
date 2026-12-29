@@ -93,6 +93,9 @@ final class WhatsAppWebController: NSObject, ObservableObject {
     private var loadDeadline: DispatchWorkItem?
     private var retry: DispatchWorkItem?
     private var retryDelay: TimeInterval = 5
+    /// Up to where the page has told us, so that what came while it was not
+    /// running can be asked for.
+    private let missed = MissedMessagesLedger(service: "whatsapp")
 
     private static let storeIDKey = "whatsAppStoreID"
     private static let handlerName = "notchy"
@@ -260,6 +263,8 @@ final class WhatsAppWebController: NSObject, ObservableObject {
         }
         UserDefaults.standard.removeObject(forKey: Self.storeIDKey)
         storeID = nil
+        missed.forget()
+        voiceNoteCache.removeAll()
         log("signed out")
     }
 
@@ -323,6 +328,50 @@ final class WhatsAppWebController: NSObject, ObservableObject {
         let reason = answer?["reason"] as? String ?? "unknown"
         log("send failed: \(reason)")
         throw SendError(text: L("WhatsApp did not take the reply"))
+    }
+
+    // MARK: - Voice messages
+
+    /// The audio itself, for the card's player and for writing it down. The
+    /// page fetches it, because the key to it is the page's; WhatsApp is not
+    /// told that anybody listened. Kept for the few most recent, so a second
+    /// press does not fetch it again.
+    func voiceNoteData(_ audio: InboxAudio) async throws -> Data {
+        if let cached = voiceNoteCache.first(where: { $0.id == audio.storageFileID }) {
+            return cached.data
+        }
+        guard let webView, state == .connected else {
+            throw SendError(text: L("WhatsApp is not connected"))
+        }
+        let answer = try await webView.callAsyncJavaScript(
+            "return await window.__notchy.media(request);",
+            arguments: ["request": ["id": audio.storageFileID]],
+            in: nil,
+            contentWorld: .page
+        ) as? [String: Any]
+        guard (answer?["ok"] as? Bool) == true,
+              let data = (answer?["base64"] as? String).flatMap({ Data(base64Encoded: $0) }), !data.isEmpty
+        else {
+            log("audio failed: \(answer?["reason"] as? String ?? "unknown")")
+            throw SendError(text: L("Couldn't load the audio"))
+        }
+        voiceNoteCache.insert((audio.storageFileID, data), at: 0)
+        if voiceNoteCache.count > 6 { voiceNoteCache.removeLast() }
+        return data
+    }
+
+    private var voiceNoteCache: [(id: String, data: Data)] = []
+
+    // MARK: - What came while the page was not there
+
+    /// The page is back. The ledger is asked now, before the live messages
+    /// move it on; the page waits for WhatsApp to finish delivering by itself.
+    private func catchUp() {
+        _ = dataStore()
+        guard let storeID, let since = missed.connected(account: storeID.uuidString) else { return }
+        let millis = Int64(since.timeIntervalSince1970 * 1000)
+        webView?.evaluateJavaScript("window.__notchy && void window.__notchy.catchUp({ since: \(millis) })",
+                                    in: nil, in: .page, completionHandler: nil)
     }
 
     // MARK: - Internals
@@ -531,25 +580,41 @@ final class WhatsAppWebController: NSObject, ObservableObject {
             // Ato console and the Mattermost app clear their cards.
             let cleared = MessageInbox.shared.markRead(conversation: chat, from: .whatsapp)
             if cleared > 0 { log("\(chat): read elsewhere, \(cleared) cleared") }
+        case .resuming:
+            catchUp()
+        case .caughtUp:
+            missed.settled()
+            log("caught up")
         }
     }
 
     private func ingest(_ incoming: WhatsAppRules.Incoming) {
         let sender = WhatsAppRules.displayName(incoming.chat) ?? "WhatsApp"
         let summary = WhatsAppRules.isSummary(chat: incoming.chat)
+        let audio = incoming.voice.map { voice in
+            InboxAudio(attachmentID: voice.id, storageFileID: voice.id,
+                       fileName: L("Voice message") + ".ogg", contentType: voice.mime,
+                       duration: voice.seconds, transcript: .none)
+        }
+        let words = WhatsAppRules.body(incoming.body)
+        // Words say who wrote them, in a group. A voice message is its sound,
+        // so the card says who is speaking and where, as Mattermost's does.
+        let speaker = incoming.voice?.from
         let message = InboxMessage(
             id: WhatsAppRules.messageID(key: incoming.key),
             source: .whatsapp,
             kind: .directMessage,
-            sender: sender,
-            channel: nil,
+            sender: speaker ?? sender,
+            channel: speaker == nil ? nil : sender,
             conversationID: summary ? nil : incoming.chat,
-            body: WhatsAppRules.body(incoming.body) ?? L("📎 Sent a file"),
+            body: audio.map(VoiceTranscripts.cardBody(for:)) ?? words ?? L("📎 Sent a file"),
             timestamp: incoming.timestamp,
             link: WhatsAppRules.webURL,
-            text: WhatsAppRules.body(incoming.body)
+            audio: audio,
+            text: audio == nil ? words : nil
         )
-        MessageInbox.shared.ingest(message)
+        missed.saw(incoming.sentAt)
+        MessageInbox.shared.ingest(message, announcing: !incoming.quiet)
     }
 
     private func log(_ line: String) {

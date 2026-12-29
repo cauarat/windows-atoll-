@@ -2,10 +2,11 @@
 //
 // WhatsApp has no API for a personal account, so this is WhatsApp Web itself,
 // in a window of its own that stays hidden except while the QR code is being
-// scanned, or somebody has asked to see a conversation. `shared/whatsapp-bridge.js`, the same file the Mac injects, is what
-// turns the page into a message source: it takes the notifications the page
-// would draw, tells the page it is in a background tab so nothing is marked
-// read, and types replies in.
+// scanned, or somebody has asked to see a conversation.
+// `shared/whatsapp-bridge.js`, the same file the Mac injects, is what turns the
+// page into a message source: it takes the notifications the page would draw,
+// tells the page it is in a background tab so nothing is marked read, fetches
+// the sound of a voice message, and types replies in.
 //
 // The page gets no IPC at all, on purpose. A capability for web.whatsapp.com
 // would make it a remote origin that can reach the app's commands. Instead the
@@ -35,10 +36,11 @@ use tokio::sync::oneshot;
 
 use crate::log;
 use crate::message_proto::{
-    base64_encode, mime_for, whatsapp_display_name, whatsapp_events, whatsapp_is_summary,
-    whatsapp_keeps_in_webview, whatsapp_message_id, WhatsAppEvent, KIND_DIRECT, WHATSAPP_URL,
+    base64_decode, base64_encode, mime_for, whatsapp_display_name, whatsapp_events, whatsapp_is_summary,
+    whatsapp_keeps_in_webview, whatsapp_message_id, AtoAudio, WhatsAppEvent, KIND_DIRECT, WHATSAPP_URL,
 };
 use crate::messages;
+use crate::missed;
 use crate::secrets;
 
 pub const LABEL: &str = "whatsapp";
@@ -60,6 +62,8 @@ const CODE_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long a page that may have been scanned is given to show its chats after
 /// the screen with the code has gone — the Mac's `lingerTimeout`.
 const LINGER_TIMEOUT: Duration = Duration::from_secs(180);
+/// A little over what the bridge gives WhatsApp's servers.
+const MEDIA_TIMEOUT: Duration = Duration::from_secs(70);
 
 /// Whether the page is meant to be running, as last applied.
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -68,6 +72,11 @@ static PAGE_STATE: Mutex<&'static str> = Mutex::new("disconnected");
 /// Replies waiting for the bridge to say how they went, by request id.
 static PENDING: LazyLock<Mutex<HashMap<String, oneshot::Sender<Result<(), String>>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+/// Voice messages waiting for their sound, by request id.
+static MEDIA: LazyLock<Mutex<HashMap<String, oneshot::Sender<Result<Vec<u8>, String>>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+/// The few played most recently, so a second press does not fetch one again.
+static CLIPS: LazyLock<Mutex<Vec<(String, Vec<u8>)>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 /// The newest notification per conversation: its key is what opens that exact
 /// chat when a reply goes out.
 static LAST_KEY: LazyLock<Mutex<HashMap<String, String>>> =
@@ -459,6 +468,8 @@ fn on_a_thread(name: &str, app: &AppHandle, work: impl FnOnce(&AppHandle) + Send
 /// is built for that if it is not up.
 pub fn sign_out(app: &AppHandle) {
     let _ = secrets::set(messages::WHATSAPP_LINKED_KEY, "");
+    missed::forgot_secret(messages::WHATSAPP_LINKED_KEY);
+    CLIPS.lock().unwrap().clear();
     RUNNING.store(false, Ordering::SeqCst);
     SIGNING_IN.store(false, Ordering::SeqCst);
     LAST_KEY.lock().unwrap().clear();
@@ -577,30 +588,70 @@ fn handle(app: &AppHandle, event: WhatsAppEvent) {
             }
             messages::emit_whatsapp_code(app, Some(image));
         }
-        WhatsAppEvent::Message { key, chat, body, timestamp_ms } => {
+        WhatsAppEvent::Message { key, chat, body, timestamp_ms, voice, sent_at_ms, quiet } => {
             let summary = whatsapp_is_summary(&chat);
             if !summary {
                 LAST_KEY.lock().unwrap().insert(chat.clone(), key.clone());
             }
+            missed::saw(messages::WHATSAPP, sent_at_ms);
             let body = body.trim().to_string();
-            messages::emit_message(
-                app,
-                messages::MessageEvent {
-                    id: whatsapp_message_id(&key),
-                    source: messages::WHATSAPP,
-                    kind: KIND_DIRECT,
-                    sender: whatsapp_display_name(&chat).unwrap_or_else(|| "WhatsApp".to_string()),
-                    channel: None,
-                    conversation_id: if summary { None } else { Some(chat) },
-                    text: Some(body.clone()).filter(|text| !text.is_empty()),
-                    body: if body.is_empty() { "📎 Sent a file".to_string() } else { body },
-                    timestamp_ms,
-                    link: Some(WHATSAPP_URL.to_string()),
-                    audio: None,
-                    photo: None,
-                    files: Vec::new(),
+            let name = whatsapp_display_name(&chat).unwrap_or_else(|| "WhatsApp".to_string());
+            // Words say who wrote them, in a group. A voice message is its
+            // sound, so the card says who is speaking and where, as
+            // Mattermost's does.
+            let speaker = voice.as_ref().and_then(|voice| voice.from.clone());
+            let untold = voice.is_some().then(|| crate::i18n::t(&crate::i18n::current(), "Voice message"));
+            let message = messages::MessageEvent {
+                id: whatsapp_message_id(&key),
+                source: messages::WHATSAPP,
+                kind: KIND_DIRECT,
+                channel: speaker.is_some().then(|| name.clone()),
+                sender: speaker.unwrap_or(name),
+                conversation_id: if summary { None } else { Some(chat) },
+                text: Some(body.clone()).filter(|text| untold.is_none() && !text.is_empty()),
+                body: match &untold {
+                    Some(says) => format!("\u{1F3A4} {says}"),
+                    None if body.is_empty() => "📎 Sent a file".to_string(),
+                    None => body,
                 },
-            );
+                timestamp_ms,
+                link: Some(WHATSAPP_URL.to_string()),
+                audio: voice.map(|voice| AtoAudio {
+                    attachment_id: voice.id.clone(),
+                    storage_file_id: voice.id,
+                    file_name: format!("{}.ogg", untold.unwrap_or_default()),
+                    content_type: voice.mime,
+                    duration_seconds: voice.seconds,
+                    transcript_status: "none",
+                    transcript: None,
+                }),
+                photo: None,
+                files: Vec::new(),
+            };
+            if quiet {
+                messages::emit_quiet_message(app, message);
+            } else {
+                messages::emit_message(app, message);
+            }
+        }
+        WhatsAppEvent::Media { request_id, base64 } => {
+            let sound = base64_decode(&base64).filter(|bytes| !bytes.is_empty());
+            heard(&request_id, sound.ok_or_else(|| "it came empty".to_string()));
+        }
+        WhatsAppEvent::MediaFailed { request_id, reason } => heard(&request_id, Err(reason)),
+        // The page is back. The ledger is asked now, before the live messages
+        // move it on; the page waits for WhatsApp to finish delivering by
+        // itself.
+        WhatsAppEvent::Resuming => {
+            if let (Some(since), Some(win)) = (missed::connected(messages::WHATSAPP, "linked"), window(app)) {
+                let _ = win.eval(format!(
+                    "window.__notchy && void window.__notchy.catchUp({{ since: {since} }})"
+                ));
+            }
+        }
+        WhatsAppEvent::CaughtUp => {
+            missed::settled(messages::WHATSAPP);
+            log::line("whatsapp: caught up");
         }
         WhatsAppEvent::Sent { request_id } => finish(request_id, Ok(())),
         WhatsAppEvent::SendFailed { request_id, reason } => {
@@ -618,6 +669,60 @@ fn finish(request_id: Option<String>, result: Result<(), String>) {
     if let Some(waiting) = PENDING.lock().unwrap().remove(&id) {
         let _ = waiting.send(result);
     }
+}
+
+// ── Voice messages ───────────────────────────────────────────────────────────
+
+fn heard(request_id: &str, sound: Result<Vec<u8>, String>) {
+    if let Some(waiting) = MEDIA.lock().unwrap().remove(request_id) {
+        let _ = waiting.send(sound);
+    }
+}
+
+/// A voice message's audio, whole, for the card's player and for writing it
+/// down. The page fetches it, because the key to it is the page's; WhatsApp is
+/// not told that anybody listened. Kept for the six most recent.
+/// `WhatsAppWebController.voiceNoteData` on the Mac.
+pub async fn voice_note_bytes(app: &AppHandle, id: String) -> Result<Vec<u8>, String> {
+    if let Some((_, clip)) = CLIPS.lock().unwrap().iter().find(|(known, _)| *known == id) {
+        return Ok(clip.clone());
+    }
+    let say = |english: &str| crate::i18n::t(&crate::i18n::current(), english);
+    if *PAGE_STATE.lock().unwrap() != "connected" {
+        return Err(say("WhatsApp is not connected"));
+    }
+    let win = window(app).ok_or_else(|| say("WhatsApp is not connected"))?;
+
+    let request_id = new_request_id();
+    let request = json!({ "requestId": request_id, "id": id });
+    let (tx, rx) = oneshot::channel();
+    MEDIA.lock().unwrap().insert(request_id.clone(), tx);
+    let asked = win.eval(format!("window.__notchy && void window.__notchy.media({request})"));
+    let sound = match asked {
+        Err(err) => Err(err.to_string()),
+        Ok(()) => match tokio::time::timeout(MEDIA_TIMEOUT, rx).await {
+            Ok(Ok(sound)) => sound,
+            _ => Err("no answer from the page".to_string()),
+        },
+    };
+    MEDIA.lock().unwrap().remove(&request_id);
+    let sound = sound.map_err(|reason| {
+        log::line(format!("whatsapp: audio failed: {reason}"));
+        say("Couldn't load the audio")
+    })?;
+    let mut clips = CLIPS.lock().unwrap();
+    clips.insert(0, (id, sound.clone()));
+    clips.truncate(6);
+    Ok(sound)
+}
+
+/// Unlike any other this run.
+fn new_request_id() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("w{nanos}")
 }
 
 // ── Replies ──────────────────────────────────────────────────────────────────
@@ -651,13 +756,7 @@ pub async fn send_reply(
         files.push(json!({ "name": name, "mime": mime_for(&name), "base64": base64_encode(&bytes) }));
     }
 
-    let request_id = format!(
-        "w{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    );
+    let request_id = new_request_id();
     let key = LAST_KEY.lock().unwrap().get(&chat).cloned().unwrap_or_default();
     let request = json!({
         "requestId": request_id,

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+What arrived while you were away is there when you come back, and WhatsApp's audios play in Notchy.
+
+- **Nothing missed while you were away.** An audio or a message that arrives with Notchy closed, the computer asleep or the network down is there when it comes back, from Ato, Mattermost and WhatsApp. It used to never show.
+- **WhatsApp audios have a player too.** With WhatsApp linked straight to Notchy, a voice message now opens with play, the speeds and what was said written under it, instead of a line of text.
+
+**In more detail**
+
+- **What comes back** is what still waits for you: up to three days old, the newest 30, and nothing you already read or answered somewhere else. All of it goes on the list, with a single sound.
+- **Listening to a WhatsApp audio in Notchy** does not mark it as read or played. View-once audios stay in WhatsApp.
+- **On the Mac, Windows and Linux.**
+
 ## 0.1.45 — December 29, 2026
 
 The timer, all over again: wheels to set it, a light around the island that shows how much time is left, and an alarm you will want to hear. On the Mac and Linux it also brings everything in 0.1.44, below.

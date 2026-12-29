@@ -23,6 +23,8 @@ mod media_app;
 mod message_proto;
 mod message_copy;
 mod messages;
+mod missed;
+mod missed_proto;
 mod island;
 mod monitors;
 mod log;
@@ -1205,6 +1207,13 @@ async fn mattermost_voice_note(file_id: String) -> Result<tauri::ipc::Response, 
     mattermost::voice_note_bytes(file_id).await.map(tauri::ipc::Response::new)
 }
 
+/// A received WhatsApp voice message's audio, which the hidden page fetches
+/// and opens — the twin of `ato_voice_note`.
+#[tauri::command]
+async fn whatsapp_voice_note(app: AppHandle, message_id: String) -> Result<tauri::ipc::Response, String> {
+    whatsapp::voice_note_bytes(&app, message_id).await.map(tauri::ipc::Response::new)
+}
+
 /// What a voice message says, written down on this machine: the audio comes in
 /// as raw PCM (voice_text.rs) and never goes anywhere else.
 #[tauri::command]
@@ -1278,11 +1287,12 @@ async fn copy_message_photo(
 }
 
 /// Copy on a message card, for a voice message: the audio, as a file.
-/// `source` is "ato" or "mattermost"; absent means Ato, as it always did.
+/// `source` is "ato", "mattermost" or "whatsapp"; absent means Ato, as it
+/// always did.
 #[tauri::command]
-async fn copy_message_voice(storage_file_id: String, file_name: String, source: Option<String>)
+async fn copy_message_voice(app: AppHandle, storage_file_id: String, file_name: String, source: Option<String>)
     -> Result<(), String> {
-    message_copy::copy_voice(source.unwrap_or_else(|| "ato".to_string()), storage_file_id, file_name).await
+    message_copy::copy_voice(app, source.unwrap_or_else(|| "ato".to_string()), storage_file_id, file_name).await
 }
 
 /// Copy on a message card, for files the card does not draw — or a post's
@@ -1471,7 +1481,17 @@ fn secret_set(key: String, value: String) -> Result<(), String> {
 
 #[tauri::command]
 fn secret_clear(key: String) -> Result<(), String> {
+    missed::forgot_secret(&key);
     secrets::clear(&key)
+}
+
+/// The island's window is ready for messages: it is told the ones that came
+/// before it was.
+#[tauri::command]
+fn messages_heard(app: AppHandle, webview: tauri::WebviewWindow) {
+    if webview.label() == island::WINDOW_LABEL {
+        messages::island_listens(&app);
+    }
 }
 
 /// Lets the island write to the same log as the Rust side.
@@ -2012,6 +2032,7 @@ pub fn run() {
             secret_present,
             secret_set,
             secret_clear,
+            messages_heard,
             open_settings_window,
             finish_onboarding,
             show_onboarding,
@@ -2026,6 +2047,7 @@ pub fn run() {
             compose_avatar,
             ato_voice_note,
             mattermost_voice_note,
+            whatsapp_voice_note,
             write_down_voice,
             ato_read_states,
             mattermost_photo,

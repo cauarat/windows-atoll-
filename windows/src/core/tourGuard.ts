@@ -10,11 +10,11 @@
 /** What answers a command while the guard is up. Undefined counts as null. */
 export type MadeUp = (cmd: string, args: Record<string, unknown>) => unknown;
 
-/** The island's own window, its caption, the log: nothing of anybody's. */
+/** The island's own window, its caption, the log, that it is listening: nothing of anybody's. */
 const PASSES: ReadonlySet<string> = new Set([
   "abandon_island_drag", "aside_boot", "aside_drawn", "aside_hide", "aside_press", "aside_show",
-  "cancel_island_drag", "claim_display", "displays", "end_island_drag", "log_line", "move_island_to",
-  "reposition", "resting_state", "set_collapsed", "set_island_rect", "settle_island_drag",
+  "cancel_island_drag", "claim_display", "displays", "end_island_drag", "log_line", "messages_heard",
+  "move_island_to", "reposition", "resting_state", "set_collapsed", "set_island_rect", "settle_island_drag",
   "stage_island", "stage_island_on",
 ]);
 

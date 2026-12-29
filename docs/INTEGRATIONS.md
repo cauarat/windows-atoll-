@@ -262,22 +262,34 @@ WhatsApp n'a pas d'API pour un compte personnel. L'intégration est donc WhatsAp
   - signale `qr` / `connected` / `loading` par un `MutationObserver`, sans polling ;
   - répond : ouvre la conversation (via le `onclick` de la notification, sinon par la recherche), tape le texte et l'envoie, puis colle une image ou dépose tout autre fichier sur la conversation et l'envoie. Un message vocal part comme fichier audio (`.m4a` sur le Mac, `.wav` sous Windows), pas comme note vocale enregistrée dans WhatsApp, qui demanderait de l'Ogg/Opus et l'API interne.
   - remarque qu'une conversation a été lue ou répondue ailleurs — sur le téléphone, dans l'app WhatsApp — en regardant sa ligne dans la liste des conversations, et envoie `settled` avec le nom de la conversation tel que la notification l'avait donné (voir « Une notification se range d'elle-même »). Il regarde seulement : aucune ligne n'est cliquée, rien n'est focalisé, et ce que WhatsApp croit lu ne change pas.
+  - donne le son d'un message vocal (`media`) et retrouve les messages arrivés pendant que la page n'était pas là (`catchUp`). Les deux passent par les modules de la page elle-même (`window.require`), en lecture seule : aucune notification ne porte ces choses. Chaque module est demandé au moment de s'en servir ; s'il a changé, le vocal redevient une ligne de texte et le reste continue.
   - Tous les sélecteurs sont dans la table `SELECTORS` en tête du fichier : WhatsApp change son HTML sans prévenir, c'est là qu'on répare.
 - **Canal vers l'app.** Mac : `WKScriptMessageHandler` « notchy », et `callAsyncJavaScript` pour répondre. Windows : **aucune IPC** donnée à la page — une capability Tauri pour web.whatsapp.com en ferait une origine distante avec accès aux commandes. Le pont garde ses événements dans une boîte d'envoi et « sonne » en basculant un caractère invisible à la fin du titre ; Rust entend `on_document_title_changed` et vide la boîte avec `eval_with_callback`.
 - **Navigation.** Seuls `web.whatsapp.com`, `whatsapp.com`, `whatsapp.net` (et `about:`, `blob:`, `data:`) restent dans la page ; un lien d'un message s'ouvre dans le navigateur. Micro et caméra refusés à la page.
 - **Ce n'est pas un client officiel.** C'est de l'automatisation de WhatsApp Web ; Réglages le dit.
-- Code : `WhatsAppWebController.swift`, `WhatsAppRules.swift` (pur, testé par `scripts/test-whatsapp-rules.sh`), `windows/src-tauri/src/whatsapp.rs`, et le jumeau Rust dans `message_proto.rs`.
+- Code : `WhatsAppWebController.swift`, `WhatsAppRules.swift` (pur, testé par `scripts/test-whatsapp-rules.sh`), `windows/src-tauri/src/whatsapp.rs`, et le jumeau Rust dans `message_proto.rs`. Le pont a ses propres tests, contre une fausse page : `scripts/test-whatsapp-bridge.sh`.
 
 ### Pièces jointes vers Ato
 
 Comme dans la console d'agent : chaque fichier part d'abord vers `storageservice-api…/FileUpload/Upload?folder=19` (le dossier `Chat`), champs `file` et `contentType`, qui répond un `StorageObjectId` ; le message porte ensuite le texte et les fichiers dans `Attachments` (`StorageFileId`, `FileName`, `ContentType`, `SizeBytes`). 25 Mo au plus par fichier, comme la console. Un message vocal est un fichier audio parmi les autres.
 
-### Messages vocaux reçus (Ato, Mattermost)
+### Messages vocaux reçus (Ato, Mattermost, WhatsApp)
 
 Une carte de message vocal montre toujours le lecteur et, dessous, quelque chose à lire : le texte, qu'il s'écrit, que personne ne parle, ou un bouton pour réessayer. Rien d'autre n'est possible : la liste est fermée (`InboxAudio.Line` sur le Mac, `TranscriptLine` dans `core/voiceTranscript.ts`), et `scripts/test-voice-transcript.sh` tient les deux aux mêmes réponses.
 
 - **Trouver l'audio.** Ce qu'annonce Ato ne suffit pas : l'aperçu d'un fichier est un texte (`[anexo] …`) dont la forme change. Notchy demande donc le message lui-même et prend son fichier audio s'il lui appartient bien.
+- **WhatsApp.** La notification dit seulement qu'il y a un vocal. Le pont retrouve le message dans la page, dit sa durée et, dans un groupe, qui parle ; le son est demandé à la page au moment de l'écouter ou de l'écrire, parce que la clé qui le déchiffre est la sienne. WhatsApp n'est pas prévenu de l'écoute : ni « lu », ni micro bleu. Un vocal « à écouter une fois » ou une conversation verrouillée reste une ligne de texte. 32 Mo au plus.
 - **Écrire le texte.** Celui du service d'abord, quand il en a un. Sinon il est écrit **sur l'ordinateur** : par le système sur le Mac, par le moteur livré avec l'app sous Windows et Linux (`windows/voice`, un modèle de 190 Mo téléchargé une fois). L'audio n'est envoyé nulle part.
+
+### Les messages arrivés pendant que Notchy n'écoutait pas
+
+Une socket ne dit que ce qui se passe pendant qu'elle est ouverte : app fermée, ordinateur en veille ou réseau coupé, un message n'apparaissait jamais. Chaque service garde donc la date du dernier message dont il a parlé, et à chaque connexion Notchy demande ce qui est venu après.
+
+- **Ce qui revient.** Au plus trois jours en arrière et les 30 plus récents, avec les mêmes règles que le direct (listes d'Ato cochées, canaux suivis, mentions). Seulement ce qui attend encore : ni lu, ni répondu ailleurs. Toutes les cartes entrent dans la liste, une seule s'annonce.
+- **Ato.** Les conversations de vos listes où un client a écrit depuis, puis leurs messages. Les mentions internes et les alertes Reclame AQUI ne reviennent pas : la cloche de la console les garde. **Mattermost.** Les canaux où il s'est écrit quelque chose depuis, puis leurs messages. **WhatsApp.** Le pont attend que WhatsApp ait fini de livrer son retard, puis lit les conversations non lues ; les conversations en sourdine le restent.
+- **Si la recherche échoue** (Ato, Mattermost), elle est refaite après 10 s, 1 min et 5 min. Tant qu'elle n'a pas abouti, elle reste due à la prochaine connexion, pour les trois services.
+- **La première connexion d'un compte ne ramène rien** : l'historique n'est pas une nouvelle. Se déconnecter efface la date.
+- **Sur le disque :** un identifiant de compte et deux dates par service, rien de ce qui a été dit. Mac : `MissedMessages.swift` ; Windows et Linux : `missed_proto.rs`, `missed.rs`. Les deux répondent aux mêmes cas, `tests/fixtures/missed-messages.json` (`scripts/test-missed-messages.sh` et `cargo test`).
 
 ### Les listes d'Ato qui sonnent
 

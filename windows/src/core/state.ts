@@ -926,13 +926,17 @@ class AppState {
     const stored: InboxMessage = { ...event, read: false };
     this.messages.unshift(stored);
     if (this.messages.length > MAX_MESSAGES) this.messages.length = MAX_MESSAGES;
-    this.activeMessageId = event.id;
-    // Set before the cap trims anything: these two outlive the history.
-    this.lastBySource[event.source] = stored;
-    this.lastSource = event.source;
-    // What arrives takes the card — but not out from under someone reading one
-    // they picked out of a list themselves.
-    if (this.listSource == null) this.activeMessageId = event.id;
+    // One that came while nobody was listening is told late, and may be older
+    // than what is here already: it waits its turn, and is not the last thing
+    // its source said.
+    if ((this.lastBySource[event.source]?.timestampMs ?? -Infinity) <= event.timestampMs) {
+      // Set before the cap trims anything: these two outlive the history.
+      this.lastBySource[event.source] = stored;
+      this.lastSource = event.source;
+      // What arrives takes the card — but not out from under someone reading
+      // one they picked out of a list themselves.
+      if (this.listSource == null) this.activeMessageId = event.id;
+    }
     this.notify();
     return true;
   }

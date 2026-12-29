@@ -565,6 +565,64 @@ enum AtoRulesTests {
               AtoEndpoints.newConversationLink(contactID: ana).absoluteString,
               "https://novo.actuar.com/support/workspace?newConversation=1&contact=\(ana)")
 
+        print("Ato — what came while nobody was listening")
+        // Shared with the Rust twin: the same cases, the same answers.
+        let missed = (try! JSONSerialization.jsonObject(
+            with: Data(contentsOf: URL(fileURLWithPath: "tests/fixtures/missed-messages.json"))) as! [String: Any])["ato"]
+            as! [String: Any]
+        let missedSince = AtoRules.date(missed["since"] as? String)!
+        check("the open conversations with something newer, newest first",
+              said(AtoRules.missedConversationsQuery(workspaceID: workspace, since: missedSince)),
+              "$filter=WorkspaceId eq \(workspace) and StatusType ne 'Closed' and StatusType ne 'Archived'"
+                  + " and LastMessageOnUtc gt \(missed["queryAfter"] as! String)"
+                  + "&$orderby=LastMessageOnUtc desc"
+                  + "&$select=ConversationId,Number,ContactId,StatusType,AssignedToAgentId,QueueId,"
+                  + "LastMessageOnUtc,LastMessagePreview,LastMessageSenderType&$top=200")
+        check("the same, for a service that will not filter by time",
+              said(AtoRules.missedConversationsQuery(workspaceID: workspace, since: nil)).contains(" gt ") ? "filtered" : "all",
+              "all")
+        check("a conversation's last messages, whoever wrote them",
+              said(AtoRules.missedMessagesQuery(conversationID: "c-1")),
+              "$filter=ConversationId eq c-1&$orderby=AddedOnUtc desc&$top=30&$expand=Attachments")
+        let found = AtoRules.missedConversations(
+            inPage: try! JSONSerialization.data(withJSONObject: missed["conversations"]!), workspaceID: workspace)!
+        check("the ones still waiting: not answered, not closed, not from before",
+              found.filter { AtoRules.asItArrived($0, since: missedSince) != nil }.map(\.conversationId)
+                  .joined(separator: " "),
+              (missed["arrived"] as! [String]).joined(separator: " "))
+        check("one the bot answered counts as the customer's, so the same rules choose it",
+              "\(AtoRules.asItArrived(found[1], since: missedSince)?.lastMessageSenderType ?? -1)",
+              "\(AtoSenderType.customer.rawValue)")
+        check("a page that is not one is not an empty one",
+              AtoRules.missedConversations(inPage: Data("nope".utf8), workspaceID: workspace) == nil ? "nil" : "list",
+              "nil")
+        for c in missed["missed"] as! [[String: Any]] {
+            let rows = AtoRules.messages(inPage: try! JSONSerialization.data(withJSONObject: ["value": c["rows"]!]))!
+            let conversation = found.first { $0.conversationId == c["conversation"] as! String }!
+            check(c["what"] as! String,
+                  AtoRules.missedMessages(in: conversation, rows: rows, since: missedSince,
+                                          readAt: AtoRules.date(c["readAt"] as? String))
+                      .map { "\($0.row.MessageId ?? "?") \($0.update.lastMessageOnUtc ?? "?") \($0.update.lastMessagePreview ?? "-")" }
+                      .joined(separator: " | "),
+                  (c["expect"] as! [String]).joined(separator: " | "))
+        }
+        func named(_ ids: Any?) -> [InboxFile] {
+            (ids as! [String]).map { InboxFile(fileID: $0, name: "", mimeType: "", byteCount: 0) }
+        }
+        for c in missed["told"] as! [[String: Any]] {
+            let held = c["held"] as! [String: Any], later = c["update"] as! [String: Any]
+            let update = AtoConversationUpdate(
+                conversationId: "c-1", number: nil, workspaceId: workspace, contactId: nil, channelType: nil,
+                statusType: nil, assignedToAgentId: nil, queueId: nil, lastMessageOnUtc: later["at"] as? String,
+                lastMessagePreview: later["preview"] as? String, lastMessageSenderType: 1, lastMessageSenderId: nil)
+            check("already told — " + (c["what"] as! String),
+                  "\(AtoRules.isTold(.init(conversationID: held["conversation"] as? String, at: AtoRules.date(held["at"] as? String)!, text: held["text"] as? String, files: named(held["files"])), update, files: named(later["files"])))",
+                  "\(c["is"] as! Bool)")
+        }
+        check("a stamp is the same moment however it is written",
+              "\(AtoRules.sameStamp("2026-12-28T13:00:00.5Z", "2026-12-28T13:00:00.500Z")) \(AtoRules.sameStamp("2026-12-28T13:00:00Z", "2026-12-28T13:00:01Z")) \(AtoRules.sameStamp(nil, "2026-12-28T13:00:00Z"))",
+              "true false false")
+
         print("Ato — SignalR records")
         check("a frame splits on the record separator",
               SignalRConnection.records(in: "{}\u{1E}{\"type\":6}\u{1E}").joined(separator: "|"),

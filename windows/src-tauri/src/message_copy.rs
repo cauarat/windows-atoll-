@@ -48,11 +48,14 @@ pub async fn copy_photo(
 
 /// A voice message, as the audio file — named the way it was sent, with the
 /// extension its bytes say it really has. `source` is the service it came
-/// from: "ato", or "mattermost", whose voice messages are plain files.
-pub async fn copy_voice(source: String, storage_file_id: String, file_name: String) -> Result<(), String> {
+/// from: "ato", "mattermost", whose voice messages are plain files, or
+/// "whatsapp", whose page is what can open them.
+pub async fn copy_voice(app: tauri::AppHandle, source: String, storage_file_id: String, file_name: String)
+    -> Result<(), String> {
     let failed = || say("Couldn't copy the audio");
     let bytes = match source.as_str() {
         "mattermost" => crate::mattermost::voice_note_bytes(storage_file_id.clone()).await,
+        "whatsapp" => crate::whatsapp::voice_note_bytes(&app, storage_file_id.clone()).await,
         _ => crate::ato::voice_note_bytes(storage_file_id.clone()).await,
     }
     .map_err(|_| failed())?;
