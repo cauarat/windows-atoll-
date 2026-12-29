@@ -1367,7 +1367,7 @@ async fn load_file_limit(http: &reqwest::Client, base: &str, token: &str) {
 
 /// What the server in force said it takes, if it has.
 pub fn max_file_size() -> Option<u64> {
-    let base: String = proto::normalized_base(&messages::mattermost_url())?;
+    let base: String = proto::normalized_base(&messages::mattermost_server())?;
     let guard = MAX_FILE_SIZE.lock().ok()?;
     guard.as_ref().filter(|(server, _)| *server == base).map(|(_, most)| *most)
 }

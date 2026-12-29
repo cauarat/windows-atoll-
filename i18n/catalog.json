@@ -5391,6 +5391,66 @@
     "es": "Máscara pendiente de aprobación",
     "pt-BR": "Máscara esperando aprovação"
   },
+  "Check again": {
+    "es": "Comprobar de nuevo",
+    "pt-BR": "Conferir de novo"
+  },
+  "Check if it went in": {
+    "es": "Comprobar si entró",
+    "pt-BR": "Conferir se entrou"
+  },
+  "Checking the panel": {
+    "es": "Comprobando el panel",
+    "pt-BR": "Conferindo o painel"
+  },
+  "Jarvis stopped answering before the new mask was ready.": {
+    "es": "Jarvis dejó de responder antes de que la nueva máscara estuviera lista.",
+    "pt-BR": "O Jarvis parou de responder antes de a máscara nova ficar pronta."
+  },
+  "Jarvis stopped answering, and I do not know if the mask went in. Trying again does not post it twice.": {
+    "es": "Jarvis dejó de responder y no sé si la máscara entró. Reintentar no la publica dos veces.",
+    "pt-BR": "O Jarvis parou de responder, e não sei se a máscara entrou. Tentar de novo não posta duas vezes."
+  },
+  "Mask missing from the profile": {
+    "es": "La máscara falta en la ficha",
+    "pt-BR": "Máscara faltando na ficha"
+  },
+  "Mask not confirmed": {
+    "es": "Máscara sin confirmar",
+    "pt-BR": "Máscara não confirmada"
+  },
+  "Mask not posted": {
+    "es": "Máscara no publicada",
+    "pt-BR": "Máscara não postada"
+  },
+  "Mask posted": {
+    "es": "Máscara publicada",
+    "pt-BR": "Máscara postada"
+  },
+  "Mask waiting in the panel": {
+    "es": "Máscara esperando en el panel",
+    "pt-BR": "Máscara esperando no painel"
+  },
+  "Opening the panel": {
+    "es": "Abriendo el panel",
+    "pt-BR": "Abrindo o painel"
+  },
+  "Post this one anyway": {
+    "es": "Publicar esta de todos modos",
+    "pt-BR": "Postar esta mesmo assim"
+  },
+  "Post to this profile too": {
+    "es": "Publicar también en esta ficha",
+    "pt-BR": "Postar também nesta ficha"
+  },
+  "Posting the mask": {
+    "es": "Publicando la máscara",
+    "pt-BR": "Postando a máscara"
+  },
+  "Show the panel": {
+    "es": "Mostrar el panel",
+    "pt-BR": "Mostrar o painel"
+  },
   "Masks to review": {
     "es": "Máscaras por revisar",
     "pt-BR": "Máscaras para revisar"
@@ -5751,9 +5811,9 @@
     "es": "La sesión expiró. Las auditorías van a fallar.",
     "pt-BR": "A sessão expirou. Auditorias vão falhar."
   },
-  "This approves it and fills in the panel. Confirm?": {
-    "es": "Se aprobará y se rellenará el panel. ¿Confirmas?",
-    "pt-BR": "Vai aprovar e preencher o painel. Confirma?"
+  "This approves it, records the meeting in the panel and closes the Backoffice contact. Confirm?": {
+    "es": "Se aprobará, se registrará la reunión en el panel y se cerrará el contacto de Backoffice. ¿Confirmas?",
+    "pt-BR": "Vai aprovar, registrar o encontro no painel e concluir o contato do Backoffice. Confirma?"
   },
   "This uses the paid API, and what you edited is lost. Confirm?": {
     "es": "Usa la API de pago y se pierde lo que editaste. ¿Confirmas?",

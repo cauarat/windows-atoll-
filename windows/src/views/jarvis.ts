@@ -403,7 +403,7 @@ export function describe(n: JarvisNotice): JarvisCard {
         profile(t("Open Toletus profile")), openJarvis]];
       break;
     case "confirm":
-      c.body = phase.action === "approve" ? t("This approves it and fills in the panel. Confirm?")
+      c.body = phase.action === "approve" ? t("This approves it, records the meeting in the panel and closes the Backoffice contact. Confirm?")
         : phase.action === "redo" ? t("This uses the paid API, and what you edited is lost. Confirm?")
           : t("The draft will be thrown away. Confirm?");
       c.link = back(t("Back"));

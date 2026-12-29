@@ -571,6 +571,142 @@ extension JarvisParse {
     private static func number(_ v: Any?) -> Int? { (v as? NSNumber)?.intValue }
 }
 
+// MARK: - The mask on its way to the panel
+
+/// Where an approved mask is. Taking it to the panel is work Jarvis does in the
+/// background: what he answers at the click is only that he began, and how it
+/// ended comes later, out of the work itself.
+struct JarvisPanel: Equatable, Sendable {
+    enum State: Equatable, Sendable {
+        case going
+        /// In the case and in the client's profile, and he read both again.
+        case posted
+        /// He could not read the case, or the profile, to be sure.
+        case unread
+        /// Filled in: it goes in when Review decision is pressed there.
+        case review
+        /// He stopped before posting it, for a yes: another one is in the case
+        /// already, or this one never went through the approval.
+        case doubt
+        /// In the case and not in the profile.
+        case partly
+        /// The same, because it was written when the case had another scope.
+        case elsewhere
+        case failed
+        /// He speaks of it no more: started again, or on to another.
+        case lost
+    }
+
+    /// What his click can do about how it ended.
+    enum Step: Equatable, Sendable {
+        /// Reads the case and the profile again, and writes nothing.
+        case check
+        /// Posts what is missing. What is there already is not repeated.
+        case post
+        /// Posts it knowing what he said first.
+        case anyway
+        /// The whole way to the panel, from the start.
+        case refill
+    }
+
+    var state: State
+    /// Jarvis's own words: the step he is at, or how it ended.
+    var words = ""
+    /// What the panel still wants done by hand.
+    var left: [String] = []
+
+    var step: Step? {
+        switch state {
+        case .going, .posted: return nil
+        case .unread, .review: return .check
+        case .doubt, .elsewhere: return .anyway
+        case .partly: return .post
+        case .failed, .lost: return .refill
+        }
+    }
+}
+
+/// The mask Jarvis is writing again.
+struct JarvisRedo: Equatable, Sendable {
+    enum State: Equatable, Sendable {
+        case going
+        case ready(id: String, text: String)
+        /// He wants something chosen first, in his own page.
+        case asks
+        case failed, lost
+    }
+
+    var state: State
+    var words = ""
+}
+
+extension JarvisParse {
+    /// The work numbered `id`. Nil when the answer is not his.
+    static func panel(_ data: Data, id: String) -> JarvisPanel? {
+        let root = object(data)
+        guard root["fase"] is String else { return nil }
+        guard !id.isEmpty, text(root["id"]) == id else { return JarvisPanel(state: .lost) }
+        var words = text(root["mensagem"])
+        if root["rodando"] as? Bool ?? false { return JarvisPanel(state: .going, words: words) }
+        // How the mask went comes first; what else was filled in follows it.
+        let rest = " " + text(root["resumo"]) + "."
+        if rest.count > 2, words.hasSuffix(rest) { words.removeLast(rest.count) }
+        let post = root["postagem"] as? Obj ?? [:], profile = text((post["ficha"] as? Obj)?["estado"])
+        let state: JarvisPanel.State
+        switch text(post["estado"]) {
+        case "postada": state = profile == "chegou" ? .posted : .unread
+        case "aguarda_revisao": state = .review
+        case "outra_no_caso", "aguarda_aprovacao": state = .doubt
+        case "so_no_caso": state = post["outro_escopo"] as? Bool ?? false ? .elsewhere : .partly
+        case "falhou" where post["conferida"] as? Bool ?? false: state = .unread
+        // Without a word on the mask nothing says it went in, whatever the phase.
+        default: state = .failed
+        }
+        let left = (root["pendentes"] as? [Any] ?? []).map(text).compactMap { line -> String? in
+            // The card says this one itself, with the button beside it.
+            if line.isEmpty || state == .review && line.contains("Revisar decisão") { return nil }
+            let own = line.hasPrefix("painel: ") ? String(line.dropFirst(8)) : line
+            return own.prefix(1).uppercased() + own.dropFirst()
+        }
+        return JarvisPanel(state: state, words: words, left: left)
+    }
+
+    /// The panel's work in hand, when it is this client's.
+    static func filling(_ data: Data, for code: String) -> String? {
+        let root = object(data), id = text(root["id"])
+        guard root["rodando"] as? Bool ?? false, !id.isEmpty, !code.isEmpty, text(root["cliente"]) == code.uppercased() else { return nil }
+        return id
+    }
+
+    static func isRunning(_ data: Data) -> Bool { object(data)["rodando"] as? Bool ?? false }
+
+    /// The mask being written again, numbered `id`. Nil when the answer is not his.
+    static func redo(_ data: Data, id: String) -> JarvisRedo? {
+        let root = object(data)
+        guard root["fase"] is String else { return nil }
+        guard !id.isEmpty, text(root["id"]) == id else { return JarvisRedo(state: .lost) }
+        let words = text(root["mensagem"])
+        if root["rodando"] as? Bool ?? false { return JarvisRedo(state: .going, words: words) }
+        let mask = root["mascara"] as? String ?? "", number = text(root["mascara_id"])
+        switch text(root["fase"]) {
+        case "mascara_pronta" where !mask.isEmpty && !number.isEmpty: return JarvisRedo(state: .ready(id: number, text: mask), words: words)
+        case "escolha_pendente": return JarvisRedo(state: .asks, words: words)
+        default: return JarvisRedo(state: .failed, words: words)
+        }
+    }
+
+    /// The meeting and the conversations picked for this client's last mask, to
+    /// make it again out of the same ones. Empty when he no longer has them: he
+    /// asks then, and nothing is picked for him.
+    static func picked(_ data: Data, for code: String) -> [String: Any] {
+        let root = object(data)
+        guard !code.isEmpty, text(root["cliente"]) == code.uppercased(), let choice = root["escolha"] as? Obj else { return [:] }
+        var picked = choice.filter { !($0.value is NSNull) }
+        if !text(root["desde"]).isEmpty { picked["desde"] = root["desde"] }
+        return picked
+    }
+}
+
 // MARK: - A notice
 
 struct JarvisNotice: Codable, Equatable, Identifiable, Sendable {
