@@ -1044,6 +1044,7 @@ export class Island implements TourIsland {
       SendGlow.cardClosed();
       State.isPinned = false;
       State.replyEmojisOpen = false;
+      ReplyAttachments.forgetLoneNotice();
       // The words go with the card they were on.
       this.draftHeld = false;
       void Bridge.focusWindow(false);
@@ -1208,6 +1209,8 @@ export class Island implements TourIsland {
     // Writing to somebody is held by the words instead (`holdsCard`).
     return holdsCard(State.isComposing, this.draftHeld, this.fieldHeld) || State.pickingFile
       || State.replyAttachments.length > 0
+      // A file over the card, which is about to be let go on it.
+      || State.replyDragOver
       || State.recordingSince !== null
       || VoicePlayer.busy()
       // A message on its way, and the moment it is seen to have gone or not.

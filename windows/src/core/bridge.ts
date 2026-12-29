@@ -533,6 +533,8 @@ export const Bridge = {
    */
   mattermostSendReply: (conversationId: string, body: string, attachments: string[] = []) =>
     callOrThrow<void>("mattermost_send_reply", replyArgs(conversationId, body, attachments)),
+  /** The largest file the Mattermost server takes, in bytes, once it has said so. */
+  mattermostMaxFileSize: () => callOrThrow<number | null>("mattermost_max_file_size"),
   /** Posts a reply into an Ato conversation, files uploaded first. */
   atoSendReply: (conversationId: string, body: string, attachments: string[] = []) =>
     callOrThrow<void>("ato_send_reply", replyArgs(conversationId, body, attachments)),
@@ -846,6 +848,12 @@ export interface MessageEvent {
    * the service has not said yet.
    */
   files?: MessageFile[] | null;
+  /**
+   * True for all but the last message of one post that carried several voice
+   * messages: they are all taken in, and the sound and the card say it once.
+   * `announcing` in `MessageInbox.ingest` on the Mac.
+   */
+  quiet?: boolean;
 }
 
 /** `message_proto::MessageFile`: a file that came with a message — `InboxFile` on the Mac. */

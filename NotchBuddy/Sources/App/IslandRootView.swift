@@ -1198,11 +1198,12 @@ struct IslandContentView: View {
                     // Views that fill available height instead of the fixed 98pt content frame:
                     // chat (prompt) is always flexible; mail is flexible only when active so
                     // it doesn't push the ZStack taller when inactive.
-                    // A reply card with files on it needs the room the 98 pt
+                    // A reply card with files on it, or the reason one was
+                    // turned away, needs the room the 98 pt
                     // content frame does not have; with none it is the card it
                     // has always been, so this is conditional rather than a
                     // new permanent member of the set.
-                    let replyHasFiles = !state.replyAttachments.isEmpty
+                    let replyHasFiles = ReplyAttachmentsRow.isNeeded(state)
                         && (v == .message || v == .overview || v == .direct)
                     // And a message let out to its whole height needs it for the
                     // same reason. `islandSize` already grows the panel for this

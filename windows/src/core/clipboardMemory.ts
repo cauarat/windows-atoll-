@@ -59,11 +59,31 @@ export function phraseMatches(phrase: { text: string; nickname?: string | null }
   return phrase.text.toLowerCase().includes(q) || (phrase.nickname ?? "").toLowerCase().includes(q);
 }
 
-/** Where a row dragged by `offset` pixels lands, in the list without it. */
-export function landing(from: number, offset: number, rowHeight: number, count: number): number {
-  const rows = Math.sign(offset) * Math.round(Math.abs(offset) / rowHeight);
-  return Math.min(Math.max(from + rows, 0), count - 1);
+/**
+ * Where a row dragged `offset` from its place lands, in the list without it.
+ * It takes the next row's place a little past half of it, and gives it back a
+ * little past half the other way: held right between the two, a hand's tremble
+ * does not send that row back and forth. `now` is where it would have landed a
+ * moment ago.
+ */
+export function landing(from: number, offset: number, rowHeight: number, count: number, now: number): number {
+  const place = from + offset / rowHeight;
+  const to = Math.abs(place - now) <= 0.5 + LANDING_SLACK ? now : Math.round(place);
+  return Math.min(Math.max(to, 0), count - 1);
 }
+/** Of a row's height. */
+const LANDING_SLACK = 0.1;
+
+/**
+ * How far the row itself goes: with the pointer all along the list, and past
+ * its ends less and less, never as far as END_GIVE.
+ */
+export function carried(from: number, offset: number, rowHeight: number, count: number): number {
+  const inside = Math.min(Math.max(offset, -from * rowHeight), (count - 1 - from) * rowHeight);
+  const past = offset - inside;
+  return inside + (END_GIVE * past) / (Math.abs(past) + END_GIVE);
+}
+const END_GIVE = 12;
 
 /** The list with the phrase at `from` moved to `to`, its place in the list without it. */
 export function moved<T>(list: readonly T[], from: number, to: number): T[] {

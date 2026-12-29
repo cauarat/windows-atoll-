@@ -103,6 +103,21 @@ enum AppRingPreview {
                 logCard("compose", after: [0.6])
             }
         }
+        // `drop=/path/one.mp4|/path/two.m4a` lets go of those files over the
+        // island, once a card asked for in the same breath is up: a script
+        // cannot drag. What the card holds is written down after.
+        if let drop = fields["drop"] {
+            let urls = drop.split(separator: "|").map { URL(fileURLWithPath: String($0)) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                AppDelegate.shared?.islandController?.debugDrop(urls)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    let state = AppState.shared
+                    appendAppLog("radial.log", "preview drop: view \(state.view.rawValue), holds "
+                                 + state.replyAttachments.map { "\($0.name) (\($0.sizeLabel))" }.joined(separator: ", ")
+                                 + ", notice \(state.replyNotice ?? "none")")
+                }
+            }
+        }
         // `message=voice:/path/to/audio.mp3` puts a made-up customer's voice
         // message on the card, its audio served from memory: played and
         // written out for real, with no server. `transcript=pending`,

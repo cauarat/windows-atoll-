@@ -158,7 +158,7 @@ function handle(island: Island, event: MessageEvent) {
     scheduleClear(pillId);
   }
 
-  if (quiet) {
+  if (quiet || event.quiet) {
     State.notify();
     return;
   }

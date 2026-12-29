@@ -95,14 +95,14 @@ pub fn clock_jitter() -> u64 {
 // built against. Same values as `AtoEndpoints` in AtoRules.swift.
 
 /// Sign-in and token refresh.
-pub const ATO_USER_SERVICE: &str = "http://127.0.0.1:8799/user";
+pub const ATO_USER_SERVICE: &str = "https://userservice-api.prd.o.actuar.cloud";
 /// The inbox: agents, conversations, messages, and the `SupportHub`.
-pub const ATO_SUPPORT_SERVICE: &str = "http://127.0.0.1:8799/support";
+pub const ATO_SUPPORT_SERVICE: &str = "https://supportservice-api.prd.o.actuar.cloud";
 /// The console people actually open.
 pub const ATO_APP: &str = "https://novo.actuar.com";
 /// Where a file goes before a message can carry it: `FileUpload/Upload`
 /// answers a `StorageObjectId`, and the message names it.
-pub const ATO_STORAGE_SERVICE: &str = "http://127.0.0.1:8799/storage";
+pub const ATO_STORAGE_SERVICE: &str = "https://storageservice-api.prd.o.actuar.cloud";
 /// The `Chat` case of the console's storage folder enum.
 pub const ATO_CHAT_UPLOAD_FOLDER: &str = "19";
 /// The console refuses a file over 25 MB before uploading it; so does this.
@@ -125,8 +125,8 @@ pub const ATO_ACCOUNTS: &str = "https://accounts.actuar.com";
 /// `wss://…/SupportHub?access_token=…` — the console's own route, with the
 /// token in the query because a WebSocket cannot carry headers.
 pub fn ato_hub_url(token: &str) -> String {
-    let host = ATO_SUPPORT_SERVICE.trim_start_matches("http://");
-    format!("ws://{host}/SupportHub?access_token={}", percent_encode(token))
+    let host = ATO_SUPPORT_SERVICE.trim_start_matches("https://");
+    format!("wss://{host}/SupportHub?access_token={}", percent_encode(token))
 }
 
 /// The console, opened on one conversation.
@@ -1396,34 +1396,74 @@ pub fn is_mattermost_id(id: &str) -> bool {
 /// card shows the player and the file's name under it. A photo is never taken
 /// for audio, whatever its type says. `InboxAudio.mattermost(files:)`.
 pub fn mattermost_audio(files: &[Value]) -> Option<AtoAudio> {
-    files.iter().find_map(|file| {
-        let text = |key: &str| file.get(key).and_then(Value::as_str);
-        let id = text("id").filter(|id| is_mattermost_id(id))?;
-        let name = text("name").unwrap_or("");
-        let extension = text("extension").filter(|ext| !ext.is_empty());
-        let ext = extension.map(str::to_string).unwrap_or_else(|| {
-            std::path::Path::new(name)
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .unwrap_or("")
-                .to_string()
-        });
-        let named = if name.is_empty() { format!("audio.{ext}") } else { name.to_string() };
-        if is_photo(name, text("extension"), text("mime_type"))
-            || !is_audio(text("mime_type"), Some(&named))
-        {
-            return None;
-        }
-        Some(AtoAudio {
-            attachment_id: id.to_string(),
-            storage_file_id: id.to_string(),
-            file_name: name.to_string(),
-            content_type: text("mime_type").unwrap_or("").to_string(),
+    files.iter().find(|file| is_mattermost_audio(file)).map(|file| {
+        let text = |key: &str| file.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+        AtoAudio {
+            attachment_id: text("id"),
+            storage_file_id: text("id"),
+            file_name: text("name"),
+            content_type: text("mime_type"),
             duration_seconds: None,
             transcript_status: "none",
             transcript: None,
-        })
+        }
     })
+}
+
+fn is_mattermost_audio(file: &Value) -> bool {
+    let text = |key: &str| file.get(key).and_then(Value::as_str);
+    let name = text("name").unwrap_or("");
+    let extension = text("extension").filter(|ext| !ext.is_empty());
+    let ext = extension.map(str::to_string).unwrap_or_else(|| {
+        std::path::Path::new(name)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("")
+            .to_string()
+    });
+    let named = if name.is_empty() { format!("audio.{ext}") } else { name.to_string() };
+    text("id").is_some_and(is_mattermost_id)
+        && !is_photo(name, text("extension"), text("mime_type"))
+        && is_audio(text("mime_type"), Some(&named))
+}
+
+/// One post's files, as the messages it is shown as.
+///
+/// A card has one player, and what is said under it is one voice message's
+/// words. So each audio on a post is a message of its own, after the text and
+/// the files that came with them, the way WhatsApp sends them: before this,
+/// only the first of several could be heard, and none beside a photo. A post
+/// with no audio, or with one and nothing else, is one message.
+///
+/// `has_text` is whether anything was written. The first group may then be
+/// empty: the words alone. `InboxAudio.mattermostParts` on the Mac.
+pub fn mattermost_parts(files: &[Value], has_text: bool) -> Vec<Vec<Value>> {
+    let (audios, others): (Vec<Value>, Vec<Value>) =
+        files.iter().cloned().partition(is_mattermost_audio);
+    let has_more = has_text || !others.is_empty();
+    if audios.is_empty() || (audios.len() == 1 && !has_more) {
+        return vec![files.to_vec()];
+    }
+    let mut parts: Vec<Vec<Value>> = Vec::new();
+    if has_more {
+        parts.push(others);
+    }
+    parts.extend(audios.into_iter().map(|audio| vec![audio]));
+    parts
+}
+
+/// The id of one of those messages. The first keeps the post's, which is what
+/// a reconnect that replays history is recognised by; the others say which
+/// file they are, so they are recognised too.
+/// `InboxAudio.mattermostPartID` on the Mac.
+pub fn mattermost_part_id(post: &str, part: usize, files: &[Value]) -> String {
+    if part == 0 {
+        return post.to_string();
+    }
+    match files.first().and_then(|file| file.get("id")).and_then(Value::as_str) {
+        Some(file) => format!("{post}/{file}"),
+        None => format!("{post}/{part}"),
+    }
 }
 
 /// The first photo among a post's files (`metadata.files`, or what
@@ -1830,6 +1870,14 @@ pub fn login_failure(status: u16, id: &str) -> (String, bool) {
     }
 }
 
+/// `MaxFileSize` out of what `GET /api/v4/config/client` answers somebody signed
+/// in: bytes, written as a string like everything else in there.
+/// `AttachmentLimits.mattermostMaximum` on the Mac.
+pub fn max_file_size(config: &Value) -> Option<u64> {
+    let said = config.get("MaxFileSize")?;
+    said.as_str().and_then(|text| text.parse::<u64>().ok()).or_else(|| said.as_u64()).filter(|n| *n > 0)
+}
+
 // ── What a file says it is ───────────────────────────────────────────────────
 
 /// The MIME type to declare for an upload, from the file's name.
@@ -1842,8 +1890,8 @@ pub fn login_failure(status: u16, id: &str) -> (String, bool) {
 /// The hand-kept third of a trio — `AttachmentKind.mimeType(forExtension:)` in
 /// Swift and `mimeTypeFor` in `core/attachments.ts` are the other two, and
 /// `scripts/test-reply-attachments.sh` diffs only those two against each other.
-/// Nothing catches this one drifting, so the audio rows are pinned by a test
-/// below instead.
+/// Nothing catches this one drifting, so the audio and video rows are pinned by
+/// tests below instead.
 pub fn mime_for(name: &str) -> &'static str {
     let ext: String = std::path::Path::new(name)
         .extension()
@@ -1868,6 +1916,11 @@ pub fn mime_for(name: &str) -> &'static str {
         "ogg" | "opus" => "audio/ogg",
         "flac" => "audio/flac",
         "amr" => "audio/amr",
+        "mp4" => "video/mp4",
+        "m4v" => "video/x-m4v",
+        "mov" => "video/quicktime",
+        "avi" => "video/x-msvideo",
+        "mkv" => "video/x-matroska",
         "txt" => "text/plain",
         "md" => "text/markdown",
         "csv" => "text/csv",
@@ -2438,6 +2491,35 @@ mod tests {
         )
         .unwrap();
         assert_eq!(audio.transcript_status, "none", "Mattermost does not transcribe");
+    }
+
+    /// `InboxPhotoTests.swift`'s "Every voice message on a post gets a card",
+    /// the same posts and the same answers.
+    #[test]
+    fn every_voice_message_on_a_post_gets_a_card() {
+        let file = |id: &str, name: &str| serde_json::json!({"id": id, "name": name});
+        let (a, b) = (file("a1", "um.ogg"), file("a2", "dois.m4a"));
+        let (pdf, photo) = (file("d1", "contrato.pdf"), file("f1", "foto.jpg"));
+        let parts = |files: &[&Value], has_text: bool| -> String {
+            let files: Vec<Value> = files.iter().map(|file| (*file).clone()).collect();
+            mattermost_parts(&files, has_text)
+                .iter()
+                .enumerate()
+                .map(|(part, files)| {
+                    let names: Vec<String> =
+                        mattermost_files(files).into_iter().map(|file| file.file_id).collect();
+                    format!("{}[{}]", mattermost_part_id("p", part, files), names.join("+"))
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(parts(&[], true), "p[]", "words alone are one message");
+        assert_eq!(parts(&[&a], false), "p[a1]", "one voice message is one message");
+        assert_eq!(parts(&[&a, &b], false), "p[a1] p/a2[a2]", "two are two, in the order they were sent");
+        assert_eq!(parts(&[&a], true), "p[] p/a1[a1]", "the words written with one come first");
+        assert_eq!(parts(&[&a, &photo], false), "p[f1] p/a1[a1]", "a photo does not take the audio away");
+        assert_eq!(parts(&[&a, &pdf, &b, &photo], true), "p[d1+f1] p/a1[a1] p/a2[a2]", "a bit of everything");
+        assert_eq!(parts(&[&pdf, &photo], true), "p[d1+f1]", "files with no audio stay together");
     }
 
     #[test]
@@ -3023,5 +3105,26 @@ mod tests {
         // named this way is delivered as one. The recorder writes WAV instead.
         assert_eq!(mime_for("clip.webm"), "application/octet-stream");
         assert_eq!(mime_for("no-extension"), "application/octet-stream");
+    }
+
+    /// A clip declared as bytes arrives as a file to download, not as something
+    /// to press play on.
+    #[test]
+    fn video_declares_itself_as_video() {
+        assert_eq!(mime_for("Demo.MP4"), "video/mp4");
+        assert_eq!(mime_for("clip.m4v"), "video/x-m4v");
+        assert_eq!(mime_for("clip.mov"), "video/quicktime");
+        assert_eq!(mime_for("clip.avi"), "video/x-msvideo");
+        assert_eq!(mime_for("clip.mkv"), "video/x-matroska");
+    }
+
+    #[test]
+    fn the_server_says_how_large_a_file_may_be() {
+        assert_eq!(max_file_size(&json!({ "MaxFileSize": "104857600" })), Some(104_857_600));
+        assert_eq!(max_file_size(&json!({ "MaxFileSize": 52_428_800u64 })), Some(52_428_800));
+        assert_eq!(max_file_size(&json!({ "MaxFileSize": "0" })), None);
+        assert_eq!(max_file_size(&json!({ "MaxFileSize": "plenty" })), None);
+        assert_eq!(max_file_size(&json!({ "Version": "10.5.1" })), None);
+        assert_eq!(max_file_size(&Value::Null), None);
     }
 }

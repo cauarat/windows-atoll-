@@ -140,6 +140,12 @@ final class AttachmentPlayer: NSObject, ObservableObject {
     @Published private(set) var loadingRemoteID: String?
     /// The last one that would not load or play, so its row can say so.
     @Published private(set) var failedRemoteID: String?
+    /// How fast received voice messages are heard. Kept for the ones after and
+    /// for the next launch: whoever listens at 2x listens to all of them so. A
+    /// staged clip is always heard as it will be sent.
+    @Published private(set) var speed = VoiceNote.speed(
+        saved: UserDefaults.standard.object(forKey: AttachmentPlayer.speedKey) as? Double)
+    private static let speedKey = "voiceSpeed"
 
     private var player: AVAudioPlayer?
     private var loadTask: Task<Void, Never>?
@@ -195,8 +201,7 @@ final class AttachmentPlayer: NSObject, ObservableObject {
                     load: @escaping @MainActor () async throws -> Data) {
         let f = min(max(fraction, 0), 1)
         if remoteID == id, let player {
-            player.currentTime = f * player.duration
-            remotePosition = player.currentTime
+            move(player, to: f * player.duration)
             return
         }
         startRemote(id, load: load) { length in f * length }
@@ -206,11 +211,30 @@ final class AttachmentPlayer: NSObject, ObservableObject {
     func skipRemote(_ id: String, by seconds: TimeInterval,
                     load: @escaping @MainActor () async throws -> Data) {
         if remoteID == id, let player {
-            player.currentTime = min(max(player.currentTime + seconds, 0), player.duration)
-            remotePosition = player.currentTime
+            move(player, to: player.currentTime + seconds)
             return
         }
         startRemote(id, load: load) { length in min(max(seconds, 0), length) }
+    }
+
+    /// Within the clip. Sent to its very end while it plays, the player would
+    /// start over from the beginning: that is the clip having ended.
+    private func move(_ player: AVAudioPlayer, to position: TimeInterval) {
+        guard position < player.duration || !remotePlaying else {
+            player.pause()
+            finished(ObjectIdentifier(player))
+            return
+        }
+        player.currentTime = min(max(position, 0), player.duration)
+        remotePosition = player.currentTime
+    }
+
+    /// On to the next speed. The clip being heard changes where it is, without
+    /// a break; the voice keeps its pitch.
+    func nextSpeed() {
+        speed = VoiceNote.speed(after: speed)
+        UserDefaults.standard.set(speed, forKey: Self.speedKey)
+        if remoteID != nil { player?.rate = Float(speed) }
     }
 
     /// From the bytes rather than a file: Ato has been seen naming MP3s
@@ -223,7 +247,9 @@ final class AttachmentPlayer: NSObject, ObservableObject {
         failedRemoteID = nil
         loadingRemoteID = id
         loadTask = Task { @MainActor [weak self] in
-            let data = try? await load()
+            var data = try? await load()
+            // WhatsApp's format is one the player only half plays.
+            if let sent = data { data = await VoiceAudio.playable(sent) }
             guard let self, !Task.isCancelled, self.loadingRemoteID == id else { return }
             self.loadingRemoteID = nil
             guard let data, let player = try? AVAudioPlayer(data: data) else {
@@ -231,6 +257,9 @@ final class AttachmentPlayer: NSObject, ObservableObject {
                 return
             }
             player.delegate = self
+            // Asked for before it plays, or the rate is ignored.
+            player.enableRate = true
+            player.rate = Float(self.speed)
             player.currentTime = min(max(position(player.duration), 0), player.duration)
             guard player.play() else {
                 self.failedRemoteID = id
@@ -245,8 +274,12 @@ final class AttachmentPlayer: NSObject, ObservableObject {
 
     /// The end of a clip. A received one stays loaded at its start, paused,
     /// so pressing play hears it again; a staged one simply stops.
-    fileprivate func finished() {
-        guard remoteID != nil, let player else { stop(); return }
+    ///
+    /// `ended` is the one that did: the news takes a hop to get here, and a clip
+    /// started in between must not be sent back to its beginning.
+    fileprivate func finished(_ ended: ObjectIdentifier) {
+        guard let player, ObjectIdentifier(player) == ended else { return }
+        guard remoteID != nil else { stop(); return }
         player.currentTime = 0
         remotePosition = 0
         remotePlaying = false
@@ -271,6 +304,7 @@ final class AttachmentPlayer: NSObject, ObservableObject {
 extension AttachmentPlayer: AVAudioPlayerDelegate {
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer,
                                                  successfully flag: Bool) {
-        Task { @MainActor [weak self] in self?.finished() }
+        let ended = ObjectIdentifier(player)
+        Task { @MainActor [weak self] in self?.finished(ended) }
     }
 }

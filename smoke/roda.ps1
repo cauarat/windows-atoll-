@@ -333,20 +333,26 @@ function Dump-Names([string]$what) {
   Add-Content -Path (Join-Path $shots 'nomes.txt') -Encoding UTF8 -Value (@("== $what") + $names)
 }
 
+# The runner's own "paging file" notices sit on top and take the keyboard.
+function ClearDesk {
+  Get-Process | Where-Object { $_.ProcessName -ne 'explorer' } | Where-Object { $_.ProcessName -like 'SystemProperties*' -or $_.MainWindowTitle -in @('System Properties', 'Performance Options', 'Virtual Memory') } | ForEach-Object { Note "closing $($_.ProcessName) '$($_.MainWindowTitle)'"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+  [Win]::MinimizeConsoles()
+}
+ClearDesk
+
 # The first start of all is slow; nothing is photographed.
 Ready; Launch; Rest 18; Quit; [Win]::MinimizeConsoles()
 
 # 1. The welcome, from nothing, in Portuguese, down to its sign-ins.
 Set-Culture pt-BR; Set-WinUserLanguageList -LanguageList pt-BR -Force -ErrorAction SilentlyContinue
-Remove-Item (Join-Path $cfg 'settings.json') -ErrorAction SilentlyContinue
-[System.IO.File]::WriteAllText((Join-Path $cfg 'settings.json'), '{"language":"pt-BR","autoUpdate":false,"soundEnabled":false,"christmasMusic":false,"islandSnow":false,"autostart":false}', (New-Object System.Text.UTF8Encoding $false))
-Launch; Rest 9; Shot 'v0-boas-vindas'; Dump-Names 'welcome'
+[System.IO.File]::WriteAllText((Join-Path $cfg 'settings.json'), $settings.Replace('"onboardingVersion":1', '"onboardingVersion":0').Replace('"userName":"Teste"', '"userName":""'), (New-Object System.Text.UTF8Encoding $false))
+ClearDesk; Launch; Rest 9; Shot 'v0-boas-vindas'; Dump-Names 'welcome'
 foreach ($n in 1..4) {
   Go @('Come*ar', 'Come*ar com*', 'Continuar', 'Vamos l*', 'Begin', 'Continue')
   Rest 2; Shot "v$n"
 }
 Dump-Names 'v4'
-Go @('Continuar'); Rest 1; Shot 'v5'
+Go @('Continuar', 'Continue'); Rest 1.5; Shot 'v5'
 Dump-Names 'v5'
 if (Named @('Vamos conectar*') 3) { Note 'on the sign-ins' }
 Go @('Ato*Conectar', 'Ato*'); Rest 1.2; Shot 'w1-ato'; Dump-Names 'ato open'
@@ -355,7 +361,7 @@ Keys '{ENTER}'; Rest 0.9; Shot 'w3-ato-conectando'; Rest 4; Shot 'w4-ato-conecta
 Go @('Mattermost*Conectar', 'Mattermost*'); Rest 1.2; Shot 'w5-mattermost'; Dump-Names 'mattermost open'
 Go @('Endere*', 'Server*', 'Servidor*', 'https://team*'); Rest 0.3; Keys '^a'; Keys 'http://127.0.0.1:8799/mm'; Keys '{TAB}'; Keys 'teste'; Keys '{TAB}'; Keys 'senha-de-teste'; Rest 0.5; Shot 'w6-mattermost-preenchido'
 Keys '{ENTER}'; Rest 4.5; Shot 'w7-os-dois-conectados'
-Go @('Continuar'); Rest 2.5; Shot 'w8'
+Go @('Continuar', 'Continue'); Rest 2.5; Shot 'w8'
 Go @('Continuar', 'Concluir', 'Come*ar*', 'Pronto*'); Rest 3; Shot 'w9-pronto'
 "kept sign-ins:"; cmdkey /list | Select-String 'louisraille' | ForEach-Object { Note $_.Line.Trim() }
 Quit
@@ -371,7 +377,7 @@ if (-not (cmdkey /list | Select-String 'mattermost-password')) {
   Note 'the welcome left no Mattermost sign-in: putting it in place'
   @{ 'mattermost-url' = 'http://127.0.0.1:8799/mm'; 'mattermost-login' = 'teste'; 'mattermost-password' = 'senha-de-teste' }.GetEnumerator() | ForEach-Object { cmdkey /generic:"$($_.Key).fr.louisraille.coucou" /user:"$($_.Key)" /pass:"$($_.Value)" | Out-Null }
 }
-Launch; Rest 12; Shot 'a0-inicio'; Dump-Names 'start'
+ClearDesk; Launch; Rest 12; Shot 'a0-inicio'; Dump-Names 'start'
 Go @('Agora n*o'); Rest 2; Away; Rest 4; Shot 'a1-fechada'
 $r = IslandRect; if ($r) { Note "closed island window $($r.L),$($r.T) to $($r.R),$($r.B)" }
 Scene 'jpeg'; Rest 4; Shot 'b1-jpeg'; Dump-Names 'jpeg card'; Rest 14
@@ -385,25 +391,28 @@ Get-Process | Where-Object { $_.MainWindowTitle -and $_.Id -ne $script:proc.Id }
 Get-Process | Where-Object { $_.ProcessName -match 'mspaint|Photos|msedge$|OpenWith|chrome|iexplore|dllhost|firefox' } | Stop-Process -Force -ErrorAction SilentlyContinue
 Rest 1; Away; Rest 14
 Scene 'legenda'; Rest 3.5
-$r = IslandRect; [Win]::Click($r.R - 260, $r.B - 230); Rest 0.8; Shot 'b5-copiada'
-$img = [System.Windows.Forms.Clipboard]::GetImage(); if ($img) { Note "clipboard holds a picture $($img.Width)x$($img.Height)" } else { Note 'clipboard holds no picture' }
+$r = IslandRect; [Win]::Click($r.R - 260, $r.B - 230); Rest 1.5; Shot 'b5-copiando'
+$img = $null; for ($i = 0; $i -lt 24 -and -not $img; $i++) { $img = [System.Windows.Forms.Clipboard]::GetImage(); if (-not $img) { Rest 0.4 } }
+Shot 'b5-copiada'; if ($img) { $img.Save((Join-Path $shots 'copiada-de-volta.png'), [System.Drawing.Imaging.ImageFormat]::Png); Note "the picture came after $i looks" }
+if ($img) { Note "clipboard holds a picture $($img.Width)x$($img.Height)" } else { Note 'clipboard holds no picture' }
 Away; Rest 14
 Scene 'gif'; Rest 3.5; Shot 'b6-gif'; Away; Rest 14
 Scene 'png'; Rest 3.5; Shot 'b7-png'; Away; Rest 14
 
 # 3. The timer, clicked where a person would.
-Quit; Launch; Rest 10; Go @('Agora n*o'); Rest 2; Away; Rest 3
+Quit; ClearDesk; Launch; Rest 10; Go @('Agora n*o'); Rest 2; Away; Rest 3
 OpenIsland; Rest 2; Shot 'c0-home'; Dump-Names 'home'
 Go @('Timer', 'Timer de foco') 115 137; Rest 2; Shot 'c1-timer'; Dump-Names 'timer'
-Go @('Minutos') 430 79; Rest 0.4; Keys '0'; Rest 1.2; Keys '{TAB}'; Rest 0.3; Keys '1'; Rest 0.15; Keys '2'; Rest 1.2; Shot 'c2-roda'
-Go @('Come*ar') 154 34; Rest 1.3; Shot 'c3-contando'; Away; Rest 5.5; Shot 'c4-fechada'; Rest 5.5; Shot 'c5-esgotado'
-Go @('Repetir') 407 40; Rest 1.5; Shot 'c6-repetir'; Away; Rest 12; Shot 'c7-esgotado'
+Go @('Minutos') 430 79; Rest 0.4; Keys '0'; Rest 1.2; Keys '{TAB}'; Rest 0.3; Keys '1'; Rest 0.15; Keys '8'; Rest 1.2; Shot 'c2-roda'
+Go @('Come*ar') 154 34; Rest 3; Shot 'c3-contando'; Away; Rest 6; Shot 'c4-fechada'; Rest 10; Shot 'c5-esgotado'
+Go @('Repetir') 407 40; Rest 1.5; Shot 'c6-repetir'; Away; Rest 19; Shot 'c7-esgotado'
 Go @('Parar') 146 40; Rest 1.5; Shot 'c8-parado'
 Go @('Fliperama*', '*Fliperama*', 'Toca*') 100 75; Rest 1.5; Shot 'c9-sons'; Dump-Names 'sounds'; Away; Rest 4
 
 # 4. The field that writes to somebody.
-Quit; Launch; Rest 10; Go @('Agora n*o'); Rest 2; Away; Rest 3
-OpenIsland; Rest 1.5; Go @('Nova mensagem', 'Mensagens') 577 137; Rest 2; Shot 'd1-nova-mensagem'; Dump-Names 'compose'
+Quit; ClearDesk; Launch; Rest 10; Go @('Agora n*o'); Rest 2; Away; Rest 3
+OpenIsland; Rest 1.5; Go @('(by place)') 577 137; Rest 2; Shot 'd1-nova-mensagem'; Dump-Names 'compose'
+Go @('Buscar por nome*'); Rest 0.5
 Keys 'Ana'; Rest 2; Shot 'd2-ana'; Dump-Names 'ana'
 Go @('Ana Beatriz Lima*', '*Ana Beatriz*'); Rest 1.8; Shot 'd3-campo'; Dump-Names 'field'
 Keys 'Oi Ana, tudo certo por aqui'; Rest 0.6; Shot 'd4-escrita'; Keys '{ENTER}'; Rest 2; Shot 'd5-enviada'

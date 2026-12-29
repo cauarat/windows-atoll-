@@ -28,6 +28,20 @@ struct JarvisRulesTests {
     static func json(_ o: Any) -> Data { try! JSONSerialization.data(withJSONObject: o) }
 
     static func main() {
+        print("Jarvis rules — where he is")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("notchy-permit-\(UUID().uuidString)")
+        let file = folder.appendingPathComponent("jarvis-on")
+        try! FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        check("a folder of that name does not count", !JarvisPermit.given(in: folder))
+        try! FileManager.default.removeItem(at: file)
+        check("without the file he is not there", !JarvisPermit.given(in: folder))
+        try! Data().write(to: file)
+        check("an empty file is enough", JarvisPermit.given(in: folder))
+        try? FileManager.default.removeItem(at: folder)
+        check("without it, whatever was switched on before is off", ![nil, true, false].contains { JarvisPermit.switchedOn($0, here: false) })
+        check("with it he is on until switched off", JarvisPermit.switchedOn(nil, here: true) && JarvisPermit.switchedOn(true, here: true)
+              && !JarvisPermit.switchedOn(false, here: true))
+
         print("Jarvis rules — what is news")
         var seen = JarvisSeen()
         var r = JarvisReading(cases: [one("1"), one("2", tracking: "aguardando")], arrivals: [], faults: [], masks: [], contacted: [])
@@ -363,6 +377,51 @@ struct JarvisRulesTests {
         check("whatever the case it is written in", JarvisParse.lastSent(book, to: ["ef1111"], calendar: cal) != nil)
         check("none for whom none was", JarvisParse.lastSent(book, to: ["AB1234"], calendar: cal) == nil && JarvisParse.lastSent(json([:]), to: ["EF1111"], calendar: cal) == nil)
         check("Actuar's two systems share one channel", ["Actuar The New", "Actuar legado", "Facil Fit"].map(JarvisRules.channel) == ["Actuar", "Actuar", "Facil Fit"])
+
+        print("Jarvis rules — an approved mask, all the way to the panel")
+        func way(_ more: [String: Any] = [:], id: String = "975b76bd") -> JarvisPanel? {
+            JarvisParse.panel(json(["id": "975b76bd", "cliente": "EF1111", "rodando": false, "fase": "preparado", "mensagem": "", "pendentes": []].merging(more) { $1 }), id: id)
+        }
+        func post(_ state: String, _ profile: String = "nao_foi", _ more: [String: Any] = [:]) -> [String: Any] {
+            ["postagem": ["estado": state, "ficha": ["estado": profile]].merging(more) { $1 }]
+        }
+        // 12/28: this first answer was shown as the end, in green, and nobody looked at the work again.
+        let began: [String: Any] = ["rodando": true, "fase": "iniciando", "mensagem": "Começando…"]
+        check("that he began is not how it ended", way(began) == JarvisPanel(state: .going, words: "Começando…") && way(began)?.step == nil)
+        check("nor is it ended while he still reads the profile", way(post("postada", "chegou").merging(["rodando": true]) { $1 })?.state == .going)
+        check("posted is in the case and in the profile, both read again", way(post("postada", "chegou"))?.state == .posted)
+        check("a profile he could not read is not posted, and he reads it again", way(post("postada", "nao_conferi"))?.state == .unread
+              && way(post("falhou", "nao_conferi", ["conferida": true]))?.state == .unread && JarvisPanel(state: .unread).step == .check)
+        check("filled in, it waits for the click in the panel", way(post("aguarda_revisao", "aguarda"))?.state == .review)
+        check("with another one there, or never approved, he is asked first", way(post("outra_no_caso"))?.state == .doubt
+              && way(post("aguarda_aprovacao", "aguarda"))?.state == .doubt && JarvisPanel(state: .doubt).step == .anyway)
+        check("in the case alone is half the way", way(post("so_no_caso", "nao_chegou"))?.step == .post
+              && way(post("so_no_caso", "nao_chegou", ["outro_escopo": true]))?.step == .anyway)
+        check("what failed starts again", way(post("falhou"))?.step == .refill && way(["fase": "erro", "erro": "mascara_nao_aprovada"])?.state == .failed)
+        check("an end that says nothing of the mask is not a mask posted", way()?.state == .failed && way(post("outra_coisa"))?.state == .failed)
+        check("the mask's own sentence, without the rest of the work", way(["mensagem": "A máscara foi postada. 2 telefone(s) cadastrado(s).", "resumo": "2 telefone(s) cadastrado(s)"])?.words == "A máscara foi postada."
+              && way(["mensagem": "A máscara foi postada.", "resumo": ""])?.words == "A máscara foi postada.")
+        let todo = ["painel: revisar a máscara colada e clicar em Revisar decisão — é esse clique que a posta", "painel: Migração está sem resposta", ""]
+        check("what is left by hand, and not what the card says already", way(post("aguarda_revisao").merging(["pendentes": todo]) { $1 })?.left == ["Migração está sem resposta"]
+              && way(post("postada", "chegou").merging(["pendentes": todo]) { $1 })?.left.count == 2)
+        check("started again, he knows nothing of it", way(["fase": "ocioso", "id": NSNull()])?.state == .lost && way(id: "outro")?.state == .lost && way(id: "")?.state == .lost)
+        check("another answer is no answer", JarvisParse.panel(json(["error": "x"]), id: "975b76bd") == nil && JarvisParse.panel(Data("oi".utf8), id: "975b76bd") == nil)
+        let moving = json(["id": "a1", "cliente": "EF1111", "rodando": true]), over = json(["id": "a1", "cliente": "EF1111", "rodando": false])
+        check("one on its way from his own page is that one", JarvisParse.filling(moving, for: "ef1111") == "a1" && JarvisParse.filling(moving, for: "AB1234") == nil
+              && JarvisParse.filling(over, for: "EF1111") == nil && JarvisParse.isRunning(moving) && !JarvisParse.isRunning(over))
+
+        print("Jarvis rules — the mask written again")
+        func again(_ more: [String: Any], id: String = "b2") -> JarvisRedo? {
+            JarvisParse.redo(json(["id": "b2", "cliente": "EF1111", "rodando": false, "fase": "erro", "mensagem": "x"].merging(more) { $1 }), id: id)
+        }
+        check("that he began is not a mask", again(["rodando": true, "fase": "iniciando", "mensagem": "Começando…"]) == JarvisRedo(state: .going, words: "Começando…"))
+        check("the new text comes with its number", again(["fase": "mascara_pronta", "mascara": "Texto\n", "mascara_id": "m9"])?.state == .ready(id: "m9", text: "Texto\n"))
+        check("a choice is a question, and the rest failed", again(["fase": "escolha_pendente"])?.state == .asks && again(["fase": "sem_entrada"])?.state == .failed
+              && again(["fase": "mascara_pronta"])?.state == .failed && again([:], id: "c3")?.state == .lost)
+        let chosen = json(["cliente": "EF1111", "desde": "2026-12-01", "escolha": ["reuniao": NSNull(), "atendimentos": [], "reunioes": [["id": "r1"]]]])
+        let picked = JarvisParse.picked(chosen, for: "EF1111")
+        check("out of what was picked the last time, none being an answer too", Set(picked.keys) == ["desde", "atendimentos", "reunioes"] && (picked["atendimentos"] as? [Any])?.isEmpty == true)
+        check("and never out of another client's", JarvisParse.picked(chosen, for: "AB1234").isEmpty && JarvisParse.picked(json(["fase": "ocioso"]), for: "EF1111").isEmpty)
         if failures > 0 { print("\n\(failures) failed"); exit(1) }
         print("\nall good")
     }

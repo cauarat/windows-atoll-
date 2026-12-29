@@ -81,7 +81,7 @@ function idleCard(task: AgentTask, openSettings: () => void): HTMLElement {
   const missing = task.id === "integration_claude"
     ? t("Hooks not installed")
     : source
-      ? t("Server not configured")
+      ? t("Not signed in")
       : t("Key not configured");
 
   let label: string;

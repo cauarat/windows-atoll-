@@ -21,9 +21,13 @@ final class IslandWindowController: NSWindowController {
     /// Whether a drag arriving now should land on a reply rather than in the
     /// bin. Asked on the way in and again on drop, because a drag can begin
     /// before the card is showing and finish after it is.
+    ///
+    /// Only a card that is open: a folded island goes on saying which view it
+    /// was on, and a file dropped on it was staged on a card nobody could see.
     @MainActor
     static var replyIsCatching: Bool {
-        MessageInbox.shared.replyAcceptsFiles(for: AppState.shared.view)
+        AppState.shared.mode == .expanded
+            && MessageInbox.shared.replyAcceptsFiles(for: AppState.shared.view)
     }
 
 
@@ -139,6 +143,8 @@ final class IslandWindowController: NSWindowController {
     private var pendingIslandClick = false   // any island click → expand on mouseUp
     private var inAttachDrag = false
     private var dropView: FileDropNSView?
+    /// The trip out to Finder for a file, with a card waiting. See `FileFetch`.
+    private var fileFetch = FileFetch()
     private var dragGhostPanel: NSPanel? = nil
     private var dragGhostSize: CGFloat = 0
     private var ghostCurrentOrigin: NSPoint = .zero
@@ -1455,6 +1461,18 @@ final class IslandWindowController: NSWindowController {
                      + "waiting=\(hoverGate.awaitingPointer) on it=\(wasInIsland)")
     }
 
+    /// What a fold leaves behind: whether files dragged from now on bring the
+    /// card back (`FileFetch`), and no word about a file it could not take.
+    /// Asked before the fold takes the words and the person off the card.
+    private func noteFold() {
+        let unwritten = fsm.foldedBy == IslandStateMachine.pointerLeftWord
+            && (state.view == .direct || state.view == .compose)
+            && !state.composeHasDraft
+            && MessageInbox.shared.replyAcceptsFiles(for: state.view)
+        fileFetch.folded(unwritten: unwritten, at: .now)
+        ReplyAttachmentStore.forgetLoneNotice(state: state)
+    }
+
     /// Carries the two fold preferences into the machine.
     ///
     /// Called once from `wireFSM` and again from `AppState` whenever either
@@ -1478,7 +1496,7 @@ final class IslandWindowController: NSWindowController {
 
         fsm.onTransition = { [weak self] from, to in
             guard let self else { return }
-            if from == .home, to != .home { self.logFold() }
+            if from == .home, to != .home { self.logFold(); self.noteFold() }
             switch to {
             case .hidden:
                 self.setMode(.hidden)
@@ -1584,7 +1602,7 @@ final class IslandWindowController: NSWindowController {
         // asking to leave. `viewHoldsIslandOpen` is what both now go through.
         // Writing to somebody is held by the words, not by the cursor, which is
         // in that card from the start: see `ComposeRules.holdsCard`.
-        fsm.isHeldOpen = { () -> Bool in
+        fsm.isHeldOpen = { [weak self] () -> Bool in
             let state = AppState.shared
             let writing = ComposeRules.holdsCard(composing: state.isComposing,
                                                  hasDraft: state.composeHasDraft,
@@ -1608,17 +1626,88 @@ final class IslandWindowController: NSWindowController {
                 // An alarm, for the minute it rings: its Stop has to be there
                 // for whoever comes to press it.
                 || (state.showsTimer && FocusTimer.shared.alarm?.fresh == true)
+                // Files on their way to it, in the user's hand.
+                || (self?.fileFetch.dragging == true && Self.replyIsCatching)
         }
 
         // The built-in chat, while something is typed in it or an answer is on
         // its way. Blocks only the pointer-leave timer, never an explicit
         // collapse — which is the whole reason this hook is separate from
         // `isHeldOpen`: Escape and the tabs have to keep working on a card.
-        fsm.holdsHomeOpen = { AppState.shared.chatHoldsIsland || SendGlow.shared.holdsHome }
+        //
+        // And a card waiting for the file somebody went to Finder for, on the
+        // same terms: its X and Escape still put it away. One that got its file
+        // in the grace after the pointer left is asked here too — by then the
+        // fold was already counting.
+        fsm.holdsHomeOpen = { [weak self] in
+            let state = AppState.shared
+            return state.chatHoldsIsland || SendGlow.shared.holdsHome
+                || !state.replyAttachments.isEmpty
+                || self?.waitsForFile == true
+        }
 
         // A voice message still being written down has nothing to read yet, and
         // its card does not fold on that. See `wordsCame`.
         fsm.awaitsWords = { Self.messageAwaitingWords() != nil }
+    }
+
+    /// Whether the open card is kept for a file being fetched. See `FileFetch`.
+    private var waitsForFile: Bool {
+        fileFetch.holds(
+            catching: Self.replyIsCatching, composing: state.isComposing,
+            finderInFront: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder",
+            now: .now)
+    }
+
+    /// Looks for files being dragged while a card could use them: one open on a
+    /// message, or one that folded a moment ago with nothing written on it.
+    private func watchForFiles() {
+        let now = Date.now
+        let open = state.mode == .expanded
+        let watching = open ? state.isComposing || state.view == .message : fileFetch.callsBack(now: now)
+        guard watching || fileFetch.dragging else {
+            _ = fileFetch.frame(watching: false, buttonDown: false, changeCount: 0) { false }
+            return
+        }
+        let board = NSPasteboard(name: .drag)
+        switch fileFetch.frame(watching: watching, buttonDown: NSEvent.pressedMouseButtons & 1 != 0,
+                               changeCount: board.changeCount,
+                               holdsFiles: { board.types?.contains(.fileURL) == true }) {
+        case .began: if !open { bringCardBack() }
+        case .ended: filesLetGo()
+        case nil: break
+        }
+    }
+
+    /// Files are being dragged and the card they were for has folded: up it
+    /// comes again, addressed to the same person.
+    private func bringCardBack() {
+        let composer = MessageComposer.shared
+        guard state.isEnabled, fsm.state != .coucou, !grab.isActive, !isTouring,
+              let person = composer.recipient else { return }
+        composer.begin(composer.source, recipient: person)
+        openByRequest(ComposeRules.writesOnCard(composer.source) ? .direct : .compose)
+        guard state.isComposing else { return }
+        fileFetch.cameBack()
+        appendAppLog("island.log", "brought the card back for the files being dragged")
+    }
+
+    /// The files were let go of. Looked at a moment later, once a drop on the
+    /// card has had time to land on it.
+    private func filesLetGo() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.state.mode == .expanded, !self.fileFetch.dragging else { return }
+            let holdsSomething = !self.state.replyAttachments.isEmpty || self.state.composeHasDraft
+                || self.state.replyNotice != nil
+            if self.fileFetch.settles(visited: !self.hoverGate.awaitingPointer, holdsSomething: holdsSomething) {
+                self.fsm.collapse()
+                // Let go of too soon: the next drag brings it back as well.
+                self.fileFetch.folded(unwritten: true, at: .now)
+            } else if !self.wasHovering {
+                // The drag was what held it. Nothing else counts it down.
+                self.fsm.mouseLeft()
+            }
+        }
     }
 
     /// The message on the open card whose words are still being written, if
@@ -1659,6 +1748,7 @@ final class IslandWindowController: NSWindowController {
         guard let panel = window as? IslandPanel else { return }
 
         watchForWords()
+        watchForFiles()
 
         let mouse = NSEvent.mouseLocation
 
@@ -1881,6 +1971,7 @@ final class IslandWindowController: NSWindowController {
 
         // Feed FSM hover enter/leave
         if hovering && !wasHovering {
+            fileFetch.pointerCame()
             guard !inAttachDrag else { wasHovering = hovering; wasInIsland = inIsland; return }
             // Whatever was counting down is off: the island stays until the
             // pointer leaves.
@@ -1914,6 +2005,7 @@ final class IslandWindowController: NSWindowController {
             // stay rect once open, so a pointer on its way to a button does not
             // start the countdown either.
             state.holdingUntil = nil
+            fileFetch.pointerLeft(at: .now)
             fsm.mouseLeft()
         }
         wasHovering  = hovering
@@ -3336,6 +3428,13 @@ extension IslandWindowController {
     /// `island=open` in the ring preview: what a click on the closed island does.
     func debugClickOpen() {
         if fsm.state == .home { expand(to: landingView()) } else { fsm.click() }
+    }
+
+    /// `drop=` in the ring preview: files let go of over the island, through
+    /// the same two calls a real drag makes.
+    func debugDrop(_ urls: [URL]) {
+        dropView?.onDragEntered?(.zero)
+        dropView?.onFilesDropped?(urls)
     }
 }
 #endif

@@ -2554,7 +2554,7 @@ struct MessageView: View {
                     bodyRow(message).modifier(SendGlowInk())
                     // Only present once something is staged, so a text-only
                     // reply is the three-row card it has always been.
-                    if !state.replyAttachments.isEmpty {
+                    if ReplyAttachmentsRow.isNeeded(state) {
                         ReplyAttachmentsRow(state: state)
                     }
                     MessageReplySection(state: state, message: message, text: $text, sending: sending,

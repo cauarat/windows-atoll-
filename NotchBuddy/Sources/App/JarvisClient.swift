@@ -37,7 +37,8 @@ struct JarvisClient: Sendable {
     }
 
     private func send(_ path: String, body: Data?, timeout: TimeInterval) async throws -> Data {
-        guard let url = URL(string: path, relativeTo: base) else { throw Failure.unreachable }
+        // Every question goes through here, so none leaves a computer without him.
+        guard JarvisPermit.here, let url = URL(string: path, relativeTo: base) else { throw Failure.unreachable }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         if let body {
             request.httpMethod = "POST"

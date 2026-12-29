@@ -296,9 +296,11 @@ struct ClipboardPanelView: View {
     @State private var nicknameDraft = ""
     /// Bumped to put the cursor in the composer's field.
     @State private var composerFocusRequest = 0
-    /// The phrase being dragged to another place, and how far it has gone.
-    @State private var reordering: UUID?
-    @State private var reorderOffset: CGFloat = 0
+    /// The phrase being dragged to another place.
+    @State private var held: HeldPhrase?
+    /// The one dragged last: over the others until it is in its place, not
+    /// only until it is let go.
+    @State private var lastHeld: UUID?
 
     private var showingFavourites: Bool { tab == .favourites }
 
@@ -472,19 +474,22 @@ struct ClipboardPanelView: View {
                     ForEach(Array(phrases.enumerated()), id: \.element.id) { k, phrase in
                         MemoryPhraseRow(phrase: phrase, justCopied: $justCopied,
                                         reorderable: query.isEmpty && phrases.count > 1,
-                                        lifted: reordering == phrase.id,
-                                        drag: { reordering = phrase.id; reorderOffset = $0 },
-                                        drop: { drop(phrase.id, from: k, by: $0) }) {
+                                        lifted: held?.id == phrase.id,
+                                        drag: { drag(phrase.id, from: k, by: $0) },
+                                        drop: drop) {
                             editing = phrase.id
                             draft = phrase.text
                             nicknameDraft = phrase.nickname ?? ""
                             composing = true
                         }
-                        .offset(y: rowShift(k, phrase.id))
-                        .zIndex(reordering == phrase.id ? 1 : 0)
+                        // The dragged row is under the pointer, with nothing
+                        // in between; only the ones it passes glide.
+                        .offset(y: held?.id == phrase.id ? held?.offset ?? 0 : stepAside(k))
+                        .animation(Self.gliding, value: stepAside(k))
+                        .zIndex(lastHeld == phrase.id ? 1 : 0)
                     }
                 }
-                .animation(.easeOut(duration: 0.15), value: reorderTarget)
+                .coordinateSpace(.named(MemoryPhraseRow.listSpace))
                 if !query.isEmpty && phrases.isEmpty {
                     note("Nothing matches.")
                 } else if store.memory.isEmpty && !composing {
@@ -498,34 +503,44 @@ struct ClipboardPanelView: View {
 
     // MARK: – Reordering
 
-    /// Where the dragged phrase would land if let go now.
-    private var reorderTarget: Int? {
-        guard let id = reordering, let from = phrases.firstIndex(where: { $0.id == id }) else { return nil }
-        return Self.landing(from: from, by: reorderOffset, count: phrases.count)
+    /// The phrase in hand: how far it has gone from its place, and where it
+    /// would land if let go now.
+    private struct HeldPhrase {
+        let id: UUID
+        let from: Int
+        var offset: CGFloat = 0
+        var to: Int
     }
 
-    private static func landing(from: Int, by offset: CGFloat, count: Int) -> Int {
-        min(max(from + Int((offset / MemoryPhraseRow.height).rounded()), 0), count - 1)
+    /// How a row gets to its place, the ones that step aside and the one let
+    /// go alike. No bounce: a list is not a toy.
+    private static let gliding = Animation.smooth(duration: 0.25)
+
+    private func drag(_ id: UUID, from: Int, by offset: CGFloat) {
+        var now = held?.id == id ? held! : HeldPhrase(id: id, from: from, to: from)
+        now.offset = ClipboardMemory.carried(from: from, by: offset, height: MemoryPhraseRow.height, count: phrases.count)
+        now.to = ClipboardMemory.landing(from: from, by: offset, height: MemoryPhraseRow.height,
+                                         count: phrases.count, now: now.to)
+        held = now
+        lastHeld = id
     }
 
-    /// The dragged row follows the pointer; the rows it passes step aside.
-    private func rowShift(_ k: Int, _ id: UUID) -> CGFloat {
-        guard let dragged = reordering, let from = phrases.firstIndex(where: { $0.id == dragged }),
-              let to = reorderTarget else { return 0 }
-        if id == dragged { return reorderOffset }
-        if from < k && k <= to { return -MemoryPhraseRow.height }
-        if to <= k && k < from { return MemoryPhraseRow.height }
+    /// How far the row at `k` makes room for the dragged one.
+    private func stepAside(_ k: Int) -> CGFloat {
+        guard let held else { return 0 }
+        if held.from < k && k <= held.to { return -MemoryPhraseRow.height }
+        if held.to <= k && k < held.from { return MemoryPhraseRow.height }
         return 0
     }
 
-    private func drop(_ id: UUID, from: Int, by offset: CGFloat) {
-        let to = Self.landing(from: from, by: offset, count: phrases.count)
-        var t = Transaction()
-        t.disablesAnimations = true
-        withTransaction(t) {
-            store.movePhrase(id, to: to)
-            reordering = nil
-            reorderOffset = 0
+    /// Kept at once; on screen it glides from where it was let go to its
+    /// place. The rows that stepped aside are already in theirs: what they
+    /// lose in offset they gain in the list, in the same movement.
+    private func drop() {
+        guard let held else { return }
+        withAnimation(Self.gliding) {
+            store.movePhrase(held.id, to: held.to)
+            self.held = nil
         }
     }
 
@@ -769,12 +784,20 @@ private struct MemoryPhraseRow: View {
     var reorderable = false
     var lifted = false
     var drag: (CGFloat) -> Void = { _ in }
-    var drop: (CGFloat) -> Void = { _ in }
+    var drop: () -> Void = {}
     let edit: () -> Void
     @State private var isHovered = false
-    @State private var moved = false
+    /// How far the press had gone when it became a drag. Nil: still a click.
+    @State private var grabbed: CGFloat?
 
     static let height: CGFloat = 46
+    /// The list the rows are in, which a drag is measured against. Measured
+    /// against the row itself, which moves with the drag, every step taken was
+    /// taken back from the next: the row went half as far as the pointer, and
+    /// shook when it was held still.
+    static let listSpace = "phrases"
+    /// Pressed and moved further than this, a row is dragged; less, it is clicked.
+    private static let dragFrom: CGFloat = 4
 
     private var copied: Bool { justCopied == phrase.id }
 
@@ -831,18 +854,21 @@ private struct MemoryPhraseRow: View {
         .contentShape(Rectangle())
         // One gesture for both, so a drag never also copies: still, it is a
         // click; moved past a few points, it is a drag.
-        .gesture(DragGesture(minimumDistance: 0)
+        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.listSpace))
             .onChanged { v in
                 guard reorderable else { return }
-                if !moved && abs(v.translation.height) > 4 { moved = true }
-                if moved { drag(v.translation.height) }
+                let by = v.translation.height
+                if grabbed == nil && abs(by) > Self.dragFrom { grabbed = by > 0 ? Self.dragFrom : -Self.dragFrom }
+                // From where it became a drag, so the row does not start with a jump.
+                if let grabbed { drag(by - grabbed) }
             }
-            .onEnded { v in
-                if moved { drop(v.translation.height) } else { copy() }
-                moved = false
+            .onEnded { _ in
+                if grabbed != nil { drop() } else { copy() }
+                grabbed = nil
             })
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.18), value: copied)
+        .animation(.easeOut(duration: 0.12), value: lifted)
     }
 
     @ViewBuilder private var subtitle: some View {

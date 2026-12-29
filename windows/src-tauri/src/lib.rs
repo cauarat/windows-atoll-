@@ -1107,6 +1107,12 @@ fn agenda_open(department: String) {
     platform::open_url(&agenda::agenda_url(&department));
 }
 
+/// The largest file the Mattermost server takes, once it has said so.
+#[tauri::command]
+fn mattermost_max_file_size() -> Option<u64> {
+    mattermost::max_file_size()
+}
+
 #[tauri::command]
 async fn mattermost_send_reply(
     conversation_id: String,
@@ -2012,6 +2018,7 @@ pub fn run() {
             drag_onboarding_window,
             set_enabled,
             mattermost_send_reply,
+            mattermost_max_file_size,
             ato_send_reply,
             compose_recents,
             compose_search,

@@ -44,6 +44,8 @@ enum ReplyAttachmentTests {
         check("docx is a document", AttachmentKind(extension: "docx").rawValue, "document")
         check("a binary is just a file", AttachmentKind(extension: "zip").rawValue, "other")
         check("no extension at all", AttachmentKind(extension: "").rawValue, "other")
+        check("mp4 is a video", AttachmentKind(extension: "MP4").rawValue, "video")
+        check("…and so is what an iPhone films", AttachmentKind(extension: "mov").rawValue, "video")
 
         print("Sizes, as a chip says them")
 
@@ -86,6 +88,50 @@ enum ReplyAttachmentTests {
         let total = AttachmentIntake.accept(heavy, existing: [])
         check("the total ceiling holds", "\(total.accepted.count)", "3")
         check("…and names the one that broke it", refusals(total), "v4.mov would take the reply over 50 MB.")
+
+        print("Intake — the ceiling is the service's own")
+
+        // The file that was turned away without a word: a 27 MB screen
+        // recording, on its way to somebody on Mattermost.
+        let clip = file("tour.mp4", 27_935_667)
+        let mattermost = AttachmentLimits.ceiling(for: .mattermost)
+        check("a 27 MB video goes to Mattermost",
+              names(AttachmentIntake.accept([clip], existing: [], ceiling: mattermost)), "tour.mp4")
+        check("…not to Ato, whose storage stops at 25",
+              refusals(AttachmentIntake.accept([clip], existing: [], ceiling: AttachmentLimits.ceiling(for: .ato))),
+              "tour.mp4 is over 25 MB.")
+        check("…nor to WhatsApp",
+              refusals(AttachmentIntake.accept([clip], existing: [], ceiling: AttachmentLimits.ceiling(for: .whatsapp))),
+              "tour.mp4 is over 20 MB.")
+        check("Mattermost adds nothing up", "\(AttachmentIntake.accept(heavy, existing: [], ceiling: mattermost).accepted.count)", "4")
+        check("…and stops at 100 MB until it says otherwise",
+              refusals(AttachmentIntake.accept([file("film.mov", 101 * 1024 * 1024)], existing: [], ceiling: mattermost)),
+              "film.mov is over 100 MB.")
+        check("a file, two voice notes and a picture ride together",
+              names(AttachmentIntake.accept([clip, file("note 1.m4a", 90_000), file("note 2.m4a", 120_000), file("shot.png")],
+                                            existing: [], ceiling: mattermost)),
+              "tour.mp4,note 1.m4a,note 2.m4a,shot.png")
+
+        print("The server's own word")
+
+        func perFile(_ said: Int?) -> String {
+            AttachmentLimits.label(AttachmentLimits.ceiling(for: .mattermost, serverMaximum: said).perFile)
+        }
+        check("lower than usual is honoured", perFile(52_428_800), "50 MB")
+        check("higher too", perFile(209_715_200), "200 MB")
+        check("…up to what this app will hold in memory", perFile(2_147_483_648), "256 MB")
+        check("nonsense is not", perFile(0), "100 MB")
+        check("it is nobody else's", AttachmentLimits.label(AttachmentLimits.ceiling(for: .ato, serverMaximum: 209_715_200).perFile), "25 MB")
+        check("a small ceiling reads in KB", AttachmentLimits.label(512 * 1024), "512 KB")
+
+        func said(_ json: String) -> String {
+            AttachmentLimits.mattermostMaximum(inClientConfig: Data(json.utf8)).map(String.init) ?? "nil"
+        }
+        check("bytes, as the server writes them", said(#"{"MaxFileSize":"104857600","SiteName":"x"}"#), "104857600")
+        check("…or as a number", said(#"{"MaxFileSize":52428800}"#), "52428800")
+        check("missing, as it is before signing in", said(#"{"SiteName":"x"}"#), "nil")
+        check("not a number", said(#"{"MaxFileSize":"lots"}"#), "nil")
+        check("not JSON", said("<html>"), "nil")
 
         print("Intake — a refusal never costs an acceptance")
 
@@ -137,6 +183,8 @@ enum ReplyAttachmentTests {
 
         check("png", AttachmentKind.mimeType(forExtension: "PNG"), "image/png")
         check("pdf", AttachmentKind.mimeType(forExtension: "pdf"), "application/pdf")
+        check("mp4", AttachmentKind.mimeType(forExtension: "mp4"), "video/mp4")
+        check("mov", AttachmentKind.mimeType(forExtension: "MOV"), "video/quicktime")
         check("something unknown", AttachmentKind.mimeType(forExtension: "xyz"),
               "application/octet-stream")
 
@@ -198,6 +246,16 @@ enum ReplyAttachmentTests {
         print("limit\tmaxBytesPerFile\t\(AttachmentLimits.maxBytesPerFile)")
         print("limit\tmaxTotalBytes\t\(AttachmentLimits.maxTotalBytes)")
         print("limit\tmaxRecordingSeconds\t\(AttachmentLimits.maxRecordingSeconds)")
+        // What each service takes: untold, told little, told too much.
+        for source in MessageSource.allCases {
+            for told in [nil, 52_428_800, 2_147_483_648] as [Int?] {
+                let c = AttachmentLimits.ceiling(for: source, serverMaximum: told)
+                print("ceiling\t\(source.rawValue)\t\(told.map(String.init) ?? "-")\t\(c.perFile)\t\(c.total.map(String.init) ?? "-")")
+            }
+        }
+        for ext in AttachmentKind.knownExtensions + ["webm", "zip"] {
+            print("mime\t\(ext)\t\(AttachmentKind.mimeType(forExtension: ext))")
+        }
         for source in MessageSource.allCases {
             print("source\t\(source.rawValue)\t\(source.supportsAttachments)")
         }

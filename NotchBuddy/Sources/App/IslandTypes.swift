@@ -462,7 +462,9 @@ extension IslandView {
     static func messageHeight(attachmentCount: Int, notice: Bool,
                               bodyOverflow: CGFloat = 0) -> CGFloat {
         let base = IslandConst.viewLayouts[.message]?.height ?? 160
-        let chips = attachmentCount > 0 ? chipRowHeight + (notice ? noticeHeight : 0) : 0
+        let chips = attachmentCount > 0
+            ? chipRowHeight + (notice ? noticeHeight : 0)
+            : (notice ? loneNoticeHeight : 0)
         return min(base + chips + max(0, bodyOverflow), fullBodyCap)
     }
 
@@ -493,6 +495,9 @@ extension IslandView {
     static let chipRowHeight: CGFloat = 32
     /// One line of small red text, when a file was turned away.
     static let noticeHeight: CGFloat = 14
+    /// That line with no chips over it, for the only file dropped: the line, and
+    /// the 6 pt the card puts between its rows.
+    static let loneNoticeHeight: CGFloat = 20
 
     // MARK: The emoji under the reply bar
 

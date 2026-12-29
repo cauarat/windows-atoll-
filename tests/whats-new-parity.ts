@@ -41,7 +41,8 @@ check(!launch("0.1.44", ["drag"]) && !WhatsNew.awaiting && WhatsNew.has, "store:
 WhatsNew.settle();
 check(!launch("0.1.44", ["drag"]), "store: … nor after it was watched again from Settings");
 check(!launch("0.1.45", []) && !WhatsNew.has, "store: a version with nothing to show has no option");
-check(launch("0.1.46", ["drag"]), "store: the next version with something is offered once more");
+check(!launch("0.1.46", ["drag"]) && WhatsNew.has, "store: the next version with only that is not offered again, and has the option");
+check(launch("0.1.46", ["emoji", "drag"]), "store: … and with something else to show, it is");
 kept.set("whatsNewSettled", "0.1.44");
 check(launch("0.1.44", shipped["0.1.44"]), "store: answered when there was only the drag, the whole of it is offered");
 WhatsNew.settle();
