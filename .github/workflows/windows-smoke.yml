@@ -39,21 +39,24 @@ jobs:
             foreach ($e in @(Entry)) { "installed: $($e.DisplayName) $($e.DisplayVersion) in $($e.InstallLocation)" }
           }
           function Open($n) {
-            $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter Notchy.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            $dir = @(Entry)[0].InstallLocation.Trim('"')
+            Get-ChildItem $dir | ForEach-Object { "  $($_.Name) $($_.Length)" }
+            $exe = Get-Item (@(Entry)[0].DisplayIcon.Trim('"') -replace ',\d+$', '')
+            $name = $exe.BaseName
             "exe $($exe.FullName) $($exe.VersionInfo.FileVersion)"
             $p = Start-Process $exe.FullName -PassThru
             Start-Sleep 25
             Shot $n
-            $p.Refresh(); "$n alive=$(-not $p.HasExited) notchy=$(@(Get-Process Notchy -ErrorAction SilentlyContinue).Count) webview=$(@(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count)"
+            $p.Refresh(); "$n alive=$(-not $p.HasExited) notchy=$(@(Get-Process $name -ErrorAction SilentlyContinue).Count) webview=$(@(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count)"
             if ($p.HasExited) { "exit code $($p.ExitCode)"; $script:bad = $true }
-            Get-Process Notchy -ErrorAction SilentlyContinue | Stop-Process -Force
+            Get-Process $name -ErrorAction SilentlyContinue | Stop-Process -Force
             Start-Sleep 3
           }
           $bad = $false
           Put '0.1.44'; Open '1-antes-0.1.44'
           Put '0.1.45'; Open '2-atualizado-0.1.45'
           if (@(Entry).Count -ne 1 -or (Entry).DisplayVersion -ne '0.1.45') { "wrong install record"; $bad = $true }
-          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -ErrorAction SilentlyContinue | Where-Object Message -like '*Notchy*' | Select-Object -First 3 -ExpandProperty Message
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -ErrorAction SilentlyContinue | Where-Object Message -match 'notchy|coucou' | Select-Object -First 3 -ExpandProperty Message
           if ($bad) { exit 1 }
       - uses: actions/upload-artifact@v7
         if: always()
