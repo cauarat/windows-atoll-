@@ -20,8 +20,10 @@ struct InboxPhoto: Equatable, Sendable {
     /// As the service measured them; zero when it did not say. Known before a
     /// byte of the photo is here, which is what lets the card be the right
     /// height from the moment it opens rather than jumping when it loads.
-    let pixelWidth: Int
-    let pixelHeight: Int
+    /// Variable for a service that never says — Ato — whose photos are
+    /// measured here once they arrive (`InboxPhotoStore`).
+    var pixelWidth: Int
+    var pixelHeight: Int
     /// Whether the server keeps a smaller copy for showing. Fetched instead
     /// of the original when it does: a phone photo is several megabytes, and
     /// the card is a few hundred points wide.
@@ -60,6 +62,25 @@ struct InboxPhoto: Equatable, Sendable {
         return extensions.contains(String(mime.dropFirst("image/".count)))
     }
 
+    /// The other way round, for a service whose type is the sender's own app's
+    /// and whose names are not to be relied on: WhatsApp gives a photo no name
+    /// at all, and one made up on the way can end in anything — `… 16.14`. The
+    /// type decides whenever it says something; the name, when there is no
+    /// type or it is the one that says nothing. `InboxAudio.isAudio`'s order.
+    static func isPhoto(contentType: String?, fileName: String?) -> Bool {
+        let type = bareType(contentType)
+        guard type.isEmpty || type == "application/octet-stream" else {
+            return type.hasPrefix("image/") && extensions.contains(String(type.dropFirst("image/".count)))
+        }
+        return extensions.contains(((fileName ?? "") as NSString).pathExtension.lowercased())
+    }
+
+    /// `image/jpeg` out of `Image/JPEG; name=foto`.
+    static func bareType(_ contentType: String?) -> String {
+        (contentType ?? "").split(separator: ";", omittingEmptySubsequences: false).first
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? ""
+    }
+
     /// The most fetched to show a photo the server made no preview of. Past
     /// this the card keeps its placeholder: a 40 MB TIFF is not worth a
     /// notification's bandwidth, and the click still opens it.
@@ -84,6 +105,9 @@ struct InboxPhoto: Equatable, Sendable {
 
     // MARK: - Layout
 
+    /// Whether its size is known. Until it is, the card assumes a shape.
+    var isMeasured: Bool { pixelWidth > 0 && pixelHeight > 0 }
+
     /// The tallest a photo gets on the card. Tall enough to see what it is
     /// without opening it, short enough that the card stays a notification:
     /// with the rows around it the island is about 430 high, well inside the
@@ -103,7 +127,7 @@ struct InboxPhoto: Equatable, Sendable {
     /// at one point a pixel: a small image blown up to fill the card looks
     /// broken rather than bigger.
     func displaySize(maxWidth: CGFloat) -> CGSize {
-        let known = pixelWidth > 0 && pixelHeight > 0
+        let known = isMeasured
         let aspect = known ? CGFloat(pixelWidth) / CGFloat(pixelHeight) : Self.fallbackAspect
         var height = min(Self.maxHeight, maxWidth / aspect)
         if known { height = min(height, CGFloat(pixelHeight)) }
@@ -193,16 +217,43 @@ extension InboxAudio {
     /// `VoiceTranscripts` writes it out here. A photo is never taken for
     /// audio, whatever its type says.
     static func mattermost(files: [MattermostFileInfo]) -> InboxAudio? {
-        for file in files where InboxPhoto.isMattermostID(file.id) {
-            let name = file.name ?? ""
-            let ext = file.extension?.nilIfEmpty ?? (name as NSString).pathExtension
-            guard !InboxPhoto.isPhoto(name: name, extension: file.extension, mimeType: file.mime_type),
-                  isAudio(contentType: file.mime_type, fileName: name.isEmpty ? "audio.\(ext)" : name)
-            else { continue }
-            return InboxAudio(attachmentID: file.id, storageFileID: file.id, fileName: name,
-                              contentType: file.mime_type ?? "", duration: nil, transcript: .none)
+        files.first(where: isMattermostAudio).map {
+            InboxAudio(attachmentID: $0.id, storageFileID: $0.id, fileName: $0.name ?? "",
+                       contentType: $0.mime_type ?? "", duration: nil, transcript: .none)
         }
-        return nil
+    }
+
+    private static func isMattermostAudio(_ file: MattermostFileInfo) -> Bool {
+        let name = file.name ?? ""
+        let ext = file.extension?.nilIfEmpty ?? (name as NSString).pathExtension
+        return InboxPhoto.isMattermostID(file.id)
+            && !InboxPhoto.isPhoto(name: name, extension: file.extension, mimeType: file.mime_type)
+            && isAudio(contentType: file.mime_type, fileName: name.isEmpty ? "audio.\(ext)" : name)
+    }
+
+    /// One post's files, as the messages it is shown as.
+    ///
+    /// A card has one player, and what is said under it is one voice message's
+    /// words. So each audio on a post is a message of its own, after the text
+    /// and the files that came with them, the way WhatsApp sends them: before
+    /// this, only the first of several could be heard, and none beside a photo.
+    /// A post with no audio, or with one and nothing else, is one message.
+    ///
+    /// `hasText` is whether anything was written. The first group may then be
+    /// empty: the words alone. `mattermost_parts` in message_proto.rs.
+    static func mattermostParts(files: [MattermostFileInfo], hasText: Bool) -> [[MattermostFileInfo]] {
+        let audios = files.filter(isMattermostAudio)
+        let others = files.filter { !isMattermostAudio($0) }
+        let hasMore = hasText || !others.isEmpty
+        guard audios.count > 1 || (audios.count == 1 && hasMore) else { return [files] }
+        return (hasMore ? [others] : []) + audios.map { [$0] }
+    }
+
+    /// The id of one of those messages. The first keeps the post's, which is
+    /// what a reconnect that replays history is recognised by; the others say
+    /// which file they are, so they are recognised too.
+    static func mattermostPartID(post: String, part: Int, files: [MattermostFileInfo]) -> String {
+        part == 0 ? post : post + "/" + (files.first?.id ?? String(part))
     }
 }
 

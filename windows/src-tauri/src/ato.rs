@@ -38,7 +38,6 @@ use serde_json::{json, Value};
 use tauri::AppHandle;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 
-use crate::integrations::PAUSED;
 use crate::log;
 use crate::message_proto::{
     ato_conversation_link, ato_display_name, ato_hub_url, ato_memberships, ato_message_id,
@@ -47,7 +46,7 @@ use crate::message_proto::{
     ato_storage_object_id, jwt_expiry_secs, mime_for, percent_encode, signalr_records,
     ato_announced_row, ato_apply_transcribed, ato_is_attachment_preview, ato_latest_customer_message_url,
     ato_previews_voice, ato_voice_note_by_id, iso8601_millis, ATO_FILE_LOOKUP_DELAYS, ATO_FILE_LOOKUP_SETTLES,
-    ato_files, ato_object_url, ato_storage_object_url, ato_tenant_id, ato_voice_note, AtoAudio,
+    ato_files, ato_photo, ato_words, ato_object_url, ato_storage_object_url, ato_tenant_id, ato_voice_note, AtoAudio,
     ato_complaint_message_id, ato_complaint_notice, ato_first_mention, ato_follows,
     ato_following_url, ato_mention_is_for_me, ato_mention_message_id, ato_mention_url,
     AtoBellEntry, AtoInboxView, AtoMention, AtoViews, KIND_GENERIC, KIND_MENTION,
@@ -447,7 +446,7 @@ async fn supervise(app: AppHandle, generation: u64) {
             break;
         }
 
-        if PAUSED.load(Ordering::Relaxed) || !messages::pill_enabled(&app, messages::ATO_PILL) {
+        if messages::held_back(messages::ATO) || !messages::pill_enabled(&app, messages::ATO_PILL) {
             announce(&app, &mut announced, "disconnected", None);
             if !sleep_unless_stale(IDLE_POLL, generation).await {
                 break;
@@ -510,7 +509,7 @@ async fn park_until_changed(app: &AppHandle, failed_with: &Config, generation: u
         if !sleep_unless_stale(UNCONFIGURED_POLL, generation).await {
             return false;
         }
-        if PAUSED.load(Ordering::Relaxed) || !messages::pill_enabled(app, messages::ATO_PILL) {
+        if messages::held_back(messages::ATO) || !messages::pill_enabled(app, messages::ATO_PILL) {
             return true;
         }
         if configuration().as_ref() != Some(failed_with) {
@@ -589,7 +588,7 @@ async fn run_socket(
 
     loop {
         if is_stale(generation)
-            || PAUSED.load(Ordering::Relaxed)
+            || messages::held_back(messages::ATO)
             || !messages::pill_enabled(app, messages::ATO_PILL)
         {
             let _ = stream.close(None).await;
@@ -798,19 +797,16 @@ fn handle_update(app: &AppHandle, session: &Session, token: &str, argument: &Val
             ato_announced_row(page, preview, update.last_message_on_utc.as_deref(), false)
         });
         let audio = page.as_ref().and_then(ato_voice_note);
+        let text = ato_words(preview);
+        let photo = page.as_ref().and_then(|page| ato_photo(page, text.as_deref()));
         let files = page.as_ref().map(ato_files).unwrap_or_default();
-        // `[anexo]` is Ato saying a file came, not the customer saying it.
-        let text = if ato_is_attachment_preview(preview) {
-            None
-        } else {
-            preview.map(str::trim).filter(|text| !text.is_empty()).map(str::to_string)
-        };
-        let body = match &audio {
-            Some(audio) => voice_body(audio),
+        let body = match (&audio, &photo) {
+            (Some(audio), _) => voice_body(audio),
+            (None, Some(photo)) => crate::mattermost::photo_body(photo),
             // Known by the name of its file before the file itself is: said in
             // the words every voice message has, not as "[anexo] ….mp3".
-            None if ato_previews_voice(preview) => voice_message(),
-            None => update
+            (None, None) if ato_previews_voice(preview) => voice_message(),
+            (None, None) => update
                 .last_message_preview
                 .clone()
                 .unwrap_or_else(|| "\u{1F4CE} Sent a file".to_string()),
@@ -842,7 +838,7 @@ fn handle_update(app: &AppHandle, session: &Session, token: &str, argument: &Val
                 timestamp_ms,
                 link: Some(ato_conversation_link(Some(&update.conversation_id))),
                 audio: audio.clone(),
-                photo: None,
+                photo,
                 text,
                 files,
             },
@@ -857,9 +853,10 @@ fn handle_update(app: &AppHandle, session: &Session, token: &str, argument: &Val
 }
 
 /// Asks again for the file of a message already on a card, until it is there:
-/// the player and the transcript come in by update, never by announcing the
-/// message twice. `body` is what the card says meanwhile, kept when the file
-/// turns out to be no voice message. `AtoClient.lookUpFile` on the Mac.
+/// the player, the transcript and the photo come in by update, never by
+/// announcing the message twice. `body` is what the card says meanwhile, kept
+/// when the file turns out to be neither a voice message nor a photo.
+/// `AtoClient.lookUpFile` on the Mac.
 async fn look_up_file(app: AppHandle, token: String, id: String, update: AtoUpdate, body: String) {
     log::line("ato: a message's file was not there yet, asking again");
     let preview = update.last_message_preview.as_deref();
@@ -881,14 +878,19 @@ async fn look_up_file(app: AppHandle, token: String, id: String, update: AtoUpda
         if let Some(audio) = &audio {
             remember_voice_note(&id, &update.conversation_id, audio);
         }
+        let photo = page.as_ref().and_then(|page| ato_photo(page, ato_words(preview).as_deref()));
         let pending = audio.as_ref().is_some_and(AtoAudio::is_pending);
         messages::emit_message_update(
             &app,
             messages::MessageUpdate {
                 id: id.clone(),
-                body: audio.as_ref().map(voice_body).unwrap_or(body),
+                body: match (&audio, &photo) {
+                    (Some(audio), _) => voice_body(audio),
+                    (None, Some(photo)) => crate::mattermost::photo_body(photo),
+                    (None, None) => body,
+                },
                 audio,
-                photo: None,
+                photo,
                 files: Some(files),
             },
         );
@@ -1278,6 +1280,37 @@ pub fn smoke_voice(app: &AppHandle) {
 /// `AtoClient.fileData` on the Mac.
 pub async fn file_bytes(storage_file_id: String) -> Result<Vec<u8>, String> {
     stored_file(&storage_file_id, "Couldn't copy the file").await
+}
+
+/// A photo on a customer's message, for the card, for opening and for copying
+/// alike: the storage service keeps no smaller copy, so all three take the
+/// file itself. The card asks for none past its limit (`canShowInline`).
+/// `AtoClient.photoData` on the Mac.
+pub async fn photo_bytes(storage_file_id: String) -> Result<Vec<u8>, String> {
+    stored_file(&storage_file_id, "Couldn't load the photo").await
+}
+
+/// The photo, in whatever the computer opens images with — see
+/// `mattermost::open_photo`.
+pub async fn open_photo(file_id: String, name: String, mime_type: String) -> Result<(), String> {
+    let failed = || crate::i18n::t(&crate::i18n::current(), "Couldn't open the photo");
+    let file = original_photo_file(file_id, &name, &mime_type).await.map_err(|_| failed())?;
+    let Some(path) = file.to_str() else { return Err(failed()) };
+    crate::platform::open_url(path);
+    Ok(())
+}
+
+/// The photo on disk, fetched the first time it is opened or copied, beside
+/// Mattermost's.
+pub async fn original_photo_file(file_id: String, name: &str, mime_type: &str)
+    -> Result<std::path::PathBuf, String> {
+    let file = crate::mattermost::photo_path(&file_id, name, mime_type);
+    if !file.exists() {
+        let bytes = photo_bytes(file_id).await?;
+        crate::message_copy::write_file(&file, &bytes)
+            .map_err(|_| crate::i18n::t(&crate::i18n::current(), "Couldn't load the photo"))?;
+    }
+    Ok(file)
 }
 
 /// A file off the storage service, the way the console's player fetches one.

@@ -1,7 +1,7 @@
 // App state — mirror of AppState.swift (the parts the island needs).
 
 import type { ReplyAttachment } from "./attachments";
-import type { BotEmoteName, BotStateName, IslandMode, IslandViewName } from "./layout";
+import { photoMeasured, type BotEmoteName, type BotStateName, type IslandMode, type IslandViewName } from "./layout";
 import type {
   AtoAudio, ConnectionState, MediaState, MessageEvent, MessageFile, MessageKind, MessagePhoto, MessageSource,
   MessageUpdate,
@@ -188,6 +188,12 @@ export const EMPTY_MEDIA: MediaState = {
 /** The Now Playing pill's own red — `PillCatalog.swift`'s `integration_music`. */
 export const MUSIC_COLOR = "#FA2D48";
 
+/**
+ * Actuar's own Mattermost, which is where Notchy signs in until somebody types
+ * another address — `MATTERMOST_SERVER` in messages.rs, which is what connects.
+ */
+export const MATTERMOST_SERVER = "https://team.actuar.group";
+
 /** MessageSource.accentHex from MessageInbox.swift. */
 export const SOURCE_COLOR: Record<MessageSource, string> = {
   mattermost: "#1B6FF3",
@@ -275,6 +281,12 @@ export interface Settings {
   enabled: boolean;
   soundEnabled: boolean;
   soundVolume: number;
+  /** The timer's alarm: which one (`ALARM_SOUNDS`), how loud, and whether it
+   *  starts softly. A volume of its own, because an alarm is there to be heard
+   *  from the next room and the other sounds are not. */
+  alarmSound: string;
+  alarmVolume: number;
+  alarmSoftStart: boolean;
   autoCloseInterval: number;
   absenceInterval: number;
   /**
@@ -473,6 +485,9 @@ export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
   soundEnabled: true,
   soundVolume: 0.12,
+  alarmSound: "arcade",
+  alarmVolume: 0.6,
+  alarmSoftStart: true,
   autoCloseInterval: 5,
   absenceInterval: 180,
   standby: false,
@@ -535,6 +550,7 @@ export const DEFAULT_SETTINGS: Settings = {
  */
 export const SETTINGS_RANGES = {
   soundVolume: [0, 0.2],
+  alarmVolume: [0, 1],
   autoCloseInterval: [2, 120],
   absenceInterval: [5, 3600],
   skipBackSeconds: [1, 120],
@@ -612,7 +628,7 @@ class AppState {
    * Whether this build can read what is playing at all — `BootInfo.media`.
    *
    * False on Linux, which has no GSMTC. The pill is then left out of the island
-   * entirely rather than offered as one of four slots for a card that can never
+   * entirely rather than offered as a switch for a card that can never
    * fill; settings carried over from a Windows machine cannot resurrect it.
    * Defaults to true so a plain browser preview still draws the card.
    */
@@ -960,6 +976,22 @@ class AppState {
     return message;
   }
 
+  /**
+   * The size of a photo whose service did not say it, on every message that
+   * has it: known once it has been fetched, and the card then takes its shape.
+   * `MessageInbox.measured(photo:width:height:)`.
+   */
+  measurePhoto(fileId: string, width: number, height: number) {
+    let changed = false;
+    for (const { photo } of this.messages) {
+      if (photo?.fileId !== fileId || photoMeasured(photo)) continue;
+      photo.pixelWidth = width;
+      photo.pixelHeight = height;
+      changed = true;
+    }
+    if (changed) this.notify();
+  }
+
   dismissMessage(id: string) {
     const m = this.messages.find((x) => x.id === id);
     if (m) m.read = true;
@@ -1090,7 +1122,6 @@ class AppState {
       this.settings.activeIntegrations = active.filter((x) => x !== id);
       if (this.focusId === id) this.focusId = null;
     } else {
-      if (active.length >= 4) return;
       this.settings.activeIntegrations = [...active, id];
     }
     this.loadIntegrationTasks();

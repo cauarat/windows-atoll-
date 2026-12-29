@@ -324,6 +324,9 @@ class JarvisStore {
   /** On, on a computer that has him, until somebody switches him off. */
   private get switchedOn(): boolean { return this.allowed && this.read(ENABLED_KEY) !== false; }
 
+  /** His own button, saved by somebody who had him, on a computer that has not. */
+  missing(action: string): boolean { return action === "jarvis" && !this.allowed; }
+
   /** Once, at boot. The settings window asks nothing on its own. */
   load(role: "island" | "settings", allowed: boolean) {
     if (this.loaded || this.previewing) return;

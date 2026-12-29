@@ -36,7 +36,7 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [x] **IC-G24** · low · behaviour · S — Music starting reveals the island with a peek sound; the Mac is silent — _Phase 7_
 - [ ] **IC-G28** · low · missing on windows · S — The Notifications pill does not wear its own character (antenna + pixel eyes) — _Phase 8_
 - [ ] **IC-G29** · low · behaviour · S — Hover and click-through margins are wider than the Mac's — _Phase 7_
-- [ ] **IC-G30** · low · visual · S — Compact-bar details: mini-grid metrics, timer badge position and colour, and missing fades — _Phase 4_
+- [ ] **IC-G30** · low · visual · S — Compact-bar details: mini-grid metrics, timer badge position and colour, and missing fades — _Phase 4 — the timer's part is done (2026-12-23); the grid's is not_
 - [ ] **IC-G31** · low · visual · S — View-switch and header-hide transitions differ slightly — _Phase 4_
 - [ ] **IC-G32** · low · visual · S — Hydration and sip card geometry differs from the Mac table — _Phase 4_
 - [ ] **IC-G33** · low · missing on windows · L — Dragging Mochi onto a window to attach it as context is missing — _Phase 6_
@@ -204,7 +204,7 @@ No Windows counterpart at all for:
 
 - **Mac:** `NotchBuddy/Sources/App/IslandEdgeAction.swift:68-69 (FocusTimer.isActive ? stop() : startFromPicker())` — One click starts a focus session from the picker's preset, or stops a running one. The view does not change.
 - **Windows:** `windows/src/island/island.ts:1109-1111 (setView('timer'))` — Switches the island to the Timer tab.
-- **Fix:** In pressRingButton, use case 'timer': FocusTimer.isActive ? FocusTimer.stop() : FocusTimer.startFromPicker(). Both exist in core/timer.ts:109,161.
+- **Fix:** In pressRingButton, use case 'timer': FocusTimer.isEngaged ? FocusTimer.stop() : FocusTimer.startFromPicker() — `isEngaged` since 2026-12-23, so that the disc also answers an alarm. Both exist in core/timer.ts.
 - **Phase:** Phase 7
 
 ### IC-G11 — The ring's settings disc does not open Settings on the Island section
@@ -347,6 +347,7 @@ No Windows counterpart at all for:
 - **Mac:** `NotchBuddy/Sources/App/IslandRootView.swift:875-893 (12 pt cells, spacing 4, 28x28 frame), 194-197 (timer centred at x w-44), 684-693 (11 pt semibold monospaced, paused #8E939C), 188-216 (compact group fades 0.25 s easeInOut), 172-174 (Mochi fades 0.25 s for greeting/upload/characters-off)` — Faces are 12 pt with 4 pt gaps, the timer sits centred 44 pt from the right edge, and everything cross-fades over 0.25 s.
 - **Windows:** `windows/src/style.css:235-245 (13px cells, gap 3, 29x29), 733-739 (#compact-timer: no transition), 157-161 (#bot-canvas: no opacity transition); windows/src/island/island.ts:918-921 (timer left = w-62), 2019 (paused #9398a1), 2029 (createMiniBot(t, 13)), 1821` — Faces are 13 px with 3 px gaps, the timer is placed by its left edge, the paused colour is a slightly different grey, and Mochi and the timer pop in and out without fading.
 - **Fix:** Grid: columns 12px, gap 4px, 28x28; createMiniBot(t, 12). Timer: translateX(-50%) at left w-44; paused colour #8E939C. Add transition: opacity .25s ease-in-out to #bot-canvas and #compact-timer.
+- **Timer done (2026-12-23):** the badge was redrawn on both platforms and is one view for the island and its resting copies, `CompactTimerBadge` ↔ `TimerBadge` (views/timerBadge.ts): a ring and the time left in the last 80 px of the bar, 17 px from its end (10 when there are hours to show), #8E939C while paused, the ring gone and the number at 19/700 in the last ten seconds, a bell while it rings. The other changes above are still to make.
 - **Phase:** Phase 4
 
 ### IC-G31 — View-switch and header-hide transitions differ slightly
@@ -452,9 +453,9 @@ Found with IC-G39.
 - Pill catalog ids, names, colours and order (Claude Code #F5F6F8, Now Playing #FA2D48, Mattermost #1B6FF3, Ato #1B2FEB, WhatsApp #25D366, Notifications #FFFFFF); Claude Code always loaded; default active set {notifications, mattermost, ato, music}; ring defaults exclude Claude Code.
 - Pill-open rules: a second click on the same pill while the island is up also opens the service; 6 px pointer slop for a second click that misses a moved disc; forgotten when the island closes; app → website → nothing resolution. Message pill → its list; Notifications → all sources; others → Home with that pill in focus; 'blip' on a pill click.
 - Countdown hairline: white 35%, 2 px, radius 2, centred, max 160 px, visible during the last min(10 s, 0.6 × hold); hidden while the reply is held; snow steps aside under it.
-- Compact bar right slot: mini grid of up to 4 other tasks centred at w-40; the running timer takes the slot; the hydration glass takes it while a reminder waits; the grid goes with characters off.
+- Compact bar right slot: mini grid of up to 4 other tasks centred at w-40; the timer takes the slot while it runs, waits or rings; the hydration glass takes it while a reminder waits; the grid goes with characters off.
 - Header metrics: 34 tall, padding 8/10/10, tabs 30x22 capsules, active #1D1F23 with #F5F6F8 ink, hover white 7% with #B0B5BE, idle #8E939C, left padding 14, gap 5, right group trailing 6, actions gap 14 trailing 16, X 18x18 with a 5 px larger hit area.
-- Sounds: the same 28 WAV files, default volume 0.12, slider 0-0.2; 'open' on expand, 'close' on leaving expanded, 'peek' from hidden to compact and on lift, 'question' for an inbox message, 'approval' for an agenda heads-up, 'blip' for a hydration reminder, 'greet' in the greeting.
+- Sounds: the same WAV files (Mochi's 28; the timer's alarms, `alarm-*.wav`, have a player and a volume of their own), default volume 0.12, slider 0-0.2; 'open' on expand, 'close' on leaving expanded, 'peek' from hidden to compact and on lift, 'question' for an inbox message, 'approval' for an agenda heads-up, 'blip' for a hydration reminder, 'greet' in the greeting.
 - Close shortcut: off by default, ⌃⌥X ↔ Ctrl+Alt+X, registered system-wide so it works whichever app has focus and swallows the key; registration failure surfaced in Settings.
 - Click-through: 60 Hz toggling against the island/chrome rect while open; the resting window takes the mouse whole (equivalent to the Mac's exact rect on notchless displays); watchdogs on both sides stop a stuck state from eating clicks.
 - Greeting collapse 0.34 s, and the greeting is skipped (reported complete) when characters are hidden.

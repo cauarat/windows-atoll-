@@ -144,13 +144,23 @@ final class MessageInbox: ObservableObject {
     /// never having opened it.
     @Published private(set) var listShowsAll = false
 
+    /// True while the first-run welcome is up, where a service can already be
+    /// signed in to: what arrives is taken in and counted, and announced by
+    /// nothing — no sound and no island behind the welcome, no question about
+    /// notifications on top of it.
+    var isQuiet = false
+
     private init() {}
 
     // MARK: - Ingest
 
     /// Accepts a message. Safe to call with one already held: duplicates are
     /// dropped by id, so a reconnect that replays history cannot re-announce it.
-    func ingest(_ message: InboxMessage) {
+    ///
+    /// `announcing` is false for all but the last message of one post that
+    /// carried several voice messages: they are all here and all waiting, and
+    /// the sound, the island and the banner say it once.
+    func ingest(_ message: InboxMessage, announcing: Bool = true) {
         guard !messages.contains(where: { $0.id == message.id }) else { return }
 
         messages.insert(message, at: 0)
@@ -174,6 +184,7 @@ final class MessageInbox: ObservableObject {
         // anyone looks, or as soon after as it takes.
         VoiceTranscripts.shared.consider(message)
 
+        guard announcing, !isQuiet else { return }
         NotificationCenter.default.post(name: .inboxMessageArrived, object: nil)
         // The card is what answers a message; the banner is what makes sure it
         // was seen. Posted after the island has been told, so the notch is
@@ -195,6 +206,18 @@ final class MessageInbox: ObservableObject {
         syncPill(for: message.source)
         if let photo = message.photo { InboxPhotoStore.shared.load(photo, from: message.source) }
         VoiceTranscripts.shared.consider(message)
+    }
+
+    /// The size of a photo whose service did not say it, on every message that
+    /// has it: known once it has been fetched, and the card then takes its
+    /// shape.
+    func measured(photo fileID: String, width: Int, height: Int) {
+        for message in messages where message.photo?.fileID == fileID && message.photo?.isMeasured == false {
+            update(message.id) {
+                $0.photo?.pixelWidth = width
+                $0.photo?.pixelHeight = height
+            }
+        }
     }
 
     func markAllRead() {

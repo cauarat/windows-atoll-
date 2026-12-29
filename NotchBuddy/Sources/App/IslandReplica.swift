@@ -177,6 +177,8 @@ struct IslandReplicaView: View {
     /// shape, and moves it.
     var bare = false
     @ObservedObject private var hydration = HydrationStore.shared
+    /// Started or stopped from the ring, nothing else here would change.
+    @ObservedObject private var timer = FocusTimer.shared
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -245,10 +247,11 @@ struct IslandReplicaView: View {
                     Group {
                         if layout.form == .tab {
                             IslandTabContent(state: state, hydration: hydration, passive: true)
-                        } else if FocusTimer.shared.isActive {
-                            CompactTimerBadge()
-                                .frame(maxWidth: resting.isVertical ? w - 4 : nil)
-                                .position(x: resting.isVertical ? resting.contentCenter.x : w - 44,
+                        } else if timer.isEngaged {
+                            CompactTimerBadge(narrow: resting.isVertical)
+                                .frame(maxWidth: resting.isVertical ? w - 4 : CompactTimerBadge.reach)
+                                .position(x: resting.isVertical ? resting.contentCenter.x
+                                            : w - CompactTimerBadge.reach / 2,
                                           y: resting.isVertical ? resting.contentCenter.y : h / 2)
                         } else if hydration.enabled && hydration.awaiting {
                             CompactHydrationCue(level: hydration.level)

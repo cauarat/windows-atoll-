@@ -11,7 +11,8 @@ import ImageIO
 ///
 /// The card has been grown for it before it loads — the size comes with the
 /// message — so arriving never moves anything; the blurred thumbnail the
-/// server sends with the post stands in until then.
+/// server sends with the post stands in until then. Ato sends neither: its
+/// photo gets a frame of the usual shape until it is here to be measured.
 struct InboxPhotoView: View {
     let photo: InboxPhoto
     let source: MessageSource
@@ -247,6 +248,9 @@ final class InboxPhotoStore: ObservableObject {
     @Published private var images: [String: CGImage] = [:]
     /// The frames of the ones that move; `images` holds their first.
     @Published private var animations: [String: InboxAnimation] = [:]
+    /// How large each really is, in pixels, as it is shown — `images` holds
+    /// them no larger than the card needs.
+    private var sizes: [String: CGSize] = [:]
     @Published private var loading: Set<String> = []
     @Published private var failures: Set<String> = []
     @Published private var opening: Set<String> = []
@@ -270,7 +274,10 @@ final class InboxPhotoStore: ObservableObject {
     /// as often as anything likes.
     func load(_ photo: InboxPhoto, from source: MessageSource) {
         let id = photo.fileID
-        guard images[id] == nil, !loading.contains(id), photo.canShowInline else { return }
+        // Already here for another message: this one still has to be told how
+        // large it is, when its service did not say.
+        if images[id] != nil { return tellSize(of: photo) }
+        guard !loading.contains(id), photo.canShowInline else { return }
         loading.insert(id)
         failures.remove(id)
         Task {
@@ -281,7 +288,8 @@ final class InboxPhotoStore: ObservableObject {
                     Self.decodeShown(data, maxPixel: Self.maxPixel)
                 }.value
                 guard let decoded else { throw CocoaError(.fileReadCorruptFile) }
-                keep(decoded.still, animation: decoded.animation, for: id)
+                keep(decoded.still, animation: decoded.animation, size: Self.pixelSize(of: data), for: id)
+                tellSize(of: photo)
                 // A picture written into a message has no preview: what was
                 // just fetched is the original, and opening or copying it
                 // need not fetch it again.
@@ -327,15 +335,24 @@ final class InboxPhotoStore: ObservableObject {
         return file
     }
 
-    private func keep(_ image: CGImage, animation: InboxAnimation? = nil, for id: String) {
+    /// Gives a photo that came with no size the one it has, so the card takes
+    /// its shape instead of cropping it to the usual one.
+    private func tellSize(of photo: InboxPhoto) {
+        guard !photo.isMeasured, let size = sizes[photo.fileID] else { return }
+        MessageInbox.shared.measured(photo: photo.fileID, width: Int(size.width), height: Int(size.height))
+    }
+
+    private func keep(_ image: CGImage, animation: InboxAnimation? = nil, size: CGSize? = nil, for id: String) {
         images[id] = image
         animations[id] = animation
+        sizes[id] = size
         order.removeAll { $0 == id }
         order.insert(id, at: 0)
         while order.count > Self.kept {
             let gone = order.removeLast()
             images[gone] = nil
             animations[gone] = nil
+            sizes[gone] = nil
         }
     }
 
@@ -352,8 +369,10 @@ final class InboxPhotoStore: ObservableObject {
         switch source {
         case .mattermost:
             return try await MattermostClient.shared.photoData(photo, original: original)
-        case .ato, .whatsapp:
-            // Nothing else hands the card a photo yet.
+        case .ato:
+            return try await AtoClient.shared.photoData(photo)
+        case .whatsapp:
+            // Its page says a photo came, in words, and hands over no file.
             throw CocoaError(.fileReadUnsupportedScheme)
         }
     }
@@ -365,7 +384,8 @@ final class InboxPhotoStore: ObservableObject {
         var name = (photo.name as NSString).lastPathComponent
             .replacingOccurrences(of: ":", with: "-")
         if name.isEmpty || name.hasPrefix(".") { name = "photo" + name }
-        if (name as NSString).pathExtension.isEmpty {
+        // None, or one no viewer would know: a made-up name can end in `16.14`.
+        if !InboxPhoto.extensions.contains((name as NSString).pathExtension.lowercased()) {
             let ext = photo.mimeType.lowercased().hasPrefix("image/")
                 ? String(photo.mimeType.dropFirst("image/".count)) : "jpg"
             name += "." + (ext == "jpeg" ? "jpg" : ext)
@@ -393,6 +413,19 @@ final class InboxPhotoStore: ObservableObject {
         return decode(data, maxPixel: maxPixel).map { ($0, nil) }
     }
 
+    /// How large the picture is as it is shown: a phone photo is stored lying
+    /// on its side with a note saying so, and orientations 5–8 are a quarter
+    /// turn.
+    nonisolated static func pixelSize(of data: Data) -> CGSize? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Int,
+              let height = props[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
+        else { return nil }
+        let turned = (props[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+        return turned ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+    }
+
     /// Down to `maxPixel` on the long side, turned the way the camera meant.
     nonisolated static func decode(_ data: Data, maxPixel: Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
@@ -411,21 +444,15 @@ final class InboxPhotoStore: ObservableObject {
     /// image goes straight into the cache under an id no server would send.
     func seedForPreview(path: String, caption: String?) {
         guard let data = FileManager.default.contents(atPath: path),
-              let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let size = Self.pixelSize(of: data),
               let shown = Self.decodeShown(data, maxPixel: Self.maxPixel)
         else { return }
-        var width = props[kCGImagePropertyPixelWidth] as? Int ?? 0
-        var height = props[kCGImagePropertyPixelHeight] as? Int ?? 0
-        // Orientations 5–8 are a quarter turn: the server reports the photo
-        // as it is shown, so the seed does too.
-        if let turn = props[kCGImagePropertyOrientation] as? Int, turn >= 5 { swap(&width, &height) }
         let id = "seedphoto0000000000000000000"
         let name = (path as NSString).lastPathComponent
         let photo = InboxPhoto(
             fileID: id, name: name,
             mimeType: (name as NSString).pathExtension.lowercased() == "gif" ? "image/gif" : "image/jpeg",
-            pixelWidth: width, pixelHeight: height, hasPreview: true, byteCount: data.count,
+            pixelWidth: Int(size.width), pixelHeight: Int(size.height), hasPreview: true, byteCount: data.count,
             miniPreview: nil, caption: caption?.isEmpty == false ? caption : nil, more: 0
         )
         keep(shown.still, animation: shown.animation, for: id)

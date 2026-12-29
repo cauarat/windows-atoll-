@@ -294,6 +294,11 @@ export function chatPromptHeight(messageCount: number): number {
 export const CHIP_ROW_HEIGHT = 32;
 /** One line of small red text, when a file was turned away. */
 export const CHIP_NOTICE_HEIGHT = 14;
+/**
+ * That line with no chips over it, for the only file dropped: the line, and the
+ * 6 px the card puts between its rows. `IslandView.loneNoticeHeight`.
+ */
+export const LONE_NOTICE_HEIGHT = 20;
 
 /** The two lines the card already keeps for the body: 2 × 13 px × 1.35. */
 export const MESSAGE_BODY_TWO_LINES = 36;
@@ -337,6 +342,11 @@ export const PHOTO_MIN_HEIGHT = 72;
 export const PHOTO_CAPTION_GAP = 6;
 export const PHOTO_FALLBACK_ASPECT = 4 / 3;
 
+/** Whether a photo's size is known. Until it is, the card assumes a shape. `InboxPhoto.isMeasured`. */
+export function photoMeasured(photo: { pixelWidth: number; pixelHeight: number }): boolean {
+  return photo.pixelWidth > 0 && photo.pixelHeight > 0;
+}
+
 /**
  * The box a photo is drawn in on a card `maxWidth` wide — the twin of
  * `InboxPhoto.displaySize`, checked against it by tests/inbox-photo-parity.ts.
@@ -349,7 +359,7 @@ export function photoDisplaySize(
   pixelHeight: number,
   maxWidth: number,
 ): { w: number; h: number } {
-  const known = pixelWidth > 0 && pixelHeight > 0;
+  const known = photoMeasured({ pixelWidth, pixelHeight });
   const aspect = known ? pixelWidth / pixelHeight : PHOTO_FALLBACK_ASPECT;
   let height = Math.min(PHOTO_MAX_HEIGHT, maxWidth / aspect);
   if (known) height = Math.min(height, pixelHeight);
@@ -404,7 +414,9 @@ export function messageCardHeight(
   bodyOverflow = 0,
 ): number {
   const base = VIEW_LAYOUTS.message.height;
-  const chips = attachmentCount > 0 ? CHIP_ROW_HEIGHT + (notice ? CHIP_NOTICE_HEIGHT : 0) : 0;
+  const chips = attachmentCount > 0
+    ? CHIP_ROW_HEIGHT + (notice ? CHIP_NOTICE_HEIGHT : 0)
+    : (notice ? LONE_NOTICE_HEIGHT : 0);
   return Math.min(base + chips + Math.max(0, bodyOverflow), MESSAGE_EXPANDED_CAP);
 }
 

@@ -15,7 +15,7 @@
 //
 // Same element ids as the island's compact bar, so style.css draws both.
 
-import { CLOSE_MS, OPEN_DAMPING, OPEN_RESPONSE, Spring, Tracked, clamp } from "../core/anim";
+import { CLOSE_MS, OPEN_DAMPING, OPEN_RESPONSE, Spring, Tracked } from "../core/anim";
 import { radiusCss } from "../core/anchor";
 import { DEFAULT_TAB_SLOTS, ROUNDED_CORNER, botPosition, restingLayout, type BotPlacement } from "../core/layout";
 import { BEZEL_EAR, islandOutlineD, outlinePath, slotCenter, type Slot } from "../core/tab";
@@ -28,13 +28,14 @@ import {
   type CompactContent, type ReplicaLayout, type ReplicaTarget, type RestingState, type RestingTask,
 } from "../core/replica";
 import { State, type AgentTask } from "../core/state";
-import { TIMER_COLOR, timerClock } from "../core/timer";
+import { FocusTimer } from "../core/timer";
 import { BotEngine, hexToRGB } from "../mochi/engine";
 import { pruneJarvis, showJarvisDots, tickJarvis } from "../mochi/jarvisLive";
 import { createMiniBot, pruneMiniBots, syncMiniBotStates, tickMiniBots } from "../mochi/minibots";
 import { ATO_PILL, AtoDriver, atoFestiveFrom, drawAtoInBotFrame, reactionFrom } from "../ato/view";
 import { buildCompactCue } from "../views/glass";
 import { h } from "../views/dom";
+import { TimerBadge } from "../views/timerBadge";
 
 /** Twenty frames a second, at most. */
 export const FRAME_MS = 50;
@@ -55,7 +56,7 @@ export class Replica {
   private readonly islandEl: HTMLElement;
   private readonly botCanvas: HTMLCanvasElement;
   private readonly miniGrid: HTMLElement;
-  private readonly compactTimer: HTMLElement;
+  private readonly compactTimer = new TimerBadge();
   private readonly cue = buildCompactCue();
   /** The snow the live island wears: a tab's at its foot, a bar's on its floor. */
   private readonly snow = new SnowLayer();
@@ -84,7 +85,6 @@ export class Replica {
   /** The docked tab's column, beside the island like the live one's (island/tabSlots.ts). */
   private readonly tabSlotsEl: HTMLElement;
   private tabKey = "";
-  private clockText = "";
 
   private running = false;
   private lastFrame = 0;
@@ -100,10 +100,9 @@ export class Replica {
   ) {
     this.botCanvas = h("canvas", { id: "bot-canvas" });
     this.miniGrid = h("div", { id: "mini-grid" });
-    this.compactTimer = h("div", { id: "compact-timer" });
     this.islandEl = h("div", { id: "island" },
       this.glow.wash, this.snow.el, h("div", { id: "island-clip" }, this.snow.foot, this.snow.fall),
-      this.botCanvas, this.miniGrid, this.compactTimer, this.cue.el);
+      this.botCanvas, this.miniGrid, this.compactTimer.el, this.cue.el);
     this.tabSlotsEl = h("div", { id: "tab-slots" });
     root.append(this.islandEl, this.tabSlotsEl);
   }
@@ -118,6 +117,7 @@ export class Replica {
     this.layout = layout;
     this.resting = resting;
     this.engine.setState(resting.botState, true);
+    this.mirrorTimer();
     this.syncFaces();
     this.retarget(false);
     this.glow.show(resting.glow ?? null);
@@ -149,6 +149,7 @@ export class Replica {
     if (!this.layout) return;
     this.resting = resting;
     this.engine.setState(resting.botState);
+    this.mirrorTimer();
     this.syncFaces();
     this.retarget(true);
     this.glow.show(resting.glow ?? null);
@@ -209,8 +210,20 @@ export class Replica {
       this.botCy.target = this.bot.cy;
       this.botSize.target = size;
     }
+    // It counts by itself from here. The light around the island is the live
+    // one's alone: this window ends where its island does.
+    this.compactTimer.sync(this.content === "timer", t.form === "tab");
     this.syncSnow();
     this.syncShown();
+  }
+
+  /** The live island's countdown, for this page's own to read. */
+  private mirrorTimer() {
+    const timer = this.resting?.timer;
+    FocusTimer.mirror(timer ? {
+      kind: timer.kind, total: timer.total, endsAt: timer.endsAt,
+      paused: timer.paused ? timer.remaining : null, ringing: timer.ringing,
+    } : null);
   }
 
   /** `IslandReplicaView`'s: in season, with the setting on, on whatever is drawn. */
@@ -316,32 +329,7 @@ export class Replica {
       if (tab) tickJarvis(dt);
     }
 
-    const timer = content === "timer" ? resting.timer : null;
-    this.compactTimer.style.opacity = timer ? "1" : "0";
-    if (timer) {
-      const left = timer.paused || timer.endsAt == null
-        ? timer.remaining
-        : (timer.endsAt - (performance.timeOrigin + performance.now())) / 1000;
-      const text = timerClock(left);
-      if (text !== this.clockText) {
-        this.clockText = text;
-        this.compactTimer.textContent = text;
-      }
-      this.compactTimer.style.color = timer.paused ? "#9398a1" : TIMER_COLOR[timer.kind];
-      if (rest.isVertical) {
-        // A tab is narrower than the clock: it shrinks to fit, down to six
-        // tenths — the Mac's `minimumScaleFactor`.
-        const natural = this.compactTimer.offsetWidth || 1;
-        const fit = clamp((w - 4) / natural, 0.6, 1);
-        this.compactTimer.style.left = `${c.x}px`;
-        this.compactTimer.style.top = `${c.y}px`;
-        this.compactTimer.style.transform = `translate(-50%, -50%) scale(${fit})`;
-      } else {
-        this.compactTimer.style.left = `${w - 62}px`;
-        this.compactTimer.style.top = `${hh / 2 - 7}px`;
-        this.compactTimer.style.transform = "";
-      }
-    }
+    if (content === "timer") this.compactTimer.place(w, hh, rest.isVertical ? c : null);
 
     this.cue.sync(content === "sip", resting.sip ?? 0);
     this.cue.el.style.left = `${c.x - 6}px`;

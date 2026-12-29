@@ -213,6 +213,11 @@ enum IslandOwnerTests {
         check("and a refusal adds its line",
               IslandView.messageHeight(attachmentCount: 1, notice: true),
               base + IslandView.chipRowHeight + IslandView.noticeHeight)
+        // The only file dropped, turned away: with no row for its reason the
+        // drop looked like nothing had happened.
+        check("a refusal with nothing staged has its line too",
+              IslandView.messageHeight(attachmentCount: 0, notice: true),
+              base + IslandView.loneNoticeHeight)
         check("a longer message grows the card by exactly what it overruns",
               IslandView.messageHeight(attachmentCount: 0, notice: false, bodyOverflow: 40),
               base + 40)

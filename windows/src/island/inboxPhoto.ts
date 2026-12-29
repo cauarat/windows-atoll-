@@ -6,7 +6,8 @@
 // would be slow and rude to the server. Asked for when the message arrives, so
 // the photo is usually here by the time the island has finished opening.
 
-import { Bridge, type MessagePhoto } from "../core/bridge";
+import { Bridge, type MessagePhoto, type MessageSource } from "../core/bridge";
+import { photoMeasured } from "../core/layout";
 import { State } from "../core/state";
 import { t } from "../core/i18n";
 
@@ -23,6 +24,8 @@ const urls = new Map<string, string>();
  * a blur redone on every frame is work for nothing.
  */
 const stills = new Map<string, string>();
+/** fileId → how large it really is, turned the way the camera meant. */
+const sizes = new Map<string, { w: number; h: number }>();
 const loading = new Set<string>();
 const failures = new Set<string>();
 const opening = new Set<string>();
@@ -76,15 +79,25 @@ export function openFailure(fileId: string): string | null {
 }
 
 /** The card's copy, unless it is here or on its way. Safe to call as often as anything likes. */
-export function load(photo: MessagePhoto) {
+export function load(photo: MessagePhoto, source: MessageSource) {
   const id = photo.fileId;
-  if (urls.has(id) || loading.has(id) || !canShowInline(photo)) return;
+  // Already here for another message: this one still has to be told how large
+  // it is, when its service did not say.
+  if (urls.has(id)) return tellSize(photo);
+  if (loading.has(id) || !canShowInline(photo)) return;
   loading.add(id);
   failures.delete(id);
-  void Bridge.mattermostPhoto(id, !cardShowsOriginal(photo), photo.remoteUrl ?? null)
+  const bytes = source === "ato"
+    ? Bridge.atoPhoto(id)
+    : Bridge.mattermostPhoto(id, !cardShowsOriginal(photo), photo.remoteUrl ?? null);
+  void bytes
     .then(async (bytes) => {
       const blob = new Blob([bytes]);
-      keep(id, URL.createObjectURL(blob), mayMove(bytes) ? await firstFrame(blob) : null);
+      const still = mayMove(bytes) ? await firstFrame(blob) : null;
+      const url = URL.createObjectURL(blob);
+      const size = photoMeasured(photo) ? null : await measured(url);
+      keep(id, url, still, size);
+      tellSize(photo);
     })
     .catch(() => {
       failures.add(id);
@@ -104,13 +117,16 @@ export function markBroken(fileId: string) {
 }
 
 /** The original, in whatever the computer opens images with. */
-export function open(photo: MessagePhoto) {
+export function open(photo: MessagePhoto, source: MessageSource) {
   const id = photo.fileId;
   if (opening.has(id)) return;
   opening.add(id);
   openFailures.delete(id);
   State.notify();
-  void Bridge.mattermostOpenPhoto(id, photo.name, photo.mimeType, photo.remoteUrl ?? null)
+  const opened = source === "ato"
+    ? Bridge.atoOpenPhoto(id, photo.name, photo.mimeType)
+    : Bridge.mattermostOpenPhoto(id, photo.name, photo.mimeType, photo.remoteUrl ?? null);
+  void opened
     .catch(() => {
       openFailures.set(id, t("Couldn't open the photo"));
     })
@@ -120,10 +136,34 @@ export function open(photo: MessagePhoto) {
     });
 }
 
-function keep(id: string, blob: string, still: string | null) {
+/**
+ * Gives a photo that came with no size the one it has, so the card takes its
+ * shape instead of cropping it to the usual one.
+ */
+function tellSize(photo: MessagePhoto) {
+  const size = photoMeasured(photo) ? null : sizes.get(photo.fileId);
+  if (size) State.measurePhoto(photo.fileId, size.w, size.h);
+}
+
+/** How large a picture is as it is shown; null when the webview cannot read it. */
+async function measured(url: string): Promise<{ w: number; h: number } | null> {
+  const image = new Image();
+  image.src = url;
+  try {
+    await image.decode();
+  } catch {
+    return null;
+  }
+  return image.naturalWidth > 0 && image.naturalHeight > 0
+    ? { w: image.naturalWidth, h: image.naturalHeight }
+    : null;
+}
+
+function keep(id: string, blob: string, still: string | null, size: { w: number; h: number } | null) {
   forget(id);
   urls.set(id, blob);
   if (still) stills.set(id, still);
+  if (size) sizes.set(id, size);
   while (urls.size > KEPT) {
     forget(urls.keys().next().value as string);
   }
@@ -135,6 +175,7 @@ function forget(id: string) {
     if (blob) URL.revokeObjectURL(blob);
     map.delete(id);
   }
+  sizes.delete(id);
 }
 
 /** A GIF or a WebP by its first bytes — the two that usually move. */

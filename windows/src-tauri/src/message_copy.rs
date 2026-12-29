@@ -24,16 +24,20 @@ pub fn copy_text(text: &str) -> Result<(), String> {
     board.set_text(text.to_string()).map_err(|err| err.to_string())
 }
 
-/// A Mattermost photo, the original — as the image, turned the way the camera
-/// meant, so it pastes into a chat, a document or an editor alike. A format
-/// this build cannot read (HEIC, WebP, GIF) goes as the file instead, which
-/// every chat and the file manager still take.
-pub async fn copy_photo(file_id: String, name: String, mime_type: String, remote_url: Option<String>)
-    -> Result<(), String> {
+/// A photo, the original — as the image, turned the way the camera meant, so
+/// it pastes into a chat, a document or an editor alike. A format this build
+/// cannot read (HEIC, WebP, GIF) goes as the file instead, which every chat
+/// and the file manager still take. `source` is the service it came from:
+/// "ato" or "mattermost".
+pub async fn copy_photo(
+    source: String, file_id: String, name: String, mime_type: String, remote_url: Option<String>,
+) -> Result<(), String> {
     let failed = || say("Couldn't copy the photo");
-    let file = crate::mattermost::original_photo_file(file_id, &name, &mime_type, remote_url)
-        .await
-        .map_err(|_| failed())?;
+    let file = match source.as_str() {
+        "ato" => crate::ato::original_photo_file(file_id, &name, &mime_type).await,
+        _ => crate::mattermost::original_photo_file(file_id, &name, &mime_type, remote_url).await,
+    }
+    .map_err(|_| failed())?;
     // Decoding a phone photo and encoding it twice over is a second's work:
     // not on the thread the island's commands share.
     tauri::async_runtime::spawn_blocking(move || put_photo(&file))

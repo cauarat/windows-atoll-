@@ -39,7 +39,7 @@ extension RadialAction {
             // was left on: the ring is the quick way to a kept phrase.
             ClipboardPanelController.shared.open(on: .memory)
         case .timer:
-            FocusTimer.shared.isActive ? FocusTimer.shared.stop() : FocusTimer.shared.startFromPicker()
+            FocusTimer.shared.isEngaged ? FocusTimer.shared.stop() : FocusTimer.shared.startFromPicker()
         case .muteSounds:
             AppState.shared.soundEnabled.toggle()
         case .settings:

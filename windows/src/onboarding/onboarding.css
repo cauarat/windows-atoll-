@@ -273,6 +273,10 @@ button {
   gap: 12px;
 }
 
+.ob-col.gap14 {
+  gap: 14px;
+}
+
 .ob-col.gap16 {
   gap: 16px;
 }
@@ -658,10 +662,6 @@ button {
   height: 40px;
 }
 
-.ob-row.full {
-  opacity: 0.5;
-}
-
 .ob-dot {
   flex: none;
   width: 10px;
@@ -711,16 +711,6 @@ button {
   transform: translateX(14px);
 }
 
-.ob-count {
-  font: 400 11px/13px var(--font);
-  font-variant-numeric: tabular-nums;
-  color: var(--secondary);
-}
-
-.ob-count.full {
-  color: #ff8a3d;
-}
-
 /* ── All set ──────────────────────────────────────────────────────────────── */
 
 .ob-ready {
@@ -767,6 +757,309 @@ button {
 
   .ob-switch,
   .ob-switch::after {
+    transition: none;
+  }
+}
+
+/* ── The messages: WhatsApp, Ato and Mattermost, one row open at a time ───── */
+
+.ob-svcs {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ob-svc {
+  border-radius: 10px;
+  background: var(--row);
+  overflow: hidden;
+}
+
+.ob-svc-head {
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  text-align: left;
+}
+
+.ob .ob-svc-head:focus-visible {
+  outline-offset: -2px;
+}
+
+.ob-svc-logo {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+}
+
+.ob-svc-wa {
+  display: contents;
+  color: #25d366;
+}
+
+.ob-svc-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ob-svc-name {
+  font: 500 13px/16px var(--font);
+}
+
+.ob-svc-line {
+  font: 400 11px/14px var(--font);
+  color: var(--secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ob-svc-line.good {
+  color: #32d74b;
+}
+
+.ob-svc-line.busy {
+  color: #ffd60a;
+}
+
+.ob-svc-line.bad,
+.ob-svc-note.bad {
+  color: #ff6961;
+}
+
+.ob-svc-do {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  color: var(--secondary);
+}
+
+.ob-svc-do.done {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #32d74b;
+  color: #000;
+}
+
+.ob-svc-connect {
+  padding: 0 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.11);
+  font: 500 12px/24px var(--font);
+  color: var(--primary);
+}
+
+.ob-svc-head:hover .ob-svc-connect {
+  background: rgba(255, 255, 255, 0.17);
+}
+
+/* Opens by its own height, whatever is inside. */
+.ob-svc-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.2s ease-in-out;
+}
+
+.ob-svc.open .ob-svc-body {
+  grid-template-rows: 1fr;
+}
+
+.ob-svc-inner {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.2s ease-in-out;
+}
+
+.ob-svc.open .ob-svc-inner {
+  opacity: 1;
+}
+
+.ob-svc-inner [hidden] {
+  display: none;
+}
+
+.ob-svc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 12px 12px;
+}
+
+.ob-svc-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ob-svc-field {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--primary);
+  font: 400 12.5px var(--font);
+  outline: none;
+  user-select: text;
+  cursor: text;
+}
+
+.ob-svc-field:focus {
+  border-color: var(--accent);
+}
+
+.ob-svc-field:disabled {
+  opacity: 0.5;
+}
+
+.ob-svc-field::placeholder {
+  color: rgba(245, 246, 248, 0.35);
+}
+
+.ob-svc-field::selection {
+  background: rgba(59, 158, 255, 0.45);
+}
+
+.ob-svc-end {
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ob-svc-note {
+  flex: 1 1 auto;
+  font: 400 11px/14px var(--font);
+  color: var(--secondary);
+}
+
+.ob-svc-go {
+  flex: none;
+  height: 26px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--accent);
+  color: #fff;
+  font: 600 12px/16px var(--font);
+}
+
+.ob-svc-go:disabled:not(.busy) {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(245, 246, 248, 0.4);
+}
+
+.ob-svc-go:active {
+  filter: brightness(0.88);
+}
+
+/* The code, on the white it needs to be read from, and what to do with it. */
+.ob-svc-qr {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 2px 12px 12px;
+}
+
+.ob-qr {
+  flex: none;
+  width: 160px;
+  height: 160px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--field);
+}
+
+.ob-qr.ready {
+  background: #fff;
+}
+
+.ob-qr img {
+  display: block;
+  width: 146px;
+  height: 146px;
+}
+
+.ob-svc-how {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ob-svc-how ol {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ob-svc-how li {
+  display: flex;
+  gap: 9px;
+  font: 400 12.5px/18px var(--font);
+  color: var(--body);
+}
+
+.ob-svc-how b {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(37, 211, 102, 0.18);
+  font: 600 10.5px/18px var(--font);
+  text-align: center;
+  color: #25d366;
+}
+
+.ob-svc-how p {
+  font: 400 11px/14px var(--font);
+  color: var(--secondary);
+}
+
+.ob-spin {
+  width: 22px;
+  height: 22px;
+  border: 2.5px solid rgba(255, 255, 255, 0.2);
+  border-top-color: rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  animation: ob-spin 0.8s linear infinite;
+}
+
+.ob-spin.small {
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
+}
+
+@keyframes ob-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-svc-body,
+  .ob-svc-inner {
     transition: none;
   }
 }

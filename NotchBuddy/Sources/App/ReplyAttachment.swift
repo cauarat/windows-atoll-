@@ -62,9 +62,13 @@ struct ReplyAttachment: Identifiable, Equatable, Sendable {
 /// is a play button for it, and because the MIME matters on the wire: a voice
 /// note that goes up as `application/octet-stream` arrives as an unplayable
 /// blob. `webm` is deliberately absent — the server derives the type from the
-/// file name, and every mime table calls `.webm` video.
+/// file name, and every mime table calls `.webm` video. It is not in `video`
+/// either: a `webm` may be the one or the other, and a chip should not guess.
+///
+/// `video` is an icon and a MIME: a clip declared as bytes arrives as a file to
+/// download, where `video/mp4` arrives as something to press play on.
 enum AttachmentKind: String, CaseIterable, Sendable {
-    case image, pdf, document, audio, other
+    case image, pdf, document, audio, video, other
 
     init(extension ext: String) {
         switch ext.lowercased() {
@@ -74,6 +78,8 @@ enum AttachmentKind: String, CaseIterable, Sendable {
             self = .pdf
         case "m4a", "mp3", "wav", "aac", "ogg", "opus", "flac", "amr":
             self = .audio
+        case "mp4", "m4v", "mov", "avi", "mkv":
+            self = .video
         case "txt", "md", "csv", "json", "yaml", "yml", "xml", "rtf",
              "doc", "docx", "xls", "xlsx", "ppt", "pptx",
              "pages", "numbers", "key":
@@ -114,6 +120,11 @@ enum AttachmentKind: String, CaseIterable, Sendable {
         case "ogg", "opus": return "audio/ogg"
         case "flac":        return "audio/flac"
         case "amr":         return "audio/amr"
+        case "mp4":         return "video/mp4"
+        case "m4v":         return "video/x-m4v"
+        case "mov":         return "video/quicktime"
+        case "avi":         return "video/x-msvideo"
+        case "mkv":         return "video/x-matroska"
         case "txt":         return "text/plain"
         case "md":          return "text/markdown"
         case "csv":         return "text/csv"
@@ -132,21 +143,70 @@ enum AttachmentKind: String, CaseIterable, Sendable {
         "txt", "md", "csv", "json", "yaml", "yml", "xml", "rtf",
         "doc", "docx", "xls", "xlsx", "ppt", "pptx", "pages", "numbers", "key",
         "m4a", "mp3", "wav", "aac", "ogg", "opus", "flac", "amr",
+        "mp4", "m4v", "mov", "avi", "mkv",
     ]
 }
 
 // MARK: - Limits
 
+/// How much one service takes, for one file and for a whole message.
+struct AttachmentCeiling: Equatable, Sendable {
+    let perFile: Int
+    /// Nil where the files go up one at a time and nothing adds them up.
+    let total: Int?
+}
+
 /// What a reply will carry.
 ///
-/// Mattermost's own ceiling is a server setting this app cannot read, so
-/// `maxBytesPerFile` is a client-side guess that keeps a mistake cheap rather
-/// than a promise about what the server accepts. A refusal from the server is
-/// still shown as it comes back.
+/// The ceiling belongs to the service, not to this app: one number for all
+/// three was 20 MB, and turned away a 27 MB video Mattermost would have taken
+/// without a word. `maxBytesPerFile` and `maxTotalBytes` are what is left for
+/// where nothing better is known. A refusal from the server is still shown as
+/// it comes back: a proxy in front of it may stop short of what it says.
 enum AttachmentLimits {
     static let maxCount = 10
     static let maxBytesPerFile = 20 * 1024 * 1024
     static let maxTotalBytes = 50 * 1024 * 1024
+
+    /// What a Mattermost server takes until somebody changes it, and what is
+    /// assumed until it has said (`mattermostMaximum(inClientConfig:)`).
+    static let mattermostBytesPerFile = 100 * 1024 * 1024
+    /// Past this a server's own word is not taken: a file is read whole into
+    /// memory on its way up, and the ceiling is what keeps that bounded.
+    static let mattermostMostBytesPerFile = 256 * 1024 * 1024
+    /// Ato's storage, `AtoEndpoints.maxUploadBytes`.
+    static let atoBytesPerFile = 25 * 1024 * 1024
+
+    /// What `source` takes. `serverMaximum` is what the Mattermost server said,
+    /// once it has.
+    ///
+    /// WhatsApp keeps the careful numbers: its files are handed to the page
+    /// whole, all in one call.
+    static func ceiling(for source: MessageSource?, serverMaximum: Int? = nil) -> AttachmentCeiling {
+        switch source {
+        case .mattermost:
+            let said = serverMaximum.flatMap { $0 > 0 ? $0 : nil } ?? mattermostBytesPerFile
+            return AttachmentCeiling(perFile: min(said, mattermostMostBytesPerFile), total: nil)
+        case .ato:
+            return AttachmentCeiling(perFile: atoBytesPerFile, total: maxTotalBytes)
+        case .whatsapp, nil:
+            return AttachmentCeiling(perFile: maxBytesPerFile, total: maxTotalBytes)
+        }
+    }
+
+    /// A ceiling the way it is spoken: "100 MB".
+    static func label(_ bytes: Int) -> String {
+        bytes >= 1024 * 1024 ? "\(bytes / (1024 * 1024)) MB" : "\(bytes / 1024) KB"
+    }
+
+    /// `MaxFileSize` out of what `GET /api/v4/config/client` answers somebody
+    /// signed in: bytes, written as a string like everything else in there.
+    static func mattermostMaximum(inClientConfig data: Data) -> Int? {
+        guard let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        let bytes = (config["MaxFileSize"] as? String).flatMap { Int($0) } ?? config["MaxFileSize"] as? Int
+        return bytes.flatMap { $0 > 0 ? $0 : nil }
+    }
 
     /// How long a voice note may run before the recorder stops itself.
     ///
@@ -154,7 +214,8 @@ enum AttachmentLimits {
     /// recording *after* it is made, for a size nobody was shown, is the one
     /// outcome worth engineering away. Five minutes is ~2.4 MB of AAC on the
     /// Mac and ~9.6 MB of 16 kHz WAV in the Tauri build — both inside 20 MB,
-    /// with the slack that says the cap is the clock and never the scales.
+    /// the least any service takes, with the slack that says the cap is the
+    /// clock and never the scales.
     static let maxRecordingSeconds = 300
 }
 
@@ -172,16 +233,40 @@ enum VoiceNote {
         let total = Int(max(0, seconds).rounded())
         return String(format: "%d:%02d", total / 60, total % 60)
     }
+
+    /// How fast a received one can be heard, in the order a click goes through
+    /// them: WhatsApp's three, and round to the first again.
+    static let speeds: [Double] = [1, 1.5, 2]
+
+    static func speed(after speed: Double) -> Double {
+        guard let at = speeds.firstIndex(of: speed) else { return speeds[0] }
+        return speeds[(at + 1) % speeds.count]
+    }
+
+    /// The one kept from last time. Anything that is not one of the three is
+    /// the first: a clip must never play at a speed the button cannot say.
+    static func speed(saved: Double?) -> Double {
+        saved.flatMap { speeds.contains($0) ? $0 : nil } ?? speeds[0]
+    }
+
+    /// `1x`, `1.5x`, `2x` — with a point in every language, as WhatsApp's own
+    /// button is read.
+    static func speedLabel(_ speed: Double) -> String {
+        speed == speed.rounded() ? "\(Int(speed))x" : "\(speed)x"
+    }
 }
 
 // MARK: - Intake
 
-/// Why a file was turned away, in words the card shows unchanged — the same
-/// bargain `MessageInbox.ReplyError` makes.
+/// Why a file was turned away. `message` is the sentence in English, the one the
+/// tests read; the card shows `localized`, which says it in the user's language.
+///
+/// A size carries the ceiling it broke, ready to read: "too big" with no number
+/// leaves somebody trimming a video by guesswork.
 enum AttachmentRejection: Equatable, Sendable {
     case tooMany
-    case tooLarge(name: String)
-    case wouldExceedTotal(name: String)
+    case tooLarge(name: String, limit: String)
+    case wouldExceedTotal(name: String, limit: String)
     case duplicate(name: String)
     case notAFile(name: String)
 
@@ -189,10 +274,10 @@ enum AttachmentRejection: Equatable, Sendable {
         switch self {
         case .tooMany:
             return "That is more than \(AttachmentLimits.maxCount) files."
-        case .tooLarge(let name):
-            return "\(name) is over 20 MB."
-        case .wouldExceedTotal(let name):
-            return "\(name) would take the reply over 50 MB."
+        case .tooLarge(let name, let limit):
+            return "\(name) is over \(limit)."
+        case .wouldExceedTotal(let name, let limit):
+            return "\(name) would take the reply over \(limit)."
         case .duplicate(let name):
             return "\(name) is already attached."
         case .notAFile(let name):
@@ -221,10 +306,11 @@ enum AttachmentIntake {
     /// already staged *and* against the ones accepted earlier in the same drop,
     /// so dropping the same file twice in one gesture is caught too.
     ///
-    /// `ids` lets a test pin the identifiers; the app passes nothing and gets
-    /// fresh ones.
+    /// `ceiling` is what the service they are going to takes. `ids` lets a test
+    /// pin the identifiers; the app passes nothing and gets fresh ones.
     static func accept(_ candidates: [AttachmentCandidate],
                        existing: [ReplyAttachment],
+                       ceiling: AttachmentCeiling = AttachmentLimits.ceiling(for: nil),
                        ids: [UUID] = []) -> Result {
         var result = Result()
         var staged = existing
@@ -248,12 +334,12 @@ enum AttachmentIntake {
                 result.rejected.append(.duplicate(name: name))
                 continue
             }
-            guard candidate.byteCount <= AttachmentLimits.maxBytesPerFile else {
-                result.rejected.append(.tooLarge(name: name))
+            guard candidate.byteCount <= ceiling.perFile else {
+                result.rejected.append(.tooLarge(name: name, limit: AttachmentLimits.label(ceiling.perFile)))
                 continue
             }
-            guard total + candidate.byteCount <= AttachmentLimits.maxTotalBytes else {
-                result.rejected.append(.wouldExceedTotal(name: name))
+            if let most = ceiling.total, total + candidate.byteCount > most {
+                result.rejected.append(.wouldExceedTotal(name: name, limit: AttachmentLimits.label(most)))
                 continue
             }
 

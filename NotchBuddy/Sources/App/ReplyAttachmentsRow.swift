@@ -4,37 +4,52 @@ import SwiftUI
 
 /// The files staged on a reply, as chips above the box.
 ///
-/// Only drawn when something is attached, so a text-only reply is the card it
-/// has always been. The chip follows the context pill the prompt view already
-/// uses for a dropped file — same pill shape, same muted type — with a cross
-/// added, because unlike that one this set is still being edited.
+/// Only drawn when something is attached or was turned away (`isNeeded`), so a
+/// text-only reply is the card it has always been. The chip follows the context
+/// pill the prompt view already uses for a dropped file — same pill shape, same
+/// muted type — with a cross added, because unlike that one this set is still
+/// being edited.
 struct ReplyAttachmentsRow: View {
     @ObservedObject var state: AppState
 
+    /// Whether the card has anything to put here. A refusal counts by itself:
+    /// the only file turned away leaves no chip behind it, and a row that waited
+    /// for one said nothing at all, so the drop looked as if it had not landed.
+    @MainActor
+    static func isNeeded(_ state: AppState) -> Bool {
+        !state.replyAttachments.isEmpty || state.replyNotice != nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(state.replyAttachments) { attachment in
-                        ReplyAttachmentChip(attachment: attachment) {
-                            // Whatever is playing stops with the chip it
-                            // belongs to; a voice note outliving its own row
-                            // is a sound with no way to stop it.
-                            if AttachmentPlayer.shared.playingID == attachment.id {
-                                AttachmentPlayer.shared.stop()
+            if !state.replyAttachments.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(state.replyAttachments) { attachment in
+                            ReplyAttachmentChip(attachment: attachment) {
+                                // Whatever is playing stops with the chip it
+                                // belongs to; a voice note outliving its own row
+                                // is a sound with no way to stop it.
+                                if AttachmentPlayer.shared.playingID == attachment.id {
+                                    AttachmentPlayer.shared.stop()
+                                }
+                                ReplyAttachmentStore.remove(attachment, state: state)
                             }
-                            ReplyAttachmentStore.remove(attachment, state: state)
                         }
                     }
                 }
+                .frame(height: 26)
             }
-            .frame(height: 26)
 
             if let notice = state.replyNotice {
+                // Cut in the middle: the file's name leads the sentence, and a
+                // long one cut at the end took the reason with it.
                 Text(notice)
                     .font(.system(size: 10))
                     .foregroundColor(Color(hex: "#FF8D97"))
                     .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(notice)
             }
         }
     }
@@ -125,6 +140,7 @@ struct ReplyAttachmentChip: View {
         case .pdf:      return "doc.richtext"
         case .document: return "doc.text"
         case .audio:    return "waveform"
+        case .video:    return "film"
         case .other:    return "paperclip"
         }
     }

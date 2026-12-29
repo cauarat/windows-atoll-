@@ -53,7 +53,7 @@ function fillInboxes() {
   for (const [sample, minutesAgo] of INBOX) {
     const ev = toEvent(sample, minutesAgo);
     State.ingestMessage(ev);
-    if (ev.photo) InboxPhoto.load(ev.photo);
+    if (ev.photo) InboxPhoto.load(ev.photo, ev.source);
   }
   State.notify();
 }

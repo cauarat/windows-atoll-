@@ -347,6 +347,30 @@
     "es": "%@ es más grande de lo que permite el servidor",
     "pt-BR": "%@ é maior do que o servidor permite"
   },
+  "That is more than %lld files.": {
+    "es": "Son más de %lld archivos.",
+    "pt-BR": "São mais de %lld arquivos."
+  },
+  "%@ is over %@.": {
+    "es": "%@ pasa de %@.",
+    "pt-BR": "%@ passa de %@."
+  },
+  "%@ would take the reply over %@.": {
+    "es": "Con %@ la respuesta pasa de %@.",
+    "pt-BR": "Com %@ a resposta passa de %@."
+  },
+  "%@ is already attached.": {
+    "es": "%@ ya está adjunto.",
+    "pt-BR": "%@ já está anexado."
+  },
+  "%@ is a folder.": {
+    "es": "%@ es una carpeta.",
+    "pt-BR": "%@ é uma pasta."
+  },
+  "Attach": {
+    "es": "Adjuntar",
+    "pt-BR": "Anexar"
+  },
   "Server returned %lld for %@": {
     "es": "El servidor respondió %lld para %@",
     "pt-BR": "O servidor respondeu %lld para %@"
@@ -406,10 +430,6 @@
   "Sign in with your Actuar account — the one you use on novo.actuar.com. Only conversations assigned to you, and new ones waiting in your queues, open a card; listening does not change your status in Ato.": {
     "es": "Inicia sesión con tu cuenta de Actuar — la que usas en novo.actuar.com. Solo abren una tarjeta las conversaciones asignadas a ti y las nuevas que esperan en tus colas; escuchar no cambia tu estado en Ato.",
     "pt-BR": "Entre com sua conta Actuar — a mesma que você usa no novo.actuar.com. Só abrem um cartão as conversas atribuídas a você e as novas esperando nas suas filas; escutar não muda seu status no Ato."
-  },
-  "Your Ato sign-in is saved, but all 4 pill slots are in use. Turn one off under Active pills, then turn Ato on — it connects by itself.": {
-    "es": "Tu inicio de sesión de Ato está guardado, pero las 4 ranuras de píldoras están en uso. Desactiva una en Píldoras activas y luego activa Ato — se conecta solo.",
-    "pt-BR": "Seu login do Ato está salvo, mas as 4 vagas de pastilhas estão em uso. Desative uma em Pastilhas ativas e depois ative o Ato — ele se conecta sozinho."
   },
   "Turn the Ato pill on for Notchy to connect. Only the lists you tick reach the notch: My inbox is yours, and counts the conversations you have been answering too; Pending is your team's, so everyone in it hears about the same ones. Listening does not change your status in Ato.": {
     "es": "Activa la píldora de Ato para que Notchy se conecte. Solo llegan al notch las listas que marques: Mi bandeja es tuya, y cuenta también las conversaciones que has estado respondiendo; Pendientes es de tu equipo, así que todos en él reciben aviso de las mismas. Escuchar no cambia tu estado en Ato.",
@@ -921,10 +941,6 @@
     "es": "Elige las herramientas que usas. Notchy solo muestra lo que declares aquí.",
     "pt-BR": "Escolha as ferramentas que você usa. O Notchy só mostra o que você declarar aqui."
   },
-  "%lld/4 slots used": {
-    "es": "%lld/4 espacios usados",
-    "pt-BR": "%lld/4 espaços usados"
-  },
   "Install hooks": {
     "es": "Instalar hooks",
     "pt-BR": "Instalar hooks"
@@ -1330,8 +1346,8 @@
     "pt-BR": "Pausa"
   },
   "Deep Work": {
-    "es": "Trabajo profundo",
-    "pt-BR": "Trabalho profundo"
+    "es": "Profundo",
+    "pt-BR": "Profundo"
   },
   "Hours": {
     "es": "Horas",
@@ -1345,6 +1361,38 @@
     "es": "Segundos",
     "pt-BR": "Segundos"
   },
+  "// The timer": "",
+  "Resume": { "es": "Continuar", "pt-BR": "Continuar" },
+  "Repeat": { "es": "Repetir", "pt-BR": "Repetir" },
+  "Paused": { "es": "En pausa", "pt-BR": "Pausado" },
+  "Rings at %@": { "es": "Suena a las %@", "pt-BR": "Toca às %@" },
+  "Pick a time": { "es": "Elige un tiempo", "pt-BR": "Escolha um tempo" },
+  "Sound when it ends": { "es": "Sonido al terminar", "pt-BR": "Som ao acabar" },
+  "Normal": { "es": "Normales", "pt-BR": "Normais" },
+  "Focus is over": { "es": "Concentración terminada", "pt-BR": "Foco terminou" },
+  "Break is over": { "es": "Descanso terminado", "pt-BR": "Pausa terminou" },
+  "Deep Work is over": { "es": "Profundo terminado", "pt-BR": "Profundo terminou" },
+  "Time's up": { "es": "Se acabó el tiempo", "pt-BR": "Tempo esgotado" },
+  "stopped ringing by itself": { "es": "dejó de sonar solo", "pt-BR": "parou de tocar sozinho" },
+  "Alarm volume": { "es": "Volumen de la alarma", "pt-BR": "Volume do alarme" },
+  "Start softly": { "es": "Empezar suave", "pt-BR": "Começar baixinho" },
+  "// The timer's alarm sounds": "",
+  "Aurora": { "es": "Aurora", "pt-BR": "Aurora" },
+  "Crystal": { "es": "Cristal", "pt-BR": "Cristal" },
+  "Marimba": { "es": "Marimba", "pt-BR": "Marimba" },
+  "Digital": { "es": "Digital", "pt-BR": "Digital" },
+  "Alarm Clock": { "es": "Despertador", "pt-BR": "Despertador" },
+  "Arcade": { "es": "Arcade", "pt-BR": "Fliperama" },
+  "Samba": { "es": "Samba", "pt-BR": "Samba" },
+  "Rooster": { "es": "Gallo", "pt-BR": "Galo" },
+  "Duck": { "es": "Pato", "pt-BR": "Pato" },
+  "Microwave": { "es": "Microondas", "pt-BR": "Micro-ondas" },
+  "Jingle Bells": { "es": "Jingle Bells", "pt-BR": "Bate o Sino" },
+  "Silent Night": { "es": "Noche de Paz", "pt-BR": "Noite Feliz" },
+  "Merry Christmas": { "es": "Feliz Navidad", "pt-BR": "Feliz Natal" },
+  "Fa-la-la": { "es": "Fa-la-la", "pt-BR": "Fá-lá-lá" },
+  "Church Bells": { "es": "Campanas", "pt-BR": "Carrilhão" },
+  "Sleigh": { "es": "Trineo", "pt-BR": "Trenó" },
   "Layout": {
     "es": "Diseño",
     "pt-BR": "Layout"
@@ -1741,9 +1789,9 @@
     "es": "Píldora apagada — no se conecta nada a ella.",
     "pt-BR": "Pastilha desligada — nada se conecta a ela."
   },
-  "Fill in the address, the login and the password.": {
-    "es": "Rellena la dirección, el usuario y la contraseña.",
-    "pt-BR": "Preencha o endereço, o usuário e a senha."
+  "Fill in the username and the password.": {
+    "es": "Rellena el usuario y la contraseña.",
+    "pt-BR": "Preencha o usuário e a senha."
   },
   "Saved. Notchy signs in shortly, or press Sign in.": {
     "es": "Guardado. Notchy iniciará sesión en breve, o pulsa Iniciar sesión.",
@@ -2209,6 +2257,10 @@
     "es": "Mensaje de voz",
     "pt-BR": "Mensagem de voz"
   },
+  "Playback speed": {
+    "es": "Velocidad de reproducción",
+    "pt-BR": "Velocidade de reprodução"
+  },
   "Notchy needs permission to use the microphone.": {
     "es": "Notchy necesita permiso para usar el micrófono.",
     "pt-BR": "O Notchy precisa de permissão para usar o microfone."
@@ -2273,10 +2325,6 @@
   "Connect WhatsApp": {
     "es": "Conectar WhatsApp",
     "pt-BR": "Conectar WhatsApp"
-  },
-  "All 4 pill slots are in use. Turn one off under Active pills, then turn WhatsApp on and connect again.": {
-    "es": "Los 4 espacios de píldoras están en uso. Desactiva una en Píldoras activas, luego activa WhatsApp y vuelve a conectar.",
-    "pt-BR": "Os 4 espaços de pílula estão em uso. Desligue uma em Pílulas ativas, depois ligue o WhatsApp e conecte de novo."
   },
   "Messages reach the notch while the WhatsApp pill is on, and stay unread on your phone until you answer. Replies — text, a voice message or a file — are typed into WhatsApp Web for you. Notchy is not an official WhatsApp client.": {
     "es": "Los mensajes llegan al notch mientras la píldora de WhatsApp está activada, y siguen sin leer en tu teléfono hasta que respondas. Las respuestas —texto, un mensaje de voz o un archivo— se escriben en WhatsApp Web por ti. Notchy no es un cliente oficial de WhatsApp.",
@@ -3889,9 +3937,57 @@
     "es": "¿Qué sigo por ti?",
     "pt-BR": "O que eu acompanho para você?"
   },
-  "Up to four. Mattermost, Ato and WhatsApp ask you to sign in, under Settings › Integrations.": {
-    "es": "Hasta cuatro. Mattermost, Ato y WhatsApp piden iniciar sesión, en Ajustes › Integraciones.",
-    "pt-BR": "Até quatro. Mattermost, Ato e WhatsApp pedem login, em Configurações › Integrações."
+  "As many as you like. Mattermost, Ato and WhatsApp ask you to sign in, on the next screen.": {
+    "es": "Los que quieras. Mattermost, Ato y WhatsApp piden iniciar sesión, en la próxima pantalla.",
+    "pt-BR": "Quantos você quiser. Mattermost, Ato e WhatsApp pedem login, na próxima tela."
+  },
+  "Let's connect your messages": {
+    "es": "Conectemos tus mensajes",
+    "pt-BR": "Vamos conectar suas mensagens"
+  },
+  "Only the ones you use. It can also wait for later, in Settings.": {
+    "es": "Solo los que uses. También puede esperar, en Ajustes.",
+    "pt-BR": "Só o que você usa. Também dá para deixar para depois, em Configurações."
+  },
+  "Scan a code with your phone": {
+    "es": "Escanea un código con el celular",
+    "pt-BR": "É só ler um código com o celular"
+  },
+  "The email and password you use on novo.actuar.com": {
+    "es": "El correo y la contraseña de novo.actuar.com",
+    "pt-BR": "O e-mail e a senha do novo.actuar.com"
+  },
+  "The username and password you use on %@": {
+    "es": "El usuario y la contraseña que usas en %@",
+    "pt-BR": "O usuário e a senha que você usa no %@"
+  },
+  "Opening WhatsApp…": {
+    "es": "Abriendo WhatsApp…",
+    "pt-BR": "Abrindo o WhatsApp…"
+  },
+  "Open WhatsApp on your phone": {
+    "es": "Abre WhatsApp en el celular",
+    "pt-BR": "Abra o WhatsApp no celular"
+  },
+  "Go to Settings › Linked devices": {
+    "es": "Ve a Ajustes › Dispositivos vinculados",
+    "pt-BR": "Vá em Configurações › Dispositivos conectados"
+  },
+  "Tap Link a device and point it at this code": {
+    "es": "Toca Vincular un dispositivo y apunta a este código",
+    "pt-BR": "Toque em Conectar dispositivo e aponte para este código"
+  },
+  "It works like WhatsApp Web: you can unlink it from your phone whenever you want.": {
+    "es": "Funciona como WhatsApp Web: puedes desvincularlo desde el celular cuando quieras.",
+    "pt-BR": "Funciona como o WhatsApp Web: dá para desconectar pelo celular quando quiser."
+  },
+  "WhatsApp's QR code": {
+    "es": "El código QR de WhatsApp",
+    "pt-BR": "O QR code do WhatsApp"
+  },
+  "The password stays on this computer, in the system's vault.": {
+    "es": "La contraseña se queda en esta computadora, en la bóveda del sistema.",
+    "pt-BR": "A senha fica só neste computador, no cofre do sistema."
   },
   "Almost there": {
     "es": "Ya casi está",
@@ -4964,7 +5060,7 @@
   },
   "Message %@…": {
     "es": "Mensaje para %@…",
-    "pt-BR": "Mensagem para %@…"
+    "pt-BR": "Envie uma mensagem para %@…"
   },
   "Return sends · Shift-Return adds a line": {
     "es": "Intro envía · Mayús-Intro añade una línea",
@@ -5298,6 +5394,66 @@
   "Mask waiting for approval": {
     "es": "Máscara pendiente de aprobación",
     "pt-BR": "Máscara esperando aprovação"
+  },
+  "Check again": {
+    "es": "Comprobar de nuevo",
+    "pt-BR": "Conferir de novo"
+  },
+  "Check if it went in": {
+    "es": "Comprobar si entró",
+    "pt-BR": "Conferir se entrou"
+  },
+  "Checking the panel": {
+    "es": "Comprobando el panel",
+    "pt-BR": "Conferindo o painel"
+  },
+  "Jarvis stopped answering before the new mask was ready.": {
+    "es": "Jarvis dejó de responder antes de que la nueva máscara estuviera lista.",
+    "pt-BR": "O Jarvis parou de responder antes de a máscara nova ficar pronta."
+  },
+  "Jarvis stopped answering, and I do not know if the mask went in. Trying again does not post it twice.": {
+    "es": "Jarvis dejó de responder y no sé si la máscara entró. Reintentar no la publica dos veces.",
+    "pt-BR": "O Jarvis parou de responder, e não sei se a máscara entrou. Tentar de novo não posta duas vezes."
+  },
+  "Mask missing from the profile": {
+    "es": "La máscara falta en la ficha",
+    "pt-BR": "Máscara faltando na ficha"
+  },
+  "Mask not confirmed": {
+    "es": "Máscara sin confirmar",
+    "pt-BR": "Máscara não confirmada"
+  },
+  "Mask not posted": {
+    "es": "Máscara no publicada",
+    "pt-BR": "Máscara não postada"
+  },
+  "Mask posted": {
+    "es": "Máscara publicada",
+    "pt-BR": "Máscara postada"
+  },
+  "Mask waiting in the panel": {
+    "es": "Máscara esperando en el panel",
+    "pt-BR": "Máscara esperando no painel"
+  },
+  "Opening the panel": {
+    "es": "Abriendo el panel",
+    "pt-BR": "Abrindo o painel"
+  },
+  "Post this one anyway": {
+    "es": "Publicar esta de todos modos",
+    "pt-BR": "Postar esta mesmo assim"
+  },
+  "Post to this profile too": {
+    "es": "Publicar también en esta ficha",
+    "pt-BR": "Postar também nesta ficha"
+  },
+  "Posting the mask": {
+    "es": "Publicando la máscara",
+    "pt-BR": "Postando a máscara"
+  },
+  "Show the panel": {
+    "es": "Mostrar el panel",
+    "pt-BR": "Mostrar o painel"
   },
   "Masks to review": {
     "es": "Máscaras por revisar",
@@ -5659,9 +5815,9 @@
     "es": "La sesión expiró. Las auditorías van a fallar.",
     "pt-BR": "A sessão expirou. Auditorias vão falhar."
   },
-  "This approves it and fills in the panel. Confirm?": {
-    "es": "Se aprobará y se rellenará el panel. ¿Confirmas?",
-    "pt-BR": "Vai aprovar e preencher o painel. Confirma?"
+  "This approves it, records the meeting in the panel and closes the Backoffice contact. Confirm?": {
+    "es": "Se aprobará, se registrará la reunión en el panel y se cerrará el contacto de Backoffice. ¿Confirmas?",
+    "pt-BR": "Vai aprovar, registrar o encontro no painel e concluir o contato do Backoffice. Confirma?"
   },
   "This uses the paid API, and what you edited is lost. Confirm?": {
     "es": "Usa la API de pago y se pierde lo que editaste. ¿Confirmas?",

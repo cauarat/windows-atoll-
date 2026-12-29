@@ -24,7 +24,8 @@ enum ReplyAttachmentStore {
                                        isRegularFile: !(values?.isDirectory ?? false))
         }
 
-        let result = AttachmentIntake.accept(candidates, existing: state.replyAttachments)
+        let result = AttachmentIntake.accept(candidates, existing: state.replyAttachments,
+                                             ceiling: ceiling(for: state.view))
 
         if !result.accepted.isEmpty {
             state.replyAttachments.append(contentsOf: result.accepted)
@@ -32,13 +33,29 @@ enum ReplyAttachmentStore {
         }
         // One line, however many were refused: the card has room for a
         // sentence, not a list.
-        state.replyNotice = result.rejected.first?.message
+        state.replyNotice = result.rejected.first?.localized
+    }
+
+    /// What whoever the card on show writes to can be sent.
+    @MainActor
+    private static func ceiling(for view: IslandView) -> AttachmentCeiling {
+        let source = view == .compose || view == .direct
+            ? MessageComposer.shared.source
+            : MessageInbox.shared.replyTarget(for: view)?.source
+        return AttachmentLimits.ceiling(for: source, serverMaximum: MattermostClient.shared.maxFileSize)
     }
 
     @MainActor
     static func remove(_ attachment: ReplyAttachment, state: AppState) {
         state.replyAttachments.removeAll { $0.id == attachment.id }
         if state.replyAttachments.isEmpty { state.replyNotice = nil }
+    }
+
+    /// The island folded: a refusal with nothing staged beside it was about a
+    /// drop that is over, and must not be waiting on the card the next time.
+    @MainActor
+    static func forgetLoneNotice(state: AppState) {
+        if state.replyAttachments.isEmpty, state.replyNotice != nil { state.replyNotice = nil }
     }
 
     /// Clears everything staged — on send, and on dismissing the card.
@@ -139,8 +156,8 @@ enum ReplyAttachmentStore {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Attach"
-        panel.message = "Attach to your reply"
+        panel.prompt = L("Attach")
+        panel.message = L("Attach to your reply")
 
         panel.begin { response in
             Task { @MainActor in
@@ -151,6 +168,24 @@ enum ReplyAttachmentStore {
                 // back or the next keystroke goes nowhere.
                 NotificationCenter.default.post(name: .islandWantsKeyboard, object: nil)
             }
+        }
+    }
+}
+
+extension AttachmentRejection {
+    /// `message`, in the language the user picked.
+    var localized: String {
+        switch self {
+        case .tooMany:
+            return L("That is more than \(AttachmentLimits.maxCount) files.")
+        case .tooLarge(let name, let limit):
+            return L("\(name) is over \(limit).")
+        case .wouldExceedTotal(let name, let limit):
+            return L("\(name) would take the reply over \(limit).")
+        case .duplicate(let name):
+            return L("\(name) is already attached.")
+        case .notAFile(let name):
+            return L("\(name) is a folder.")
         }
     }
 }

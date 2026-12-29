@@ -17,6 +17,7 @@
 // to Active pills, which is where the Mac keeps them.
 
 import "./general.css";
+import { AlarmPlayer } from "../../core/alarmPlayer";
 import { Bridge, type UpdateState } from "../../core/bridge";
 import { SETTINGS_RANGES } from "../../core/state";
 import { h } from "../../views/dom";
@@ -108,7 +109,7 @@ function nameGroup(): { el: HTMLElement; sync(): void } {
     },
   });
 
-  // The first run's seven screens, in their own window over everything, from
+  // The first run's eight screens, in their own window over everything, from
   // the first one. The island keeps running and says hello again at the end,
   // with whatever name was just given.
   const welcome = pushButton(t("Show the welcome again…"), () => void Bridge.showOnboarding());
@@ -187,20 +188,54 @@ function soundGroup(): { el: HTMLElement; sync(): void } {
     },
   }, (v) => { settings.soundVolume = v; });
 
+  // The timer's alarm has a volume of its own; which sound it is, is chosen on
+  // the timer itself.
+  const [alarmMin, alarmMax] = SETTINGS_RANGES.alarmVolume;
+  const alarmVolume = slider(settings.alarmVolume, {
+    min: alarmMin,
+    max: alarmMax,
+    disabled: !settings.soundEnabled,
+    valueText: (v) => `${Math.round(v * 100)} %`,
+    valueWidth: 36,
+    ariaLabel: t("Alarm volume"),
+    // Let go, it is heard: a number says little about loud.
+    onCommit: (v) => {
+      settings.alarmVolume = v;
+      void save();
+      AlarmPlayer.setVolume(v);
+      AlarmPlayer.preview(settings.alarmSound);
+    },
+  }, (v) => {
+    settings.alarmVolume = v;
+    AlarmPlayer.setVolume(v);
+  });
+  const softStart = checkbox(t("Start softly"), settings.alarmSoftStart, (on) => {
+    settings.alarmSoftStart = on;
+    void save();
+  }, { disabled: !settings.soundEnabled });
+
+  const allow = (on: boolean) => {
+    for (const control of [volume, alarmVolume, softStart]) control.setDisabled(!on);
+  };
+
   const enabled = checkbox(t("Enable sounds"), settings.soundEnabled, (on) => {
     settings.soundEnabled = on;
-    volume.setDisabled(!on);
+    allow(on);
     void save();
   });
 
   const el = groupBox({ title: t("Sound"), gap: 10 },
     enabled,
     inlineRow(label(t("Volume"), 56), volume),
+    inlineRow(label(t("Alarm volume")), alarmVolume),
+    softStart,
   );
   const sync = () => {
     enabled.set(settings.soundEnabled);
-    volume.setDisabled(!settings.soundEnabled);
+    allow(settings.soundEnabled);
     if (document.activeElement !== volume.input) volume.set(settings.soundVolume);
+    if (document.activeElement !== alarmVolume.input) alarmVolume.set(settings.alarmVolume);
+    softStart.set(settings.alarmSoftStart);
   };
   return { el, sync };
 }

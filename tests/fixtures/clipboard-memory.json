@@ -1,5 +1,5 @@
 {
-  "about": "The Clipboard Manager's Memory: what is kept of a typed phrase, where a new or edited one goes, what its row says, its nickname or initials, and where a dragged one goes. Read by tests/ClipboardMemoryTests.swift, by windows/src-tauri/src/clipboard.rs and by tests/clipboard-memory-parity.ts. Lists are phrase texts, newest first; null means nothing is kept and the list stays as it was.",
+  "about": "The Clipboard Manager's Memory: what is kept of a typed phrase, where a new or edited one goes, what its row says, its nickname or initials, where a dragged one goes, and how the row follows the pointer on the way (rows 46 high; `by` is how far the pointer went, `now` where it would have landed a moment ago). Read by tests/ClipboardMemoryTests.swift, by windows/src-tauri/src/clipboard.rs and by tests/clipboard-memory-parity.ts. Lists are phrase texts, newest first; null means nothing is kept and the list stays as it was.",
   "cleaned": [
     {
       "typed": "Bom dia! Em que posso ajudar?",
@@ -234,6 +234,128 @@
       "at": 1,
       "to": 1,
       "expect": null
+    }
+  ],
+  "dragging": [
+    {
+      "from": 2,
+      "count": 5,
+      "by": 22,
+      "now": 2,
+      "to": 2,
+      "carried": 22
+    },
+    {
+      "from": 2,
+      "count": 5,
+      "by": 27,
+      "now": 2,
+      "to": 2,
+      "carried": 27
+    },
+    {
+      "from": 2,
+      "count": 5,
+      "by": 28,
+      "now": 2,
+      "to": 3,
+      "carried": 28
+    },
+    {
+      "from": 2,
+      "count": 5,
+      "by": 24,
+      "now": 3,
+      "to": 3,
+      "carried": 24
+    },
+    {
+      "from": 2,
+      "count": 5,
+      "by": 19,
+      "now": 3,
+      "to": 3,
+      "carried": 19
+    },
+    {
+      "from": 2,
+      "count": 5,
+      "by": 18,
+      "now": 3,
+      "to": 2,
+      "carried": 18
+    },
+    {
+      "from": 2,
+      "count": 5,
+      "by": -27,
+      "now": 2,
+      "to": 2,
+      "carried": -27
+    },
+    {
+      "from": 2,
+      "count": 5,
+      "by": -28,
+      "now": 2,
+      "to": 1,
+      "carried": -28
+    },
+    {
+      "from": 2,
+      "count": 5,
+      "by": -19,
+      "now": 1,
+      "to": 1,
+      "carried": -19
+    },
+    {
+      "from": 2,
+      "count": 5,
+      "by": 92,
+      "now": 2,
+      "to": 4,
+      "carried": 92
+    },
+    {
+      "from": 2,
+      "count": 5,
+      "by": 104,
+      "now": 4,
+      "to": 4,
+      "carried": 98
+    },
+    {
+      "from": 2,
+      "count": 5,
+      "by": 128,
+      "now": 4,
+      "to": 4,
+      "carried": 101
+    },
+    {
+      "from": 2,
+      "count": 5,
+      "by": -128,
+      "now": 0,
+      "to": 0,
+      "carried": -101
+    },
+    {
+      "from": 0,
+      "count": 5,
+      "by": -12,
+      "now": 0,
+      "to": 0,
+      "carried": -6
+    },
+    {
+      "from": 4,
+      "count": 5,
+      "by": 12,
+      "now": 4,
+      "to": 4,
+      "carried": 6
     }
   ]
 }

@@ -61,8 +61,8 @@ struct IslandTabContent: View {
         case .cue:
             // The timer, or the glass of water waiting for an answer: the
             // compact bar's own, in the slot under Mochi.
-            if timer.isActive {
-                CompactTimerBadge()
+            if timer.isEngaged {
+                CompactTimerBadge(narrow: true)
                     .frame(maxWidth: IslandTabLayout.width - 4)
             } else {
                 CompactHydrationCue(level: hydration.level)

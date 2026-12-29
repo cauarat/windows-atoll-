@@ -20,6 +20,8 @@ struct JarvisCard {
     var body: String?
     var bodyLines = 2
     var reasons: [String] = []
+    /// What went wrong is red; what is only left to do is not.
+    var dot = "#F4505E"
     var text: String?
     var link: Action?
     var rows: [[Action]] = []
@@ -109,9 +111,10 @@ struct JarvisCard {
         switch store.phase {
         case .offer:
             break
-        case .working(let label):
+        case .working(let label, let step):
             about = label; mood = .working; reasons = []; link = nil; rows = []; height = 160
-            body = [.mask, .session, .task, .standby].contains(n.kind) ? L("One moment.") : L("Reading only, nothing is changed.")
+            body = !step.isEmpty ? step.prefix(1).uppercased() + step.dropFirst()
+                : [.mask, .session, .task, .standby].contains(n.kind) ? L("One moment.") : L("Reading only, nothing is changed.")
         case .reading(let words):
             body = nil; text = words; height = 330
             rows = Self.mask(store, armed: nil)
@@ -122,7 +125,7 @@ struct JarvisCard {
                      Action(title: L("Open Toletus profile")) { store.openProfile() }, openJarvis]]
         case .confirm(let action):
             switch action {
-            case .approve: body = L("This approves it and fills in the panel. Confirm?")
+            case .approve: body = L("This approves it, records the meeting in the panel and closes the Backoffice contact. Confirm?")
             case .redo:    body = L("This uses the paid API, and what you edited is lost. Confirm?")
             case .discard: body = L("The draft will be thrown away. Confirm?")
             }
@@ -151,17 +154,65 @@ struct JarvisCard {
             body = n.kind == .tracking && n.good ? L("Profile open in the browser. Checked it? Prepare the message.")
                                                  : L("Profile open in the browser.")
             reasons = n.reasons
+        case .panel(let end):
+            panel(end, store)
         case .said(let words, let good):
             body = words; mood = good ? .finished : .error; reasons = []; link = nil; height = 160
             hex = good ? "#49B47F" : "#F4505E"
             rows = [[Action(title: L("Open Jarvis"), look: .primary) { store.openJarvis() }]]
             if n.kind != .standby || store.item != nil, n.kind != .session, !good { rows[0].append(Action(title: L("Back")) { store.back() }) }
             // His whole sentence: what to check is often at its end.
-            let lines = min(5, max(2, Int((Self.box(words, width: 640 - 20 - 116 - 16) / Self.reasonLine).rounded())))
+            let lines = Self.lines(words)
             bodyLines = lines; height += CGFloat(lines - 2) * Self.reasonLine
         }
 
-        if !reasons.isEmpty { height = max(height, Self.height(reasons: reasons, hasBody: body != nil)) }
+        if !reasons.isEmpty {
+            let more = bodyLines > 2 ? CGFloat(bodyLines - 1) * Self.reasonLine : 0
+            height = max(height, Self.height(reasons: reasons, hasBody: body != nil) + more)
+        }
+    }
+
+    /// Where the mask he approved is, in Jarvis's words, and what can be done
+    /// about it from here.
+    private mutating func panel(_ end: JarvisPanel, _ store: JarvisStore) {
+        link = nil; reasons = []; height = 160
+        body = end.words.isEmpty ? L("Jarvis could not do this.") : end.words
+        let openJarvis = Action(title: L("Open Jarvis")) { store.openJarvis() }
+        func one(_ title: String, _ look: Action.Look) -> Action {
+            Action(title: title, look: look) { if let step = end.step { store.panel(step) } }
+        }
+        switch end.state {
+        case .posted:
+            about = L("Mask posted"); mood = .finished; hex = "#49B47F"
+            rows = [[Action(title: L("Open Jarvis"), look: .primary) { store.openJarvis() }]]
+        case .unread:
+            about = L("Mask not confirmed"); mood = .approval; hex = "#F5A524"
+            rows = [[one(L("Check again"), .primary), openJarvis]]
+        case .review:
+            about = L("Mask waiting in the panel"); mood = .approval; hex = "#F5A524"
+            rows = [[Action(title: L("Show the panel"), look: .primary) { store.showPanel() },
+                     one(L("Check if it went in"), .secondary), openJarvis]]
+        case .doubt:
+            about = L("Mask not posted"); mood = .approval; hex = "#F5A524"
+            rows = [[one(L("Post this one anyway"), .hot), openJarvis]]
+        case .elsewhere:
+            about = L("Mask missing from the profile"); mood = .error; hex = "#F4505E"
+            rows = [[one(L("Post to this profile too"), .hot), openJarvis]]
+        case .partly:
+            about = L("Mask missing from the profile"); mood = .error; hex = "#F4505E"
+            rows = [[one(L("Try again"), .primary), openJarvis]]
+        case .failed, .lost, .going:
+            about = end.state == .failed ? L("Mask not posted") : L("Mask not confirmed"); mood = .error; hex = "#F4505E"
+            rows = [[one(L("Try again"), .primary), openJarvis]]
+        }
+        dot = "#F5A524"
+        reasons = end.left.count <= 3 ? end.left : Array(end.left.prefix(2)) + [L("and \(end.left.count - 2) more")]
+        bodyLines = Self.lines(body ?? "")
+        height += CGFloat(bodyLines - 2) * Self.reasonLine
+    }
+
+    private static func lines(_ words: String) -> Int {
+        min(5, max(2, Int((box(words, width: 640 - 20 - 116 - 16) / reasonLine).rounded())))
     }
 
     /// A line of his panel: what it says there, and what can be done from here.
@@ -276,7 +327,7 @@ struct JarvisNoticeView: View {
                 }
                 ForEach(Array(c.reasons.enumerated()), id: \.offset) { _, reason in
                     HStack(alignment: .top, spacing: 8) {
-                        Circle().fill(Color(hex: "#F4505E")).frame(width: 4, height: 4).padding(.top, 6)
+                        Circle().fill(Color(hex: c.dot)).frame(width: 4, height: 4).padding(.top, 6)
                         Text(verbatim: reason).font(.system(size: 13)).foregroundColor(Color(hex: "#D5D8DE"))
                             .lineLimit(JarvisCard.reasonLines)
                             .fixedSize(horizontal: false, vertical: true)

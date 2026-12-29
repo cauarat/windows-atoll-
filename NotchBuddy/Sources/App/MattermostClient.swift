@@ -15,10 +15,22 @@ import AppKit
 /// The non-secret half of the Mattermost configuration. The password and the
 /// session token live in the Keychain; these do not.
 enum MattermostSettings {
+    /// Actuar's own server, which is where a Notchy signs in until somebody
+    /// types another address. Mirrored in windows/src-tauri/src/messages.rs.
+    static let defaultServerURL = "https://team.actuar.group"
+
+    /// The address typed, or the default while none is — a field emptied and
+    /// saved included.
     static var serverURL: String {
-        get { UserDefaults.standard.string(forKey: "mattermostServerURL") ?? "" }
+        get {
+            let stored = UserDefaults.standard.string(forKey: "mattermostServerURL") ?? ""
+            return stored.isEmpty ? defaultServerURL : stored
+        }
         set { UserDefaults.standard.set(newValue, forKey: "mattermostServerURL") }
     }
+
+    /// The same address, the way a person would say it.
+    static var serverHost: String { URL(string: serverURL)?.host() ?? serverURL }
 
     static var username: String {
         get { UserDefaults.standard.string(forKey: "mattermostUsername") ?? "" }
@@ -120,6 +132,11 @@ final class MattermostClient: ObservableObject {
     private var teamNames: [String: String] = [:]
     private var fallbackTeamName: String?
 
+    /// The largest file this server takes, once it has said so. Nil until then,
+    /// and on a server that does not say: `AttachmentLimits` has the number to
+    /// go by meanwhile.
+    private(set) var maxFileSize: Int?
+
     private let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.waitsForConnectivity = true
@@ -168,6 +185,7 @@ final class MattermostClient: ObservableObject {
         MattermostTokenStore.shared.clear()
         MattermostSettings.username = ""
         currentUserID = nil
+        maxFileSize = nil
     }
 
     func disconnect() {
@@ -189,6 +207,7 @@ final class MattermostClient: ObservableObject {
             return
         }
 
+        if baseURL != base { maxFileSize = nil }   // another server's word
         baseURL = base
         state = .connecting
 
@@ -256,6 +275,8 @@ final class MattermostClient: ObservableObject {
         currentUserID = me.id
         MattermostSettings.username = me.username
 
+        // By itself, so a server slow to say it holds nothing up.
+        Task { await loadMaxFileSize(base: base, token: token, generation: gen) }
         await loadTeams(base: base, token: token)   // best effort; only affects links
 
         guard gen == generation, !Task.isCancelled else { return }
@@ -513,57 +534,77 @@ final class MattermostClient: ObservableObject {
 
         guard let classified = classify(post: post, data: payload) else { return }
 
+        let listed = post.metadata?.files ?? []
+        let hasText = !post.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        // Several voice messages on one post, or one beside words or a photo:
+        // each audio gets a card, and so a player and a transcript, of its
+        // own. One post is still one thing that happened, so only the last of
+        // them — the one the card opens on — is announced.
+        let parts = InboxAudio.mattermostParts(files: listed, hasText: hasText)
+        let messages = parts.enumerated().compactMap { index, files in
+            // The words are the first one's; the audios after it are audios.
+            inboxMessage(for: post, data: payload, kind: classified, part: index, files: files,
+                         text: index == 0 ? post.message : "")
+        }
+        for message in messages {
+            MessageInbox.shared.ingest(message, announcing: message.id == messages.last?.id)
+        }
+
+        // A server that left the files out of the post: ask about them, and
+        // put them — and the photo, when one is — on the card once known.
+        if listed.isEmpty, !messages.isEmpty, let ids = post.file_ids, !ids.isEmpty {
+            lookUpFiles(postID: post.id, fileIDs: ids, caption: messages.first?.text ?? "")
+        }
+    }
+
+    /// What one part of a post is on the card; nil when it has nothing to say.
+    private func inboxMessage(for post: WirePost, data payload: WireEvent.EventData,
+                              kind: InboxMessage.Kind, part: Int, files: [MattermostFileInfo],
+                              text: String) -> InboxMessage? {
         // The server sends what each file is with the post itself, sizes
         // included — so a photo is known, and the card the right height,
         // before a byte of it has been fetched.
-        var caption = post.message.trimmingCharacters(in: .whitespacesAndNewlines)
-        var photo = InboxPhoto.mattermost(files: post.metadata?.files ?? [], caption: caption)
+        var caption = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var photo = InboxPhoto.mattermost(files: files, caption: caption)
         // No photo among the files: a picture written into the message — a
         // GIF from the picker is `![title](https://media0.giphy.com/…)` — is
         // drawn instead of its Markdown, with the words beside it as caption.
         if photo == nil, let written = InboxPhoto.mattermostImage(
-            message: post.message, postID: post.id,
+            message: text, postID: post.id,
             images: post.metadata?.images ?? [:], embeds: post.metadata?.embeds ?? []) {
             photo = written.photo
             caption = written.text ?? ""
         }
-        // A voice message, or any audio file, gets the player — the photo
-        // wins when a post carries both, as it does on the copy.
-        let audio = photo == nil ? InboxAudio.mattermost(files: post.metadata?.files ?? []) : nil
+        // A voice message, or any audio file, gets the player.
+        let audio = photo == nil ? InboxAudio.mattermost(files: files) : nil
         guard let body = photo.map(Self.cardBody(for:))
                 ?? audio.map(Self.cardBody(for:))
-                ?? Self.body(for: post) else { return }
+                ?? Self.body(for: post) else { return nil }
 
         let sender = post.props?.override_username?.nilIfBlank
             ?? payload.sender_name?.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).nilIfBlank
             ?? L("Mattermost")
 
-        let isDirect = classified == .directMessage
+        let isDirect = kind == .directMessage
 
-        let message = InboxMessage(
-            id: post.id,
+        return InboxMessage(
+            id: InboxAudio.mattermostPartID(post: post.id, part: part, files: files),
             source: .mattermost,
-            kind: classified,
+            kind: kind,
             sender: sender,
             channel: isDirect ? nil : payload.channel_display_name?.nilIfBlank,
             conversationID: post.channel_id,
             body: body,
-            // Mattermost stamps in milliseconds.
-            timestamp: Date(timeIntervalSince1970: TimeInterval(post.create_at) / 1000),
+            // Mattermost stamps in milliseconds. One more for each part, so a
+            // list by time keeps them in the order they were attached.
+            timestamp: Date(timeIntervalSince1970: TimeInterval(post.create_at + part) / 1000),
             link: permalink(teamID: payload.team_id, postID: post.id),
             audio: audio,
             photo: photo,
             text: caption.isEmpty ? nil : caption,
-            files: InboxFile.mattermost(files: post.metadata?.files ?? [])
+            files: InboxFile.mattermost(files: files)
         )
-
-        MessageInbox.shared.ingest(message)
-
-        // A server that left the files out of the post: ask about them, and
-        // put them — and the photo, when one is — on the card once known.
-        if (post.metadata?.files ?? []).isEmpty, let ids = post.file_ids, !ids.isEmpty {
-            lookUpFiles(postID: post.id, fileIDs: ids, caption: caption)
-        }
     }
 
     // MARK: - Photos
@@ -894,7 +935,9 @@ final class MattermostClient: ObservableObject {
 
         let contents: Data
         do {
-            contents = try Data(contentsOf: url)
+            // Mapped, not read: the body below is a copy of the whole of it,
+            // and a video does not need to be in memory twice.
+            contents = try Data(contentsOf: url, options: .mappedIfSafe)
         } catch {
             throw ClientError(L("Could not read \(url.lastPathComponent)"))
         }
@@ -984,6 +1027,22 @@ final class MattermostClient: ObservableObject {
 
         teamNames = Dictionary(teams.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         fallbackTeamName = teams.first?.name
+    }
+
+    /// How large a file this server takes. It is in the settings the server
+    /// hands every client that signed in, never in the ones it hands a visitor.
+    private func loadMaxFileSize(base: URL, token: String, generation gen: Int) async {
+        var components = URLComponents(url: base.appendingPathComponent("api/v4/config/client"),
+                                       resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "format", value: "old")]
+        guard let url = components?.url else { return }
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        guard let (data, response) = try? await session.data(for: request, delegate: TokenStaysOnServer()),
+              (response as? HTTPURLResponse)?.statusCode == 200, gen == generation
+        else { return }
+        maxFileSize = AttachmentLimits.mattermostMaximum(inClientConfig: data)
     }
 
     // MARK: - URLs

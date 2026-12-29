@@ -23,6 +23,7 @@ import { SendGlow } from "../island/sendGlow";
 import * as ReplyAttachments from "../island/replyAttachments";
 import * as VoiceNote from "../island/voiceNote";
 import * as VoicePlayer from "../island/voicePlayer";
+import { VOICE_SPEEDS, speedLabel } from "../core/voiceSpeed";
 import * as VoiceText from "../island/voiceText";
 import { skipIcon } from "./nowplaying";
 import { sizeLabel } from "../core/attachments";
@@ -120,9 +121,10 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
   const voiceTotal = h("span", { class: "vn-time" });
   const voiceTimes = h("div", { class: "vn-times" }, voiceNow, voiceLabel, voiceTotal);
   const voiceTrack = h("div", { class: "vn-track" }, voiceBar, voiceTimes);
+  const voiceSpeed = h("button", { class: "vn-speed" });
   const voicePlayer = h("div", {
     class: "vn-player", style: `height:${VOICE_PLAYER_HEIGHT}px`,
-  }, voiceBack, voicePlay, voiceFwd, voiceTrack);
+  }, voiceBack, voicePlay, voiceFwd, voiceTrack, voiceSpeed);
   const transcript = h("div", { class: "sub vn-transcript msg-words" });
   const voice = h("div", {
     class: "vn glow-ink", style: `display:none;gap:${VOICE_GAP}px`,
@@ -143,6 +145,8 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
   let voiceDuration = 0;
   /** Where the thumb is while being dragged, as a fraction of the clip. */
   let scrubbing: number | null = null;
+  /** Let go on a clip still loading: the thumb waits there until it is here. */
+  let thumbHeld = false;
   /** Whether listening was holding the card at the last sync. */
   let wasListening = false;
 
@@ -155,6 +159,8 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
   voiceFwd.addEventListener("click", () => {
     if (voiceId) VoicePlayer.skip(voiceId, State.settings.skipForwardSeconds, voiceSource);
   });
+
+  voiceSpeed.addEventListener("click", () => VoicePlayer.nextSpeed());
 
   function fractionAt(event: PointerEvent): number {
     const box = voiceBar.getBoundingClientRect();
@@ -170,19 +176,18 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
       /* not capturable — dragging still works while the pointer is over it */
     }
     scrubbing = fractionAt(event);
+    thumbHeld = false;
     paintVoiceClock();
   });
   voiceBar.addEventListener("pointermove", (event) => {
-    if (scrubbing == null) return;
+    if (scrubbing == null || thumbHeld) return;
     scrubbing = fractionAt(event);
     paintVoiceClock();
   });
   const releaseBar = (event: PointerEvent) => {
-    if (scrubbing == null || !voiceId) return;
+    if (scrubbing == null || thumbHeld || !voiceId) return;
+    thumbHeld = true;
     VoicePlayer.seek(voiceId, fractionAt(event), voiceSource);
-    // A clip still loading takes the position when it arrives; until then
-    // the thumb stays where it was let go.
-    if (VoicePlayer.loaded(voiceId)) scrubbing = null;
     paintVoiceClock();
   };
   voiceBar.addEventListener("pointerup", releaseBar);
@@ -199,6 +204,12 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
   /** The bar and the left-hand time: the only things a frame can move. */
   function paintVoiceClock() {
     if (!voiceId) return;
+    // A clip still loading takes the position when it arrives; until then
+    // the thumb stays where it was let go, and from there it follows again.
+    if (thumbHeld && !VoicePlayer.loading(voiceId)) {
+      scrubbing = null;
+      thumbHeld = false;
+    }
     const total = voiceLength();
     const at = VoicePlayer.loaded(voiceId) ? VoicePlayer.position() : 0;
     const fraction = scrubbing ?? (total > 0 ? Math.min(Math.max(at / total, 0), 1) : 0);
@@ -239,7 +250,10 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
       return false;
     }
     voice.style.display = "flex";
-    if (voiceId !== audio.storageFileId) scrubbing = null;
+    if (voiceId !== audio.storageFileId) {
+      scrubbing = null;
+      thumbHeld = false;
+    }
     voiceId = audio.storageFileId;
     voiceSource = message.source;
     voiceDuration = audio.durationSeconds ?? 0;
@@ -269,6 +283,13 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     clear(voiceFwd);
     voiceFwd.append(skipIcon(fwd, true, 16));
     voiceFwd.title = `Forward ${fwd}s`;
+
+    // Quiet at 1x, lit when the clip is heard faster than it was said.
+    const speed = VoicePlayer.speed();
+    voiceSpeed.textContent = speedLabel(speed);
+    voiceSpeed.classList.toggle("fast", speed !== VOICE_SPEEDS[0]);
+    voiceSpeed.title = t("Playback speed");
+    voiceSpeed.setAttribute("aria-label", `${t("Playback speed")}: ${speedLabel(speed)}`);
 
     const broken = VoicePlayer.failed(voiceId);
     voiceLabel.classList.toggle("bad", broken);
@@ -305,6 +326,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
 
   /** The photo on the card, so a click and a broken image know which. */
   let shownPhoto: InboxMessage["photo"] = null;
+  let shownPhotoSource: InboxMessage["source"] = "mattermost";
 
   // A click on the photo copies the message when there is something to copy,
   // and seeing it whole moves to the enlarge mark in its corner — the Mac's
@@ -313,7 +335,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     if (!shownPhoto) return;
     const onMark = (event.target as Element | null)?.closest(".ph-zoom") != null;
     if (copyOnClick && !onMark) copyCurrent();
-    else InboxPhoto.open(shownPhoto);
+    else InboxPhoto.open(shownPhoto, shownPhotoSource);
   });
   photoImg.addEventListener("error", () => {
     if (shownPhoto && photoImg.getAttribute("src")) InboxPhoto.markBroken(shownPhoto.fileId);
@@ -322,6 +344,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
   function syncPhoto(message: InboxMessage, problem: string | null, room: number): boolean {
     const photo = message.photo ?? null;
     shownPhoto = photo;
+    shownPhotoSource = message.source;
     if (!photo) {
       photoBox.style.display = "none";
       return false;

@@ -25,6 +25,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use futures_util::future::join;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tauri::AppHandle;
@@ -37,8 +38,14 @@ use crate::secrets;
 
 // ── Timings, matching the Swift client's ─────────────────────────────────────
 
-/// What a file upload gets instead of REQUEST_TIMEOUT. See `upload_client`.
-const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+/// What fetching a file gets instead of REQUEST_TIMEOUT. See `download_client`.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+/// What sending one gets: a deadline for the whole of it, so it has to leave a
+/// slow link the time a video takes. 100 MB in fifteen minutes is under 1 Mbit/s.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+/// And how long that may go without reaching anybody, so a dead server is not
+/// fifteen minutes of "Sending…".
+const UPLOAD_CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 /// Our own liveness check: a Wi-Fi drop leaves a read hanging rather than
 /// erroring, so something has to go out over the socket on its own.
@@ -237,7 +244,7 @@ fn ready(app: &AppHandle) -> bool {
 /// The pill is on and the app is not paused: the cheap half of `ready`, a flag
 /// and a setting, with none of its three reads of the credential store.
 fn switched_on(app: &AppHandle) -> bool {
-    !crate::integrations::PAUSED.load(Ordering::Relaxed)
+    !messages::held_back(messages::MATTERMOST)
         && messages::pill_enabled(app, messages::MATTERMOST_PILL)
 }
 
@@ -266,11 +273,11 @@ async fn park_until_changed(
     }
 }
 
-/// The server address, login and password, or None when any of the three is
-/// missing. Reported as "not configured" rather than as a failure.
+/// The server address, login and password, or None while there is no login or
+/// password, or the address typed is not one. Reported as "not configured"
+/// rather than as a failure.
 fn credentials() -> Option<(String, String, String)> {
-    let raw_base: String = secrets::get(messages::MATTERMOST_URL_KEY)?;
-    let base: String = proto::normalized_base(&raw_base)?;
+    let base: String = proto::normalized_base(&messages::mattermost_server())?;
     let login: String = secrets::get(messages::MATTERMOST_LOGIN_KEY)?;
     let password: String = secrets::get(messages::MATTERMOST_PASSWORD_KEY)?;
     Some((base, login, password))
@@ -549,59 +556,6 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
         }
     };
 
-    let mut trimmed: &str = message_text.trim();
-    // The server sends what each file is with the post itself, sizes included
-    // — so a photo is known, and the card the right height, before a byte of
-    // it has been fetched.
-    let metadata: Option<&Value> = post.get("metadata");
-    let listed_files: Option<&Vec<Value>> =
-        metadata.and_then(|meta| meta.get("files")).and_then(Value::as_array);
-    let mut photo: Option<proto::MessagePhoto> =
-        listed_files.and_then(|files| proto::mattermost_photo(files, trimmed));
-    // No photo among the files: a picture written into the message — a GIF
-    // from the picker is `![title](https://media0.giphy.com/…)` — is drawn
-    // instead of its Markdown, with the words beside it as caption.
-    let written: Option<(proto::MessagePhoto, Option<String>)> = if photo.is_none() {
-        proto::mattermost_image(
-            message_text,
-            &id,
-            metadata.and_then(|meta| meta.get("images")),
-            metadata.and_then(|meta| meta.get("embeds")),
-        )
-    } else {
-        None
-    };
-    let beside: String;
-    if let Some((picture, text)) = written {
-        photo = Some(picture);
-        beside = text.unwrap_or_default();
-        trimmed = beside.as_str();
-    }
-    // A voice message, or any audio file, gets the player — the photo wins
-    // when a post carries both, as it does on the copy.
-    let audio: Option<proto::AtoAudio> = if photo.is_none() {
-        listed_files.and_then(|files| proto::mattermost_audio(files))
-    } else {
-        None
-    };
-    let body: String = if let Some(photo) = &photo {
-        photo_body(photo)
-    } else if audio.is_some() {
-        voice_body()
-    } else if !trimmed.is_empty() {
-        trimmed.to_string()
-    } else if post
-        .get("file_ids")
-        .and_then(Value::as_array)
-        .map(|files| !files.is_empty())
-        .unwrap_or(false)
-    {
-        FILE_ONLY_BODY.to_string()
-    } else {
-        // Neither text nor files: nothing worth opening the notch for.
-        return Incoming::Ignored;
-    };
-
     let sender: String = post
         .get("props")
         .and_then(|props| props.get("override_username"))
@@ -640,10 +594,48 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
     let link: Option<String> =
         permalink(session, data.get("team_id").and_then(Value::as_str), &id);
 
+    let listed: &[Value] = post
+        .get("metadata")
+        .and_then(|meta| meta.get("files"))
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+
+    // Several voice messages on one post, or one beside words or a photo:
+    // each audio gets a card, and so a player and a transcript, of its own.
+    // One post is still one thing that happened, so only the last of them —
+    // the one the card opens on — is announced.
+    let has_text = !message_text.trim().is_empty();
+    let mut arrived: Vec<messages::MessageEvent> = Vec::new();
+    for (part, files) in proto::mattermost_parts(listed, has_text).iter().enumerate() {
+        // The words are the first one's; the audios after it are audios.
+        let Some(content) = part_content(&post, &id, files, if part == 0 { message_text } else { "" })
+        else {
+            continue;
+        };
+        arrived.push(messages::MessageEvent {
+            id: proto::mattermost_part_id(&id, part, files),
+            source: messages::MATTERMOST,
+            kind,
+            sender: sender.clone(),
+            channel: channel.clone(),
+            conversation_id: conversation_id.clone(),
+            body: content.body,
+            // One more for each part, so a list by time keeps them in the
+            // order they were attached.
+            timestamp_ms: timestamp_ms + part as i64,
+            link: link.clone(),
+            audio: content.audio,
+            photo: content.photo,
+            text: content.text,
+            files: proto::mattermost_files(files),
+        });
+    }
+
     // A server that left the files out of the post: ask about them, and put
     // them — and the photo, when one is — on the card once they are known.
     // One that lists none for a post that has some counts the same.
-    let unlisted: Vec<String> = if listed_files.map_or(true, |files| files.is_empty()) {
+    let unlisted: Vec<String> = if listed.is_empty() {
         post.get("file_ids")
             .and_then(Value::as_array)
             .map(|ids| ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
@@ -653,40 +645,91 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
     };
     // What the card says until the lookup answers — and after, if it finds
     // no photo: the update replaces the body whole.
-    let body_before_lookup: String = if unlisted.is_empty() { String::new() } else { body.clone() };
+    let before_lookup: Option<(String, String)> = arrived
+        .first()
+        .filter(|_| !unlisted.is_empty())
+        .map(|first| (first.text.clone().unwrap_or_default(), first.body.clone()));
 
-    messages::emit_message(
-        app,
-        messages::MessageEvent {
-            id: id.clone(),
-            source: messages::MATTERMOST,
-            kind,
-            sender,
-            channel,
-            conversation_id,
-            body,
-            timestamp_ms,
-            link,
-            audio,
-            photo,
-            text: Some(trimmed.to_string()).filter(|text| !text.is_empty()),
-            files: listed_files.map(|files| proto::mattermost_files(files)).unwrap_or_default(),
-        },
-    );
+    messages::emit_messages(app, arrived);
 
-    if !unlisted.is_empty() {
+    if let Some((caption, body)) = before_lookup {
         look_up_files(app.clone(), session.base.clone(), session.token.clone(), id,
-                      unlisted, trimmed.to_string(), body_before_lookup);
+                      unlisted, caption, body);
     }
 
     Incoming::Ignored
+}
+
+/// What one part of a post is on the card.
+struct PartContent {
+    body: String,
+    audio: Option<proto::AtoAudio>,
+    photo: Option<proto::MessagePhoto>,
+    text: Option<String>,
+}
+
+/// Works out one part of a post — see `message_proto::mattermost_parts` — or
+/// None when it has nothing to say. `MattermostClient.inboxMessage` on the Mac.
+fn part_content(post: &Value, post_id: &str, files: &[Value], text: &str) -> Option<PartContent> {
+    let mut trimmed: &str = text.trim();
+    // The server sends what each file is with the post itself, sizes included
+    // — so a photo is known, and the card the right height, before a byte of
+    // it has been fetched.
+    let mut photo: Option<proto::MessagePhoto> = proto::mattermost_photo(files, trimmed);
+    // No photo among the files: a picture written into the message — a GIF
+    // from the picker is `![title](https://media0.giphy.com/…)` — is drawn
+    // instead of its Markdown, with the words beside it as caption.
+    let written: Option<(proto::MessagePhoto, Option<String>)> = if photo.is_none() {
+        let metadata: Option<&Value> = post.get("metadata");
+        proto::mattermost_image(
+            text,
+            post_id,
+            metadata.and_then(|meta| meta.get("images")),
+            metadata.and_then(|meta| meta.get("embeds")),
+        )
+    } else {
+        None
+    };
+    let beside: String;
+    if let Some((picture, words)) = written {
+        photo = Some(picture);
+        beside = words.unwrap_or_default();
+        trimmed = beside.as_str();
+    }
+    // A voice message, or any audio file, gets the player.
+    let audio: Option<proto::AtoAudio> =
+        if photo.is_none() { proto::mattermost_audio(files) } else { None };
+    let body: String = if let Some(photo) = &photo {
+        photo_body(photo)
+    } else if audio.is_some() {
+        voice_body()
+    } else if !trimmed.is_empty() {
+        trimmed.to_string()
+    } else if post
+        .get("file_ids")
+        .and_then(Value::as_array)
+        .map(|files| !files.is_empty())
+        .unwrap_or(false)
+    {
+        FILE_ONLY_BODY.to_string()
+    } else {
+        // Neither text nor files: nothing worth opening the notch for.
+        return None;
+    };
+
+    Some(PartContent {
+        body,
+        audio,
+        photo,
+        text: Some(trimmed.to_string()).filter(|text| !text.is_empty()),
+    })
 }
 
 // ── Photos ───────────────────────────────────────────────────────────────────
 
 /// What the list, the pill and the ticker say for a photo: that it is one, and
 /// what was written with it. `MattermostClient.cardBody(for:)` on the Mac.
-fn photo_body(photo: &proto::MessagePhoto) -> String {
+pub(crate) fn photo_body(photo: &proto::MessagePhoto) -> String {
     match &photo.caption {
         Some(caption) => format!("\u{1F4F7} {caption}"),
         None => format!(
@@ -842,9 +885,9 @@ impl Refused {
 }
 
 /// A GET with the stored session, logging in again once on a 401. A photo is
-/// not a 20-second request, so it takes the upload client.
+/// not a 20-second request, so it takes the download client.
 async fn authorized_bytes(url: &str, limit: usize, server: &Server<'_>) -> Result<Vec<u8>, Refused> {
-    let http: reqwest::Client = upload_client().map_err(|_| Refused::Status(0))?;
+    let http: reqwest::Client = download_client().map_err(|_| Refused::Status(0))?;
     let mut token: String = secrets::get(messages::MATTERMOST_TOKEN_KEY).unwrap_or_default();
     for attempt in 0..2 {
         let response = http.get(url).bearer_auth(&token).send().await.map_err(|_| Refused::Status(0))?;
@@ -873,7 +916,7 @@ async fn authorized_bytes(url: &str, limit: usize, server: &Server<'_>) -> Resul
 /// the Mac.
 async fn public_bytes(url: &str, limit: usize) -> Option<Vec<u8>> {
     let http: reqwest::Client = reqwest::Client::builder()
-        .timeout(UPLOAD_TIMEOUT)
+        .timeout(DOWNLOAD_TIMEOUT)
         .user_agent(USER_AGENT)
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.url().scheme() != "https" || attempt.previous().len() > 5 {
@@ -952,17 +995,22 @@ pub async fn original_photo_file(file_id: String, name: &str, mime_type: &str, r
     if !proto::is_mattermost_id(&file_id) {
         return Err(failed());
     }
-    let file = crate::message_copy::local_file(
-        &file_id,
-        &safe_photo_name(name, mime_type),
-        &std::env::temp_dir().join("Notchy Photos"),
-        "photo.jpg",
-    );
+    let file = photo_path(&file_id, name, mime_type);
     if !file.exists() {
         let bytes = photo_bytes(file_id, true, false, remote_url).await.map_err(|_| failed())?;
         crate::message_copy::write_file(&file, &bytes).map_err(|_| failed())?;
     }
     Ok(file)
+}
+
+/// Where a photo's original goes, whichever service it came from.
+pub(crate) fn photo_path(file_id: &str, name: &str, mime_type: &str) -> std::path::PathBuf {
+    crate::message_copy::local_file(
+        file_id,
+        &safe_photo_name(name, mime_type),
+        &std::env::temp_dir().join("Notchy Photos"),
+        "photo.jpg",
+    )
 }
 
 /// A name the file system will take: the last component only, nothing
@@ -977,7 +1025,8 @@ fn safe_photo_name(name: &str, mime_type: &str) -> String {
     if clean.is_empty() {
         clean = "photo".to_string();
     }
-    if std::path::Path::new(&clean).extension().is_none() {
+    // None, or one no viewer would know: a made-up name can end in `16.14`.
+    if !proto::has_photo_extension(&clean) {
         let ext = mime_type.to_lowercase().strip_prefix("image/").map(str::to_string)
             .filter(|ext| proto::PHOTO_EXTENSIONS.contains(&ext.as_str()))
             .unwrap_or_else(|| "jpg".to_string());
@@ -1048,14 +1097,24 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|err| format!("Could not create the HTTP client: {err}"))
 }
 
-/// A second client for file uploads.
+/// A second client, for fetching the files on a post.
 ///
 /// `REQUEST_TIMEOUT` is 20 seconds and reqwest's `timeout` is a **total**
 /// request deadline, not an idle one — a 15 MB file on a slow link would be
 /// cut off mid-transfer and reported as unreachable. This one gives it room.
+fn download_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(DOWNLOAD_TIMEOUT)
+        .user_agent(USER_AGENT)
+        .build()
+        .map_err(|err| format!("Could not create the download client: {err}"))
+}
+
+/// And one for sending them, which is the slower way round on most links.
 fn upload_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(UPLOAD_TIMEOUT)
+        .connect_timeout(UPLOAD_CONNECT_TIMEOUT)
         .user_agent(USER_AGENT)
         .build()
         .map_err(|err| format!("Could not create the upload client: {err}"))
@@ -1072,7 +1131,8 @@ async fn open_session(
     if let Some(stored) = secrets::get(messages::MATTERMOST_TOKEN_KEY) {
         match fetch_me(http, base, &stored).await {
             Ok(Some((own_id, username))) => {
-                let (team_slugs, fallback_team) = load_teams(http, base, &stored).await;
+                let ((team_slugs, fallback_team), ()) =
+                    join(load_teams(http, base, &stored), load_file_limit(http, base, &stored)).await;
                 return Ok(Session {
                     base: base.to_string(),
                     token: stored,
@@ -1092,7 +1152,8 @@ async fn open_session(
     let Some((own_id, username)) = fetch_me(http, base, &token).await? else {
         return Err(ClientError::fatal("Signed in, but the server would not accept the session"));
     };
-    let (team_slugs, fallback_team) = load_teams(http, base, &token).await;
+    let ((team_slugs, fallback_team), ()) =
+        join(load_teams(http, base, &token), load_file_limit(http, base, &token)).await;
     Ok(Session { base: base.to_string(), token, own_id, username, team_slugs, fallback_team })
 }
 
@@ -1313,6 +1374,38 @@ async fn load_teams(
         }
     }
     (slugs, fallback)
+}
+
+/// The largest file the server takes, once it has said so — `maxFileSize` on
+/// the Mac. Kept beside the address that said it, so another server's word is
+/// never taken for this one's.
+static MAX_FILE_SIZE: Mutex<Option<(String, u64)>> = Mutex::new(None);
+
+/// Best effort: without it the page goes by what a server takes until somebody
+/// changes it, and a file past the real limit comes back as a 413.
+async fn load_file_limit(http: &reqwest::Client, base: &str, token: &str) {
+    let Ok(response) = http
+        .get(format!("{base}/api/v4/config/client?format=old"))
+        .bearer_auth(token)
+        .send()
+        .await
+    else {
+        return;
+    };
+    if !response.status().is_success() {
+        return;
+    }
+    let config: Value = response.json().await.unwrap_or(Value::Null);
+    if let Ok(mut guard) = MAX_FILE_SIZE.lock() {
+        *guard = proto::max_file_size(&config).map(|most| (base.to_string(), most));
+    }
+}
+
+/// What the server in force said it takes, if it has.
+pub fn max_file_size() -> Option<u64> {
+    let base: String = proto::normalized_base(&messages::mattermost_server())?;
+    let guard = MAX_FILE_SIZE.lock().ok()?;
+    guard.as_ref().filter(|(server, _)| *server == base).map(|(_, most)| *most)
 }
 
 /// Posts a reply into a channel, for the reply box on the notification card.

@@ -114,6 +114,10 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
     @MainActor
     var isOffered: Bool { self != .jarvis || isAvailable }
 
+    /// His own button, saved by somebody who had him, on a Mac that has not:
+    /// Settings leaves it out, and keeps it as it was.
+    static func isMissing(_ id: String) -> Bool { id == jarvis.rawValue && !JarvisPermit.here }
+
     @MainActor
     func perform() {
         switch self {
@@ -123,7 +127,7 @@ enum IslandEdgeAction: String, CaseIterable, Identifiable {
             #endif
         case .clipboard: ClipboardPanelController.shared.toggle()
         case .timer:
-            FocusTimer.shared.isActive ? FocusTimer.shared.stop() : FocusTimer.shared.startFromPicker()
+            FocusTimer.shared.isEngaged ? FocusTimer.shared.stop() : FocusTimer.shared.startFromPicker()
         case .settings:
             NotificationCenter.default.post(name: .openFullSettings, object: "island")
         case .site:

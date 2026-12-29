@@ -70,6 +70,21 @@ enum InboxPhotoTests {
         check("…and an extension outranks a wrong MIME type",
               "\(InboxPhoto.isPhoto(name: "notes.txt", extension: "txt", mimeType: "image/png"))", "false")
 
+        print("Which files are photos, for a service that says the type")
+
+        func typed(_ type: String?, _ name: String?) -> String {
+            "\(InboxPhoto.isPhoto(contentType: type, fileName: name))"
+        }
+        check("a jpeg with no name is", typed("image/jpeg", nil), "true")
+        check("…and with an empty one", typed("image/jpeg", ""), "true")
+        check("…and with one that ends in no extension of ours", typed("image/jpeg", "foto 16.14"), "true")
+        check("a type outranks a name that says otherwise", typed("application/pdf", "foto.jpg"), "false")
+        check("its case and its parameters do not matter", typed(" Image/PNG ; q=1", nil), "true")
+        check("with no type the name decides", typed(nil, "IMG_1.JPEG"), "true")
+        check("…and with the one that says nothing", typed("application/octet-stream", "a.webp"), "true")
+        check("neither says anything", typed("application/octet-stream", "foto"), "false")
+        check("an SVG is not, by its type either", typed("image/svg+xml", "logo.svg"), "false")
+
         print("A post's files")
 
         let mixed = files("""
@@ -240,6 +255,29 @@ enum InboxPhotoTests {
         check("every file on the post is listed for the card",
               "\(InboxFile.mattermost(files: files(#"[{"id":"\#(id)","name":"contrato.pdf","mime_type":"application/pdf","size":1200}]"#)).map { "\($0.name) \($0.byteCount)" })",
               "[\"contrato.pdf 1200\"]")
+
+        print("Every voice message on a post gets a card")
+        // Before this only the first of several could be heard, and one sent
+        // with a photo, or under a few words, lost one or the other.
+        // `every_voice_message_on_a_post_gets_a_card` in message_proto.rs has
+        // the same posts and the same answers.
+        func parts(_ named: [(String, String)], hasText: Bool) -> String {
+            let json = named.map { #"{"id":"\#($0.0)","name":"\#($0.1)"}"# }.joined(separator: ",")
+            return InboxAudio.mattermostParts(files: files("[\(json)]"), hasText: hasText).enumerated()
+                .map { part, files in
+                    InboxAudio.mattermostPartID(post: "p", part: part, files: files)
+                        + "[" + InboxFile.mattermost(files: files).map(\.fileID).joined(separator: "+") + "]"
+                }
+                .joined(separator: " ")
+        }
+        let a = ("a1", "um.ogg"), b = ("a2", "dois.m4a"), pdf = ("d1", "contrato.pdf"), foto = ("f1", "foto.jpg")
+        check("words alone are one message", parts([], hasText: true), "p[]")
+        check("one voice message is one message", parts([a], hasText: false), "p[a1]")
+        check("two are two, in the order they were sent", parts([a, b], hasText: false), "p[a1] p/a2[a2]")
+        check("the words written with one come first", parts([a], hasText: true), "p[] p/a1[a1]")
+        check("a photo does not take the audio away", parts([a, foto], hasText: false), "p[f1] p/a1[a1]")
+        check("a bit of everything", parts([a, pdf, b, foto], hasText: true), "p[d1+f1] p/a1[a1] p/a2[a2]")
+        check("files with no audio stay together", parts([pdf, foto], hasText: true), "p[d1+f1]")
 
         print("How large the card draws it")
 

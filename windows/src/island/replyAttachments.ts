@@ -13,17 +13,58 @@ import { Bridge } from "../core/bridge";
 import { State } from "../core/state";
 import { Sound } from "../core/sound";
 import {
-  acceptAttachments, baseName, rejectionMessage, SUPPORTS_ATTACHMENTS,
-  type AttachmentCandidate, type ReplyAttachment,
+  acceptAttachments, AttachmentLimits, baseName, ceilingFor, SUPPORTS_ATTACHMENTS,
+  type AttachmentCandidate, type AttachmentRejection, type ReplyAttachment,
 } from "../core/attachments";
 import { t } from "../core/i18n";
 import { Composer } from "./composer";
 
+/** The largest file the Mattermost server takes, once it has said so. */
+let serverMaximum: number | null = null;
+
+/** The service whoever the card on show writes to is on. */
+function targetSource(): string | null {
+  if (State.view === "compose" || State.view === "direct") return Composer.source;
+  const message = State.view === "message"
+    ? State.activeMessage
+    : State.view === "overview"
+      ? State.homeMessage
+      : null;
+  return message?.source ?? null;
+}
+
+/**
+ * Asks what the server takes before a file is measured against it. Rust read it
+ * as it signed in, so this is a word across the bridge and not a request; no
+ * answer leaves what was known.
+ */
+async function askCeiling(source: string | null): Promise<void> {
+  if (source !== "mattermost") return;
+  serverMaximum = await Bridge.mattermostMaxFileSize().catch(() => null) ?? serverMaximum;
+}
+
+/** A refusal, in the language the user picked. `AttachmentRejection.localized` on the Mac. */
+function localizedRejection(rejection: AttachmentRejection): string {
+  switch (rejection.reason) {
+    case "tooMany":
+      return t("That is more than %lld files.", AttachmentLimits.maxCount);
+    case "tooLarge":
+      return t("%@ is over %@.", rejection.name, rejection.limit);
+    case "wouldExceedTotal":
+      return t("%@ would take the reply over %@.", rejection.name, rejection.limit);
+    case "duplicate":
+      return t("%@ is already attached.", rejection.name);
+    case "notAFile":
+      return t("%@ is a folder.", rejection.name);
+  }
+}
+
 /** Stages whatever the rules allow, and says so when some are turned away. */
-export function attach(candidates: AttachmentCandidate[]): void {
+export function attach(candidates: AttachmentCandidate[], source = targetSource()): void {
   if (candidates.length === 0) return;
 
-  const result = acceptAttachments(candidates, State.replyAttachments);
+  const result = acceptAttachments(
+    candidates, State.replyAttachments, ceilingFor(source, serverMaximum));
 
   if (result.accepted.length > 0) {
     State.replyAttachments = [...State.replyAttachments, ...result.accepted];
@@ -32,7 +73,7 @@ export function attach(candidates: AttachmentCandidate[]): void {
   // One line, however many were refused: the card has room for a sentence,
   // not a list.
   State.replyNotice = result.rejected.length > 0
-    ? rejectionMessage(result.rejected[0]!)
+    ? localizedRejection(result.rejected[0]!)
     : null;
   State.notify();
 }
@@ -44,6 +85,9 @@ export function attach(candidates: AttachmentCandidate[]): void {
  * reports its real size — the drop event carries a path and nothing else.
  */
 export async function attachPaths(paths: string[]): Promise<void> {
+  // Whose card it was let go on, asked before the copying gives it time to go.
+  const source = targetSource();
+  await askCeiling(source);
   const candidates: AttachmentCandidate[] = [];
   for (const path of paths) {
     try {
@@ -55,7 +99,7 @@ export async function attachPaths(paths: string[]): Promise<void> {
       State.notify();
     }
   }
-  attach(candidates);
+  attach(candidates, source);
 }
 
 /**
@@ -66,8 +110,12 @@ export async function attachPaths(paths: string[]): Promise<void> {
  * text and 40 px thumbnails only.
  */
 export async function attachClipboardFiles(files: FileList | File[]): Promise<void> {
+  const source = targetSource();
+  // Taken before anything is waited for: the event empties its list after it.
+  const pasted = Array.from(files);
+  await askCeiling(source);
   const candidates: AttachmentCandidate[] = [];
-  for (const file of Array.from(files)) {
+  for (const file of pasted) {
     try {
       const bytes = [...new Uint8Array(await file.arrayBuffer())];
       // A pasted screenshot arrives unnamed; give it something readable.
@@ -81,7 +129,7 @@ export async function attachClipboardFiles(files: FileList | File[]): Promise<vo
       State.notify();
     }
   }
-  attach(candidates);
+  attach(candidates, source);
 }
 
 /**
@@ -115,6 +163,14 @@ export function remove(id: string): void {
   State.notify();
 }
 
+/**
+ * The island folded: a refusal with nothing staged beside it was about a drop
+ * that is over, and must not be waiting on the card the next time.
+ */
+export function forgetLoneNotice(): void {
+  if (State.replyAttachments.length === 0) State.replyNotice = null;
+}
+
 /** Clears everything staged — on send, and on dismissing the card. */
 export function clear(): void {
   if (State.replyAttachments.length === 0 && State.replyNotice === null
@@ -129,6 +185,9 @@ export function clear(): void {
 
 /** Whether a drop landing now should go to the reply rather than the bin. */
 export function replyIsCatching(): boolean {
+  // A folded island keeps the view it had, and a file staged on a card nobody
+  // can see is a file nobody knows is there.
+  if (State.mode !== "expanded") return false;
   // The "New message" card once somebody is picked, and the direct card: the
   // file goes to them.
   if (State.view === "compose" || State.view === "direct") {

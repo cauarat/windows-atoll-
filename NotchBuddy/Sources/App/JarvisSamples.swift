@@ -50,6 +50,24 @@ enum JarvisSamples {
             store.preview(mask, phase: .reading("1ª conexão realizada com a responsável do Box Fictício.\n\nForam apresentados o cadastro de alunos, os planos e a agenda de aulas. A responsável vai enviar a planilha de alunos até sexta.\n\nPróximo passo: conferir a planilha e marcar a 2ª conexão.\n\n(Texto de exemplo)"), pinned: true)
         case "maskconfirm": store.preview(mask, phase: .confirm(.approve), pinned: true)
         case "maskredo": store.preview(mask, phase: .confirm(.redo), pinned: true)
+        case "maskfilling": store.preview(mask, phase: .working(L("Filling in the panel"), step: "procurando o caso no painel…"), pinned: true)
+        case "maskposted":
+            store.preview(mask, phase: .panel(JarvisPanel(
+                state: .posted, words: "A máscara foi postada no caso do painel e na ficha Toletus AA0000; reli os dois.")), pinned: true)
+        case "maskleft":
+            store.preview(mask, phase: .panel(JarvisPanel(
+                state: .posted, words: "A máscara foi postada no caso do painel e na ficha Toletus AA0000; reli os dois.",
+                left: ["Migração está como Não, e a máscara diz Sim; não troquei",
+                       "Protocolo e Telefone são campos do formulário do encontro; sem ele, não foram lançados"])), pinned: true)
+        case "maskreview":
+            store.preview(mask, phase: .panel(JarvisPanel(
+                state: .review, words: "A máscara AINDA NÃO foi postada: o formulário está preenchido, e ela entra no caso e na ficha quando o senhor clicar em Revisar decisão e em Confirmar resultado, no painel. Parei porque a data e a hora da call precisam da sua conferência.")), pinned: true)
+        case "maskother":
+            store.preview(mask, phase: .panel(JarvisPanel(
+                state: .doubt, words: "O caso já tem uma máscara do Backoffice, de 21/12 às 12:22 (equipe de exemplo), com texto diferente desta. Se foi o senhor que a editou, está certo; esta versão NÃO foi postada.")), pinned: true)
+        case "maskfailed":
+            store.preview(mask, phase: .panel(JarvisPanel(
+                state: .failed, words: "A máscara NÃO foi postada: o painel não abriu no Chrome do JARVIS.")), pinned: true)
         case "standby":
             var s = n(.standby, "", "", "#C4705F"); s.count = 32
             store.preview(s)

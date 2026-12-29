@@ -8,7 +8,7 @@ import "./clipboard.css";
 import { Bridge, onEvent, type ClipEntry, type MemoryPhrase } from "../core/bridge";
 import { h, clear, svg } from "../views/dom";
 import { ICONS } from "../views/icons";
-import { badge, landing, moved, phraseMatches } from "../core/clipboardMemory";
+import { badge, carried, landing, moved, phraseMatches } from "../core/clipboardMemory";
 import { t } from "../core/i18n";
 
 const root = document.getElementById("clip-root")!;
@@ -311,6 +311,7 @@ function renderMemory() {
   const rows = h("div", { class: `phrases${movable ? " movable" : ""}` }, ...shown.map(phraseRow));
   if (movable) shown.forEach((p, k) => makeMovable(rows, k, p.id));
   list.append(rows);
+  if (movable) shown.forEach((p, k) => glide(rows.children[k] as HTMLElement, p.id));
   const note = query !== "" && shown.length === 0 ? t("Nothing matches.")
     : phrases.length === 0 ? (composing ? "" : t("Write down a phrase to keep it here, then copy it whenever you need it."))
     : t("Click a phrase to copy it and paste it wherever you want. Drag it to change the order, which the ring follows. Phrases are kept on this computer.");
@@ -359,33 +360,43 @@ let putBack: (() => void) | null = null;
 /** Something arrived meanwhile. */
 let stale = false;
 
-/** Row `from` follows the pointer; the rows it passes step aside, and where it is let go it stays. */
+/** How a row gets to its place, the ones that step aside (clipboard.css) and the one let go alike: the Mac's `.smooth(duration: 0.25)`. */
+const GLIDE_MS = 300;
+const GLIDE = "cubic-bezier(0.25, 0.3, 0.15, 1)";
+/** The rows on their way to their places since one was let go: how far each still was from its own then. */
+let gliding: { since: number; dropped: string; from: Map<string, number> } | null = null;
+
+/** Row `from` follows the pointer; the rows it passes step aside, and where it is let go it glides into its place. */
 function makeMovable(rows: HTMLElement, from: number, id: string) {
   const row = rows.children[from] as HTMLElement;
   row.addEventListener("pointerdown", (down) => {
     if (down.button !== 0 || putBack || (down.target as Element).closest("button")) return;
     const top = list.scrollTop;
-    const last = rows.children.length - 1;
+    const count = rows.children.length;
     let to = from;
-    let dragging = false;
+    /** How far the press had gone when it became a drag. Null: still a click. */
+    let grabbed: number | null = null;
     // The pointer is this row's until it is let go, over the others and off
     // the window.
     row.setPointerCapture(down.pointerId);
 
     const move = (e: PointerEvent) => {
-      const by = e.clientY - down.clientY + list.scrollTop - top;
-      if (!dragging) {
-        if (Math.abs(by) <= DRAG_FROM) return;
-        dragging = true;
+      const gone = e.clientY - down.clientY + list.scrollTop - top;
+      if (grabbed === null) {
+        if (Math.abs(gone) <= DRAG_FROM) return;
+        // From where it became a drag, so the row does not start with a jump.
+        grabbed = Math.sign(gone) * DRAG_FROM;
         rows.classList.add("reordering");
         row.classList.add("lifted");
       }
-      to = landing(from, by, ROW, last + 1);
-      // It goes a little past the ends, and no further: the list would
-      // scroll for it.
-      const shift = Math.min(Math.max(by, -from * ROW - 12), (last - from) * ROW + 12);
+      const by = gone - grabbed;
+      row.style.transform = `translateY(${carried(from, by, ROW, count)}px)`;
+      const was = to;
+      to = landing(from, by, ROW, count, was);
+      if (to === was) return;
       [...rows.children].forEach((other, k) => {
-        const aside = k === from ? shift : from < k && k <= to ? -ROW : to <= k && k < from ? ROW : 0;
+        if (k === from) return;
+        const aside = from < k && k <= to ? -ROW : to <= k && k < from ? ROW : 0;
         (other as HTMLElement).style.transform = aside === 0 ? "" : `translateY(${aside}px)`;
       });
     };
@@ -394,16 +405,20 @@ function makeMovable(rows: HTMLElement, from: number, id: string) {
       row.removeEventListener("pointerup", drop);
       row.removeEventListener("lostpointercapture", cancel);
       putBack = null;
-      const redraw = dragging || stale;
+      const redraw = grabbed !== null || stale;
       stale = false;
-      if (dragging) {
+      if (grabbed !== null) {
         // The click that ends every press is not a choice after a drag.
         row.addEventListener("click", (click) => click.stopImmediatePropagation(), { capture: true, once: true });
+        // Drawn in its new place at once, each row from where it is now.
+        const before = phrases.map((p, k) => [p.id, topOf(rows, k)] as const);
         if (keep && to !== from) {
-          // Drawn where it was let go at once, then kept.
           phrases = moved(phrases, from, to);
           void Bridge.clipboardMovePhrase(id, to).then(refresh);
         }
+        const place = new Map(phrases.map((p, k) => [p.id, k * ROW]));
+        gliding = { since: performance.now(), dropped: id,
+                    from: new Map(before.map(([p, y]) => [p, y - (place.get(p) ?? y)])) };
       }
       if (redraw) render();
     };
@@ -414,6 +429,30 @@ function makeMovable(rows: HTMLElement, from: number, id: string) {
     row.addEventListener("pointerup", drop);
     row.addEventListener("lostpointercapture", cancel);
   });
+}
+
+/** Where row `k` is seen now, midway to its place or not. */
+function topOf(rows: HTMLElement, k: number): number {
+  return rows.children[k].getBoundingClientRect().top - rows.getBoundingClientRect().top;
+}
+
+/** Takes a row the rest of the way to its place. The list may be drawn again meanwhile: it goes on from where it was. */
+function glide(row: HTMLElement, id: string) {
+  if (!gliding) return;
+  const gone = performance.now() - gliding.since;
+  if (gone >= GLIDE_MS) {
+    gliding = null;
+    return;
+  }
+  const from = gliding.from.get(id) ?? 0;
+  if (id === gliding.dropped) {
+    row.classList.add("dropped");
+    row.style.animationDelay = `${-gone}ms`;
+    window.setTimeout(() => row.classList.remove("dropped"), GLIDE_MS - gone);
+  }
+  if (Math.abs(from) < 0.5) return;
+  row.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { duration: GLIDE_MS, easing: GLIDE })
+    .currentTime = gone;
 }
 
 function copyPhrase(p: MemoryPhrase) {

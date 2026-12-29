@@ -11,7 +11,7 @@ import { Island } from "./island/island";
 import { registerHookHandlers } from "./island/hooks";
 import { refreshConfigured } from "./island/integrations";
 import { registerMediaHandlers } from "./island/media";
-import { registerMessageHandlers } from "./island/messages";
+import { keepMessagesQuiet, registerMessageHandlers } from "./island/messages";
 import { startPillPresence } from "./island/presence";
 import { startRingPills } from "./island/ringPills";
 import type { RingDo } from "./core/appRing/protocol";
@@ -211,6 +211,7 @@ async function main() {
   // which has no window to play it in, and never over a permission request
   // waiting for an answer: the greeting would take its card off the screen.
   await onEvent<null>("onboarding-finished", () => {
+    keepMessagesQuiet(false);
     if (State.settings.enabled && !State.pendingApproval) launch();
   });
 
@@ -227,6 +228,8 @@ async function main() {
   if (boot?.welcome) {
     // Somebody meeting Notchy is not told what changed: all of it is new.
     WhatsNew.settle();
+    // Somebody signing in there can be sent a message before it ends.
+    keepMessagesQuiet(true);
     island.start();
   } else {
     launch();

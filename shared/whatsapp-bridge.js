@@ -12,6 +12,8 @@
  *    is hidden and unfocused while nobody is looking at it, which is what keeps
  *    it announcing messages and what stops it marking them read.
  *  - Reports whether the page is asking for the QR code or showing the chats.
+ *  - Hands over that QR code, as a picture, while the app asks for it: the
+ *    welcome shows it on a screen of its own. Never otherwise.
  *  - Notices a chat that was read or answered elsewhere — on the phone, in
  *    WhatsApp's own app — by watching its row in the chat list, and says so,
  *    so the app can clear what it shows for it. Watching only: nothing is
@@ -34,6 +36,10 @@
   // ---------------------------------------------------------------------------
   const SELECTORS = {
     qr: ["div[data-ref] canvas", "canvas[aria-label*='QR' i]", "div[data-ref]"],
+    qrCanvas: ["div[data-ref] canvas", "canvas[aria-label*='QR' i]"],
+    // What covers the code once it has gone unscanned for a couple of minutes:
+    // the one button in its box. Its words are localized.
+    qrExpired: ["div[data-ref] button"],
     chatList: ["#pane-side", "div[aria-label][role='grid']", "#side"],
     searchBox: [
       "#side div[contenteditable='true']",
@@ -419,8 +425,96 @@
     new MutationObserver(function () {
       scheduleState();
       scheduleSettle();
-    }).observe(root, { childList: true, subtree: true, characterData: true });
+      scheduleCode();
+    }).observe(root, {
+      childList: true, subtree: true, characterData: true,
+      // A new code repaints the canvas that is there: this is all that says so.
+      attributes: true, attributeFilter: ["data-ref"],
+    });
     scheduleState();
+  }
+
+  // ---------------------------------------------------------------------------
+  // The QR code, for the app to draw. WhatsApp makes a new one every twenty
+  // seconds or so, by changing `data-ref` and repainting the same canvas, and
+  // after a couple of minutes covers it with a button that asks for more. While
+  // the app is asking, each new code goes to it and that button is pressed: the
+  // person is looking at the app, and cannot see there is anything to press.
+  //
+  // Hung on the page's own changes, like the rest, and not on a clock: a hidden
+  // page has its timers held back to one a minute.
+  // ---------------------------------------------------------------------------
+  /// A canvas nothing has been drawn on yet comes out as a few hundred.
+  const MIN_CODE_LENGTH = 2000;
+  const RELOAD_AGAIN_MS = 10000;
+  let codeWanted = false;
+  let codeTimer = null;
+  let codeTries = 0;
+  let lastCode = null;
+  let lastRef = null;
+  let reloadButton = null;
+  let reloadedAt = 0;
+
+  /// Whether the app is showing the code. Asked again, it is handed the one on
+  /// screen now, even one it has had before.
+  function showCode(wanted) {
+    codeWanted = !!wanted;
+    forgetCode();
+    scheduleCode();
+  }
+
+  function forgetCode() {
+    lastCode = null;
+    lastRef = null;
+    codeTries = 0;
+  }
+
+  function scheduleCode() {
+    if (!codeWanted || codeTimer !== null) return;
+    codeTimer = setTimeout(reportCode, 300);
+  }
+
+  function reportCode() {
+    codeTimer = null;
+    if (!codeWanted) return;
+    const state = currentState();
+    if (state !== "qr") {
+      forgetCode();
+      if (state === "connected") codeWanted = false;
+      return;
+    }
+
+    const expired = find("qrExpired");
+    if (expired) {
+      forgetCode();
+      if (expired === reloadButton && Date.now() - reloadedAt < RELOAD_AGAIN_MS) return;
+      reloadButton = expired;
+      reloadedAt = Date.now();
+      press(expired);
+      // Nothing changes in a page that missed the press: look again.
+      setTimeout(scheduleCode, RELOAD_AGAIN_MS);
+      return;
+    }
+
+    const canvas = find("qrCanvas");
+    const box = canvas && canvas.closest("[data-ref]");
+    const ref = box ? box.getAttribute("data-ref") : null;
+    let image = "";
+    try {
+      if (canvas) image = canvas.toDataURL("image/png");
+    } catch (_) {}
+    if (image.length >= MIN_CODE_LENGTH && image !== lastCode) {
+      lastCode = image;
+      lastRef = ref;
+      codeTries = 0;
+      post({ type: "code", image: image });
+      return;
+    }
+    // Announced but not drawn yet: again in a moment, though not for ever.
+    if ((ref !== lastRef || image.length < MIN_CODE_LENGTH) && codeTries < 20) {
+      codeTries += 1;
+      scheduleCode();
+    }
   }
 
   if (document.readyState === "loading") {
@@ -693,6 +787,7 @@
       send: send,
       open: open,
       setShown: setShown,
+      showCode: showCode,
       state: currentState,
       drain: drain,
     }),

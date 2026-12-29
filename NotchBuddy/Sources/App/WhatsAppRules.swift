@@ -22,6 +22,9 @@ enum WhatsAppRules {
         /// `chat` is the name exactly as the notifications for it gave it,
         /// which is what their `conversationID` holds.
         case settled(chat: String)
+        /// The QR code on the page, as a PNG. Sent only while the app asks for
+        /// it (`showCode`), and again each time WhatsApp changes it.
+        case code(Data)
     }
 
     /// One notification the page tried to show.
@@ -73,10 +76,26 @@ enum WhatsAppRules {
         case "settled":
             guard let chat = nonEmpty(dict["chat"] as? String) else { return nil }
             return .settled(chat: chat)
+        case "code":
+            guard let png = (dict["image"] as? String).flatMap(png(fromDataURL:)) else { return nil }
+            return .code(png)
         default:
             return nil
         }
     }
+
+    /// The picture in a `data:` URL, when it is a PNG and no bigger than a QR
+    /// code could be. A page is where it came from: it is not taken on trust.
+    private static func png(fromDataURL url: String) -> Data? {
+        let prefix = "data:image/png;base64,"
+        guard url.hasPrefix(prefix), url.utf8.count <= maxCodeLength,
+              let data = Data(base64Encoded: String(url.dropFirst(prefix.count))),
+              data.starts(with: [0x89, 0x50, 0x4E, 0x47]) else { return nil }
+        return data
+    }
+
+    /// WhatsApp's code comes to some 9 KB; a dense screen's, a few times that.
+    static let maxCodeLength = 400_000
 
     /// The name on the card. A name WhatsApp prefixes with `~` is one that is
     /// not in your contacts: the tilde is WhatsApp's note to itself, noise on

@@ -59,14 +59,7 @@ struct SettingsView: View {
     @AppStorage(AtoSettings.notifyKey(.mentions)) private var atoNotifyMentions = true
     @AppStorage(AtoSettings.notifyKey(.reclameAqui)) private var atoNotifyReclameAqui = false
     @AppStorage(AtoSettings.notifyKey(.following)) private var atoNotifyFollowing = false
-    /// Set when Sign In stored the credentials but the pill is off and every
-    /// slot is taken, so there was nothing to connect — said out loud,
-    /// because otherwise the button looks broken.
-    @State private var atoNeedsPill = false
     @State private var whatsAppOpenTarget: String = WhatsAppSettings.openTarget
-    /// The same note as Ato's, for the same reason: Connect could not switch
-    /// the pill on because every slot is taken.
-    @State private var whatsAppNeedsPill = false
     // The Agenda. Its switches live in Defaults under `AgendaSettings`' keys,
     // so the island's tab sees them change.
     @ObservedObject private var agenda = AgendaClient.shared
@@ -163,7 +156,7 @@ struct SettingsView: View {
                     .padding(.bottom, 10)
                     Divider()
                     List(selection: Binding(
-                        get: { Optional(selectedSection) },
+                        get: { Optional(shownSection) },
                         set: { if let v = $0 { selectedSection = v; statusMessage = "" } }
                     )) {
                         ForEach(Self.sidebarSections, id: \.id) { section in
@@ -230,10 +223,10 @@ struct SettingsView: View {
 
     /// The sidebar's rows, from `SettingsSection` — the table the Windows
     /// sidebar is tested against. The App Store build has no AI Agents panel,
-    /// so its row goes there; the table keeps it.
+    /// so its row goes there; the table keeps it. Jarvis's is there where he is.
     private static var sidebarSections: [SettingsSection] {
         #if !APPSTORE
-        return SettingsSection.all
+        return SettingsSection.all.filter { $0.id != "jarvis" || JarvisPermit.here }
         #else
         return SettingsSection.all.filter { !$0.hiddenInAppStore }
         #endif
@@ -242,11 +235,16 @@ struct SettingsView: View {
     /// The pane's title: the selected row's, or General's for an id no row has
     /// — `sectionContent` falls back to General the same way.
     private var sectionTitle: String {
-        SettingsSection.named(selectedSection)?.title ?? "General"
+        SettingsSection.named(shownSection)?.title ?? "General"
+    }
+
+    /// The pane last left open, unless its row is not on this computer.
+    private var shownSection: String {
+        selectedSection == "jarvis" && !JarvisPermit.here ? SettingsSection.defaultID : selectedSection
     }
 
     @ViewBuilder private var sectionContent: some View {
-        switch selectedSection {
+        switch shownSection {
         case "activepills":  activePillsSection
         case "island":       IslandSettingsView(state: state)
         case "radial":       AppRingSettingsView(state: state)
@@ -337,6 +335,22 @@ struct SettingsView: View {
                         .frame(width: 36, alignment: .trailing)
                         .monospacedDigit()
                 }
+                // The timer's alarm has a volume of its own; which sound it
+                // is, is chosen on the timer itself.
+                HStack(spacing: 8) {
+                    Text("Alarm volume")
+                        .fixedSize()
+                    Slider(value: $state.alarmVolume, in: SettingsDefaults.alarmVolumeRange) { moving in
+                        // Let go, it is heard: a number says little about loud.
+                        if !moving { AlarmPlayer.shared.preview(state.alarmSound) }
+                    }
+                    .disabled(!state.soundEnabled)
+                    Text("\(Int((state.alarmVolume * 100).rounded())) %")
+                        .frame(width: 36, alignment: .trailing)
+                        .monospacedDigit()
+                }
+                Toggle("Start softly", isOn: $state.alarmSoftStart)
+                    .disabled(!state.soundEnabled)
             }
             .padding(6)
         }
@@ -528,10 +542,6 @@ struct SettingsView: View {
                 Text("Choose the tools you use. Notchy only shows what you declare here.")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
-
-                Text("\(state.activeIntegrations.count)/4 slots used")
-                    .font(.system(size: 11))
-                    .foregroundColor(state.activeIntegrations.count >= 4 ? .orange : .secondary)
 
                 Picker("Home shows", selection: $state.homeContent) {
                     ForEach(HomeContent.allCases, id: \.self) { choice in
@@ -795,14 +805,9 @@ struct SettingsView: View {
                             && !mattermostLogin.trimmed.isEmpty
                             && !mattermostPassword.isEmpty,
                         signIn: {
-                            MattermostSettings.serverURL = mattermostURL.trimmed
-                            MattermostTokenStore.shared.setCredentials(
-                                loginID: mattermostLogin, password: mattermostPassword
+                            MessagingCoordinator.shared.signInToMattermost(
+                                url: mattermostURL, login: mattermostLogin, password: mattermostPassword
                             )
-                            // A stale session token would be tried first and
-                            // fail, reporting the new password as wrong.
-                            MattermostTokenStore.shared.setSessionToken("")
-                            MessagingCoordinator.shared.reconnect(.mattermost)
                         },
                         signOut: {
                             mattermost.signOut()
@@ -844,26 +849,15 @@ struct SettingsView: View {
                         isConnecting: ato.state == .connecting,
                         canSignIn: !atoEmail.trimmed.isEmpty && !atoPassword.isEmpty,
                         signIn: {
-                            AtoTokenStore.shared.setCredentials(email: atoEmail, password: atoPassword)
-                            // A session from another account would be tried
-                            // first and answer for the wrong person.
-                            AtoTokenStore.shared.clearSession()
-                            // The Agenda signs in with this same account.
-                            AgendaClient.shared.credentialsChanged()
-                            // Only the digest was kept; the field need not be.
-                            atoPassword = ""
                             // Signing in is asking to connect. The pill is what
-                            // allows a socket, so switch it on when a slot is
-                            // free; when none is, say so instead of doing
-                            // nothing.
+                            // allows a socket, so switch it on.
                             let pill = MessageSource.ato.pillID
                             if !state.activeIntegrations.contains(pill) {
                                 state.toggleIntegration(pill)
                             }
-                            atoNeedsPill = !state.activeIntegrations.contains(pill)
-                            if !atoNeedsPill {
-                                MessagingCoordinator.shared.reconnect(.ato)
-                            }
+                            MessagingCoordinator.shared.signInToAto(email: atoEmail, password: atoPassword)
+                            // Only the digest was kept; the field need not be.
+                            atoPassword = ""
                         },
                         signOut: {
                             ato.signOut()
@@ -871,12 +865,6 @@ struct SettingsView: View {
                             AgendaClient.shared.credentialsChanged()
                         }
                     )
-                    if atoNeedsPill && !state.activeIntegrations.contains(MessageSource.ato.pillID) {
-                        Text("Your Ato sign-in is saved, but all 4 pill slots are in use. Turn one off under Active pills, then turn Ato on — it connects by itself.")
-                            .font(.system(size: 10))
-                            .foregroundColor(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                     openWithRow("Ato",
                                 setting: $atoOpenTarget,
                                 suggestedBundleID: nil,
@@ -926,16 +914,12 @@ struct SettingsView: View {
                         } else {
                             Button("Connect WhatsApp") {
                                 // Connecting is asking for the page. The pill is
-                                // what allows it to run, so switch it on when a
-                                // slot is free, and say so when none is.
+                                // what allows it to run, so switch it on.
                                 let pill = MessageSource.whatsapp.pillID
                                 if !state.activeIntegrations.contains(pill) {
                                     state.toggleIntegration(pill)
                                 }
-                                whatsAppNeedsPill = !state.activeIntegrations.contains(pill)
-                                if !whatsAppNeedsPill {
-                                    whatsapp.showLogin()
-                                }
+                                whatsapp.showLogin()
                             }
                             .buttonStyle(.borderedProminent)
                             .disabled(whatsapp.isShowingLogin)
@@ -948,12 +932,6 @@ struct SettingsView: View {
                         }
                         if whatsapp.state == .connecting { ProgressView().controlSize(.small) }
                         Spacer()
-                    }
-                    if whatsAppNeedsPill && !state.activeIntegrations.contains(MessageSource.whatsapp.pillID) {
-                        Text("All 4 pill slots are in use. Turn one off under Active pills, then turn WhatsApp on and connect again.")
-                            .font(.system(size: 10))
-                            .foregroundColor(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                     openWithRow("WhatsApp",
                                 setting: $whatsAppOpenTarget,
@@ -1259,7 +1237,6 @@ struct SettingsView: View {
         // the others show a switch.
         let isAlwaysOn = def.id == PillCatalog.alwaysLoadedID
         let isOn   = state.activeIntegrations.contains(def.id)
-        let atMax  = state.activeIntegrations.count >= 4 && !isOn && !isAlwaysOn
         // The last one stays on: `toggleIntegration` refuses it, so the switch says so.
         let isLast = isOn && state.activeIntegrations.count == 1 && PillCatalog.alwaysLoadedID == nil
         HStack(spacing: 8) {
@@ -1268,7 +1245,6 @@ struct SettingsView: View {
                 .frame(width: 10, height: 10)
             Text(loc: def.name)
                 .font(.system(size: 12))
-                .foregroundColor(atMax ? .secondary : .primary)
             Spacer()
             if isAlwaysOn {
                 Text("Always on")
@@ -1280,7 +1256,7 @@ struct SettingsView: View {
                     set: { _ in state.toggleIntegration(def.id) }
                 ))
                 .labelsHidden()
-                .disabled(atMax || isLast)
+                .disabled(isLast)
             }
         }
     }

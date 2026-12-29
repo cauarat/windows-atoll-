@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.1.45 — December 29, 2026
+
+The timer, all over again: wheels to set it, a light around the island that shows how much time is left, and an alarm you will want to hear. On the Mac and Linux it also brings everything in 0.1.44, below.
+
+- **A light that is the time left.** Start a timer and a line of light goes round the island, as long as what remains. It shrinks smoothly with the countdown, whether Notchy is open or closed, turns grey when you pause and grows back when you add a minute.
+- **17 alarms, 6 of them for Christmas.** Arcade, Aurora, Marimba, Samba, a real rooster, a duck, a microwave, Mochi himself; Jingle Bells, Silent Night, church bells, a sleigh. Click one on the timer's card to hear it. Arcade is the one it comes with.
+- **Set it with a flick.** Hours, minutes and seconds are three wheels: drag, scroll, or type the number. Focus, Break and Deep Work are one click away, and the card says at what time it will ring.
+- **A big, plain countdown**, with one more minute, pause and cancel beside it. For the last ten seconds, just the number.
+- **An alarm you can answer.** Repeat or Stop, right on the card. Closing the island stops it too, and the light stays until you have answered.
+- **The alarm has its own volume**, in Settings → General, and starts softly unless you ask it not to.
+- **A photo from Ato is a photo**, even when it comes with no name: a JPEG used to show as "JPEG · 109 KB" and nothing else. If it is late, the card fills in when it lands; if it cannot be opened, the card says so.
+- **Voice messages at 1x, 1.5x or 2x.** A button at the end of the bar, as in WhatsApp: a click for the next speed, without the voice going squeaky. Notchy keeps the one you chose for the next audios.
+- **Every audio, to the last word.** On the Mac, an audio recorded on WhatsApp lost its last two seconds, jumped back to the beginning when you moved along the bar, and sometimes did not play. Now it plays whole, from wherever you want, and what is written under it goes to the end too.
+- **Several audios at once are several messages.** Sent together on Mattermost, or beside a photo or a few words, each one has its own player and its own transcript. Only the first used to show.
+- **Connect WhatsApp, Ato and Mattermost as you start.** The welcome has a step for them now, with the QR code and the sign-ins right there. Skip it and do it later in Settings.
+- **Mattermost's address comes filled in**, as https://team.actuar.group: type your username and password, and that is it. If you use another server, write its address over it; one you had already saved stays as it was.
+- **Phrases that glide into place.** Drag one in the Memory list and it follows the pointer while the others make room for it.
+
+**In more detail**
+
+- **The closed island** shows the time left inside a small ring, and opens on the timer when you point at it.
+- **With the sounds off**, the alarm is seen and not heard.
+- **With Reduce Motion on**, the light changes without moving about.
+- **Writing to somebody**, the field says who it is for: "Message Ana Beatriz Lima…".
+- **A file that cannot be sent says why**, even when it is the only thing on the card. A video over the limit used to be turned away without a word.
+- **On the Mac**, a card waiting for you to write stays while you fetch a file from Finder, and comes back if it had already closed.
+- **As many pills as you like**: they used to stop at four.
+- **On Windows and Linux**, a service that connected before the island was ready no longer shows as not connected.
+- **On Windows and Linux**, clicking an audio's bar before pressing play no longer leaves its time standing still.
+- **On the Mac**, skipping past the end of an audio ends it, instead of playing it all over again.
+- **On Linux**, the closed island rests on the edge of the screen again, instead of a little above it.
+- **On the Mac, Windows and Linux.**
+
 ## 0.1.44 — December 23, 2026
 
 Hear a voice message and read what it says without leaving what you are doing. And from now on, after an update, Notchy shows you what is new himself.

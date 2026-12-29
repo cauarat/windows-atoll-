@@ -255,14 +255,19 @@ html, body {
 }
 
 /* A dragged row follows the pointer over the ones that step aside. */
-.reordering .row:not(.lifted) { transition: transform 0.15s ease-out; }
+.reordering .row:not(.lifted) { transition: transform 0.3s cubic-bezier(0.25, 0.3, 0.15, 1); }
 .row.lifted {
   position: relative;
   z-index: 1;
   border-radius: 8px;
   background: #2a2c31;
   box-shadow: inset 0 0 0 1px rgba(10, 132, 255, 0.6), 0 3px 16px rgba(0, 0, 0, 0.45);
-  transition: none;
+  transition: background 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+/* Let go, it stays over the others until it is in its place. */
+.row.dropped { position: relative; z-index: 1; animation: put-down 0.12s ease-out; }
+@keyframes put-down {
+  from { background: #2a2c31; box-shadow: inset 0 0 0 1px rgba(10, 132, 255, 0.6), 0 3px 16px rgba(0, 0, 0, 0.45); }
 }
 
 .row-when { white-space: nowrap; }

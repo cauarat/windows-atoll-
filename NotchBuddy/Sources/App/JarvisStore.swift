@@ -39,8 +39,9 @@ final class JarvisStore: ObservableObject {
     enum Phase: Equatable {
         /// The notice as it arrived.
         case offer
-        /// Jarvis is on it. The name of the work, already translated.
-        case working(String)
+        /// Jarvis is on it. The name of the work, already translated, and the
+        /// step he says he is at.
+        case working(String, step: String = "")
         /// The mask's own text, or a message ready to copy.
         case reading(String), draft(String)
         case confirm(MaskAction)
@@ -54,6 +55,8 @@ final class JarvisStore: ObservableObject {
         case stopped(String)
         /// The profile opened, and the card waits for him to come back.
         case opened
+        /// Where the mask he approved ended.
+        case panel(JarvisPanel)
         /// What Jarvis answered.
         case said(String, good: Bool)
     }
@@ -90,6 +93,9 @@ final class JarvisStore: ObservableObject {
     private var queue: [JarvisNotice] = []
     /// The morning's or the evening's summary, until the island is free for it.
     private var nextDay: JarvisDay?
+    /// How a mask of his ended with its card already closed, when it did not
+    /// simply go in. It comes back by itself: nobody else tells him.
+    private var ends: [(notice: JarvisNotice, phase: Phase, mask: (client: String, id: String, text: String)?)] = []
     /// The list is what he has open: what is in it needs no card of its own.
     private var browsing = false
     private var seen: JarvisSeen
@@ -106,6 +112,8 @@ final class JarvisStore: ObservableObject {
     private var askingMeetings = false
     private var shownAt = Date.distantPast
     private var work = 0
+    /// Where his window is being taken to right now.
+    private var opening: String?
     private var cancellables = Set<AnyCancellable>()
     private var started = false
     /// Made-up notices for a look at the cards: nothing of it is saved.
@@ -142,7 +150,7 @@ final class JarvisStore: ObservableObject {
 
     private init() {
         let d = UserDefaults.standard
-        enabled = d.bool(forKey: Self.enabledKey)
+        enabled = JarvisPermit.switchedOn(d.object(forKey: Self.enabledKey) as? Bool)
         settings = Self.load(Self.settingsKey) ?? JarvisSettings()
         seen = Self.load(Self.seenKey) ?? JarvisSeen()
         let env = ProcessInfo.processInfo.environment
@@ -197,7 +205,7 @@ final class JarvisStore: ObservableObject {
     // MARK: - Lifecycle
 
     func start() {
-        guard !started else { return }
+        guard JarvisPermit.here, !started else { return }
         started = true
         watchIsland()
         AppState.shared.$mode.removeDuplicates().dropFirst()
@@ -314,7 +322,7 @@ final class JarvisStore: ObservableObject {
     }
 
     func setEnabled(_ on: Bool) {
-        guard on != enabled else { return }
+        guard JarvisPermit.here || previewing, on != enabled else { return }
         enabled = on
         if !previewing { defaults.set(on, forKey: Self.enabledKey) }
         if on {
@@ -326,7 +334,7 @@ final class JarvisStore: ObservableObject {
         } else {
             poll?.cancel(); poll = nil
             listener?.cancel(); listener = nil; mark = nil
-            queue = []; nextDay = nil; link = .off; reading = JarvisReading(); searchesAlone = nil
+            queue = []; nextDay = nil; ends = []; link = .off; reading = JarvisReading(); searchesAlone = nil
             inbox = []; read = []; color = nil
             clear()
         }
@@ -447,6 +455,8 @@ final class JarvisStore: ObservableObject {
             if n.kind == .audit, let here = auditedHere[n.caseID], now.timeIntervalSince(here) < 600 { return false }
             // He read that answer on the card he asked it from.
             if n.kind == .task, let here = ranHere[Self.job(n.about, n.code)], now.timeIntervalSince(here) < 60 { return false }
+            // The mask redone from here comes on the card it was asked from.
+            if n.kind == .mask, let here = ranHere[Self.job(Self.redoing, n.code)], now.timeIntervalSince(here) < 60 { return false }
             return true
         }
         let cards = news.cards.filter(isNew)
@@ -572,7 +582,7 @@ final class JarvisStore: ObservableObject {
     private var isOnScreen: Bool { AppState.shared.mode == .expanded && AppState.shared.view == .jarvis }
 
     private func showNext() {
-        guard nextDay != nil || !queue.isEmpty || pinned else { return }
+        guard nextDay != nil || !queue.isEmpty || !ends.isEmpty || pinned else { return }
         // Not on top of a card being read, his or anyone's.
         guard AppState.shared.mode != .expanded, !islandIsTaken else { return later(5) }
         if let next = nextDay {
@@ -580,6 +590,15 @@ final class JarvisStore: ObservableObject {
             nextDay = nil
             show(day: next)
         } else if !pinned, !isBusy {
+            if !ends.isEmpty {
+                let end = ends.removeFirst()
+                clear()
+                current = end.notice
+                phase = end.phase
+                mask = end.mask
+                pinned = true
+                return present()
+            }
             guard !queue.isEmpty else { return }
             begin(queue.removeFirst())
         } else { present() }
@@ -631,7 +650,7 @@ final class JarvisStore: ObservableObject {
                 }
             }
         }
-        if pinned || nextDay != nil || !queue.isEmpty { later(1.5) }
+        if pinned || nextDay != nil || !queue.isEmpty || !ends.isEmpty { later(1.5) }
     }
 
     /// Notices he acted on or closed: those are not asked about again.
@@ -671,27 +690,35 @@ final class JarvisStore: ObservableObject {
     /// or the list it speaks of.
     ///
     /// He puts his own window in front, folded away or closed: it lives in a
-    /// browser of his, which is not always the Mac's default one. One from
-    /// before that question, or one who is away, opens as an address.
+    /// browser of his, which is not always the Mac's default one. From another
+    /// machine he cannot, and `JarvisWindow` does it here. One from before that
+    /// question, or one who is away, opens as an address.
     func openJarvis(at list: String = "") {
         let page = refreshCurrent().map(JarvisRules.page) ?? list
-        let client = client, body = Self.json(JarvisRules.asked(page))
+        // A second click while he is on his way brings nothing twice.
+        guard opening != page else { return }
+        opening = page
+        let client = client, body = Self.json(JarvisRules.asked(page)), base = base
         let ticket = begin(work: L("Opening Jarvis"), unless: current == nil)
         Task { [weak self] in
-            let data = try? await client.post("/api/mostrar", body)
-            let o = data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+            let shown: Bool
+            if JarvisWindow.isHere(base) {
+                let data = try? await client.post("/api/mostrar", body)
+                let o = data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+                shown = o["ok"] as? Bool == true
+            } else {
+                shown = await JarvisWindow(base: base).show(at: page)
+            }
             guard let self else { return }
-            if o["ok"] as? Bool != true { self.openAddress(at: page) }
+            if self.opening == page { self.opening = nil }
+            if !shown { self.openAddress(at: page) }
             guard self.work == ticket, self.day == nil else { return }
             self.finish()
         }
     }
 
     private func openAddress(at page: String) {
-        var address = URLComponents(url: base, resolvingAgainstBaseURL: true)
-        if address?.path.isEmpty == true { address?.path = "/" }
-        if !page.isEmpty { address?.fragment = page }
-        NSWorkspace.shared.open(address?.url ?? base)
+        NSWorkspace.shared.open(JarvisWindow.address(base, at: page))
     }
 
     private func open(_ address: String?) -> Bool {
@@ -1016,17 +1043,11 @@ final class JarvisStore: ObservableObject {
             withMask(n) { [weak self] m in
                 guard let self else { return }
                 let ticket = self.begin(work: L("Approving"))
-                Task {
-                    let args: [String: Any] = ["cliente": n.code, "id": m.id, "texto": m.text, "ao_painel": true]
-                    let ok = await self.run("aprovar_mascara", args, ticket: ticket)
-                    guard ok, self.work == ticket else { return }
-                    self.phase = .working(L("Filling in the panel"))
-                    if await self.run("preparar_registros", ["cliente": n.code], ticket: ticket, tellsSuccess: true) { return }
-                }
+                Task { await self.approve(m, of: n, ticket: ticket) }
             }
         case .redo:
             let ticket = begin(work: L("Redoing the mask"))
-            Task { _ = await run("criar_gem_api", ["cliente": n.code], ticket: ticket, tellsSuccess: true) }
+            Task { await redo(n, ticket: ticket) }
         case .discard:
             let ticket = begin(work: L("Discarding"))
             Task { _ = await run("descartar_mascara", ["cliente": n.code], ticket: ticket, tellsSuccess: true) }
@@ -1050,6 +1071,173 @@ final class JarvisStore: ObservableObject {
         }
     }
 
+    /// Approving and taking it to the panel are one yes: once it is approved the
+    /// rest goes to its end, even with the card closed.
+    private func approve(_ m: (client: String, id: String, text: String), of n: JarvisNotice, ticket: Int) async {
+        let reply = await tool("aprovar_mascara", ["cliente": n.code, "id": m.id, "texto": m.text, "ao_painel": true])
+        // What was read is not what he has any more, however this went.
+        if mask?.client == n.code { mask = nil }
+        guard let reply else { return end(n, .said(L("Jarvis did not answer. Is it open?"), good: false), ticket: ticket) }
+        // This very text approved on his own page meanwhile is the same yes.
+        func plain(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let isApproved = reply.text("erro") == "rascunho_diferente" && !reply.text("aprovado_em").isEmpty
+            && plain(reply.text("mascara")) == plain(m.text)
+        guard !reply.failed || isApproved else {
+            return end(n, .said(reply.says.isEmpty ? L("Jarvis could not do this.") : reply.says, good: false), ticket: ticket)
+        }
+        settled(n)
+        await fill(n, step: .refill, joining: isApproved, ticket: ticket)
+    }
+
+    /// What Jarvis runs for each step, and what the card calls it meanwhile.
+    private static func panelWork(_ step: JarvisPanel.Step) -> (tool: String, args: [String: Any], label: String) {
+        switch step {
+        case .refill: return ("preparar_registros", [:], L("Filling in the panel"))
+        case .check:  return ("postar_mascara", ["so_conferir": true], L("Checking the panel"))
+        case .post:   return ("postar_mascara", [:], L("Posting the mask"))
+        case .anyway: return ("postar_mascara", ["mesmo_assim": true], L("Posting the mask"))
+        }
+    }
+
+    /// The button on the card of how it ended.
+    func panel(_ step: JarvisPanel.Step) {
+        guard let n = current, case .panel = phase else { return }
+        let ticket = begin(work: Self.panelWork(step).label)
+        Task { await fill(n, step: step, ticket: ticket) }
+    }
+
+    /// His own window with the panel, stopped where the click is not ours.
+    func showPanel() {
+        guard case .panel(let how) = phase else { return }
+        let ticket = begin(work: L("Opening the panel"))
+        Task { [weak self] in
+            let reply = await self?.tool("mostrar_painel", [:], timeout: 60)
+            guard let self, self.work == ticket else { return }
+            var next = how
+            // Whether it opened or not is only in his sentence.
+            next.words = reply.map { $0.says.isEmpty ? how.words : $0.says } ?? L("Jarvis did not answer. Is it open?")
+            self.settle(.panel(next))
+        }
+    }
+
+    /// Starts the work and stays with it to the end. His first answer is only
+    /// that he began.
+    private func fill(_ n: JarvisNotice, step: JarvisPanel.Step, joining: Bool = false, ticket: Int) async {
+        let (name, args, label) = Self.panelWork(step)
+        // His own list of failures has it under this name, whichever was asked.
+        let fault = Self.job("preparar_registros", n.code)
+        ranHere[fault] = .distantFuture
+        if work == ticket { phase = .working(label) }
+        let how = await panelEnd(n, name, args, label, joining: joining, ticket: ticket)
+        ranHere[fault] = Date()
+        // The panel changed, and what is read of it with it.
+        arm(after: 2)
+        end(n, .panel(how), quietly: how.state == .posted, ticket: ticket)
+    }
+
+    /// How it ended, on the card it was asked from. With that one closed it comes
+    /// back by itself, unless all went well.
+    private func end(_ n: JarvisNotice, _ next: Phase, mask text: (client: String, id: String, text: String)? = nil, quietly: Bool = false, ticket: Int) {
+        if work == ticket {
+            pinned = true
+            mask = text
+            settle(next)
+        } else if !quietly, enabled {
+            ends.append((n, next, text))
+            showNext()
+        }
+    }
+
+    private func panelEnd(_ n: JarvisNotice, _ name: String, _ args: [String: Any], _ label: String, joining: Bool, ticket: Int) async -> JarvisPanel {
+        let client = client, away = JarvisPanel(state: .lost, words: L("Jarvis stopped answering, and I do not know if the mask went in. Trying again does not post it twice."))
+        // Approved on his page, it may be on its way from there already.
+        var id = ""
+        if joining, let now = try? await client.get("/api/pos_gem", timeout: 5) { id = JarvisParse.filling(now, for: n.code) ?? "" }
+        // One at a time: behind another client's it waits for its turn.
+        let limit = Date().addingTimeInterval(Self.panelLine)
+        while id.isEmpty {
+            guard let reply = await tool(name, args.merging(["cliente": n.code]) { $1 }, timeout: 30) else { return away }
+            ranHere[Self.job("preparar_registros", n.code)] = .distantFuture
+            if !reply.failed {
+                id = reply.text("id")
+                if id.isEmpty { return JarvisPanel(state: .failed, words: reply.says) }
+                break
+            }
+            guard reply.text("erro") == "ocupado", Date() < limit else {
+                return JarvisPanel(state: .failed, words: reply.says.isEmpty ? L("Jarvis could not do this.") : reply.says)
+            }
+            if work == ticket { phase = .working(label, step: L("In line, after: \(reply.text("com"))")) }
+            repeat {
+                try? await Task.sleep(for: Self.panelStepsApart)
+                guard let now = try? await client.get("/api/pos_gem", timeout: 5), JarvisParse.isRunning(now) else { break }
+            } while Date() < limit
+        }
+        var heardAt = Date()
+        while true {
+            let data = try? await client.get("/api/pos_gem", timeout: 5)
+            if let now = data.flatMap({ JarvisParse.panel($0, id: id) }) {
+                heardAt = Date()
+                if now.state == .lost { return away }
+                guard now.state == .going else { return now }
+                show(label, step: now.words, ticket)
+            } else if Date().timeIntervalSince(heardAt) > Self.silence { return away }
+            try? await Task.sleep(for: Self.panelStepsApart)
+        }
+    }
+
+    private func show(_ label: String, step: String, _ ticket: Int) {
+        let next = Phase.working(label, step: step)
+        if work == ticket, phase != next { phase = next }
+    }
+
+    private static let panelStepsApart = Duration.seconds(1)
+    /// How long it waits for its turn. Jarvis lets none of them pass five minutes.
+    private static let panelLine: TimeInterval = 6 * 60
+    private static let redoing = "criar_gem_api"
+
+    /// The mask written again, out of the same meeting and conversations, and
+    /// back on this card to be read.
+    private func redo(_ n: JarvisNotice, ticket: Int) async {
+        let client = client, label = L("Redoing the mask"), fault = Self.job("criar_gem", n.code), news = Self.job(Self.redoing, n.code)
+        let last = try? await client.get("/api/gem_job", timeout: 10)
+        // Closed before anything was asked: nothing is.
+        guard work == ticket else { return }
+        let args = (last.map { JarvisParse.picked($0, for: n.code) } ?? [:]).merging(["cliente": n.code]) { $1 }
+        ranHere[fault] = .distantFuture
+        let reply = await tool(Self.redoing, args, timeout: 60)
+        ranHere[news] = .distantFuture
+        var how = JarvisRedo(state: .lost)
+        if let reply, reply.failed || reply.text("id").isEmpty {
+            how = JarvisRedo(state: .failed, words: reply.says)
+        } else if let reply {
+            var heardAt = Date()
+            while true {
+                let data = try? await client.get("/api/gem_job", timeout: 5)
+                if let now = data.flatMap({ JarvisParse.redo($0, id: reply.text("id")) }) {
+                    heardAt = Date()
+                    how = now
+                    guard now.state == .going else { break }
+                    show(label, step: now.words, ticket)
+                } else if Date().timeIntervalSince(heardAt) > Self.silence {
+                    how = JarvisRedo(state: .lost)
+                    break
+                }
+                try? await Task.sleep(for: Self.panelStepsApart)
+            }
+        }
+        ranHere[fault] = Date()
+        ranHere[news] = Date()
+        arm(after: 2)
+        switch how.state {
+        case .ready(let id, let text):
+            end(n, .reading(text), mask: (n.code, id, text), ticket: ticket)
+        case .asks, .failed, .going:
+            end(n, .said(how.words.isEmpty ? L("Jarvis could not do this.") : how.words, good: false), ticket: ticket)
+        case .lost:
+            end(n, .said(L("Jarvis stopped answering before the new mask was ready."), good: false), ticket: ticket)
+        }
+    }
+
     /// Runs one of the tools that write, and says how it ended.
     private func run(_ name: String, _ args: [String: Any], ticket: Int, tellsSuccess: Bool = false) async -> Bool {
         let reply = await tool(name, args)
@@ -1066,9 +1254,11 @@ final class JarvisStore: ObservableObject {
     }
 
     /// Dealt with in Jarvis: off the panel now, and he is asked again for the rest.
-    private func settled() {
-        if let current { read.insert(current.itemID) }
-        resolve()
+    private func settled(_ n: JarvisNotice? = nil) {
+        guard let n = n ?? current else { return }
+        read.insert(n.itemID)
+        dismiss(n)
+        answered.insert(n.id)
         arm(after: 2)
     }
 

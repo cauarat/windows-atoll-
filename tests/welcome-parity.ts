@@ -62,13 +62,18 @@ check(
   "the typed name and the account's fall back the same way",
 );
 
-check(JSON.stringify([...ONBOARDING_STEPS]) === JSON.stringify(swift.steps), `the same seven screens: ${swift.steps.join(", ")}`);
+check(JSON.stringify([...ONBOARDING_STEPS]) === JSON.stringify(swift.steps), `the same eight screens: ${swift.steps.join(", ")}`);
+// Rust opens the welcome on a screen by name (NOTCHY_ONBOARDING), from a list
+// of its own.
+const rust = readFileSync(new URL("../windows/src-tauri/src/lib.rs", import.meta.url), "utf8")
+  .match(/const ONBOARDING_STEPS: \[&str; \d+\] =\s*(\[[^\]]*\]);/)?.[1];
+check(rust !== undefined && JSON.stringify(JSON.parse(rust)) === JSON.stringify(swift.steps), "and in lib.rs");
 check(
   swift.progress.every(({ step, current, total }) => {
     const ts = onboardingProgress(ONBOARDING_STEPS.indexOf(step as (typeof ONBOARDING_STEPS)[number]));
     return ts === null ? current === null && total === null : ts.current === current && ts.total === total;
   }),
-  "the same \"N of 5\" on every screen",
+  "the same \"N of 6\" on every screen",
 );
 check(
   swift.gate.every(({ seen, enabled, show }) => shouldShowOnboarding(seen, enabled) === show),

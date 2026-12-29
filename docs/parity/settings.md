@@ -35,7 +35,7 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [x] **W-15** · medium · extra on windows · S — 'Standby' row exists only on Windows — _Phase 1 — Standby removed (owner)_
 - [ ] **W-17** · medium · platform forced · M — Notch height group missing — _Phase 4_
 - [ ] **W-20** · medium · platform forced · M — Updates: inline downloader card instead of the Mac's minimal group (Sparkle window does the rest) — _Phase 2_ (partial: the Updates group has the Mac's three rows; today's states sit on one line under them until the Phase 2 window)
-- [x] **W-22** · medium · behaviour · S — Pill at 4/4: Mac disables and greys the row; Windows silently ignores the click — _Phase 1_
+- [x] **W-22** · medium · behaviour · S — Pill at 4/4: Mac disables and greys the row; Windows silently ignores the click — _Phase 1 — moot since 2026-12-23: the cap of four is gone on both_
 - [ ] **W-26** · medium · missing on windows · S — Built-in 'AI Agents' ring action missing from EDGE_ACTIONS — _Phase 4 (site) / Phase 5 (AI Agents)_
 - [ ] **W-27** · medium · missing on windows · M — 'Big screen' group (large island width/height) missing — _Phase 3_
 - [x] **W-28** · medium · copy · S — Christmas toggles live in General with shortened hints; Mac has a 'Christmas' GroupBox under Dynamic Island › Layout — _Phase 1_
@@ -512,15 +512,16 @@ An adversarial review of the Phase 1 port, before it merged, compared each pane 
 - Master switch semantics and hint text, apart from the last clause ('menu bar' vs 'icon by the clock').
 - Language values system/en/es/pt-BR, self-named labels, only 'Same as system' translated, the whole window re-renders on change (AppLanguage.swift ↔ core/i18n.ts LANGUAGES/LANGUAGE_LABEL).
 - Sound: default on, volume range 0–0.2, default 0.12.
+- The timer's alarm, in the same group since 2026-12-23: "Alarm volume" 0–1, default 0.6, disabled with the sounds and played once when let go; "Start softly", default on. Which sound it is is chosen on the timer's card (default `arcade`). `alarmSound`, `alarmVolume` and `alarmSoftStart` are in tests/fixtures/settings-defaults.json.
 - Auto-close default 5 s clamped 2–120; absence default 180 s clamped 5–3600, disabled while Always visible/Never.
 - Close shortcut: off by default, ⌃⌥X ↔ Ctrl+Alt+X, 'Press keys…', 'presses this → island closes', 'This shortcut is taken or not allowed here.', recorder hidden while off.
-- Pill cap of 4 and the default active set (notifications, mattermost, ato, music); pill ids, names and colours (INTEGRATION_AGENTS ↔ PillCatalog).
+- No cap on active pills (four at most until 2026-12-23) and the default active set (notifications, mattermost, ato, music); pill ids, names and colours (INTEGRATION_AGENTS ↔ PillCatalog).
 - HomeContent labels and hints for ato/mattermost/whatsapp/timer/claudeCode.
 - Island position presets: ids, labels, order and 'Where you dropped it' (parity-tested by tests/island-anchor-parity.ts).
 - Skip seconds default 10, range 1–120.
 - Snow and Christmas music default true, shown only in season, always in dev builds.
 - Agenda: lead choices 5/10/15/30/60 with default 15, both notify toggles default on, agenda off by default, footer hint text identical.
-- WhatsApp hint and footer text identical; 'All 4 pill slots are in use…' text identical; Connect switches the pill on when a slot is free.
+- WhatsApp hint and footer text identical; Connect switches the pill on.
 - 'Show the whole message' text, hint and default off.
 - Characters: 'Character for' options and order, 'Everyone else (default)', 'Nothing' / 'As they come', 7-column bodies and 6-column faces, chosen ring #3B9EFF with fill #16222E and name #CFE3F7, Christmas rows Ready-made/Head/Eyes/Texture/Extra with None, 'Until January 6' text, season rule, picker dimmed to 0.4 when hidden. Presets, shapes and festive catalogue are parity-tested.
 - Hydration: every string on the five screens, question order and options, block reasons, sources data and URLs, intervals 45/60/90/120, goal step ±100 within 500–4000, timeline legend texts, dot colour #22D3EE, track geometry (4px line, 16px bands, 10px dots), quiet-band unwrapping. Rules are parity-tested by tests/hydration-parity.ts.

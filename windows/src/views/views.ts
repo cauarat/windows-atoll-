@@ -9,7 +9,6 @@ import { Ticker } from "./ticker";
 import { Bridge } from "../core/bridge";
 import { State, type AgentTask } from "../core/state";
 import { washRGBA, type IslandViewName, type Wash } from "../core/layout";
-import { FocusTimer, TIMER_COLOR, TIMER_LABEL, TIMER_PRESETS } from "../core/timer";
 import { createMiniBot, pruneMiniBots } from "../mochi/minibots";
 import { buildPrompt } from "./chat";
 import { buildChoose, buildUpload, buildUploading } from "./upload";
@@ -25,6 +24,7 @@ import { buildUpdate } from "./update";
 import { buildNews } from "./news";
 import { buildNowPlaying } from "./nowplaying";
 import { buildSite, buildWebChat } from "./screens";
+import { buildTimer } from "./timer";
 import { t } from "../core/i18n";
 
 export interface ViewActions {
@@ -265,7 +265,7 @@ function buildOverview(actions: ViewActions): ViewHost {
   // nothing else.
   // Home is a choice now. The timer and the message card are built once and
   // swapped in, rather than this view trying to be all three.
-  const timerHost = buildTimer();
+  const timerHost = buildTimer(actions, true);
   const messageHost = buildMessage(actions, true);
   const playerHost = buildNowPlaying();
   const pillBody = h("div", { class: "overview solo home-face" }, h("div", { class: "left" }, left));
@@ -427,109 +427,6 @@ function buildIntegrations(actions: ViewActions): ViewHost {
         grid.append(pill);
       }
       pruneMiniBots();
-    },
-  };
-}
-
-/**
- * The timer tab: pick a length, or watch the one that is running.
- *
- * The clock lives in `FocusTimer`, not here — every view is built once and kept,
- * so state owned by this function would outlive nothing and a ticker here would
- * run while you were on Home. `sync()` is called by the island's frame loop.
- */
-function buildTimer(): ViewHost {
-  // ── The picker ─────────────────────────────────────────────────────────────
-  const tile = (part: "hours" | "minutes" | "seconds", label: string) => {
-    const input = h("input", { class: "t-tile", type: "text", inputmode: "numeric" }) as HTMLInputElement;
-    const commit = () => FocusTimer.setPicker(part, Number(input.value));
-    input.addEventListener("change", commit);
-    input.addEventListener("blur", commit);
-    // Scrolling over a number is the fastest way to nudge it, and costs nothing
-    // to offer beside typing.
-    input.addEventListener("wheel", (e: WheelEvent) => {
-      e.preventDefault();
-      FocusTimer.setPicker(part, Number(input.value) - Math.sign(e.deltaY));
-    }, { passive: false });
-    const wrap = h("div", { class: "t-tile-wrap" }, input, h("div", { class: "t-tile-label", text: label }));
-    return { wrap, input };
-  };
-  const hours = tile("hours", "Hours");
-  const minutes = tile("minutes", "Minutes");
-  const seconds = tile("seconds", "Seconds");
-  const colon = () => h("div", { class: "t-colon" }, h("i"), h("i"));
-
-  const startBtn = h("button", { class: "t-start", onclick: () => FocusTimer.startFromPicker() },
-                     h("span", { class: "t-play" }), h("span", { text: t("Start") }));
-  const resetBtn = h("button", { class: "t-reset", onclick: () => FocusTimer.reset() },
-                     h("span", { text: "↺" }), h("span", { text: t("Reset") }));
-
-  const picker = h("div", { class: "t-picker" },
-    h("div", { class: "t-tiles" }, hours.wrap, colon(), minutes.wrap, colon(), seconds.wrap),
-    h("div", { class: "t-actions" }, startBtn, resetBtn),
-  );
-
-  // ── The presets ────────────────────────────────────────────────────────────
-  const presets = h("div", { class: "t-presets" });
-  for (const p of TIMER_PRESETS) {
-    const row = h("button", { class: "t-preset", onclick: () => FocusTimer.load(p.kind, p.minutes) },
-      h("span", { class: "t-dot" }),
-      h("span", { class: "t-preset-text" },
-        h("span", { class: "t-preset-name", text: TIMER_LABEL[p.kind] }),
-        h("span", { class: "t-preset-time", text: `${String(p.minutes).padStart(2, "0")}:00` })),
-    );
-    (row.querySelector(".t-dot") as HTMLElement).style.background = TIMER_COLOR[p.kind];
-    (row.querySelector(".t-preset-name") as HTMLElement).style.color = TIMER_COLOR[p.kind];
-    presets.append(row);
-  }
-
-  const idle = h("div", { class: "t-idle" }, picker, presets);
-
-  // ── Counting ───────────────────────────────────────────────────────────────
-  const dot = h("span", { class: "timer-dot" });
-  const label = h("span", { class: "timer-label" });
-  const paused = h("span", { class: "timer-paused", text: t("paused") });
-  const clock = h("span", { class: "timer-clock" });
-  const fill = h("div", { class: "timer-fill" });
-  const pauseBtn = h("button", { class: "btn secondary", onclick: () => {
-    if (FocusTimer.isPaused) FocusTimer.resume(); else FocusTimer.pause();
-  } });
-  const running = h("div", { class: "timer-running" },
-    h("div", { class: "timer-row" }, dot, label, paused, clock),
-    h("div", { class: "timer-track" }, fill),
-    h("div", { class: "timer-actions" },
-      pauseBtn,
-      h("button", { class: "btn secondary", text: t("+1 min"), onclick: () => FocusTimer.extend() }),
-      h("button", { class: "btn secondary", text: t("Stop"), onclick: () => FocusTimer.stop() }),
-    ),
-  );
-
-  const el = h("div", { class: "view timer" }, card(null, h("div", { class: "timer-wrap" }, idle, running)));
-
-  return {
-    el,
-    sync() {
-      const active = FocusTimer.isActive;
-      idle.style.display = active ? "none" : "";
-      running.style.display = active ? "" : "none";
-      if (!active) {
-        // Not while it has the caret, or typing would be overwritten each frame.
-        const pad = (n: number) => String(n).padStart(2, "0");
-        if (document.activeElement !== hours.input) hours.input.value = pad(FocusTimer.pickerHours);
-        if (document.activeElement !== minutes.input) minutes.input.value = pad(FocusTimer.pickerMinutes);
-        if (document.activeElement !== seconds.input) seconds.input.value = pad(FocusTimer.pickerSeconds);
-        startBtn.toggleAttribute("disabled", FocusTimer.pickerTotal <= 0);
-        return;
-      }
-      const accent = TIMER_COLOR[FocusTimer.kind];
-      dot.style.background = accent;
-      label.textContent = TIMER_LABEL[FocusTimer.kind];
-      paused.style.display = FocusTimer.isPaused ? "" : "none";
-      clock.textContent = FocusTimer.clock;
-      clock.style.color = FocusTimer.isPaused ? "var(--dim)" : "var(--ink)";
-      fill.style.width = `${FocusTimer.progress * 100}%`;
-      fill.style.background = accent;
-      pauseBtn.textContent = FocusTimer.isPaused ? "Resume" : "Pause";
     },
   };
 }
@@ -745,7 +642,7 @@ export function buildViews(
   map.set("note", buildNote());
   map.set("message", buildMessage(actions));
   map.set("integrations", buildIntegrations(actions));
-  map.set("timer", buildTimer());
+  map.set("timer", buildTimer(actions));
   map.set("messages", buildMessages(actions));
   map.set("compose", buildCompose(actions));
   map.set("direct", buildDirect(actions));
