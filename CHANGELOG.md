@@ -30,6 +30,7 @@ The timer, all over again: wheels to set it, a light around the island that show
 - **On Windows and Linux**, a service that connected before the island was ready no longer shows as not connected.
 - **On Windows and Linux**, clicking an audio's bar before pressing play no longer leaves its time standing still.
 - **On the Mac**, skipping past the end of an audio ends it, instead of playing it all over again.
+- **On Windows**, a photo copied from a card reaches the clipboard. The copy could fail, and take what you had copied before with it.
 - **On Linux**, the closed island rests on the edge of the screen again, instead of a little above it.
 - **On the Mac, Windows and Linux.**
 
