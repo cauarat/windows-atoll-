@@ -13,7 +13,7 @@
 // read blindly, so nothing is added when nothing changed.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,23 @@ const MAX_IMAGES: usize = 12;
 /// Bigger than this and it is a document being moved, not a snippet worth
 /// keeping. Skipped rather than truncated: half a copied file is worse than none.
 const MAX_TEXT: usize = 20_000;
+
+/// Whose turn it is with the clipboard, among this app's own threads.
+static TURN: Mutex<()> = Mutex::new(());
+
+/// Held for as long as one of this app's threads has the clipboard open.
+///
+/// Windows keeps two programs apart, not two threads of one: opened without a
+/// window, as arboard opens it, the clipboard goes to whichever thread asked
+/// last. The poll below, looking in while a photo was being written, took it
+/// away — "Thread does not have a clipboard open" — after the old contents had
+/// been emptied, so the photo never arrived and what was there was gone too.
+///
+/// Windows alone: on Linux a read waits on the program that did the copying,
+/// and nothing of ours should wait with it.
+pub fn turn() -> Option<MutexGuard<'static, ()>> {
+    cfg!(windows).then(|| TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
+}
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -230,6 +247,7 @@ impl Clipboard {
         };
         let Ok(mut board) = arboard::Clipboard::new() else { return false };
         *self.written.lock().unwrap() = Some(text.clone());
+        let _turn = turn();
         board.set_text(text).is_ok()
     }
 
@@ -524,7 +542,11 @@ pub fn spawn(app: AppHandle) {
             }
             seen = sequence;
 
-            match board.get_text() {
+            let text = {
+                let _turn = turn();
+                board.get_text()
+            };
+            match text {
                 Ok(text) => {
                     // A phrase from the Memory, put there from the manager.
                     if shared.clipboard.was_written(&text) {
@@ -555,7 +577,11 @@ pub fn spawn(app: AppHandle) {
                 Err(_) => {}
             }
 
-            match board.get_image() {
+            let image = {
+                let _turn = turn();
+                board.get_image()
+            };
+            match image {
                 Ok(image) => {
                     let bytes = image.bytes.len();
                     if last_image != Some(bytes) {
@@ -630,6 +656,7 @@ pub fn write_back(entry: &ClipEntry) -> bool {
         return false;
     }
     let Ok(mut board) = arboard::Clipboard::new() else { return false };
+    let _turn = turn();
     board.set_text(entry.body.clone()).is_ok()
 }
 

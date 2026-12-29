@@ -11,6 +11,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::clipboard::turn;
 use crate::i18n;
 use crate::message_proto::MessageFile;
 
@@ -21,6 +22,7 @@ fn say(english: &str) -> String {
 /// Words, as they were written.
 pub fn copy_text(text: &str) -> Result<(), String> {
     let mut board = arboard::Clipboard::new().map_err(|err| err.to_string())?;
+    let _turn = turn();
     board.set_text(text.to_string()).map_err(|err| err.to_string())
 }
 
@@ -43,7 +45,10 @@ pub async fn copy_photo(
     tauri::async_runtime::spawn_blocking(move || put_photo(&file))
         .await
         .map_err(|_| failed())?
-        .map_err(|_| failed())
+        .map_err(|err| {
+            crate::log::line(format!("copy: the photo did not reach the clipboard — {err}"));
+            failed()
+        })
 }
 
 /// A voice message, as the audio file — named the way it was sent, with the
@@ -107,7 +112,9 @@ pub async fn copy_files(source: String, files: Vec<MessageFile>) -> Result<(), S
 
 fn put_photo(file: &Path) -> Result<(), String> {
     let mut board = arboard::Clipboard::new().map_err(|err| err.to_string())?;
-    match decode(file) {
+    let picture = decode(file);
+    let _turn = turn();
+    match picture {
         Some(image) => board.set_image(image).map_err(|err| err.to_string()),
         None => board.set().file_list(&[file]).map_err(|err| err.to_string()),
     }
@@ -115,6 +122,7 @@ fn put_photo(file: &Path) -> Result<(), String> {
 
 fn put_files(files: Vec<PathBuf>) -> Result<(), String> {
     let mut board = arboard::Clipboard::new().map_err(|err| err.to_string())?;
+    let _turn = turn();
     board.set().file_list(&files).map_err(|err| err.to_string())
 }
 
@@ -266,6 +274,47 @@ mod tests {
     #[test]
     fn cleans_names_the_file_system_refuses() {
         assert_eq!(safe_file_name("a:b?c*.ogg"), "a-b-c-.ogg");
+    }
+
+    /// The poll looks in on the clipboard while a photo is being written to it.
+    /// Without the turn, the photo loses it half way on Windows.
+    #[cfg(windows)]
+    #[test]
+    fn a_photo_reaches_the_clipboard_while_the_poll_is_reading() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        let folder = std::env::temp_dir().join(format!("notchy-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("photo.png");
+        image::RgbImage::from_fn(900, 700, |x, y| image::Rgb([(x ^ y) as u8, x as u8, y as u8]))
+            .save(&file)
+            .unwrap();
+
+        let done = Arc::new(AtomicBool::new(false));
+        let poll = std::thread::spawn({
+            let done = done.clone();
+            move || {
+                let mut board = arboard::Clipboard::new().unwrap();
+                while !done.load(Ordering::Relaxed) {
+                    {
+                        let _turn = turn();
+                        let _ = board.get_text();
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            }
+        });
+        let put = put_photo(&file);
+        done.store(true, Ordering::Relaxed);
+        poll.join().unwrap();
+        let there = {
+            let _turn = turn();
+            arboard::Clipboard::new().unwrap().get_image().map(|image| (image.width, image.height))
+        };
+        let _ = std::fs::remove_dir_all(&folder);
+        assert_eq!(put, Ok(()));
+        assert_eq!(there.ok(), Some((900, 700)));
     }
 
     #[test]
