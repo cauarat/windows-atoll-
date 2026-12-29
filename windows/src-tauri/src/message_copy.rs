@@ -37,13 +37,13 @@ pub async fn copy_photo(
         "ato" => crate::ato::original_photo_file(file_id, &name, &mime_type).await,
         _ => crate::mattermost::original_photo_file(file_id, &name, &mime_type, remote_url).await,
     }
-    .map_err(|_| failed())?;
+    .map_err(|err| { crate::log::line(format!("DIAG photo fetch: {err}")); failed() })?;
     // Decoding a phone photo and encoding it twice over is a second's work:
     // not on the thread the island's commands share.
     tauri::async_runtime::spawn_blocking(move || put_photo(&file))
         .await
-        .map_err(|_| failed())?
-        .map_err(|_| failed())
+        .map_err(|err| { crate::log::line(format!("DIAG photo copy stopped: {err}")); failed() })?
+        .map_err(|err| { crate::log::line(format!("DIAG photo copy: {err}")); failed() })
 }
 
 /// A voice message, as the audio file — named the way it was sent, with the

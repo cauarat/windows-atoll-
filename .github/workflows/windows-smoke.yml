@@ -100,3 +100,19 @@ jobs:
           name: smoke-shots
           path: ${{ runner.temp }}/shots
           retention-days: 7
+
+  sonda:
+    if: contains(github.event.head_commit.message, '[smoke]')
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the probe
+        shell: pwsh
+        working-directory: smoke/sonda
+        run: |
+          cargo build
+          cargo build --release
+      - name: Copy a photo, three ways
+        shell: powershell
+        run: '& .\smoke\sonda.ps1'

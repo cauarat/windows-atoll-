@@ -354,32 +354,6 @@ ClearDesk
 # The first start of all is slow; nothing is photographed.
 Ready; Launch; Rest 18; Quit; [Win]::MinimizeConsoles()
 
-# 1. The welcome, from nothing, in Portuguese, down to its sign-ins.
-Set-Culture pt-BR; Set-WinUserLanguageList -LanguageList pt-BR -Force -ErrorAction SilentlyContinue
-[System.IO.File]::WriteAllText((Join-Path $cfg 'settings.json'), $settings.Replace('"onboardingVersion":1', '"onboardingVersion":0').Replace('"userName":"Teste"', '"userName":""'), (New-Object System.Text.UTF8Encoding $false))
-ClearDesk; Launch; Rest 9; Shot 'v0-boas-vindas'; Dump-Names 'welcome'
-foreach ($n in 1..4) {
-  Go @('Come*ar', 'Come*ar com*', 'Continuar', 'Vamos l*', 'Begin', 'Continue')
-  Rest 2; Shot "v$n"
-}
-Dump-Names 'v4'
-Go @('Continuar', 'Continue'); Rest 1.5; Shot 'v5'
-Dump-Names 'v5'
-if (Named @('Vamos conectar*') 3) { Note 'on the sign-ins' }
-Go @('Ato*Conectar', 'Ato*'); Rest 1.2; Shot 'w1-ato'; Dump-Names 'ato open'
-Go @('E-mail*', 'Email*'); Keys 'teste@exemplo.com.br'; Keys '{TAB}'; Keys 'senha-de-teste'; Rest 0.6; Shot 'w2-ato-preenchido'
-Keys '{ENTER}'; Rest 0.9; Shot 'w3-ato-conectando'; Rest 4; Shot 'w4-ato-conectado'
-Go @('Mattermost*Conectar', 'Mattermost*'); Rest 1.2; Shot 'w5-mattermost'; Dump-Names 'mattermost open'
-Go @('URL do servidor*', 'Server URL*'); Rest 0.4; Keys '^a'; Keys 'http://127.0.0.1:8799/mm'; Keys '{TAB}'; Keys 'teste'; Keys '{TAB}'; Keys 'senha-de-teste'; Rest 0.5; Shot 'w6-mattermost-preenchido'
-# Only ever to the made-up server: anything else in the address, and it is not sent.
-$address = AddressTyped; Note "address typed: '$address'"
-if ($address -eq 'http://127.0.0.1:8799/mm') { Keys '{ENTER}' } else { Note 'NOT signing in' }
-Rest 4.5; Shot 'w7-os-dois-conectados'
-Go @('Continuar', 'Continue'); Rest 2.5; Shot 'w8'
-Go @('Continuar', 'Concluir', 'Come*ar*', 'Pronto*'); Rest 3; Shot 'w9-pronto'
-"kept sign-ins:"; cmdkey /list | Select-String 'louisraille' | ForEach-Object { Note $_.Line.Trim() }
-Quit
-
 # 2. The photo. What the welcome signed in to is used; if it did not get that
 # far, the made-up accounts are put where the app keeps them.
 Ready
@@ -394,43 +368,23 @@ if (-not (cmdkey /list | Select-String 'mattermost-password')) {
 ClearDesk; Launch; Rest 12; Shot 'a0-inicio'; Dump-Names 'start'
 Go @('Agora n*o'); Rest 2; Away; Rest 4; Shot 'a1-fechada'
 $r = IslandRect; if ($r) { Note "closed island window $($r.L),$($r.T) to $($r.R),$($r.B)" }
-Scene 'jpeg'; Rest 4; Shot 'b1-jpeg'; Dump-Names 'jpeg card'; Rest 14
-Scene 'legenda'; Rest 3.5; Shot 'b2-legenda'
-[System.Windows.Forms.Clipboard]::Clear()
-$r = IslandRect; [Win]::MoveTo($r.R - 260, $r.B - 230); Rest 0.3; [Win]::MoveTo($r.R - 262, $r.B - 232); Rest 1.2; Shot 'b3-sobre-a-foto'
-Go @('Ver em tamanho real') 43 410; Rest 3; Shot 'b4-aberta'
-$open = Get-ChildItem (Join-Path $env:TEMP 'Notchy Photos') -Recurse -File -ErrorAction SilentlyContinue
-foreach ($f in $open) { Note "photo on disk: $($f.FullName) $($f.Length) same as sent: $((Get-FileHash $f.FullName).Hash -eq (Get-FileHash "$here\fotos\retrato.jpg").Hash)" }
-Get-Process | Where-Object { $_.MainWindowTitle -and $_.Id -ne $script:proc.Id } | ForEach-Object { Note "window open: $($_.ProcessName) '$($_.MainWindowTitle)'" }
-Get-Process | Where-Object { $_.ProcessName -match 'mspaint|Photos|msedge$|OpenWith|chrome|iexplore|dllhost|firefox' } | Stop-Process -Force -ErrorAction SilentlyContinue
-Rest 1; Away; Rest 14
+
+function Look([string]$name) {
+  $img = $null; for ($i = 0; $i -lt 10 -and -not $img; $i++) { $img = [System.Windows.Forms.Clipboard]::GetImage(); if (-not $img) { Rest 0.4 } }
+  if ($img) { $img.Save((Join-Path $shots "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png); Note "$name $($img.Width)x$($img.Height), after $i looks" } else { Note "$name NOTHING; formats: $(([System.Windows.Forms.Clipboard]::GetDataObject()).GetFormats() -join ', ')" }
+}
+# Text before, as on anyone's computer, put there by a program that has gone.
+cmd /c 'echo antes| clip'
 Scene 'legenda'; Rest 3.5
-$r = IslandRect; [Win]::Click($r.R - 260, $r.B - 230); Rest 1.5; Shot 'b5-copiando'
-$img = $null; for ($i = 0; $i -lt 24 -and -not $img; $i++) { $img = [System.Windows.Forms.Clipboard]::GetImage(); if (-not $img) { Rest 0.4 } }
-Shot 'b5-copiada'; if ($img) { $img.Save((Join-Path $shots 'copiada-de-volta.png'), [System.Drawing.Imaging.ImageFormat]::Png); Note "the picture came after $i looks" }
-if ($img) { Note "clipboard holds a picture $($img.Width)x$($img.Height)" } else { Note 'clipboard holds no picture' }
+$r = IslandRect; [Win]::Click($r.R - 260, $r.B - 230); Rest 0.9; Shot 'k1-copiando'; Rest 1; Shot 'k1-depois'; Look 'k1-copiada'
 Away; Rest 14
-Scene 'gif'; Rest 3.5; Shot 'b6-gif'; Away; Rest 14
-Scene 'png'; Rest 3.5; Shot 'b7-png'; Away; Rest 14
-
-# 3. The timer, clicked where a person would.
-Quit; ClearDesk; Launch; Rest 10; Go @('Agora n*o'); Rest 2; Away; Rest 3
-OpenIsland; Rest 2; Shot 'c0-home'; Dump-Names 'home'
-Go @('Timer', 'Timer de foco') 115 137; Rest 2; Shot 'c1-timer'; Dump-Names 'timer'
-Go @('Minutos') 430 79; Rest 0.4; Keys '0'; Rest 1.2; Keys '{TAB}'; Rest 0.3; Keys '1'; Rest 0.15; Keys '8'; Rest 1.2; Shot 'c2-roda'
-Go @('Come*ar') 154 34; Rest 3; Shot 'c3-contando'; Away; Rest 6; Shot 'c4-fechada'; Rest 10; Shot 'c5-esgotado'
-Go @('Repetir') 407 40; Rest 1.5; Shot 'c6-repetir'; Away; Rest 19; Shot 'c7-esgotado'
-Go @('Parar') 146 40; Rest 1.5; Shot 'c8-parado'
-Go @('Fliperama*', '*Fliperama*', 'Toca*') 100 75; Rest 1.5; Shot 'c9-sons'; Dump-Names 'sounds'; Away; Rest 4
-
-# 4. The field that writes to somebody.
-# The debug build opens "New message" by itself, as a mascot's own menu does.
-Quit; ClearDesk; $env:NOTCHY_SMOKE_VIEW = 'compose'; Launch; Rest 14; Shot 'd1-nova-mensagem'; Dump-Names 'compose'
-Go @('Buscar por nome*'); Rest 0.5
-Keys 'Ana'; Rest 2; Shot 'd2-ana'; Dump-Names 'ana'
-Go @('Ana Beatriz Lima*', '*Ana Beatriz*'); Rest 1.8; Shot 'd3-campo'; Dump-Names 'field'
-Keys 'Oi Ana, tudo certo por aqui'; Rest 0.6; Shot 'd4-escrita'; Keys '{ENTER}'; Rest 2; Shot 'd5-enviada'
+# Again, with this shell holding the clipboard.
+[System.Windows.Forms.Clipboard]::Clear()
+Scene 'jpeg'; Rest 3.5
+$r = IslandRect; [Win]::Click($r.R - 260, $r.B - 230); Rest 0.9; Shot 'k2-copiando'; Rest 1; Shot 'k2-depois'; Look 'k2-copiada'
+Away; Rest 14
 Quit
 Stop-Process -Id $node.Id -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log') $shots -ErrorAction SilentlyContinue
+Get-Content (Join-Path $env:LOCALAPPDATA 'Coucou\coucou.log')
 Get-ChildItem $shots | Format-Table Name, Length
