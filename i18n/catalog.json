@@ -2209,6 +2209,10 @@
     "es": "Mensaje de voz",
     "pt-BR": "Mensagem de voz"
   },
+  "Playback speed": {
+    "es": "Velocidad de reproducción",
+    "pt-BR": "Velocidade de reprodução"
+  },
   "Notchy needs permission to use the microphone.": {
     "es": "Notchy necesita permiso para usar el micrófono.",
     "pt-BR": "O Notchy precisa de permissão para usar o microfone."

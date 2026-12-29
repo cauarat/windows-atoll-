@@ -1320,34 +1320,74 @@ pub fn is_mattermost_id(id: &str) -> bool {
 /// card shows the player and the file's name under it. A photo is never taken
 /// for audio, whatever its type says. `InboxAudio.mattermost(files:)`.
 pub fn mattermost_audio(files: &[Value]) -> Option<AtoAudio> {
-    files.iter().find_map(|file| {
-        let text = |key: &str| file.get(key).and_then(Value::as_str);
-        let id = text("id").filter(|id| is_mattermost_id(id))?;
-        let name = text("name").unwrap_or("");
-        let extension = text("extension").filter(|ext| !ext.is_empty());
-        let ext = extension.map(str::to_string).unwrap_or_else(|| {
-            std::path::Path::new(name)
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .unwrap_or("")
-                .to_string()
-        });
-        let named = if name.is_empty() { format!("audio.{ext}") } else { name.to_string() };
-        if is_photo(name, text("extension"), text("mime_type"))
-            || !is_audio(text("mime_type"), Some(&named))
-        {
-            return None;
-        }
-        Some(AtoAudio {
-            attachment_id: id.to_string(),
-            storage_file_id: id.to_string(),
-            file_name: name.to_string(),
-            content_type: text("mime_type").unwrap_or("").to_string(),
+    files.iter().find(|file| is_mattermost_audio(file)).map(|file| {
+        let text = |key: &str| file.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+        AtoAudio {
+            attachment_id: text("id"),
+            storage_file_id: text("id"),
+            file_name: text("name"),
+            content_type: text("mime_type"),
             duration_seconds: None,
             transcript_status: "none",
             transcript: None,
-        })
+        }
     })
+}
+
+fn is_mattermost_audio(file: &Value) -> bool {
+    let text = |key: &str| file.get(key).and_then(Value::as_str);
+    let name = text("name").unwrap_or("");
+    let extension = text("extension").filter(|ext| !ext.is_empty());
+    let ext = extension.map(str::to_string).unwrap_or_else(|| {
+        std::path::Path::new(name)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("")
+            .to_string()
+    });
+    let named = if name.is_empty() { format!("audio.{ext}") } else { name.to_string() };
+    text("id").is_some_and(is_mattermost_id)
+        && !is_photo(name, text("extension"), text("mime_type"))
+        && is_audio(text("mime_type"), Some(&named))
+}
+
+/// One post's files, as the messages it is shown as.
+///
+/// A card has one player, and what is said under it is one voice message's
+/// words. So each audio on a post is a message of its own, after the text and
+/// the files that came with them, the way WhatsApp sends them: before this,
+/// only the first of several could be heard, and none beside a photo. A post
+/// with no audio, or with one and nothing else, is one message.
+///
+/// `has_text` is whether anything was written. The first group may then be
+/// empty: the words alone. `InboxAudio.mattermostParts` on the Mac.
+pub fn mattermost_parts(files: &[Value], has_text: bool) -> Vec<Vec<Value>> {
+    let (audios, others): (Vec<Value>, Vec<Value>) =
+        files.iter().cloned().partition(is_mattermost_audio);
+    let has_more = has_text || !others.is_empty();
+    if audios.is_empty() || (audios.len() == 1 && !has_more) {
+        return vec![files.to_vec()];
+    }
+    let mut parts: Vec<Vec<Value>> = Vec::new();
+    if has_more {
+        parts.push(others);
+    }
+    parts.extend(audios.into_iter().map(|audio| vec![audio]));
+    parts
+}
+
+/// The id of one of those messages. The first keeps the post's, which is what
+/// a reconnect that replays history is recognised by; the others say which
+/// file they are, so they are recognised too.
+/// `InboxAudio.mattermostPartID` on the Mac.
+pub fn mattermost_part_id(post: &str, part: usize, files: &[Value]) -> String {
+    if part == 0 {
+        return post.to_string();
+    }
+    match files.first().and_then(|file| file.get("id")).and_then(Value::as_str) {
+        Some(file) => format!("{post}/{file}"),
+        None => format!("{post}/{part}"),
+    }
 }
 
 /// The first photo among a post's files (`metadata.files`, or what
@@ -2310,6 +2350,35 @@ mod tests {
         )
         .unwrap();
         assert_eq!(audio.transcript_status, "none", "Mattermost does not transcribe");
+    }
+
+    /// `InboxPhotoTests.swift`'s "Every voice message on a post gets a card",
+    /// the same posts and the same answers.
+    #[test]
+    fn every_voice_message_on_a_post_gets_a_card() {
+        let file = |id: &str, name: &str| serde_json::json!({"id": id, "name": name});
+        let (a, b) = (file("a1", "um.ogg"), file("a2", "dois.m4a"));
+        let (pdf, photo) = (file("d1", "contrato.pdf"), file("f1", "foto.jpg"));
+        let parts = |files: &[&Value], has_text: bool| -> String {
+            let files: Vec<Value> = files.iter().map(|file| (*file).clone()).collect();
+            mattermost_parts(&files, has_text)
+                .iter()
+                .enumerate()
+                .map(|(part, files)| {
+                    let names: Vec<String> =
+                        mattermost_files(files).into_iter().map(|file| file.file_id).collect();
+                    format!("{}[{}]", mattermost_part_id("p", part, files), names.join("+"))
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(parts(&[], true), "p[]", "words alone are one message");
+        assert_eq!(parts(&[&a], false), "p[a1]", "one voice message is one message");
+        assert_eq!(parts(&[&a, &b], false), "p[a1] p/a2[a2]", "two are two, in the order they were sent");
+        assert_eq!(parts(&[&a], true), "p[] p/a1[a1]", "the words written with one come first");
+        assert_eq!(parts(&[&a, &photo], false), "p[f1] p/a1[a1]", "a photo does not take the audio away");
+        assert_eq!(parts(&[&a, &pdf, &b, &photo], true), "p[d1+f1] p/a1[a1] p/a2[a2]", "a bit of everything");
+        assert_eq!(parts(&[&pdf, &photo], true), "p[d1+f1]", "files with no audio stay together");
     }
 
     #[test]

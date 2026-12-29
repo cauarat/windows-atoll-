@@ -13,6 +13,7 @@
 import { Bridge, type MessageSource } from "../core/bridge";
 import { Sound } from "../core/sound";
 import { State } from "../core/state";
+import { savedSpeed, speedAfter } from "../core/voiceSpeed";
 
 let audio: HTMLAudioElement | null = null;
 let url: string | null = null;
@@ -22,6 +23,18 @@ let loadingId: string | null = null;
 let failedId: string | null = null;
 /** Bumped on every start, so a load that lost the race does nothing. */
 let generation = 0;
+
+/** The localStorage key the speed is kept in — the Mac's `voiceSpeed`. */
+const SPEED_KEY = "voiceSpeed";
+/**
+ * How fast received voice messages are heard. Kept for the ones after and for
+ * the next launch: whoever listens at 2x listens to all of them so.
+ */
+let rate = savedSpeed(readSpeed());
+
+function readSpeed(): string | null {
+  try { return localStorage.getItem(SPEED_KEY); } catch { return null; /* private mode */ }
+}
 
 export function loaded(id: string): boolean {
   return loadedId === id && audio != null;
@@ -46,6 +59,28 @@ export function position(): number {
 export function length(): number {
   const d = audio?.duration ?? NaN;
   return Number.isFinite(d) ? d : NaN;
+}
+
+export function speed(): number {
+  return rate;
+}
+
+/**
+ * On to the next speed. The clip being heard changes where it is, without a
+ * break; the voice keeps its pitch.
+ */
+export function nextSpeed(): void {
+  rate = speedAfter(rate);
+  try { localStorage.setItem(SPEED_KEY, String(rate)); } catch { /* private mode */ }
+  if (audio) setRate(audio);
+  State.notify();
+}
+
+/** Both of them: loading a source puts `playbackRate` back to the default one. */
+function setRate(element: HTMLAudioElement): void {
+  element.preservesPitch = true;
+  element.defaultPlaybackRate = rate;
+  element.playbackRate = rate;
 }
 
 /**
@@ -141,10 +176,12 @@ async function start(id: string, source: MessageSource, at: (total: number) => n
       element.addEventListener("loadedmetadata", () => resolve(), { once: true });
       element.addEventListener("error", () => reject(new Error("decode")), { once: true });
     });
+    if (!Number.isFinite(element.duration)) await findLength(element);
     if (mine !== generation) {
       URL.revokeObjectURL(blobUrl);
       return;
     }
+    setRate(element);
     const total = Number.isFinite(element.duration) ? element.duration : 0;
     element.currentTime = Math.min(Math.max(at(total), 0), total || 0);
     audio = element;
@@ -164,6 +201,26 @@ async function start(id: string, source: MessageSource, at: (total: number) => n
     URL.revokeObjectURL(blobUrl);
     if (mine === generation) fail(id);
   }
+}
+
+/**
+ * A clip a browser recorded live says nothing about its own length, and the
+ * bar cannot be clicked without one. Going past the end makes the webview read
+ * the file through and learn it; `start` then puts the clip where it was asked.
+ * One that never answers plays all the same, without a length.
+ */
+function findLength(element: HTMLAudioElement): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(limit);
+      element.removeEventListener("durationchange", known);
+      resolve();
+    };
+    const known = (): void => { if (Number.isFinite(element.duration)) done(); };
+    const limit = setTimeout(done, 1500);
+    element.addEventListener("durationchange", known);
+    element.currentTime = Number.MAX_SAFE_INTEGER;
+  });
 }
 
 function fail(id: string): void {

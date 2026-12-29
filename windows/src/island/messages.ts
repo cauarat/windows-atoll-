@@ -139,6 +139,10 @@ function handle(island: Island, event: MessageEvent) {
     scheduleClear(pillId);
   }
 
+  if (event.quiet) {
+    State.notify();
+    return;
+  }
   Sound.play("question");
   // Nor over a screen — ChatGPT, the site — or a message being written to
   // somebody: the inbox has taken it in and the pill carries it, and it is

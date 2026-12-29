@@ -557,6 +557,7 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Play": { "es": "Reproducir", "pt-BR": "Ouvir" },
   "Pause": { "es": "Pausar", "pt-BR": "Pausar" },
   "Voice message": { "es": "Mensaje de voz", "pt-BR": "Mensagem de voz" },
+  "Playback speed": { "es": "Velocidad de reproducción", "pt-BR": "Velocidade de reprodução" },
   "Notchy needs permission to use the microphone.": { "es": "Notchy necesita permiso para usar el micrófono.", "pt-BR": "O Notchy precisa de permissão para usar o microfone." },
   "The microphone would not start.": { "es": "El micrófono no se pudo iniciar.", "pt-BR": "O microfone não iniciou." },
   "Could not make a file for the recording.": { "es": "No se pudo crear un archivo para la grabación.", "pt-BR": "Não foi possível criar um arquivo para a gravação." },

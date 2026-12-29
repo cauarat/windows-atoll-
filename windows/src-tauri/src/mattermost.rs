@@ -549,59 +549,6 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
         }
     };
 
-    let mut trimmed: &str = message_text.trim();
-    // The server sends what each file is with the post itself, sizes included
-    // — so a photo is known, and the card the right height, before a byte of
-    // it has been fetched.
-    let metadata: Option<&Value> = post.get("metadata");
-    let listed_files: Option<&Vec<Value>> =
-        metadata.and_then(|meta| meta.get("files")).and_then(Value::as_array);
-    let mut photo: Option<proto::MessagePhoto> =
-        listed_files.and_then(|files| proto::mattermost_photo(files, trimmed));
-    // No photo among the files: a picture written into the message — a GIF
-    // from the picker is `![title](https://media0.giphy.com/…)` — is drawn
-    // instead of its Markdown, with the words beside it as caption.
-    let written: Option<(proto::MessagePhoto, Option<String>)> = if photo.is_none() {
-        proto::mattermost_image(
-            message_text,
-            &id,
-            metadata.and_then(|meta| meta.get("images")),
-            metadata.and_then(|meta| meta.get("embeds")),
-        )
-    } else {
-        None
-    };
-    let beside: String;
-    if let Some((picture, text)) = written {
-        photo = Some(picture);
-        beside = text.unwrap_or_default();
-        trimmed = beside.as_str();
-    }
-    // A voice message, or any audio file, gets the player — the photo wins
-    // when a post carries both, as it does on the copy.
-    let audio: Option<proto::AtoAudio> = if photo.is_none() {
-        listed_files.and_then(|files| proto::mattermost_audio(files))
-    } else {
-        None
-    };
-    let body: String = if let Some(photo) = &photo {
-        photo_body(photo)
-    } else if audio.is_some() {
-        voice_body()
-    } else if !trimmed.is_empty() {
-        trimmed.to_string()
-    } else if post
-        .get("file_ids")
-        .and_then(Value::as_array)
-        .map(|files| !files.is_empty())
-        .unwrap_or(false)
-    {
-        FILE_ONLY_BODY.to_string()
-    } else {
-        // Neither text nor files: nothing worth opening the notch for.
-        return Incoming::Ignored;
-    };
-
     let sender: String = post
         .get("props")
         .and_then(|props| props.get("override_username"))
@@ -640,10 +587,48 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
     let link: Option<String> =
         permalink(session, data.get("team_id").and_then(Value::as_str), &id);
 
+    let listed: &[Value] = post
+        .get("metadata")
+        .and_then(|meta| meta.get("files"))
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+
+    // Several voice messages on one post, or one beside words or a photo:
+    // each audio gets a card, and so a player and a transcript, of its own.
+    // One post is still one thing that happened, so only the last of them —
+    // the one the card opens on — is announced.
+    let has_text = !message_text.trim().is_empty();
+    let mut arrived: Vec<messages::MessageEvent> = Vec::new();
+    for (part, files) in proto::mattermost_parts(listed, has_text).iter().enumerate() {
+        // The words are the first one's; the audios after it are audios.
+        let Some(content) = part_content(&post, &id, files, if part == 0 { message_text } else { "" })
+        else {
+            continue;
+        };
+        arrived.push(messages::MessageEvent {
+            id: proto::mattermost_part_id(&id, part, files),
+            source: messages::MATTERMOST,
+            kind,
+            sender: sender.clone(),
+            channel: channel.clone(),
+            conversation_id: conversation_id.clone(),
+            body: content.body,
+            // One more for each part, so a list by time keeps them in the
+            // order they were attached.
+            timestamp_ms: timestamp_ms + part as i64,
+            link: link.clone(),
+            audio: content.audio,
+            photo: content.photo,
+            text: content.text,
+            files: proto::mattermost_files(files),
+        });
+    }
+
     // A server that left the files out of the post: ask about them, and put
     // them — and the photo, when one is — on the card once they are known.
     // One that lists none for a post that has some counts the same.
-    let unlisted: Vec<String> = if listed_files.map_or(true, |files| files.is_empty()) {
+    let unlisted: Vec<String> = if listed.is_empty() {
         post.get("file_ids")
             .and_then(Value::as_array)
             .map(|ids| ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
@@ -653,33 +638,84 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
     };
     // What the card says until the lookup answers — and after, if it finds
     // no photo: the update replaces the body whole.
-    let body_before_lookup: String = if unlisted.is_empty() { String::new() } else { body.clone() };
+    let before_lookup: Option<(String, String)> = arrived
+        .first()
+        .filter(|_| !unlisted.is_empty())
+        .map(|first| (first.text.clone().unwrap_or_default(), first.body.clone()));
 
-    messages::emit_message(
-        app,
-        messages::MessageEvent {
-            id: id.clone(),
-            source: messages::MATTERMOST,
-            kind,
-            sender,
-            channel,
-            conversation_id,
-            body,
-            timestamp_ms,
-            link,
-            audio,
-            photo,
-            text: Some(trimmed.to_string()).filter(|text| !text.is_empty()),
-            files: listed_files.map(|files| proto::mattermost_files(files)).unwrap_or_default(),
-        },
-    );
+    messages::emit_messages(app, arrived);
 
-    if !unlisted.is_empty() {
+    if let Some((caption, body)) = before_lookup {
         look_up_files(app.clone(), session.base.clone(), session.token.clone(), id,
-                      unlisted, trimmed.to_string(), body_before_lookup);
+                      unlisted, caption, body);
     }
 
     Incoming::Ignored
+}
+
+/// What one part of a post is on the card.
+struct PartContent {
+    body: String,
+    audio: Option<proto::AtoAudio>,
+    photo: Option<proto::MessagePhoto>,
+    text: Option<String>,
+}
+
+/// Works out one part of a post — see `message_proto::mattermost_parts` — or
+/// None when it has nothing to say. `MattermostClient.inboxMessage` on the Mac.
+fn part_content(post: &Value, post_id: &str, files: &[Value], text: &str) -> Option<PartContent> {
+    let mut trimmed: &str = text.trim();
+    // The server sends what each file is with the post itself, sizes included
+    // — so a photo is known, and the card the right height, before a byte of
+    // it has been fetched.
+    let mut photo: Option<proto::MessagePhoto> = proto::mattermost_photo(files, trimmed);
+    // No photo among the files: a picture written into the message — a GIF
+    // from the picker is `![title](https://media0.giphy.com/…)` — is drawn
+    // instead of its Markdown, with the words beside it as caption.
+    let written: Option<(proto::MessagePhoto, Option<String>)> = if photo.is_none() {
+        let metadata: Option<&Value> = post.get("metadata");
+        proto::mattermost_image(
+            text,
+            post_id,
+            metadata.and_then(|meta| meta.get("images")),
+            metadata.and_then(|meta| meta.get("embeds")),
+        )
+    } else {
+        None
+    };
+    let beside: String;
+    if let Some((picture, words)) = written {
+        photo = Some(picture);
+        beside = words.unwrap_or_default();
+        trimmed = beside.as_str();
+    }
+    // A voice message, or any audio file, gets the player.
+    let audio: Option<proto::AtoAudio> =
+        if photo.is_none() { proto::mattermost_audio(files) } else { None };
+    let body: String = if let Some(photo) = &photo {
+        photo_body(photo)
+    } else if audio.is_some() {
+        voice_body()
+    } else if !trimmed.is_empty() {
+        trimmed.to_string()
+    } else if post
+        .get("file_ids")
+        .and_then(Value::as_array)
+        .map(|files| !files.is_empty())
+        .unwrap_or(false)
+    {
+        FILE_ONLY_BODY.to_string()
+    } else {
+        // Neither text nor files: nothing worth opening the notch for.
+        return None;
+    };
+
+    Some(PartContent {
+        body,
+        audio,
+        photo,
+        text: Some(trimmed.to_string()).filter(|text| !text.is_empty()),
+    })
 }
 
 // ── Photos ───────────────────────────────────────────────────────────────────

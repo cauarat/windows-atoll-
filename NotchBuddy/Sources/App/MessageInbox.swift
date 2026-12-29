@@ -150,7 +150,11 @@ final class MessageInbox: ObservableObject {
 
     /// Accepts a message. Safe to call with one already held: duplicates are
     /// dropped by id, so a reconnect that replays history cannot re-announce it.
-    func ingest(_ message: InboxMessage) {
+    ///
+    /// `announcing` is false for all but the last message of one post that
+    /// carried several voice messages: they are all here and all waiting, and
+    /// the sound, the island and the banner say it once.
+    func ingest(_ message: InboxMessage, announcing: Bool = true) {
         guard !messages.contains(where: { $0.id == message.id }) else { return }
 
         messages.insert(message, at: 0)
@@ -174,6 +178,7 @@ final class MessageInbox: ObservableObject {
         // anyone looks, or as soon after as it takes.
         VoiceTranscripts.shared.consider(message)
 
+        guard announcing else { return }
         NotificationCenter.default.post(name: .inboxMessageArrived, object: nil)
         // The card is what answers a message; the banner is what makes sure it
         // was seen. Posted after the island has been told, so the notch is

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+Listen faster, and hear every audio to its last word.
+
+- **Voice messages at 1x, 1.5x or 2x.** A button at the end of the bar, as in WhatsApp: a click for the next speed, without the voice going squeaky. Notchy keeps the one you chose for the next audios.
+- **Every audio, to the last word.** On the Mac, an audio recorded on WhatsApp lost its last two seconds, jumped back to the beginning when you moved along the bar, and sometimes did not play. Now it plays whole, from wherever you want, and what is written under it goes to the end too.
+- **Several audios at once are several messages.** Sent together on Mattermost, or beside a photo or a few words, each one has its own player and its own transcript. Only the first used to show.
+
+**In more detail**
+
+- **On Windows and Linux**, clicking an audio's bar before pressing play no longer leaves its time standing still.
+- **On the Mac**, skipping past the end of an audio ends it, instead of playing it all over again.
+- **On the Mac, Windows and Linux.**
+
 ## 0.1.44 — December 23, 2026
 
 Hear a voice message and read what it says without leaving what you are doing. And from now on, after an update, Notchy shows you what is new himself.

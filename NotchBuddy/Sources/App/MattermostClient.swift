@@ -513,57 +513,77 @@ final class MattermostClient: ObservableObject {
 
         guard let classified = classify(post: post, data: payload) else { return }
 
+        let listed = post.metadata?.files ?? []
+        let hasText = !post.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        // Several voice messages on one post, or one beside words or a photo:
+        // each audio gets a card, and so a player and a transcript, of its
+        // own. One post is still one thing that happened, so only the last of
+        // them — the one the card opens on — is announced.
+        let parts = InboxAudio.mattermostParts(files: listed, hasText: hasText)
+        let messages = parts.enumerated().compactMap { index, files in
+            // The words are the first one's; the audios after it are audios.
+            inboxMessage(for: post, data: payload, kind: classified, part: index, files: files,
+                         text: index == 0 ? post.message : "")
+        }
+        for message in messages {
+            MessageInbox.shared.ingest(message, announcing: message.id == messages.last?.id)
+        }
+
+        // A server that left the files out of the post: ask about them, and
+        // put them — and the photo, when one is — on the card once known.
+        if listed.isEmpty, !messages.isEmpty, let ids = post.file_ids, !ids.isEmpty {
+            lookUpFiles(postID: post.id, fileIDs: ids, caption: messages.first?.text ?? "")
+        }
+    }
+
+    /// What one part of a post is on the card; nil when it has nothing to say.
+    private func inboxMessage(for post: WirePost, data payload: WireEvent.EventData,
+                              kind: InboxMessage.Kind, part: Int, files: [MattermostFileInfo],
+                              text: String) -> InboxMessage? {
         // The server sends what each file is with the post itself, sizes
         // included — so a photo is known, and the card the right height,
         // before a byte of it has been fetched.
-        var caption = post.message.trimmingCharacters(in: .whitespacesAndNewlines)
-        var photo = InboxPhoto.mattermost(files: post.metadata?.files ?? [], caption: caption)
+        var caption = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var photo = InboxPhoto.mattermost(files: files, caption: caption)
         // No photo among the files: a picture written into the message — a
         // GIF from the picker is `![title](https://media0.giphy.com/…)` — is
         // drawn instead of its Markdown, with the words beside it as caption.
         if photo == nil, let written = InboxPhoto.mattermostImage(
-            message: post.message, postID: post.id,
+            message: text, postID: post.id,
             images: post.metadata?.images ?? [:], embeds: post.metadata?.embeds ?? []) {
             photo = written.photo
             caption = written.text ?? ""
         }
-        // A voice message, or any audio file, gets the player — the photo
-        // wins when a post carries both, as it does on the copy.
-        let audio = photo == nil ? InboxAudio.mattermost(files: post.metadata?.files ?? []) : nil
+        // A voice message, or any audio file, gets the player.
+        let audio = photo == nil ? InboxAudio.mattermost(files: files) : nil
         guard let body = photo.map(Self.cardBody(for:))
                 ?? audio.map(Self.cardBody(for:))
-                ?? Self.body(for: post) else { return }
+                ?? Self.body(for: post) else { return nil }
 
         let sender = post.props?.override_username?.nilIfBlank
             ?? payload.sender_name?.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).nilIfBlank
             ?? L("Mattermost")
 
-        let isDirect = classified == .directMessage
+        let isDirect = kind == .directMessage
 
-        let message = InboxMessage(
-            id: post.id,
+        return InboxMessage(
+            id: InboxAudio.mattermostPartID(post: post.id, part: part, files: files),
             source: .mattermost,
-            kind: classified,
+            kind: kind,
             sender: sender,
             channel: isDirect ? nil : payload.channel_display_name?.nilIfBlank,
             conversationID: post.channel_id,
             body: body,
-            // Mattermost stamps in milliseconds.
-            timestamp: Date(timeIntervalSince1970: TimeInterval(post.create_at) / 1000),
+            // Mattermost stamps in milliseconds. One more for each part, so a
+            // list by time keeps them in the order they were attached.
+            timestamp: Date(timeIntervalSince1970: TimeInterval(post.create_at + part) / 1000),
             link: permalink(teamID: payload.team_id, postID: post.id),
             audio: audio,
             photo: photo,
             text: caption.isEmpty ? nil : caption,
-            files: InboxFile.mattermost(files: post.metadata?.files ?? [])
+            files: InboxFile.mattermost(files: files)
         )
-
-        MessageInbox.shared.ingest(message)
-
-        // A server that left the files out of the post: ask about them, and
-        // put them — and the photo, when one is — on the card once known.
-        if (post.metadata?.files ?? []).isEmpty, let ids = post.file_ids, !ids.isEmpty {
-            lookUpFiles(postID: post.id, fileIDs: ids, caption: caption)
-        }
     }
 
     // MARK: - Photos

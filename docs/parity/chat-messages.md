@@ -441,6 +441,25 @@ The owner approved it from a side-by-side preview on 2026-12-22, and both sides 
 - **What it does:** The send arrow points right (it was up until 0.1.43), and flies that way as it turns into the mark. The colour leaves the arrow that was pressed and crosses the black at one speed, 0.4 s from the arrow to the far corner. Sent: a tick, "Sent to Ana", Mochi hops, and a card that closes after sending waits 0.9 s, closes still green and goes dark at rest. Not sent: a cross, "Not sent to Ana", in red; the card stays, and what was typed comes back with the reason under it. Typing puts the light out at once. With reduced motion nothing travels.
 - **Looking at it:** `windows/dev/send-preview.html` (`scene=message|home|direct|compose`, `fail=1`), and on the Mac a debug build started with `NOTCHY_SEED_SEND=<scene>` or `<scene>-fail`, which sends to nobody.
 
+### MSG-40 — How fast a received voice message is heard
+
+- **Decided on 2026-12-28 with the owner, and landed on both sides together:** one button at the end of the bar, WhatsApp's way. A click goes 1x, 1.5x, 2x and round; it is always there, quiet at 1x and lit when faster. The speed is kept for the next voice messages and the next launch, and the voice keeps its pitch.
+- **Mac:** `NotchBuddy/Sources/App/VoiceNoteRow.swift (speedButton); VoiceRecordButton.swift (AttachmentPlayer.nextSpeed)` — 38×22 capsule, 11.5pt semibold with monospaced digits; white .14 (.24 under the pointer) with #F1F2F4, or #F5F6F8 with #0B0C0E when faster than 1x.
+- **Windows:** `windows/src/views/message.ts (voiceSpeed); windows/src/style.css (.vn-speed); windows/src/island/voicePlayer.ts (nextSpeed)` — the same. The rules are `VoiceNote.speeds` and `core/voiceSpeed.ts`, held to the same answers by `scripts/test-voice-speed.sh`.
+
+### MSG-41 — Several voice messages sent at once
+
+- **Decided on 2026-12-28, and landed on both sides together:** each audio on a Mattermost post is a message of its own, with its player and its words, after the text and the files that came with it. One post makes one sound. It used to be one card: only the first audio could be heard, none beside a photo, and the words written with one were not shown. Ato and WhatsApp send one message for each audio already.
+- **Mac:** `NotchBuddy/Sources/App/InboxPhoto.swift (InboxAudio.mattermostParts, mattermostPartID); MattermostClient.swift (inboxMessage); MessageInbox.swift (ingest, announcing)`
+- **Windows:** `windows/src-tauri/src/message_proto.rs (mattermost_parts, mattermost_part_id); mattermost.rs (part_content); messages.rs (emit_messages); windows/src/island/messages.ts (event.quiet)` — the same posts and the same answers in `tests/InboxPhotoTests.swift` and in `every_voice_message_on_a_post_gets_a_card`.
+- **Left as it was, on both:** a server that leaves the files out of the post is asked about them afterwards, and what it says goes on the one card already there: its first audio only.
+
+### MSG-42 — An Ogg voice message is decoded before it is played, on the Mac only
+
+- **Platform-forced.** `AVAudioPlayer` on macOS loses the last seconds of an Ogg/Opus clip (what WhatsApp records), ignores a jump inside it, and refuses some altogether; a WebM from a browser it cannot open at all. The Mac decodes both whole, in memory, before playing or transcribing them. The webviews on Windows and Linux play them as they are.
+- **Windows:** `windows/src/island/voicePlayer.ts (findLength)` — a clip recorded live in a browser carries no length, so the webview is made to read it through first; without that the bar could not be clicked. The Mac gets the length from decoding.
+- **Mac:** `NotchBuddy/Sources/App/VoiceAudio.swift`, checked by `scripts/test-voice-audio.sh` with real clips.
+
 ## Already matches
 
 - Chat user bubble: right-aligned, 32px min left gap, white .13, radius 12, padding 6/10, 12.5px #F1F2F4, selectable

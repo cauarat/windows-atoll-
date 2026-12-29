@@ -555,6 +555,7 @@
 "Play" = "Ouvir";
 "Pause" = "Pausar";
 "Voice message" = "Mensagem de voz";
+"Playback speed" = "Velocidade de reprodução";
 "Notchy needs permission to use the microphone." = "O Notchy precisa de permissão para usar o microfone.";
 "The microphone would not start." = "O microfone não iniciou.";
 "Could not make a file for the recording." = "Não foi possível criar um arquivo para a gravação.";

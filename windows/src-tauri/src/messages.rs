@@ -144,6 +144,28 @@ pub fn emit_message(app: &AppHandle, message: MessageEvent) {
     let _ = app.emit_to(WINDOW_LABEL, "message", message);
 }
 
+/// The messages one post became, in order. All of them are taken in; only the
+/// last is announced, because they are one thing that happened — `announcing`
+/// in `MessageInbox.ingest` on the Mac.
+pub fn emit_messages(app: &AppHandle, arrived: Vec<MessageEvent>) {
+    let last = arrived.len().saturating_sub(1);
+    for (index, message) in arrived.into_iter().enumerate() {
+        if index == last {
+            emit_message(app, message);
+        } else {
+            let _ = app.emit_to(WINDOW_LABEL, "message", QuietMessage { message, quiet: true });
+        }
+    }
+}
+
+/// A message the island takes in without a sound and without opening.
+#[derive(Serialize, Clone, Debug)]
+struct QuietMessage {
+    #[serde(flatten)]
+    message: MessageEvent,
+    quiet: bool,
+}
+
 pub fn emit_message_update(app: &AppHandle, update: MessageUpdate) {
     let _ = app.emit_to(WINDOW_LABEL, "message-updated", update);
 }

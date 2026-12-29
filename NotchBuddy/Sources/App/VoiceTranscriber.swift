@@ -52,6 +52,8 @@ enum VoiceTranscriber {
     }
 
     static func transcribe(_ data: Data, fileName: String) async -> Outcome {
+        // The same audio the player gets, so what is heard is what is written.
+        let data = await VoiceAudio.playable(data)
         // A file, because that is what the recognizer reads, named for what
         // the bytes really are: Ato has been seen calling MP3s `.ogg`.
         let folder = FileManager.default.temporaryDirectory
@@ -73,7 +75,9 @@ enum VoiceTranscriber {
 
     private static func outcome(_ words: String) -> Outcome {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        return words.isEmpty ? .noSpeech : .words(words)
+        // An audio with only background noise in it comes back as ".".
+        let said = words.contains { $0.isLetter || $0.isNumber }
+        return said ? .words(words) : .noSpeech
     }
 
     // MARK: - macOS 26 and later

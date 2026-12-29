@@ -2,7 +2,8 @@ import SwiftUI
 
 /// A received voice message's player, at the top of the message card: back,
 /// play and forward, and a bar to click or drag to any point of it — the Now
-/// Playing card's controls, at the size of a card row.
+/// Playing card's controls, at the size of a card row — and at its end how
+/// fast it is heard, WhatsApp's way: one button, a click for the next speed.
 ///
 /// `MessageBodyMetrics.voicePlayerHeight` tall, which is what the card is
 /// grown by; the transcript scrolls underneath.
@@ -19,6 +20,7 @@ struct VoiceNoteRow: View {
     /// Where the thumb is while being dragged, as a fraction — the bar follows
     /// playback the rest of the time, and would snap back under the pointer.
     @State private var scrubbing: Double?
+    @State private var overSpeed = false
 
     private var id: String { audio.storageFileID }
     private var loaded: Bool { player.remoteID == id }
@@ -46,6 +48,8 @@ struct VoiceNoteRow: View {
             } else {
                 track(position: loaded ? player.remotePosition : 0)
             }
+
+            speedButton
         }
         .frame(height: MessageBodyMetrics.voicePlayerHeight)
         // A seek on a clip not fetched yet holds the thumb where it was let
@@ -110,6 +114,28 @@ struct VoiceNoteRow: View {
         }
         .buttonStyle(.plain)
         .help(forward ? "Forward \(seconds)s" : "Back \(seconds)s")
+    }
+
+    /// Quiet at 1x, lit when the clip is heard faster than it was said.
+    private var speedButton: some View {
+        let fast = player.speed != VoiceNote.speeds[0]
+        let label = VoiceNote.speedLabel(player.speed)
+        return Button { player.nextSpeed() } label: {
+            Text(verbatim: label)
+                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                .foregroundColor(Color(hex: fast ? "#0B0C0E" : "#F1F2F4"))
+                .frame(width: 38, height: 22)
+                .background(Capsule().fill(
+                    fast ? Color(hex: "#F5F6F8") : Color.white.opacity(overSpeed ? 0.24 : 0.14)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { overSpeed = $0 }
+        .animation(.easeOut(duration: 0.18), value: overSpeed)
+        .animation(.easeOut(duration: 0.18), value: fast)
+        .help(L("Playback speed"))
+        .accessibilityLabel(Text(verbatim: L("Playback speed")))
+        .accessibilityValue(Text(verbatim: label))
     }
 
     /// The bar, and under it where you are, what this is, and how long.
