@@ -159,6 +159,7 @@
 		AD92DE2F1A9FF1081CB2126D /* JarvisNoticeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47BDDD6C916B1FB73B1C9C5E /* JarvisNoticeView.swift */; };
 		AD9D78AC3C094BA85582BCC7 /* MattermostTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6427935493EBB6B6D3AA9723 /* MattermostTokenStore.swift */; };
 		AE95BF7A5C7C5A4D1AE6D300 /* MochiFestive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5675B8EC97971005F3C6CAF6 /* MochiFestive.swift */; };
+		B161C22ADFFBEAE404339D4B /* SpokenLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 661368E6EA8EC4C45D6397EB /* SpokenLanguage.swift */; };
 		B1FBB6CA1FCEED560585008B /* AtoBot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3028191637F13060C9E80C87 /* AtoBot.swift */; };
 		B3619041C2E1850A3B67F369 /* mediaremote-adapter.pl in Resources */ = {isa = PBXBuildFile; fileRef = 5FF6EBB05E540F3DF59FB44B /* mediaremote-adapter.pl */; };
 		B3DD43271540AE195B662BC2 /* IslandTabLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0634BC5E9325BFA7829D1C14 /* IslandTabLayout.swift */; };
@@ -345,6 +346,7 @@
 		630CFDD467970D1289191049 /* ClipboardMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardMemory.swift; sourceTree = "<group>"; };
 		6427935493EBB6B6D3AA9723 /* MattermostTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MattermostTokenStore.swift; sourceTree = "<group>"; };
 		6459B03ADEE263C103127B8D /* ChatSparkleIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSparkleIcon.swift; sourceTree = "<group>"; };
+		661368E6EA8EC4C45D6397EB /* SpokenLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenLanguage.swift; sourceTree = "<group>"; };
 		6702831D0B3B285B40CE4D59 /* AlarmMix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlarmMix.swift; sourceTree = "<group>"; };
 		68784EB429BFA2E74455D929 /* SettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSection.swift; sourceTree = "<group>"; };
 		69C4E9525CA38164B96FC581 /* AppRingItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRingItems.swift; sourceTree = "<group>"; };
@@ -708,6 +710,7 @@
 				7C1A7D5CBE2AC084A10C5FF3 /* SettingsView.swift */,
 				6DD44C630481355570D2FFA6 /* SignalRConnection.swift */,
 				1BE21C2B315D37AA70ED45E9 /* SoundEngine.swift */,
+				661368E6EA8EC4C45D6397EB /* SpokenLanguage.swift */,
 				7927F56095254B878566D697 /* SystemVolume.swift */,
 				9423C2A4A63BF8C924C66A4A /* TimerFace.swift */,
 				31E434FA5DFF37DD444E4774 /* TimerLight.swift */,
@@ -1157,6 +1160,7 @@
 				56BE8C733F10A030A638FB60 /* SettingsView.swift in Sources */,
 				81B2E961AD36353AA2D568CA /* SignalRConnection.swift in Sources */,
 				60E361FFE84C387E5E3ED1AA /* SoundEngine.swift in Sources */,
+				B161C22ADFFBEAE404339D4B /* SpokenLanguage.swift in Sources */,
 				8B88301FF5377E592A7BA156 /* SystemVolume.swift in Sources */,
 				A60920CD61C6D3E34C0D2C90 /* TimerFace.swift in Sources */,
 				80E8EF5A112AF0705F818C76 /* TimerLight.swift in Sources */,

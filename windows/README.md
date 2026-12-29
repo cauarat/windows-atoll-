@@ -165,7 +165,7 @@ A voice message from Ato, Mattermost or WhatsApp shows a player and, under it,
 what was said. When the service has no transcript, this machine writes one: the page
 decodes the audio, and `coucou-voice.exe`, a program of its own beside the app,
 listens to it (whisper.cpp, on the processor). **The audio never leaves the
-computer.**
+computer.** It is written in the language that is spoken, whatever the app's is.
 
 The model it reads is 190 MB, so it does not travel in the installer. It is
 downloaded once from Hugging Face, a minute after one of them connects,
