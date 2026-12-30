@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.46 — December 29, 2026
 
 With two displays, the island looks right on each one, however fast you go from one to the other.
 
