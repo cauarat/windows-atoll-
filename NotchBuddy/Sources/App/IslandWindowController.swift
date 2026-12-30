@@ -123,6 +123,13 @@ final class IslandWindowController: NSWindowController {
     private var simulatedMouse: NSPoint?
     /// Whether it says ⌥ is held.
     private var simulatedOption = false
+    #if DEBUG
+    /// Where `simulatePointer` says the pointer is, carrying nothing.
+    private var simulatedPointer: NSPoint?
+    var pointer: NSPoint { simulatedPointer ?? NSEvent.mouseLocation }
+    #else
+    var pointer: NSPoint { NSEvent.mouseLocation }
+    #endif
     /// ⌥ during a carry makes a second island. See `IslandMitosis`.
     private let mitosis = IslandMitosis()
     /// What draws the island while it is carried, with more than one display.
@@ -218,23 +225,13 @@ final class IslandWindowController: NSWindowController {
         // springing out of the bar or tab it was on the last display. A fold
         // still running from a card closed over there is over too.
         let hop = currentScreenID != nil && id != currentScreenID && state.mode != .expanded
-        if hop {
-            state.placementSnap = true
-            state.foldingCard = false
-        }
         let geometry = measure(screen)
 
         let position = state.position(for: key)
         let frame = Self.panelFrame(on: screen, position: position, geometry: geometry)
-        if hop {
-            var t = Transaction()
-            t.disablesAnimations = true
-            withTransaction(t) {
-                publish(Self.placement(on: screen, position: position, geometry: geometry, panelFrame: frame))
-            }
-        } else {
-            publish(Self.placement(on: screen, position: position, geometry: geometry, panelFrame: frame))
-        }
+        if hop { state.placementSnap = true }
+        publish(Self.placement(on: screen, position: position, geometry: geometry, panelFrame: frame),
+                geometry: geometry, still: hop)
         // Drawn in the new place before the window gets there, so the two
         // arrive in the same frame rather than one after the other.
         panel.contentView?.layoutSubtreeIfNeeded()
@@ -244,11 +241,23 @@ final class IslandWindowController: NSWindowController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self, generation == self.snapGeneration else { return }
+                    self.state.islandSettles &+= 1
+                    self.window?.contentView?.layoutSubtreeIfNeeded()
                     self.state.placementSnap = false
                 }
             }
         }
         panel.setFrame(frame, display: true)
+        if hop {
+            // A spring that has just been stopped (`IslandMotion.still`) is
+            // drawn once more where it was, and only then where it ends; one
+            // that had only just started, twice. Those drawings are these, not
+            // the next frames on the new display.
+            for _ in 0..<2 {
+                panel.contentView?.subviews.forEach { $0.needsLayout = true }
+                CATransaction.flush()
+            }
+        }
         twinFollows()
         currentScreenID = id
         currentScreenKey = key
@@ -281,7 +290,8 @@ final class IslandWindowController: NSWindowController {
     /// end a newer one's early.
     private var snapGeneration = 0
 
-    /// Measures `screen`'s notch and publishes it: the views redraw at the new size.
+    /// Measures `screen`'s notch, for the clicks and the panel. The views get
+    /// it with the island's place there (`publish`), never ahead of it.
     private func measure(_ screen: NSScreen) -> IslandScreenGeometry {
         let geometry = Self.screenGeometry(for: screen)
         notchW = geometry.width
@@ -289,14 +299,26 @@ final class IslandWindowController: NSWindowController {
         hasNotch = geometry.hasNotch
         islandPanel.notchWidth = notchW
         islandPanel.notchHeight = notchH
-        if state.screenGeometry != geometry { state.screenGeometry = geometry }
         return geometry
     }
 
     /// Publishes only a change: every view reads this, and `@Published` fires
     /// on every set whether or not anything differs.
-    private func publish(_ placement: IslandPlacement) {
-        if state.islandPlacement != placement { state.islandPlacement = placement }
+    ///
+    /// The display's measurements go with it, in the same change, and it is
+    /// committed on the spot: see `AppState.islandSpot`. `still` puts the
+    /// island there with nothing springing, and ends a fold still running.
+    private func publish(_ placement: IslandPlacement, geometry: IslandScreenGeometry? = nil,
+                         still: Bool = false) {
+        var spot = state.islandSpot
+        spot.placement = placement
+        if let geometry { spot.geometry = geometry }
+        if still { spot.arrivals &+= 1 }
+        guard state.islandSpot != spot else { return }
+        IslandMotion.commit(still ? IslandMotion.still : Transaction(), to: state) {
+            if still, state.foldingCard { state.foldingCard = false }
+            state.islandSpot = spot
+        }
     }
 
     /// The island's resting footprint and the panel's size, for `IslandAnchor`.
@@ -848,7 +870,9 @@ final class IslandWindowController: NSWindowController {
         if turns, form == .tab, let panel = window {
             p.carriedCentre = CGPoint(x: carryPoint.x, y: panel.frame.height - carryPoint.y)
         }
-        withAnimation(turns ? IslandMotion.carryMorph : nil) { state.islandPlacement = p }
+        IslandMotion.commit(Transaction(animation: turns ? IslandMotion.carryMorph : nil), to: state) {
+            state.islandPlacement = p
+        }
         if turns { twinFollows() }
     }
 
@@ -1025,7 +1049,7 @@ final class IslandWindowController: NSWindowController {
         // off the one it goes back to, it still has most of them.
         placement.gap = placement.bezel == held.bezel ? held.gap : IslandPlacement.loose
         if placement.bezel == nil { placement.carriedBezel = held.bezel }
-        publish(placement)
+        publish(placement, geometry: geometry)
         panel.contentView?.layoutSubtreeIfNeeded()
         panel.setFrame(frame, display: true)
         twin.layout()
@@ -1039,7 +1063,9 @@ final class IslandWindowController: NSWindowController {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                withAnimation(IslandMotion.carryMorph) {
+                // Committed: the pointer may be on the next display already,
+                // and the island hop after it in this very turn.
+                IslandMotion.animate(IslandMotion.carryMorph, committing: self.state) {
                     var p = self.state.islandPlacement
                     p.putDown()
                     self.state.islandPlacement = p
@@ -1744,13 +1770,18 @@ final class IslandWindowController: NSWindowController {
         RunLoop.main.add(frameTimer!, forMode: .common)
     }
 
+    /// Frames polled so far, and what it was when the mode last changed.
+    private var frameCount = 0
+    private var modeSetAt = -2
+
     private func pollFrame() {
         guard let panel = window as? IslandPanel else { return }
+        frameCount &+= 1
 
         watchForWords()
         watchForFiles()
 
-        let mouse = NSEvent.mouseLocation
+        let mouse = pointer
 
         // A carried island is under the pointer in every frame. Letting the
         // rest of this run would be the island telling itself it is being
@@ -2066,6 +2097,11 @@ final class IslandWindowController: NSWindowController {
     private func followCursorAcrossDisplays(_ mouse: NSPoint) {
         // The main display alone never follows the pointer.
         guard state.islandDisplayMode != .main else { return }
+        // A card that folds because the pointer left it for the other display
+        // starts to fold here first. A spring that has not drawn a frame yet
+        // cannot be stopped, and the hop would show the open card's shape at
+        // the other display's spot for one.
+        guard frameCount > modeSetAt + 1 else { return }
         let here = NSScreen.screens.first { IslandDisplays.runtimeID(for: $0) == currentScreenID }
         if let here, IslandDisplays.pointer(mouse, isOn: here.frame) { return }
         // The cursor being elsewhere is not enough: parked on a display Mochi is
@@ -2135,6 +2171,7 @@ final class IslandWindowController: NSWindowController {
             : IslandMotion.modeChange(shrinking: shrinking, travel: 0,
                                       onTab: state.islandPlacement.form == .tab)
         IslandMotion.animate(motion, committing: state) { state.mode = mode }
+        modeSetAt = frameCount
         // Nothing keeps a web view alive behind a folded island. After the
         // mode change, not before: `onChange(of: state.view)` guards on
         // `.expanded`, so this way the island shrinks once instead of twice.
@@ -3428,6 +3465,38 @@ extension IslandWindowController {
     /// `island=open` in the ring preview: what a click on the closed island does.
     func debugClickOpen() {
         if fsm.state == .home { expand(to: landingView()) } else { fsm.click() }
+    }
+
+    /// Walks a pretend pointer along `spec` — "x,y,ms;x,y,ms;…" in global
+    /// AppKit points, each held that long — from `NOTCHY_SIMULATE_POINTER`.
+    /// "x,y,ms,c" clicks the island once it is there, and "x,y,ms,s" the
+    /// resting copy on that display, if that is what is there.
+    ///
+    /// The live island goes to the display the pointer is on, so what it looks
+    /// like on the way can only be seen with a pointer going back and forth
+    /// between two displays, faster than a hand can be told to.
+    func simulatePointer(_ spec: String) {
+        var at = 0.0
+        for step in spec.split(separator: ";") {
+            let parts = step.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let n = parts.prefix(3).compactMap(Double.init)
+            guard n.count == 3 else { continue }
+            let clicks = parts.last == "c", summons = parts.last == "s"
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.simulatedPointer = NSPoint(x: n[0], y: n[1])
+                    if clicks { self.debugClickOpen() }
+                    if summons, let there = NSScreen.screens.first(where: {
+                        IslandDisplays.pointer(self.pointer, isOn: $0.frame) && !self.isOn($0)
+                    }) { AppDelegate.shared?.summonIsland(to: there) }
+                }
+            }
+            at += n[2] / 1000
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak self] in
+            MainActor.assumeIsolated { self?.simulatedPointer = nil }
+        }
     }
 
     /// `drop=` in the ring preview: files let go of over the island, through

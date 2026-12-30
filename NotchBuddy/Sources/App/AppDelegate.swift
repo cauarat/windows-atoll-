@@ -324,7 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let plan = IslandDisplays.plan(
             displays: attached.map { IslandDisplays.info(for: $0.screen) },
             keys: attached.map(\.key), mode: state.islandDisplayMode,
-            selection: state.displaySelection, cursor: NSEvent.mouseLocation,
+            selection: state.displaySelection, cursor: controller.pointer,
             liveOn: liveOn, liveLocked: controller.isLocked)
         guard let live = plan.live else { return }
         // `rebuild` re-measures even when the screen has not changed, for when
@@ -462,6 +462,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 MainActor.assumeIsolated { self?.islandController?.simulateCarry(spec) }
             }
         }
+        #if DEBUG
+        // `NOTCHY_SIMULATE_POINTER="x,y,ms;x,y,ms;…"` takes a pretend pointer
+        // along those points, from one display's island to another's; see
+        // `simulatePointer`.
+        if let spec = ProcessInfo.processInfo.environment["NOTCHY_SIMULATE_POINTER"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                MainActor.assumeIsolated { self?.islandController?.simulatePointer(spec) }
+            }
+        }
+        #endif
         // `NOTCHY_SEED_HYDRATION=mid|goal|empty|limit` fills today's glass for
         // looking at the hydration cards without living a day first, and
         // `NOTCHY_OPEN_HYDRATION=hydration|sip` opens the island on one of them

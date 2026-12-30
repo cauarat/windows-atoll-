@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+With two displays, the island looks right on each one, however fast you go from one to the other.
+
+- **Two displays, each with its own island.** With a bar on one display and Notchy docked to the side of the other, taking the pointer across could leave a full-width bar against the side, or an island out of its place. Now each display shows its own at once, even when a card was still closing.
+- **Notchy no longer quits** when the pointer goes to the other display while a card is still folding, as it sometimes did.
+
+**In more detail**
+
+- **On the Mac.**
+
 ## 0.1.45 — December 29, 2026
 
 The timer, all over again: wheels to set it, a light around the island that shows how much time is left, and an alarm you will want to hear. On the Mac and Linux it also brings everything in 0.1.44, below.
