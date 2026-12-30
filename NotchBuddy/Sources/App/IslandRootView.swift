@@ -510,47 +510,17 @@ struct IslandContainer: View {
             }
         }
         // The island changed size without changing state: it moved to a display
-        // that measures differently, or a height preference was dragged. Nothing
-        // else here watches for that, which is why the sliders did nothing and a
-        // moved island kept the previous screen's size.
-        .onChange(of: state.screenGeometry) { _, _ in
-            if state.placementSnap { endFold() }
-            let (w, h) = islandSize(mode: state.mode, view: state.view,
-                                    progress: state.uploadProgress,
-                                    nw: state.notchWidth, nh: state.notchHeight,
-                                    home: state.homeContent, player: state.homeShowsPlayer,
-                                                           large: state.largeIslandSize,
-                                                           attachments: state.replyAttachments.count,
-                                                           notice: state.replyNotice != nil,
-                                bodyOverflow: state.messageBodyOverflow,
-                                form: state.islandPlacement.form,
-                                tabSlots: state.tabSlots.count)
-            withAnimation(state.placementSnap ? nil
-                          : state.islandPlacement.isCarried ? IslandMotion.carryMorph : openSpring) {
-                islandWidth  = w
-                islandHeight = (state.mode == .expanded && state.view == .prompt)
-                    ? chatPromptHeight : h
-            }
+        // that measures differently, a height preference was dragged, or it was
+        // docked, or carried over a side strip, where the resting bar stands up
+        // as a tab. One watch for all of it: with one for the display and one
+        // for the shape, the first sized a bar for a place that wanted a tab.
+        .onChange(of: IslandStand(geometry: state.screenGeometry, form: state.islandPlacement.form,
+                                  arrivals: state.islandSpot.arrivals)) { old, new in
+            restand(from: old, to: new)
         }
-        // Docked, or carried over a side strip: the resting bar stands up as a
-        // tab, or lies back down. Same spring, so it reads as one thing turning.
-        .onChange(of: state.islandPlacement.form) { _, newForm in
-            guard state.mode != .expanded else { return }
-            if state.placementSnap { endFold() }
-            let (w, h) = islandSize(mode: state.mode, view: state.view,
-                                    progress: state.uploadProgress,
-                                    nw: state.notchWidth, nh: state.notchHeight,
-                                    home: state.homeContent, player: state.homeShowsPlayer,
-                                    large: state.largeIslandSize,
-                                    bodyOverflow: state.messageBodyOverflow,
-                                    form: newForm, tabSlots: state.tabSlots.count)
-            withAnimation(state.placementSnap ? nil : IslandMotion.carryMorph) {
-                islandWidth  = w
-                islandHeight = h
-                tabShoulder  = shoulder(mode: state.mode)
-                islandEars   = ears(mode: state.mode)
-            }
-        }
+        // On another display and still: whatever was missed on the way there is
+        // put right now rather than at the next thing to change.
+        .onChange(of: state.islandSettles) { _, _ in settleArrival() }
         .onChange(of: state.view) { _, newView in
             guard state.mode == .expanded else { return }
             // Deactivate engine if user navigates outside the upload flow
@@ -589,21 +559,87 @@ struct IslandContainer: View {
         }
     }
 
-    /// Ends a fold or a grow still running, at once: the island was put
-    /// down on another display, where it is the resting island and nothing
-    /// else (`AppState.placementSnap`).
-    private func endFold() {
+    /// What the island's resting size and outline depend on, beside its mode.
+    private struct IslandStand: Equatable {
+        var geometry: IslandScreenGeometry
+        var form: IslandAnchor.Form
+        var arrivals: Int
+    }
+
+    /// The size the island has as it is now, here.
+    private func standingSize() -> CGSize {
+        let (w, h) = islandSize(mode: state.mode, view: state.view,
+                                progress: state.uploadProgress,
+                                nw: state.notchWidth, nh: state.notchHeight,
+                                home: state.homeContent, player: state.homeShowsPlayer,
+                                large: state.largeIslandSize,
+                                attachments: state.replyAttachments.count,
+                                notice: state.replyNotice != nil,
+                                bodyOverflow: state.messageBodyOverflow,
+                                form: state.islandPlacement.form,
+                                tabSlots: state.tabSlots.count)
+        let isPrompt: Bool = state.mode == .expanded && state.view == .prompt
+        return CGSize(width: w, height: isPrompt ? chatPromptHeight : h)
+    }
+
+    /// Another display, or another shape: straight to it when the island was
+    /// put down there (`AppState.placementSnap`), on a spring otherwise. Bar to
+    /// tab is one thing turning, so its size and its shoulders share one.
+    private func restand(from old: IslandStand, to new: IslandStand) {
+        let resting: Bool = state.mode != .expanded
+        if resting && state.placementSnap {
+            standStill(arriving: true)
+            return
+        }
+        let turned: Bool = resting && old.form != new.form
+        // An open card is the same card whatever it folds into.
+        guard turned || old.geometry != new.geometry else { return }
+        let size = standingSize()
+        withAnimation(turned || state.islandPlacement.isCarried ? IslandMotion.carryMorph : openSpring) {
+            islandWidth  = size.width
+            islandHeight = size.height
+            if turned {
+                tabShoulder = shoulder(mode: state.mode)
+                islandEars  = ears(mode: state.mode)
+            }
+        }
+    }
+
+    /// The hop is over. A resting island that is not drawn as what it is where
+    /// it stands goes straight to that: a bar's width against the side is never
+    /// left there.
+    private func settleArrival() {
+        guard state.mode != .expanded, !state.islandPlacement.isCarried else { return }
+        let size = standingSize()
+        guard islandBounds != size || tabShoulder != shoulder(mode: state.mode)
+                || islandEars != ears(mode: state.mode) else { return }
+        if !twin, abs(islandWidth - size.width) > 0.5 || abs(islandHeight - size.height) > 0.5 {
+            appendAppLog("island.log", "drawn \(Int(islandWidth))×\(Int(islandHeight)) where it is "
+                         + "\(Int(size.width))×\(Int(size.height)): put right")
+        }
+        standStill(arriving: false)
+    }
+
+    /// The resting island as it is here, at once, with a fold or a grow still
+    /// running ended: it was put down on another display, where it is that and
+    /// nothing else (`AppState.placementSnap`).
+    ///
+    /// `arriving` leaves everything a hair off, which `settleArrival` takes
+    /// back. Between two displays that hold the same tab nothing else changes,
+    /// and what does not change stays on its spring (`IslandMotion.still`).
+    private func standStill(arriving: Bool) {
         foldGeneration += 1
         foldSize = nil
         tabMorphGeneration += 1
         tabMorph = false
-        var t = Transaction()
-        t.disablesAnimations = true
-        withTransaction(t) {
-            cornerRadius    = state.mode == .expanded ? IslandConst.expandedCorner : IslandConst.roundedCorner
+        let size = standingSize()
+        let hair: CGFloat = arriving ? 0.001 : 0
+        withTransaction(IslandMotion.still) {
+            islandBounds    = CGSize(width: size.width + hair, height: size.height + hair)
+            cornerRadius    = IslandConst.roundedCorner + hair
             islandTopRadius = 0
-            tabShoulder     = shoulder(mode: state.mode)
-            islandEars      = ears(mode: state.mode)
+            tabShoulder     = abs(shoulder(mode: state.mode) - hair)
+            islandEars      = abs(ears(mode: state.mode) - hair)
         }
     }
 
@@ -932,8 +968,12 @@ struct BotPlacement: View {
         let isUploading = state.view == .uploading
 
         Group {
-            // No glow in uploading mode — the tiny dot doesn't need it
-            if state.mode == .expanded && !isUploading {
+            // No glow in uploading mode — the tiny dot doesn't need it.
+            // On a resting island it is there unseen, rather than taken out:
+            // a view on its way out fades where it last was, and an island
+            // that hopped to another display mid-fold left the card's glow
+            // hanging in the air over there.
+            if !isUploading {
                 Circle()
                     .fill(RadialGradient(
                         gradient: Gradient(stops: [
@@ -946,7 +986,7 @@ struct BotPlacement: View {
                     ))
                     .frame(width: diameter * 2.2, height: diameter * 2.2)
                     .blur(radius: 6)
-                    .opacity(botGlowOpacity(state.displayState))
+                    .opacity(state.mode == .expanded ? botGlowOpacity(state.displayState) : 0)
                     .position(x: cx, y: cy)
                     .animation(.easeInOut(duration: 0.4), value: state.displayState)
             }

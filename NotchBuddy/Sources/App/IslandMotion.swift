@@ -158,7 +158,53 @@ extension IslandMotion {
     static func animate<Object: ObservableObject>(
         _ animation: Animation, committing object: Object, _ change: () -> Void
     ) where Object.ObjectWillChangePublisher == ObservableObjectPublisher {
-        withAnimation(animation, change)
+        commit(Transaction(animation: animation), to: object, change)
+    }
+
+    /// The same for a change that brings its own transaction: one that must
+    /// not animate at all, say.
+    ///
+    /// An island already on screen is not safe from it either. A change under
+    /// a second transaction reaches the views one at a time, and one of the
+    /// first can commit what is pending when the next is told: it is drawn
+    /// again before the new value is there, and is not told a second time.
+    /// Which views come first is anyone's guess, so it went wrong now and
+    /// then. That is how an island that hopped from a bar on one display to a
+    /// docked tab on the next stayed a 380 pt bar against the side, with the
+    /// tab's handle under it. tests/IslandHopTests.swift renders that shape.
+    @MainActor
+    static func commit<Object: ObservableObject>(
+        _ transaction: Transaction = Transaction(), to object: Object, _ change: () -> Void
+    ) where Object.ObjectWillChangePublisher == ObservableObjectPublisher {
+        withTransaction(transaction, change)
         object.objectWillChange.send()
+    }
+
+    /// For what has to be there at once, with nothing left springing: the
+    /// island put down on another display.
+    ///
+    /// Turning animations off is not that. SwiftUI leaves a spring already
+    /// running to finish, and adds what is left of it to the new value. A card
+    /// still folding when the pointer crossed to the next display was drawn
+    /// there 824 pt wide and 76 less than nothing high, for as long as the
+    /// spring had to go, and heights below zero have crashed the app. An
+    /// animation that takes over the one that is running and is over at once
+    /// leaves the new value alone.
+    ///
+    /// Only for values that change: one that is set to what it already was
+    /// stays on its spring.
+    static var still: Transaction {
+        var t = Transaction(animation: Animation(Halt()))
+        // Nor may a view put an animation of its own in its place.
+        t.disablesAnimations = true
+        return t
+    }
+
+    private struct Halt: CustomAnimation {
+        func animate<V: VectorArithmetic>(value: V, time: TimeInterval,
+                                          context: inout AnimationContext<V>) -> V? { nil }
+
+        func shouldMerge<V: VectorArithmetic>(previous: Animation, value: V, time: TimeInterval,
+                                              context: inout AnimationContext<V>) -> Bool { true }
     }
 }
