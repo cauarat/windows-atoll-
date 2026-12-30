@@ -147,11 +147,10 @@ final class AppState: ObservableObject {
     /// redraws nothing — so the sliders did nothing and, after a move, the
     /// island was still drawn with the previous screen's size while the hit test
     /// already used the new one. Drawn in one place, clickable in another.
-    @Published var screenGeometry = IslandScreenGeometry(
-        screenWidth: 0, safeAreaTop: IslandConst.notchHeight,
-        auxiliaryLeftWidth: nil, auxiliaryRightWidth: nil,
-        menuBarHeight: IslandConst.notchHeight
-    )
+    ///
+    /// Read-only here: they change with the island's place, in one go
+    /// (`islandSpot`).
+    var screenGeometry: IslandScreenGeometry { islandSpot.geometry }
 
     // Real notch dimensions, read from the geometry above so the call sites that
     // already use them keep working.
@@ -450,7 +449,36 @@ final class AppState: ObservableObject {
     /// controller. While they read two — the panel's anchor for clicks, and
     /// nothing at all for the drawing — every position but the notch was drawn
     /// in one place and clickable in another.
-    @Published var islandPlacement: IslandPlacement = .notch
+    var islandPlacement: IslandPlacement {
+        get { islandSpot.placement }
+        set { islandSpot.placement = newValue }
+    }
+
+    /// The display the island is on, as it measures, and the island's place
+    /// there: one value, so nothing ever draws one display's bar or tab at the
+    /// other's spot. Published one after the other, every hop from a display
+    /// with a bar to one with a docked tab went through a full-width bar
+    /// against the side, and some of them stayed there
+    /// (`IslandMotion.commit`).
+    @Published var islandSpot = IslandSpot(
+        geometry: IslandScreenGeometry(
+            screenWidth: 0, safeAreaTop: IslandConst.notchHeight,
+            auxiliaryLeftWidth: nil, auxiliaryRightWidth: nil,
+            menuBarHeight: IslandConst.notchHeight),
+        placement: .notch)
+
+    struct IslandSpot: Equatable {
+        var geometry: IslandScreenGeometry
+        var placement: IslandPlacement
+        /// Counts the times it was put down on another display. Two of them
+        /// can measure the same and hold the same tab, and the container has
+        /// to know all the same: a fold still running ends there.
+        var arrivals = 0
+    }
+
+    /// Counts the arrivals that are over: the container then checks that it is
+    /// drawn as what it is there.
+    @Published var islandSettles = 0
 
     /// The island is in the hand. Nothing changes its mode until it is put down:
     /// a task finishing mid-carry would otherwise fold it out of the hand.

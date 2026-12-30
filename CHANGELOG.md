@@ -15,6 +15,17 @@ What arrived while you were away is there when you come back, and WhatsApp's aud
 - **The first audio in another language** may take longer on the Mac: macOS fetches that language once. The audio itself never leaves the computer.
 - **On the Mac, Windows and Linux.**
 
+## 0.1.46 — December 29, 2026
+
+With two displays, the island looks right on each one, however fast you go from one to the other.
+
+- **Two displays, each with its own island.** With a bar on one display and Notchy docked to the side of the other, taking the pointer across could leave a full-width bar against the side, or an island out of its place. Now each display shows its own at once, even when a card was still closing.
+- **Notchy no longer quits** when the pointer goes to the other display while a card is still folding, as it sometimes did.
+
+**In more detail**
+
+- **On the Mac.**
+
 ## 0.1.45 — December 29, 2026
 
 The timer, all over again: wheels to set it, a light around the island that shows how much time is left, and an alarm you will want to hear. On the Mac and Linux it also brings everything in 0.1.44, below.
@@ -45,6 +56,7 @@ The timer, all over again: wheels to set it, a light around the island that show
 - **On Windows and Linux**, a service that connected before the island was ready no longer shows as not connected.
 - **On Windows and Linux**, clicking an audio's bar before pressing play no longer leaves its time standing still.
 - **On the Mac**, skipping past the end of an audio ends it, instead of playing it all over again.
+- **On Windows**, a photo copied from a card reaches the clipboard. The copy could fail, and take what you had copied before with it.
 - **On Linux**, the closed island rests on the edge of the screen again, instead of a little above it.
 - **On the Mac, Windows and Linux.**
 
