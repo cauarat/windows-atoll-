@@ -1148,21 +1148,53 @@ final class IslandWindowController: NSWindowController {
     // `simulatedMouse` for the pointer. A real press is answered only between
     // one demonstration and the next.
 
-    var tourMayStart: Bool {
-        state.isEnabled && fsm.state != .coucou && fsm.isHeldOpen?() != true && !state.viewHoldsIslandOpen
+    var tourMayStart: Bool { mayStart(held: fsm.isHeldOpen?() == true) }
+
+    private func mayStart(held: Bool) -> Bool {
+        state.isEnabled && fsm.state != .coucou && !held && !state.viewHoldsIslandOpen
             && !grab.isActive && !mitosis.isGoingHome && !inAttachDrag
+    }
+
+    /// Somebody is in the middle of something on the card that is up.
+    private var isInUse: Bool {
+        let writing = ComposeRules.holdsCard(composing: state.isComposing,
+                                             hasDraft: state.composeHasDraft,
+                                             replyFocused: state.isReplying)
+        // Recording belongs in this list for the picker's reason exactly:
+        // the mic is a click, not a focus, so nothing else is holding the
+        // card while someone talks into it.
+        return writing || state.viewHoldsIslandOpen
+            || state.isPickingFile || !state.replyAttachments.isEmpty
+            || VoiceRecorder.shared.isRecording
+            // Listening to a voice message, for the same reason: a click,
+            // not a focus, and the card folding would cut it off.
+            || AttachmentPlayer.shared.isPlaying
+            // A message on its way, and the moment it is seen to have gone
+            // or not: the field gives the cursor up while it sends.
+            || SendGlow.shared.holdsCard
+            // An alarm, for the minute it rings: its Stop has to be there
+            // for whoever comes to press it.
+            || (state.showsTimer && FocusTimer.shared.alarm?.fresh == true)
+            // Files on their way to it, in the user's hand.
+            || (fileFetch.dragging && Self.replyIsCatching)
     }
 
     /// What the island is doing, for a card that waits its turn (`NewYear`).
     var newYearIsland: NewYearRules.Island {
         let open = state.mode == .expanded
+        // A Jarvis card that stays until he closes it can be up all evening,
+        // and `JarvisStore` puts it back once this one has gone.
+        var rests = false
+        #if !APPSTORE
+        rests = open && state.view == .jarvis && JarvisStore.shared.rests
+        #endif
         return .init(
-            held: !tourMayStart || isTouring || state.islandCarried || state.isWriting || state.chatHoldsIsland
+            held: !mayStart(held: rests ? isInUse : fsm.isHeldOpen?() == true) || isTouring || state.islandCarried || state.isWriting || state.chatHoldsIsland
                 || window?.isVisible != true
                 || open && [.upload, .uploading, .choose].contains(state.view),
             asks: state.pendingApproval != nil || state.pendingQuestion != nil || FocusTimer.shared.isRinging
                 || open && [.approval, .question].contains(state.view),
-            card: open || pendingNotifyView != nil,
+            card: open && !(rests && !fsm.pointerInside) || pendingNotifyView != nil,
             news: open && state.view == .news || pendingNotifyView == .news)
     }
 
@@ -1650,31 +1682,11 @@ final class IslandWindowController: NSWindowController {
         // Writing to somebody is held by the words, not by the cursor, which is
         // in that card from the start: see `ComposeRules.holdsCard`.
         fsm.isHeldOpen = { [weak self] () -> Bool in
-            let state = AppState.shared
-            let writing = ComposeRules.holdsCard(composing: state.isComposing,
-                                                 hasDraft: state.composeHasDraft,
-                                                 replyFocused: state.isReplying)
-            // Recording belongs in this list for the picker's reason exactly:
-            // the mic is a click, not a focus, so nothing else is holding the
-            // card while someone talks into it.
             #if !APPSTORE
             // A Jarvis card he pinned, or one still waiting for its answer.
-            if state.view == .jarvis, JarvisStore.shared.holdsIsland { return true }
+            if AppState.shared.view == .jarvis, JarvisStore.shared.holdsIsland { return true }
             #endif
-            return writing || state.viewHoldsIslandOpen
-                || state.isPickingFile || !state.replyAttachments.isEmpty
-                || VoiceRecorder.shared.isRecording
-                // Listening to a voice message, for the same reason: a click,
-                // not a focus, and the card folding would cut it off.
-                || AttachmentPlayer.shared.isPlaying
-                // A message on its way, and the moment it is seen to have gone
-                // or not: the field gives the cursor up while it sends.
-                || SendGlow.shared.holdsCard
-                // An alarm, for the minute it rings: its Stop has to be there
-                // for whoever comes to press it.
-                || (state.showsTimer && FocusTimer.shared.alarm?.fresh == true)
-                // Files on their way to it, in the user's hand.
-                || (self?.fileFetch.dragging == true && Self.replyIsCatching)
+            return self?.isInUse == true
         }
 
         // The built-in chat, while something is typed in it or an answer is on

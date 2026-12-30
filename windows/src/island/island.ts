@@ -1018,13 +1018,16 @@ export class Island implements TourIsland {
   readonly yearHost: NewYearHost = {
     busy: () => {
       const open = State.mode === "expanded";
+      // A Jarvis card that stays until he closes it can be up all evening, and
+      // `Jarvis` puts it back once this one has gone.
+      const rests = open && State.view === "jarvis" && Jarvis.rests;
       return {
         held: !State.settings.enabled || this.fsm.state === "coucou" || this.tour != null || Guard.up
-          || this.carry != null || this.lifting != null || this.pressing || this.isWriting || this.pickerOpen || State.isPinned || this.viewHoldsIslandOpen || this.holdsOpen()
+          || this.carry != null || this.lifting != null || this.pressing || this.isWriting || this.pickerOpen || State.isPinned || this.viewHoldsIslandOpen || this.holdsOpen(rests)
           || State.fileDragOver || (open && UPLOAD_VIEWS.has(State.view)),
         asks: State.pendingApproval != null || FocusTimer.isRinging
           || (open && (State.view === "approval" || State.view === "question")),
-        card: open || this.pendingAlertView != null,
+        card: (open && !(rests && !this.fsm.pointerInside)) || this.pendingAlertView != null,
         news: (open && State.view === "news") || this.pendingAlertView === "news",
       };
     },
@@ -1289,8 +1292,9 @@ export class Island implements TourIsland {
     return State.mode === "expanded" && isScreen(State.view);
   }
 
-  /** Everything that can hold the island open — `fsm.isHeldOpen` on the Mac. */
-  private holdsOpen(): boolean {
+  /** Everything that can hold the island open — `fsm.isHeldOpen` on the Mac,
+   *  and its `isInUse` with `overJarvis`. */
+  private holdsOpen(overJarvis = false): boolean {
     // Staged files and an open picker hold the card for the same reason a
     // half-written sentence does. The picker is the sharper case: it takes
     // focus, so the field lets go the instant it opens, and without the other
@@ -1312,7 +1316,7 @@ export class Island implements TourIsland {
       // An alarm, for the minute it rings: the way to stop it is on this card.
       || (this.showsTimer && this.alarmRings)
       // A Jarvis card he pinned, or one still waiting for its answer.
-      || (State.mode === "expanded" && State.view === "jarvis" && Jarvis.holdsIsland)
+      || (!overJarvis && State.mode === "expanded" && State.view === "jarvis" && Jarvis.holdsIsland)
       // The turn of the year, until it is over.
       || (this.showsYear && NewYear.holdsCard)
       || this.viewHoldsIslandOpen;
