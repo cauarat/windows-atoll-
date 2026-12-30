@@ -22,6 +22,7 @@ import { buildAgenda } from "./agenda";
 import { buildHydration, buildSip } from "./hydration";
 import { buildUpdate } from "./update";
 import { buildNews } from "./news";
+import { buildNewYear } from "./newYear";
 import { buildNowPlaying } from "./nowplaying";
 import { buildSite, buildWebChat } from "./screens";
 import { buildTimer } from "./timer";
@@ -651,6 +652,7 @@ export function buildViews(
   map.set("sip", buildSip(actions));
   map.set("update", buildUpdate(actions));
   map.set("news", buildNews(actions));
+  map.set("newYear", buildNewYear(actions));
   map.set("prompt", buildPrompt(actions, onChatHeightChange));
   map.set("upload", buildUpload());
   map.set("uploading", buildUploading());

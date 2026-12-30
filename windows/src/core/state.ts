@@ -399,6 +399,11 @@ export interface Settings {
    */
   christmasMusic: boolean;
   /**
+   * The countdown, the wish and the fireworks at the turn of the year
+   * (`island/newYear.ts`). On, like the snow, and offered until 6 January.
+   */
+  newYearShow: boolean;
+  /**
    * The docked tab — the island against a side of the screen — one slot per
    * character rather than Mochi alone (`AppState.tabShowsAllCharacters`).
    */
@@ -520,6 +525,7 @@ export const DEFAULT_SETTINGS: Settings = {
   messageFullBody: false,
   islandSnow: true,
   christmasMusic: true,
+  newYearShow: true,
   tabShowsAllCharacters: false,
   tabCharacter: "automatic",
   tabPinned: [],

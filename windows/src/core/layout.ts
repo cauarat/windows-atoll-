@@ -46,7 +46,7 @@ export type IslandViewName =
   /** "A new version is here" — the updater's notification card. */
   | "update"
   /** "I'm back! I learned a trick" — what this version brought (views/news.ts). */
-  | "news"
+  | "news" | "newYear"
   // The two screens: ChatGPT's own page, from the chat tab, and the site, from
   // its tab and its disc on the ring. The page itself is a native webview Rust
   // lays over the card these views draw (island/pageHost.ts).
@@ -255,6 +255,10 @@ export const VIEW_LAYOUTS: Record<IslandViewName, ViewLayout> = {
   // What this version brought: the update card's shape, with two buttons and
   // nothing on the right.
   news: { height: 160, botX: 62, botY: null, botDiameter: 56, agentMode: "none" },
+  // The turn of the year: ten numbers, then the year, and taller by the recap
+  // under it when there is one. No Mochi seat: the card draws him itself, in
+  // his party hat.
+  newYear: { height: 150, botX: 82, botY: 78, botDiameter: 0, agentMode: "none" },
   greeting: { height: 150, botX: 320, botY: 90, botDiameter: 0, agentMode: "none" },
   // ChatGPT: a screen, not a card. 600 × 650 on the Mac's table, and the Mac's
   // placement: the island's Mochi steps out (`botDiameter: 0`), shrinking to
@@ -510,7 +514,8 @@ export function islandSize(
         return { w: Math.max(w, large.w), h: Math.max(layout.height, large.h) };
       }
       // A Jarvis card is as tall as what it says: `bodyOverflow` is over the 160.
-      if (twin === "jarvis") return { w, h: layout.height + bodyOverflow };
+      // The year's is what its recap takes.
+      if (twin === "jarvis" || twin === "newYear") return { w, h: layout.height + bodyOverflow };
       const h = view === "prompt"
         ? chatPromptHeight(chatCount)
         : layout.height;

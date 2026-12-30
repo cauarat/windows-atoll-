@@ -17,6 +17,8 @@ import { startRingPills } from "./island/ringPills";
 import type { RingDo } from "./core/appRing/protocol";
 import { Agenda } from "./island/agenda";
 import { Hydration } from "./core/hydrationStore";
+import { NewYear } from "./island/newYear";
+import { Recap } from "./core/recapStore";
 import { Updates } from "./core/updates";
 import { WhatsNew } from "./core/whatsNew";
 import { Guard } from "./core/tourGuard";
@@ -133,6 +135,7 @@ async function main() {
     // Its own settings travel by `storage` events, not this one; this is for
     // the deadline, re-read on the same occasions the Agenda re-reads its own.
     Hydration.wake();
+    NewYear.look();
   });
 
   registerHookHandlers(island);
@@ -238,6 +241,10 @@ async function main() {
       if (State.settings.enabled && WhatsNew.offer()) island.alert("news");
     }, NEWS_AFTER_LAUNCH_MS);
   }
+  // Asleep until ten seconds before the turn of the year. It waits out the
+  // hello, the welcome and the card above.
+  Recap.start();
+  NewYear.start(island.yearHost);
 
   // In a plain browser there is no wake strip behind the cursor: make the whole
   // page wake the island so the visuals can be checked with `npm run dev`.

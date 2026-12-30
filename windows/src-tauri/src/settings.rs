@@ -213,6 +213,10 @@ pub struct Settings {
     /// the music whenever it is clicked. Rust only carries it.
     #[serde(default = "default_christmas_music")]
     pub christmas_music: bool,
+    /// The countdown, the wish and the fireworks at the turn of the year.
+    /// Defaulted to `true` for the snow's reason. Rust only carries it.
+    #[serde(default = "default_new_year_show")]
+    pub new_year_show: bool,
     /// The docked tab, one slot per character rather than Mochi alone —
     /// `AppState.tabShowsAllCharacters`. Rust only carries it.
     #[serde(default)]
@@ -382,6 +386,10 @@ fn default_island_snow() -> bool {
 }
 
 fn default_christmas_music() -> bool {
+    true
+}
+
+fn default_new_year_show() -> bool {
     true
 }
 
@@ -559,6 +567,7 @@ impl Default for Settings {
             message_full_body: false,
             island_snow: true,
             christmas_music: true,
+            new_year_show: true,
             tab_shows_all_characters: false,
             tab_character: default_tab_character(),
             tab_pinned: Vec::new(),

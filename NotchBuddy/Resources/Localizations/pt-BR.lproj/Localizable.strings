@@ -1744,3 +1744,12 @@
 "Invoice" = "Boleto";
 "Here is a second copy of the invoice." = "Segue a segunda via do boleto.";
 "This step didn't come up whole. Click the arrow to see it again." = "Esta etapa não apareceu inteira. Clique na seta para ver de novo.";
+"Happy %@" = "Feliz %@";
+"Have a wonderful new year" = "Um ótimo ano novo para você";
+"until %@" = "para %@";
+"Your recap with Notchy since %@" = "Seu recap com o Notchy desde %@";
+"message answered" = "mensagem respondida";
+"messages answered" = "mensagens respondidas";
+"with Notchy open" = "com o Notchy aberto";
+"New Year" = "Ano Novo";
+"Countdown and fireworks at the turn of the year" = "Contagem e fogos na virada do ano";

@@ -1153,6 +1153,27 @@ final class IslandWindowController: NSWindowController {
             && !grab.isActive && !mitosis.isGoingHome && !inAttachDrag
     }
 
+    /// What the island is doing, for a card that waits its turn (`NewYear`).
+    var newYearIsland: NewYearRules.Island {
+        let open = state.mode == .expanded
+        return .init(
+            held: !tourMayStart || isTouring || state.islandCarried || state.isWriting || state.chatHoldsIsland
+                || window?.isVisible != true
+                || open && [.upload, .uploading, .choose].contains(state.view),
+            asks: state.pendingApproval != nil || state.pendingQuestion != nil || FocusTimer.shared.isRinging
+                || open && [.approval, .question].contains(state.view),
+            card: open || pendingNotifyView != nil,
+            news: open && state.view == .news || pendingNotifyView == .news)
+    }
+
+    /// Where the island's window is on its display, from the top left.
+    var newYearStage: NewYear.Stage? {
+        guard let window, let screen = window.screen else { return nil }
+        let f = screen.frame, w = window.frame
+        return .init(screen: f, window: CGRect(x: w.minX - f.minX, y: f.maxY - w.maxY, width: w.width, height: w.height),
+                     placement: state.islandPlacement)
+    }
+
     /// Resting where it belongs, with nothing under way.
     var tourIsStill: Bool {
         !grab.isActive && !mitosis.isGoingHome && !state.islandCarried && state.mode == .compact
@@ -1531,7 +1552,7 @@ final class IslandWindowController: NSWindowController {
                 // A notification that folded away leaves `view` on `.message`,
                 // so the next peek showed a card nobody asked for again. Home is
                 // where it belongs, and Home is now what holds the last message.
-                if from == .home && self.state.view == .message {
+                if from == .home && (self.state.view == .message || self.state.view == .newYear) {
                     self.state.view = .overview
                 }
                 if from == .coucou {
@@ -1667,7 +1688,7 @@ final class IslandWindowController: NSWindowController {
         // fold was already counting.
         fsm.holdsHomeOpen = { [weak self] in
             let state = AppState.shared
-            return state.chatHoldsIsland || SendGlow.shared.holdsHome
+            return state.chatHoldsIsland || SendGlow.shared.holdsHome || NewYear.shared.holdsCard
                 || !state.replyAttachments.isEmpty
                 || self?.waitsForFile == true
         }
@@ -2191,7 +2212,7 @@ final class IslandWindowController: NSWindowController {
         // A heads-up's mark is for the opening it caused; the next time the
         // Agenda is opened by hand it leads with whatever is next.
         if shrinking { state.agendaHighlight = nil }
-        if mode == .expanded { SoundEngine.shared.play("open") }
+        if mode == .expanded, state.view != .newYear { SoundEngine.shared.play("open") }
         #if DEBUG
         if mode == .expanded {
             IslandFrameProbe.shared.begin("open from \(prev) view=\(state.view)",
@@ -2199,7 +2220,7 @@ final class IslandWindowController: NSWindowController {
         }
         #endif
         if prev == .expanded {
-            SoundEngine.shared.play("close")
+            if state.view != .newYear { SoundEngine.shared.play("close") }
             // The words go with the card they were on, and so does its cursor.
             if state.view == .direct || state.view == .compose { state.isReplying = false }
             state.composeHasDraft = false
@@ -2330,6 +2351,12 @@ final class IslandWindowController: NSWindowController {
                 return
             }
         }
+        // The turn of the year is over in twenty seconds, and what only tells
+        // something waits for it. What asks something does not.
+        if view != .newYear, NewYear.shared.holdsCard, ![.approval, .question, .timer].contains(view) {
+            pendingNotifyView = view
+            return
+        }
         // The greeting plays to the end. A card arriving mid-animation used to
         // replace it on the spot — `expand(to:)` below swaps the island's view
         // out from under it — so it waits for the island to settle instead. The
@@ -2347,12 +2374,13 @@ final class IslandWindowController: NSWindowController {
         #endif
         // Offered once: long enough to be read by somebody who was not looking.
         if view == .news { fsm.notificationHoldDelay = max(state.autoCloseInterval, 15) }
+        if view == .newYear { fsm.notificationHoldDelay = max(1, NewYear.shared.left - fsm.openAnimationDelay) }
         fsm.openedExternally()
         expand(to: view)
         // The FSM skips the hold when the pointer is already on the island or a
         // reply is half-written; the hairline has to agree with it. An alarm's
         // card outstays the hold, for as long as it rings.
-        let held = view == .timer && fsm.isHeldOpen?() == true
+        let held = view == .timer && fsm.isHeldOpen?() == true || view == .newYear
         state.holdingUntil = fsm.holdRunning && !held ? Date.now + fsm.holdDuration : nil
     }
 
@@ -3407,7 +3435,7 @@ func islandSize(mode: IslandMode, view: IslandView,
         // is already zero unless it is actually showing a message.
         // Writing to one person is the same card going the other way, grown
         // by what is typed rather than by what arrived.
-        if twin.isJarvis { return (layout.width, layout.height + bodyOverflow) }
+        if twin.isJarvis || twin == .newYear { return (layout.width, layout.height + bodyOverflow) }
         if twin == .message || twin == .direct
             || (twin == .overview && (attachments > 0 || bodyOverflow > 0)) {
             return (layout.width,

@@ -182,7 +182,7 @@ struct IslandContainer: View {
     private func resizeForAttachments() {
         guard state.mode == .expanded,
               state.view == .message || state.view == .overview || state.view == .direct
-                || state.view.isJarvis else { return }
+                || state.view.isJarvis || state.view == .newYear else { return }
         let (_, h) = islandSize(mode: .expanded, view: state.view,
                                 progress: state.uploadProgress,
                                 nw: state.notchWidth, nh: state.notchHeight,
@@ -192,7 +192,7 @@ struct IslandContainer: View {
                                 bodyOverflow: state.messageBodyOverflow,
                                 form: state.islandPlacement.form,
                                 tabSlots: state.tabSlots.count)
-        withAnimation(openSpring) { islandHeight = h }
+        withAnimation(state.view == .newYear ? NewYear.growing : openSpring) { islandHeight = h }
     }
 
     /// Pixels the content must be pushed down to clear the concave ear transparent area.
@@ -249,6 +249,7 @@ struct IslandContainer: View {
             Color.clear
                 .frame(width: islandWidth, height: islandHeight)
                 .modifier(TimerLightHalo(shape: outline))
+                .modifier(NewYearLightHalo(shape: outline, placement: state.islandPlacement, twin: twin))
                 .allowsHitTesting(false)
 
             // Black island shape
@@ -1225,7 +1226,7 @@ struct IslandContentView: View {
             // still take the clicks meant for its own. Kept in the tree rather
             // than removed so the stack below keeps the height it was laid out
             // against.
-            let headerHidden = state.view == .confused || state.view == .web
+            let headerHidden = state.view == .confused || state.view == .web || state.view == .newYear
             IslandHeader(state: state)
                 .frame(height: 34)
                 .opacity(headerHidden ? 0 : 1)
@@ -1259,7 +1260,7 @@ struct IslandContentView: View {
                     // hand-written list below stays for the ones that are tall
                     // for their own reasons.
                     let isTall = IslandConst.viewLayouts[v]?.sizeClass == .large
-                        || v == .prompt || v == .timer
+                        || v == .prompt || v == .timer || v == .newYear
                         || ((v == .mail || v == .messages || v == .compose || v == .hydration) && active)
                         || (v.isAgenda && active)
                         || (v.isJarvis && active && state.messageBodyOverflow > 0)

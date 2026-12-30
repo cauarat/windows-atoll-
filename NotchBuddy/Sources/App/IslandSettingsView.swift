@@ -72,6 +72,20 @@ struct IslandSettingsView: View {
             .padding(6)
         }
 
+        if NewYearRules.seasonOpen(Date()) {
+            GroupBox("New Year") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Countdown and fireworks at the turn of the year", isOn: $state.newYearShow)
+                    #if DEBUG
+                    Button { NewYear.shared.rehearse() } label: { Text(verbatim: "TESTE: ver a virada") }
+                        .controlSize(.small)
+                    #endif
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
+            }
+        }
+
         // Only while it is on offer: a switch for something that is not
         // there in March is a switch that appears to do nothing.
         if IslandSnowLayer.seasonOpen() {

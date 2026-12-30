@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Notchy — the turn of the year</title>
+    <style>
+      html.gallery, html.gallery body {
+        overflow: auto !important; height: auto !important;
+        width: auto !important; position: static !important;
+      }
+      html.gallery body { margin: 0; background: #14161f; font: 12px system-ui; color: #b8bdc9; }
+      .cases { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; align-items: flex-start; }
+      .case .holder {
+        position: relative; overflow: hidden; margin-top: 4px;
+        background: linear-gradient(#2e3357, #1a1c33);
+      }
+      .case iframe { border: 0; display: block; transform-origin: 0 0; background: transparent; }
+      html:not(.gallery) body { background: transparent; }
+      html.alone body { background: linear-gradient(#2e3357, #1a1c33); }
+      #measure { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <pre id="measure"></pre>
+    <script type="module" src="./new-year-preview.ts"></script>
+  </body>
+</html>

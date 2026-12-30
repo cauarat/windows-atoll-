@@ -25,6 +25,7 @@ import { Bridge } from "../core/bridge";
 import { MESSAGE_BODY_TWO_LINES, writingRoom } from "../core/layout";
 import { sizeLabel } from "../core/attachments";
 import { writesOnCard } from "../core/compose";
+import { Recap } from "../core/recapStore";
 import { t } from "../core/i18n";
 import { Sound } from "../core/sound";
 import { Composer } from "../island/composer";
@@ -169,6 +170,7 @@ export function buildDirect(actions: ViewActions): ViewHost {
       return;
     }
     SendGlow.sent(to.id, to.name, true);
+    Recap.answered();
     Sound.play("finish");
     // Long enough to be read, then the card goes, words and all.
     if (!(await SendGlow.held(to.id)) || !isOpen() || person()?.id !== to.id) return;

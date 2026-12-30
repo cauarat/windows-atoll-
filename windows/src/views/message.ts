@@ -35,6 +35,7 @@ import {
 import { fileDetail, fileDisplayName, fileSymbol, messageMedia, type FileSymbol } from "../core/messageMedia";
 import type { AtoAudio, MessageSource } from "../core/bridge";
 import { transcriptLine } from "../core/voiceTranscript";
+import { Recap } from "../core/recapStore";
 import * as InboxPhoto from "../island/inboxPhoto";
 import * as MessageCopy from "../island/messageCopy";
 import { t } from "../core/i18n";
@@ -754,6 +755,7 @@ export function buildMessage(actions: ViewActions, home = false): ViewHost {
     }
 
     SendGlow.sent(id, name, !home);
+    Recap.answered();
     // Home stays where it is, and says so over what comes next.
     if (home) {
       dismiss(message, "seen");
