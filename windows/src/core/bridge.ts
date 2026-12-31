@@ -27,7 +27,7 @@ export interface RingTriggers {
 }
 import type { AgendaSnapshot } from "./agendaRules";
 import type { Heard } from "./voiceQueue";
-import type { ReplicaLayout, RestingState } from "./replica";
+import type { ReplicaLayout, RestingState, YearOn } from "./replica";
 
 export const IS_TAURI =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -114,6 +114,8 @@ export interface ReplicaBoot {
   layout: ReplicaLayout;
   /** The island as the island's page last described it; null before it has. */
   resting: RestingState | null;
+  /** The turn of the year, while it is on. */
+  year: YearOn | null;
   settings: Settings;
   /** Whether Jarvis is on this computer at all (jarvis.rs). */
   jarvis: boolean;
@@ -429,6 +431,8 @@ export const Bridge = {
   replicaMenu: (x: number, y: number) => call<void>("replica_menu", { x, y }),
   /** The island's page: how the copies should draw it, whenever that changes. */
   restingState: (resting: RestingState) => call<void>("resting_state", { resting }),
+  /** The island's page: the turn of the year is on, or cut short, or over (null). */
+  yearShow: (year: YearOn | null) => call<void>("year_show", { year }),
   /**
    * The island's page, asked to come over to a copy's display, has put away
    * what it could: the island goes there, and this says where it is now. Null
@@ -1000,6 +1004,8 @@ export type BridgeEvent =
   | { name: "replica-layout"; payload: ReplicaLayout }
   /** To every copy: how the island looks now. */
   | { name: "replica-state"; payload: RestingState }
+  /** To every copy: the turn of the year is on, or cut short, or over. */
+  | { name: "replica-year"; payload: YearOn | null }
   | { name: "page-state"; payload: PageState }
   /** Escape, pressed while a page has the keyboard: the island's own Escape. */
   | { name: "page-escape"; payload: { label: PageLabel } }

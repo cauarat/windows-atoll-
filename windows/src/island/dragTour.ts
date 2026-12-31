@@ -27,11 +27,13 @@ import {
 import { NEARLY, SCENES, isScene, linesOf, opensRing, tourSteps, type TourStep } from "../core/fullTour";
 import { t } from "../core/i18n";
 import { Jarvis } from "../core/jarvisStore";
+import { LAST_WORDS_S } from "../core/newYear";
 import { Sound } from "../core/sound";
 import { State } from "../core/state";
 import { WhatsNew } from "../core/whatsNew";
 import type { CaptionButton, CaptionState } from "../aside/caption";
 import type { SceneIsland, TourPlayer } from "../tour/player";
+import { NewYear } from "./newYear";
 import type { TourLight, TourStage } from "./tourStage";
 
 /** What the walkthrough asks of the island. Points are in physical pixels, the
@@ -103,6 +105,8 @@ export class DragTour {
   /** The step's second line is up. */
   private says = false;
   private alive = true;
+  /** It ended with somebody there: finished, or skipped. */
+  private answered = false;
   private last = 0;
 
   private beats: readonly Beat[] = [];
@@ -286,8 +290,9 @@ export class DragTour {
 
   /** Finish, Skip all, or nobody there any more: the island goes back to where
    *  it was, unless the user has put it somewhere since. */
-  end() {
+  end(nobody = false) {
     if (!this.alive || this.phase === "closing") return;
+    this.answered = !nobody;
     this.phase = "closing";
     this.paused = false;
     this.placed = false;
@@ -322,6 +327,7 @@ export class DragTour {
     if (givenUp) island.tourGiveUp();
     else if (this.holdsStage) island.leaveStage();
     this.holdsStage = false;
+    if (this.answered) NewYear.tourOver();
     // What is still going out goes on by itself.
     const fade = (from: number) => requestAnimationFrame((now) => {
       if (island.tour) return;
@@ -405,7 +411,7 @@ export class DragTour {
       this.since += dt;
       this.idleFor = island.tourIsCarrying ? 0 : this.idleFor + dt;
       if (this.phase === "shown" && !WAITS_FOR_NEXT && this.since > 1.2 && !island.tourIsCarrying) this.press("next");
-      else if (this.idleFor > (this.paused || this.phase === "shown" ? IDLE_PAUSED : IDLE)) this.end();
+      else if (this.idleFor > (this.paused || this.phase === "shown" ? IDLE_PAUSED : IDLE)) this.end(true);
     }
     if (!this.alive) return;
     island.tourDraw(dt, this.physical(this.pointer), this.pressing);
@@ -569,7 +575,7 @@ export class DragTour {
       this.holdsStage = false;
       this.island.leaveStage();
     }
-    if (this.since > 10) this.end();
+    if (this.since > (NewYear.followsTour ? LAST_WORDS_S : 10)) this.end();
   }
 
   private goHome() {

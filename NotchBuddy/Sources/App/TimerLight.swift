@@ -150,7 +150,10 @@ struct TimerLightHalo: ViewModifier, Animatable {
         }
     }
 
-    private var island: TimerLightMotion.Island {
+    private var island: TimerLightMotion.Island { Self.island(shape) }
+
+    /// The outline as the lights round it are worked out from.
+    static func island(_ shape: IslandShape) -> TimerLightMotion.Island {
         let edge: TimerLightMotion.Edge = shape.square.flatMap { .init(rawValue: $0.rawValue) } ?? .none
         // As far off its bezel as the outline is drawn (`IslandShape.path`).
         let lift = IslandMotion.smooth(0, IslandPlacement.loose, abs(shape.gap))

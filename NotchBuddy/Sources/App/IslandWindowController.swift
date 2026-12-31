@@ -316,7 +316,7 @@ final class IslandWindowController: NSWindowController {
         if still { spot.arrivals &+= 1 }
         guard state.islandSpot != spot else { return }
         IslandMotion.commit(still ? IslandMotion.still : Transaction(), to: state) {
-            if still, state.foldingCard { state.foldingCard = false }
+            if still, state.foldingCard { state.foldingPage = nil }
             state.islandSpot = spot
         }
     }
@@ -1200,10 +1200,30 @@ final class IslandWindowController: NSWindowController {
 
     /// Where the island's window is on its display, from the top left.
     var newYearStage: NewYear.Stage? {
-        guard let window, let screen = window.screen else { return nil }
-        let f = screen.frame, w = window.frame
+        guard let window, let screen = NSScreen.screens.first(where: { isOn($0) }) ?? window.screen else { return nil }
+        return Self.newYearStage(on: screen, window: window.frame, placement: state.islandPlacement)
+    }
+
+    /// The same for a display it is not on, as if it were.
+    static func newYearStage(on screen: NSScreen) -> NewYear.Stage {
+        let geometry = screenGeometry(for: screen)
+        let position = AppState.shared.position(for: IslandDisplays.key(for: screen))
+        let frame = panelFrame(on: screen, position: position, geometry: geometry)
+        return newYearStage(on: screen, window: frame,
+                            placement: placement(on: screen, position: position, geometry: geometry, panelFrame: frame))
+    }
+
+    private static func newYearStage(on screen: NSScreen, window w: NSRect, placement: IslandPlacement) -> NewYear.Stage {
+        let f = screen.frame
         return .init(screen: f, window: CGRect(x: w.minX - f.minX, y: f.maxY - w.maxY, width: w.width, height: w.height),
-                     placement: state.islandPlacement)
+                     placement: placement)
+    }
+
+    /// What `notify` held back for it. A moment later, so that the card is seen
+    /// to close first and an island the pointer is not with is where it is.
+    func deliverAfterNewYear() {
+        guard pendingNotifyView != nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.deliverPending() }
     }
 
     /// Resting where it belongs, with nothing under way.
@@ -1295,13 +1315,16 @@ final class IslandWindowController: NSWindowController {
         if !fsm.alwaysVisible { fsm.mouseLeft() }
     }
 
-    func tourEnded() {
+    /// `answered`: the user finished it or skipped it, rather than it being
+    /// given up on.
+    func tourEnded(answered: Bool) {
         tour = nil
         guard state.isEnabled else { return }
         if !grab.isActive, !mitosis.isGoingHome, state.mode != .expanded { reposition() }
         AppDelegate.shared?.refreshIslands()
         tourGaveBack()
         deliverPending()
+        if answered { NewYear.shared.tourOver() }
     }
 
     /// A real press on the island during the walkthrough. True while something
@@ -1581,12 +1604,6 @@ final class IslandWindowController: NSWindowController {
                 self.setMode(.hidden)
 
             case .petit:
-                // A notification that folded away leaves `view` on `.message`,
-                // so the next peek showed a card nobody asked for again. Home is
-                // where it belongs, and Home is now what holds the last message.
-                if from == .home && (self.state.view == .message || self.state.view == .newYear) {
-                    self.state.view = .overview
-                }
                 if from == .coucou {
                     // The greeting has played out; this is what starts the
                     // canvas folding, and it goes first so that collapse is
@@ -1603,6 +1620,12 @@ final class IslandWindowController: NSWindowController {
                 // so setting view while already compact won't trigger a spurious open animation.
                 self.setMode(.compact)
                 if from == .coucou { self.state.view = self.defaultView() }
+                // A notification that folded away leaves `view` on `.message`,
+                // so the next peek showed a card nobody asked for again. Home is
+                // where it belongs, and Home is now what holds the last message.
+                if from == .home && (self.state.view == .message || self.state.view == .newYear) {
+                    self.state.view = .overview
+                }
                 // Start the 60 s hide timer if the pointer is not on the island.
                 //
                 // `fsm.pointerInside`, never `wasInIsland`: this runs
@@ -2130,6 +2153,9 @@ final class IslandWindowController: NSWindowController {
     private func followCursorAcrossDisplays(_ mouse: NSPoint) {
         // The main display alone never follows the pointer.
         guard state.islandDisplayMode != .main else { return }
+        // Nor does it leave in the middle of the turn of the year, which is on
+        // every display it rests on.
+        guard !NewYear.shared.holdsIslands else { return }
         // A card that folds because the pointer left it for the other display
         // starts to fold here first. A spring that has not drawn a frame yet
         // cannot be stopped, and the hop would show the open card's shape at
@@ -2146,8 +2172,10 @@ final class IslandWindowController: NSWindowController {
     }
 
     /// Whether the island may not move between displays right now: a card is
-    /// open, it is in the hand, or there are two of it.
-    var isLocked: Bool { state.mode == .expanded || grab.isActive || mitosis.holdsIsland || isTouring }
+    /// open, it is in the hand, there are two of it, or it is midnight.
+    var isLocked: Bool {
+        state.mode == .expanded || grab.isActive || mitosis.holdsIsland || isTouring || NewYear.shared.holdsIslands
+    }
 
     private func scheduleLoveTimer() {
         botHoverTimer?.cancel()
@@ -2191,7 +2219,7 @@ final class IslandWindowController: NSWindowController {
         // A closing card keeps its contents a moment longer, to fade them
         // rather than drop them (`IslandContainer`). Not a screen: the site
         // and the ChatGPT page are folded away on their own just below.
-        state.foldingCard = prev == .expanded && shrinking && !state.view.isScreen
+        state.foldingPage = prev == .expanded && shrinking && !state.view.isScreen ? state.view : nil
         // Committed on the spot: callers go on changing `AppState` in the same
         // turn — `openByRequest` sets the view it was asked for — and a plain
         // `withAnimation` left the cards this opening inserts built from the
@@ -2232,10 +2260,11 @@ final class IslandWindowController: NSWindowController {
         }
         #endif
         if prev == .expanded {
-            if state.view != .newYear { SoundEngine.shared.play("close") }
+            SoundEngine.shared.play("close")
             // The words go with the card they were on, and so does its cursor.
             if state.view == .direct || state.view == .compose { state.isReplying = false }
             state.composeHasDraft = false
+            MessageInbox.shared.letAnswerGo()
             if fsm.isHeldOpen?() != true { state.isPinned = false }
             giveKeyboardBack()
             // A card that folded before the pointer reached it is not waiting
@@ -2389,6 +2418,7 @@ final class IslandWindowController: NSWindowController {
         if view == .newYear { fsm.notificationHoldDelay = max(1, NewYear.shared.left - fsm.openAnimationDelay) }
         fsm.openedExternally()
         expand(to: view)
+        if view == .message { MessageLight.shared.arrived() }
         // The FSM skips the hold when the pointer is already on the island or a
         // reply is half-written; the hairline has to agree with it. An alarm's
         // card outstays the hold, for as long as it rings.
@@ -2683,6 +2713,7 @@ final class IslandWindowController: NSWindowController {
         NotificationCenter.default.addObserver(forName: .inboxMessageArrived, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, !self.state.isWriting, !self.state.chatHoldsIsland,
+                      MessageInbox.shared.answeringID == nil,
                       !SendGlow.shared.holdsCard, !SendGlow.shared.holdsHome else { return }
                 SoundEngine.shared.play("question")
                 // A card still folding on the last answer is not this one.

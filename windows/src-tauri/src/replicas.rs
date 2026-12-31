@@ -25,6 +25,12 @@
 // live island arriving on its display. Its page (src/replica/) draws at twenty
 // frames a second at most, and not at all while nothing of it is on screen.
 //
+// The turn of the year is the exception: every display has it, each where that
+// display keeps its island. The live island's page says when it starts and
+// what is on it (`set_year`); until it says it is over, every copy has the
+// window an open card has, plays the showing in it, and lets every click
+// through to what is under it.
+//
 // They never take the keyboard: built unfocused and unfocusable, never given
 // focus, and nothing here answers a focus event — with multiwebview that once
 // stormed the foreground between hidden windows (web::keep_hosting).
@@ -81,6 +87,9 @@ pub struct Layout {
     pub work: RectPayload,
     /// The resting island's footprint there, in the same space: the window.
     pub rest: RectPayload,
+    /// The window an open card has there, in the same space: the copy's own for
+    /// the turn of the year.
+    pub panel: RectPayload,
     /// The live island is on this display now: the copy steps aside, its
     /// window hidden, and draws nothing until the island leaves.
     pub live: bool,
@@ -93,6 +102,8 @@ struct Want {
     /// The window, physical px: x, y, width, height.
     frame: (i32, i32, u32, u32),
     spot: Spot,
+    /// The same for the turn of the year.
+    panel: ((i32, i32, u32, u32), Spot),
     /// The display's frame in its own logical px: which output, on Wayland.
     output: (i32, i32, i32, i32),
 }
@@ -105,6 +116,8 @@ struct Replica {
     placed: bool,
     /// What its page last said: whether it has anything on screen.
     shown: bool,
+    /// Its window is the year's, and the mouse goes through it.
+    year: bool,
 }
 
 struct Registry {
@@ -112,9 +125,12 @@ struct Registry {
     /// The island as the copies draw it, as its page last sent it: for a copy
     /// whose page loads after that.
     resting: Option<serde_json::Value>,
+    /// The turn of the year, while it is on: `YearOn` in src/core/replica.ts.
+    year: Option<serde_json::Value>,
 }
 
-static REGISTRY: Mutex<Registry> = Mutex::new(Registry { copies: Vec::new(), resting: None });
+static REGISTRY: Mutex<Registry> =
+    Mutex::new(Registry { copies: Vec::new(), resting: None, year: None });
 
 /// Labels are never reused (see `PREFIX`).
 static SERIAL: AtomicU64 = AtomicU64::new(1);
@@ -130,6 +146,7 @@ static START: Once = Once::new();
 pub struct Boot {
     layout: Layout,
     resting: Option<serde_json::Value>,
+    year: Option<serde_json::Value>,
     settings: Settings,
     /// Whether Jarvis is on this computer at all — jarvis.rs `allowed`.
     jarvis: bool,
@@ -202,6 +219,7 @@ fn sync(app: &AppHandle) {
                         want: want.clone(),
                         placed: false,
                         shown: false,
+                        year: false,
                     });
                     new.push((label, want));
                 }
@@ -283,10 +301,12 @@ fn want_for(d: &Attached, position: String, live: bool) -> Want {
             screen: SizePayload { width: screen.w, height: screen.h },
             work: work.into(),
             rest: placed.rest.into(),
+            panel: placed.panel.into(),
             live,
         },
         frame: placed.frame,
         spot: placed.spot,
+        panel: (placed.panel_frame, placed.panel_spot),
         output: island::logical_frame(d),
     }
 }
@@ -357,6 +377,9 @@ fn build(app: &AppHandle, label: &str, want: &Want) -> bool {
 /// its own on its output, which has to happen before it is first shown. Then
 /// it is shown if its page has asked to be — and hidden at once, without
 /// waiting for its page, when the live island has just arrived on its display.
+///
+/// While the year turns it is the window of an open card, which takes no click:
+/// most of it is nothing at all, over whatever the user has there.
 fn place(app: &AppHandle, label: &str, want: &Want, first: bool) {
     let handle = app.clone();
     let name = label.to_string();
@@ -366,20 +389,27 @@ fn place(app: &AppHandle, label: &str, want: &Want, first: bool) {
         if first {
             platform::make_replica_surface(&win, want.output);
         }
-        platform::place_replica(&win, want.spot);
-        let (x, y, w, h) = want.frame;
+        // Asked of the registry, not of `want`: a later sync, or the turn of
+        // the year, may already have changed what this one queued.
+        let (shown, live, year, turned, want) = {
+            let mut registry = REGISTRY.lock().unwrap();
+            let on = registry.year.is_some();
+            let Some(copy) = registry.copies.iter_mut().find(|c| c.label == name) else { return };
+            copy.placed = true;
+            let live = copy.want.layout.live;
+            let year = on && !live;
+            let turned = std::mem::replace(&mut copy.year, year) != year;
+            (copy.shown, live, year, turned, copy.want.clone())
+        };
+        let ((x, y, w, h), spot) = if year { want.panel } else { (want.frame, want.spot) };
+        if turned {
+            let _ = win.set_ignore_cursor_events(year);
+        }
+        platform::place_replica(&win, spot);
         let _ = win.set_size(PhysicalSize::new(w, h));
         let _ = win.set_position(PhysicalPosition::new(x, y));
         // Moving across displays can rescale the window: re-assert the size.
         let _ = win.set_size(PhysicalSize::new(w, h));
-        // Asked of the registry, not of `want`: a later sync may already have
-        // changed what this one queued.
-        let (shown, live) = {
-            let mut registry = REGISTRY.lock().unwrap();
-            let Some(copy) = registry.copies.iter_mut().find(|c| c.label == name) else { return };
-            copy.placed = true;
-            (copy.shown, copy.want.layout.live)
-        };
         if live {
             let _ = win.hide();
         } else if shown {
@@ -416,6 +446,7 @@ pub fn boot(label: &str, settings: Settings) -> Option<Boot> {
     Some(Boot {
         layout: copy.want.layout.clone(),
         resting: registry.resting.clone(),
+        year: registry.year.clone(),
         settings,
         jarvis: crate::jarvis::allowed(),
     })
@@ -486,6 +517,27 @@ pub fn set_resting(app: &AppHandle, resting: serde_json::Value) {
     };
     for label in labels {
         let _ = app.emit_to(label.as_str(), "replica-state", &resting);
+    }
+}
+
+/// The turn of the year, from the live island's page: on, with what is on the
+/// card, or cut short, or over (None). Every copy hears it, and one that boots
+/// while it is on starts with it.
+pub fn set_year(app: &AppHandle, year: Option<serde_json::Value>) {
+    let (turned, copies) = {
+        let mut registry = REGISTRY.lock().unwrap();
+        let turned = registry.year.is_some() != year.is_some();
+        registry.year = year.clone();
+        let copies: Vec<(String, Want)> =
+            registry.copies.iter().map(|c| (c.label.clone(), c.want.clone())).collect();
+        (turned, copies)
+    };
+    for (label, want) in copies {
+        // Told first: the page is ready for its new window when it gets it.
+        let _ = app.emit_to(label.as_str(), "replica-year", &year);
+        if turned {
+            place(app, &label, &want, false);
+        }
     }
 }
 

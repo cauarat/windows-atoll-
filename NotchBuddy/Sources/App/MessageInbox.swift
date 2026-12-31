@@ -305,10 +305,33 @@ final class MessageInbox: ObservableObject {
     /// when there was nothing to let go of.
     func letCardGo() { if answered != nil { answered = nil } }
 
+    /// The message somebody is writing an answer to, on the card on screen:
+    /// the cursor is in it, or there is something on it not sent yet.
+    ///
+    /// The card stays on it whatever arrives. The next message used to take its
+    /// place there and then, and what had been typed went with the old one, or
+    /// would have gone to whoever had just written.
+    @Published private(set) var answeringID: String?
+
+    /// Told by the reply box on screen, `last` being what it said before: a box
+    /// that is done does not let go of one another card has taken up since.
+    func answering(_ id: String?, after last: String?) {
+        guard id != nil || answeringID == last else { return }
+        if answeringID != id { answeringID = id }
+    }
+    /// The island folded, and what was not sent went with it.
+    func letAnswerGo() { if answeringID != nil { answeringID = nil } }
+
+    private func held(on view: IslandView) -> InboxMessage? {
+        guard let answeringID, AppState.shared.view == view else { return nil }
+        return messages.first { $0.id == answeringID }
+    }
+
     /// The one the card is showing: the message being answered, the one picked
     /// out of a list, or the newest thing not yet answered.
     var active: InboxMessage? {
         if let answered { return answered }
+        if let held = held(on: .message) { return held }
         if let activeID, let picked = messages.first(where: { $0.id == activeID }) {
             return picked
         }
@@ -321,6 +344,7 @@ final class MessageInbox: ObservableObject {
     func select(_ id: String) {
         guard messages.contains(where: { $0.id == id }) else { return }
         letCardGo()
+        letAnswerGo()
         activeID = id
     }
 
@@ -375,7 +399,7 @@ final class MessageInbox: ObservableObject {
             throw ReplyError.noConversation
         }
         #if DEBUG
-        if try await SendGlowRehearsal.answers(message.id) { markRead(message.id); return }
+        if try await SendGlowRehearsal.answers(message.id) { settle(message); return }
         #endif
         guard attachments.isEmpty || message.source.supportsAttachments else {
             throw ReplyError.noAttachments(message.source.displayName)
@@ -402,7 +426,17 @@ final class MessageInbox: ObservableObject {
         }
 
         Recap.shared.answered()
+        settle(message)
+    }
+
+    /// Answered. An answer is to a person and not to one line of theirs, so
+    /// what they had written before it is done with too, as it is when the
+    /// answer is sent from anywhere else. Anything that came since is new.
+    private func settle(_ message: InboxMessage) {
+        if answeringID == message.id { letAnswerGo() }
         markRead(message.id)
+        guard let conversation = message.conversationID else { return }
+        markRead(conversation: conversation, from: message.source, through: message.timestamp)
     }
 
     /// Why a reply could not be sent, in words the card can show as they are.
@@ -475,8 +509,9 @@ extension MessageInbox {
     }
 
     var homeMessage: InboxMessage? {
-        Self.resolveHomeMessage(for: AppState.shared.homeContent,
-                                last: lastBySource, lastSource: lastSource)
+        held(on: .overview)
+            ?? Self.resolveHomeMessage(for: AppState.shared.homeContent,
+                                       last: lastBySource, lastSource: lastSource)
     }
 
     /// The message an open reply box is addressed to, or nil when no reply

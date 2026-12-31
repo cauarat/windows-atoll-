@@ -72,6 +72,32 @@ struct IslandSettingsView: View {
             .padding(6)
         }
 
+        GroupBox("Message light") {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Light up when a message arrives", isOn: $state.messageLight)
+
+                Text(loc: "A blue light runs around the island and along the whole edge of the "
+                     + "screen it is on when a Mattermost or Ato message opens it, and turns "
+                     + "green once you answer. Closed without an answer, it blinks twice and "
+                     + "goes out. It also blinks while you hold the island to move it. It "
+                     + "works on its own or together with the Christmas snow.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                #if DEBUG
+                HStack(spacing: 8) {
+                    Button { MessageLightRehearsal.arrive(.ato) } label: { Text(verbatim: "TESTE: receber do Ato") }
+                    Button { MessageLightRehearsal.arrive(.mattermost) } label: {
+                        Text(verbatim: "TESTE: receber do Mattermost")
+                    }
+                }
+                .controlSize(.small)
+                #endif
+            }
+            .padding(6)
+        }
+
         if NewYearRules.seasonOpen(Date()) {
             GroupBox("New Year") {
                 VStack(alignment: .leading, spacing: 8) {

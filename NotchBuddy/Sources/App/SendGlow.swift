@@ -213,6 +213,9 @@ struct SendGlowWash: View {
     var full: CGFloat = IslandConst.expandedWidth
     @ObservedObject private var glow = SendGlow.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The ears are the island's black too, and they grow outside its frame:
+    /// left dark, they cut the colour off just short of the edge of the screen.
+    private let ear = IslandTabLayout.bezelEar
 
     var body: some View {
         if let notice = glow.notice {
@@ -221,10 +224,12 @@ struct SendGlowWash: View {
                 // captures nothing new is not drawn again.
                 let now: Double = timeline.date.timeIntervalSinceReferenceDate
                 Canvas { context, size in
-                    paint(&context, size, notice, now)
+                    context.translateBy(x: ear, y: ear)
+                    paint(&context, CGSize(width: size.width - 2 * ear, height: size.height - 2 * ear), notice, now)
                 }
             }
-            .frame(width: width, height: height)
+            .frame(width: width + 2 * ear, height: height + 2 * ear)
+            .padding(-ear)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -239,14 +244,15 @@ struct SendGlowWash: View {
                              y: size.height - min(notice.arrow.height * k, size.height / 2))
         SendGlowMotion.palette(sent: notice.sent).flood(
             &context, size, from: centre, t: now - notice.times.at,
-            light: SendGlowMotion.light(now, notice.times), still: reduceMotion)
+            light: SendGlowMotion.light(now, notice.times), still: reduceMotion, past: ear)
     }
 }
 
 extension SendGlowMotion.Palette {
-    /// The light on the black, `t` seconds after it left `centre`.
+    /// The light on the black, `t` seconds after it left `centre`. It is timed
+    /// on `size`, and painted `past` it on every side.
     func flood(_ context: inout GraphicsContext, _ size: CGSize, from centre: CGPoint, t: Double, light: Double,
-               still: Bool) {
+               still: Bool, past: CGFloat = 0) {
         var alpha: Double = light * SendGlowMotion.strength
         guard alpha > 0.001, size.width > 0, size.height > 0 else { return }
         let span: Double = SendGlowMotion.span(width: Double(size.width))
@@ -272,7 +278,7 @@ extension SendGlowMotion.Palette {
         if !arrived { stop(reach, 0) }
 
         context.opacity = alpha
-        let rect = CGRect(origin: .zero, size: size)
+        let rect = CGRect(origin: .zero, size: size).insetBy(dx: -past, dy: -past)
         context.fill(Path(rect), with: .radialGradient(Gradient(stops: stops), center: centre,
                                                        startRadius: 0, endRadius: CGFloat(reach)))
     }
@@ -547,6 +553,11 @@ enum SendGlowRehearsal {
                 if !scene.hasPrefix("home") { NotificationCenter.default.post(name: .showMessageCard, object: nil) }
             }
         }
+    }
+
+    /// An id `answers` knows for one of its own.
+    static func id(fails: Bool = false) -> String {
+        "\(mark)-\(fails ? "fail" : "ok")-\(Int(Date().timeIntervalSince1970 * 1000))"
     }
 
     /// True when this one was a rehearsal, and went; it throws when it was one

@@ -618,6 +618,9 @@
 "Your message services take turns — Home keeps whichever spoke last." = "Your message services take turns — Home keeps whichever spoke last.";
 "%@ is larger than Ato takes (25 MB)" = "%@ is larger than Ato takes (25 MB)";
 "Ato did not accept %@" = "Ato did not accept %@";
+"Message light" = "Message light";
+"Light up when a message arrives" = "Light up when a message arrives";
+"A blue light runs around the island and along the whole edge of the screen it is on when a Mattermost or Ato message opens it, and turns green once you answer. Closed without an answer, it blinks twice and goes out. It also blinks while you hold the island to move it. It works on its own or together with the Christmas snow." = "A blue light runs around the island and along the whole edge of the screen it is on when a Mattermost or Ato message opens it, and turns green once you answer. Closed without an answer, it blinks twice and goes out. It also blinks while you hold the island to move it. It works on its own or together with the Christmas snow.";
 "Christmas" = "Christmas";
 "Until January 6" = "Until January 6";
 "Snow on the island" = "Snow on the island";

@@ -24,6 +24,24 @@ enum IslandTabLayoutTests {
         }
     }
 
+    /// Which way each subpath winds: true for the way a rectangle does.
+    static func turns(_ path: CGPath) -> [Bool] {
+        var areas: [CGFloat] = [], last = CGPoint.zero, first = CGPoint.zero
+        func line(to p: CGPoint) { areas[areas.count - 1] += last.x * p.y - p.x * last.y; last = p }
+        path.applyWithBlock { element in
+            let e = element.pointee
+            switch e.type {
+            case .moveToPoint: areas.append(0); first = e.points[0]; last = first
+            case .addLineToPoint: line(to: e.points[0])
+            case .addQuadCurveToPoint: line(to: e.points[0]); line(to: e.points[1])
+            case .addCurveToPoint: line(to: e.points[0]); line(to: e.points[1]); line(to: e.points[2])
+            case .closeSubpath: line(to: first)
+            @unknown default: break
+            }
+        }
+        return areas.map { $0 > 0 }
+    }
+
     /// A slot, or none: spelt out so a `nil` reads as one.
     static func checkSlot(_ label: String, _ got: Int?, _ expected: Int?) {
         check(label, got.map(String.init) ?? "none", expected.map(String.init) ?? "none")
@@ -95,6 +113,11 @@ enum IslandTabLayoutTests {
               rounded(rightEars.boundingBoxOfPath), CGRect(x: 42, y: -14, width: 14, height: 180))
         check("right: black at the bottom corner", rightEars.contains(CGPoint(x: 55, y: 153)), true)
         check("right: hollow away from it", rightEars.contains(CGPoint(x: 46, y: 162)), false)
+        for (bezel, ears) in [("top", top), ("bottom", bottom), ("left", leftEars), ("right", rightEars)] {
+            check("\(bezel): both wind as the rectangle does, so nothing shows at the join",
+                  turns(ears), turns(CGPath(rect: CGRect(x: 0, y: 0, width: 9, height: 9), transform: nil)) + turns(
+                      CGPath(rect: CGRect(x: 0, y: 0, width: 9, height: 9), transform: nil)))
+        }
         check("no ear draws nothing", T.earsPath(width: 200, height: 38, bezel: .top, ear: 0).isEmpty, true)
 
         print("\nMoving a button along the column")

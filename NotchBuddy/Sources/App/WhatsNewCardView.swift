@@ -44,6 +44,7 @@ final class WhatsNew: ObservableObject {
         UserDefaults.standard.set(
             WhatsNewRules.settled(version, WhatsNewRules.stories(of: version, in: table)), forKey: Self.key)
         awaiting = false
+        NewYear.shared.newsAnswered()
     }
 }
 

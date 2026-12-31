@@ -86,8 +86,14 @@ struct MessageOriginButton: View {
                     .opacity(hovering ? 1 : 0.6)
                     .offset(x: hovering ? 1 : 0, y: hovering ? -1 : 0)
                     .fixedSize()
+                    .animation(.easeOut(duration: 0.16), value: hovering)
             }
         }
+        // One thing, whatever the card around it is doing: opening, it was laid
+        // out first at the size of the bar, with no room for the name, and what
+        // follows the name slid out from under it.
+        .transaction { $0.animation = nil }
+        .geometryGroup()
     }
 
     @ViewBuilder private var place: some View {

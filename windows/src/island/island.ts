@@ -1,7 +1,7 @@
 // The island: DOM shell, sizing animation, Mochi placement, mouse handling.
 // Mirrors IslandRootView.swift + IslandWindowController.swift.
 
-import { CLOSE_MS, OPEN_DAMPING, OPEN_RESPONSE, Spring, TAB_CLOSE_DAMPING, TAB_CLOSE_RESPONSE, TAB_CONTENT_DELAY_MS, TAB_CONTENT_FADE_MS, Tracked, clamp } from "../core/anim";
+import { CLOSE_MS, OPEN_DAMPING, OPEN_RESPONSE, Spring, TAB_CLOSE_DAMPING, TAB_CLOSE_RESPONSE, TAB_CONTENT_DELAY_MS, TAB_CONTENT_FADE_MS, TAB_CONTENT_LEAVE_MS, TAB_MORPH_MS, Tracked, clamp } from "../core/anim";
 import {
   DEFAULT_POSITION, METRICS, RULES_PC, anchorFor, dropPosition, form as formOf, islandOrigin,
   islandX, islandY, panelOrigin, radiusCss, restingRect, zoneAt, zones as dropZones,
@@ -55,8 +55,8 @@ import { h, svg, clear, measureBodyHeight } from "../views/dom";
 import { ICONS } from "../views/icons";
 import { PILL_LOGOS, siteGlyph } from "../views/logos";
 import {
-  BEZEL_EAR, CORNER_RADIUS, DISC, EAR_RADIUS, MAX_CHARACTERS, dragY, drawnIndex, dropIndex, handleArc, hasCue, islandOutlineD, outlinePath,
-  pickerOrigin, pickerSize,
+  BEZEL_EAR, CORNER_RADIUS, DISC, EAR_RADIUS, MAX_CHARACTERS, SHOULDER_GONE, dragY, drawnIndex, dropIndex, handleArc, hasCue, islandOutlineD,
+  outlinePath, pickerOrigin, pickerSize,
   movableRange, pinnedID, removable, reordered, slotAt, slotCenter, slotKey, slotsFor, tabHeight as tabHeightFor,
   type Drag, type Slot,
 } from "../core/tab";
@@ -81,7 +81,7 @@ import { DisplayPicker } from "./displayPicker";
 import { TwinLayer, blobOf, flightFrame, rectOf } from "./twin";
 import { TimerLight, TimerLightLayer } from "./timerLight";
 import { NewYear, NewYearLayer, type NewYearHost } from "./newYear";
-import { CARD_H, CARD_RESPONSE, lightLine, type Seat } from "../core/newYear";
+import { CARD_RESPONSE, YEAR_FADE_OUT_MS, stageFor } from "../core/newYear";
 import { BAND as SNOW_BAND, SnowLayer } from "./snowLayer";
 import { ChristmasMusic, mediaCommand } from "./christmasMusic";
 import type { RingDo } from "../core/appRing/protocol";
@@ -126,20 +126,9 @@ const NEWS_HOLD_S = 15;
  * the island arriving under it rather than the pointer coming to the island.
  */
 const HOP_SETTLE_MS = 250;
-/**
- * How long a card takes to grow out of a docked tab, or fold back into one:
- * the tab's spring, near enough settled. `IslandMotion.tabMorphDuration`.
- */
-const TAB_MORPH_MS = 600;
-/** What is on the year's card goes this fast, as the card folds. */
-const YEAR_FADE_OUT_MS = 300;
 /** A closing card's contents fade in this, held to the bezel they fold into. `IslandMotion.contentFadeOut`, and a little over. */
 const CONTENT_FADE_OUT_MS = 160;
 const CONTENT_HOLD_MS = CONTENT_FADE_OUT_MS + 60;
-/** The tab's column on its way out as a card opens over it. */
-const TAB_CONTENT_LEAVE_MS = 100;
-/** Under this much of a shoulder the outline is the plain rectangle's. */
-const SHOULDER_GONE = 0.02;
 /** How far past a side strip the hand may stray before the carried tab lies back down. */
 const DOCK_STICK = 24;
 /** The jolt of a neck snapping, or of two halves becoming one: wider, then taller, then still. */
@@ -1039,18 +1028,7 @@ export class Island implements TourIsland {
       this.yearOpens = false;
     },
     over: () => this.yearOver(),
-    stage: (grown) => {
-      const edge = squareEdge(this.anchorGeom) ?? "none", w = EXPANDED_W;
-      const seat = (h: number): Seat => {
-        const { x, y } = this.origin(w, h);
-        const line = lightLine({ width: w, height: h, corner: EXPANDED_CORNER, edge }, { x: -x, y: -y, w: PANEL_W, h: PANEL_H });
-        return { card: { x, y, w, h }, line: { ...line, points: line.points.map((p) => ({ x: p.x + x, y: p.y + y })) } };
-      };
-      return {
-        area: intersect({ x: 0, y: 0, w: PANEL_W, h: PANEL_H }, this.workInWindow()), edge,
-        seat: seat(CARD_H), grown: grown == null ? null : seat(grown),
-      };
-    },
+    stage: (grown) => stageFor(this.anchorGeom, this.workInWindow(), grown),
   };
 
   /** The year has had its time: its card goes, unless somebody is on it, and what waited behind it comes up. */
@@ -1850,6 +1828,7 @@ export class Island implements TourIsland {
     // display can keep a spot of its own.
     this.applyPosition(this.livePosition());
     if (hopped && State.mode !== "expanded") this.arrive();
+    NewYear.restage();
     // Another display can mean another scale, and a page is placed in pixels.
     this.pages.refresh();
   }
@@ -3661,6 +3640,7 @@ export class Island implements TourIsland {
       anchor: anchorFor(position, work.w, work.h),
       layout: {
         key: screen.key, position, live: false, work: box(work), rest: box(this.restingAt(screen, position)),
+        panel: { x: 0, y: 0, width: PANEL_W, height: PANEL_H },
         screen: { width: screen.width, height: screen.height },
       },
     }, this.resting());
@@ -5505,6 +5485,8 @@ export class Island implements TourIsland {
 
   summon(key: string) {
     if (!State.settings.enabled || this.carry || this.lifting) return;
+    // The turn of the year is on every display already.
+    if (NewYear.isMoving) return;
     if (this.viewHoldsIslandOpen) this.closeScreen();
     if (State.mode === "expanded" && !this.holdsOpen()) this.collapse();
     if (State.mode === "expanded") return;

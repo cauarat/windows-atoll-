@@ -887,6 +887,16 @@ fn resting_state(app: AppHandle, webview: Webview, resting: serde_json::Value) {
     replicas::set_resting(&app, resting);
 }
 
+/// The turn of the year on the island, for the copies to play with it: from the
+/// island's page, as it opens, when it is cut short, and None once it is over.
+#[tauri::command]
+fn year_show(app: AppHandle, webview: Webview, year: Option<serde_json::Value>) {
+    if webview.label() != island::WINDOW_LABEL {
+        return;
+    }
+    replicas::set_year(&app, year);
+}
+
 /// The island page, asked to come over to a resting copy's display, has put
 /// away what it could: the island goes there, and the page hears where it is.
 #[tauri::command]
@@ -1982,6 +1992,7 @@ pub fn run() {
             claim_display,
             replica_menu,
             resting_state,
+            year_show,
             move_island_to,
             open_url,
             open_message_service,

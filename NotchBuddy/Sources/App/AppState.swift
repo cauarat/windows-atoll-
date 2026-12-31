@@ -33,11 +33,19 @@ final class AppState: ObservableObject {
     // Island state
     @Published var mode: IslandMode = .hidden
     @Published var view: IslandView = .overview
-    /// A card that has just been closed, whose contents are still fading out
-    /// while the island folds. Set by `setMode` in the same turn as the mode,
-    /// so the card is never taken out of the tree for a frame and put back;
-    /// the container clears it once the fade is over. See `IslandContainer`.
-    @Published var foldingCard = false
+    /// What a card that has just been closed was showing, whose contents are
+    /// still fading out while the island folds. Set by `setMode` in the same
+    /// turn as the mode, so the card is never taken out of the tree for a frame
+    /// and put back; the container clears it once the fade is over. See
+    /// `IslandContainer`.
+    ///
+    /// The page itself, because `view` is by then what the island opens on
+    /// next: a message's card folded away with Home coming up in it, and a
+    /// second message arriving on the way opened on the music.
+    @Published var foldingPage: IslandView?
+    var foldingCard: Bool { foldingPage != nil }
+    /// What is on the card there is, open or folding.
+    var page: IslandView { foldingPage ?? view }
     /// The island is being put down on another display. What is drawn there
     /// is the resting island exactly as the copy that stood in for it, so the
     /// size, shape and Mochi go straight to it: on their springs the tab grew
@@ -214,7 +222,9 @@ final class AppState: ObservableObject {
     /// Separate from `isPinned`, which any view may set and the controller
     /// clears on its own: this one feeds `fsm.isHeldOpen`, so the auto-close
     /// timer cannot take a half-written sentence away mid-word.
-    var isReplying: Bool = false
+    var isReplying: Bool = false {
+        didSet { if isReplying != oldValue { MessageLight.shared.writing(isReplying) } }
+    }
 
     /// Words are on the card that writes to somebody, typed and not sent.
     ///
@@ -240,7 +250,7 @@ final class AppState: ObservableObject {
     /// let the auto-close timer fold the card away while the user is still
     /// choosing — and take the draft and the other attachments with it. Held
     /// alongside `isReplying` in `fsm.isHeldOpen` for exactly that reason.
-    var isPickingFile: Bool = false
+    @Published var isPickingFile: Bool = false
 
     /// Files staged on the reply being written, in the order they arrived.
     ///
@@ -958,6 +968,15 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(islandSnow, forKey: "islandSnow") }
     }
 
+    /// A light round the island when a Mattermost or an Ato message opens it:
+    /// blue until it is answered, green then (`MessageLight`).
+    ///
+    /// Off until somebody turns it on. Its own switch, all year round, and
+    /// nothing to do with the snow: either, both or neither.
+    @Published var messageLight: Bool = SettingsDefaults.messageLight {
+        didSet { UserDefaults.standard.set(messageLight, forKey: "messageLight") }
+    }
+
     /// The countdown, the wish and the fireworks at the turn of the year
     /// (`NewYear`). On, like the snow, and offered in Settings until 6 January.
     @Published var newYearShow: Bool = SettingsDefaults.newYearShow {
@@ -1324,6 +1343,7 @@ final class AppState: ObservableObject {
            let a = try? JSONDecoder().decode([String].self, from: d) { tabOrder = a }
         if let d = ud.data(forKey: "tabHidden"),
            let a = try? JSONDecoder().decode([String].self, from: d) { tabHidden = a }
+        if let v = ud.object(forKey: "messageLight") as? Bool { messageLight = v }
         if let v = ud.object(forKey: "islandSnow") as? Bool { islandSnow = v }
         if let v = ud.object(forKey: "newYearShow") as? Bool { newYearShow = v }
         if let v = ud.object(forKey: "christmasMusic") as? Bool { christmasMusic = v }

@@ -7,7 +7,8 @@
 // Mac has a sheet over the display for them, this one the window the open island
 // is already in, so `sky` puts them in the part of it that is free.
 
-import { EXPANDED_W, VIEW_LAYOUTS } from "./layout";
+import { islandOrigin, squareEdge, type IslandAnchor } from "./anchor";
+import { EXPANDED_CORNER, EXPANDED_W, PANEL_H, PANEL_W, VIEW_LAYOUTS } from "./layout";
 import {
   PARTY, clamp, lengthOf, outline, smooth, type Island, type Point, type RGB,
 } from "./timerLight";
@@ -25,8 +26,10 @@ export const TOGETHER_AT = Date.UTC(YEAR - 1, 11, 30, 21) / 1000;
  *  midnight. */
 export type Moment = "together" | "midnight";
 export const MOMENTS: readonly Moment[] = ["together", "midnight"];
-/** Where it is written down that this machine has seen it. */
-export const shownKey = (m: Moment): string => `newYearShown.${YEAR}.${m}`;
+/** Where it is written down that this machine has seen it. The first has a name
+ *  of its own since 0.1.48: before, it played on one display only, and whoever
+ *  saw that sees all of it once after the update. */
+export const shownKey = (m: Moment): string => `newYearShown.${YEAR}.${m === "together" ? "everywhere" : m}`;
 
 export interface Window { moment: Moment; at: number; /** Past it, nobody is wished anything. */ until: number }
 
@@ -45,6 +48,14 @@ export const OPENING_S = 0.45;
 export const SETTLE_S = 7;
 /** How often a busy island is asked again. */
 export const RETRY_S = 3;
+/** The same, right after the walkthrough of what is new, which it follows. */
+export const RETRY_TOURED_S = 0.5;
+/** From the walkthrough's end to the card: the islands are back by then. */
+export const BREATH_S = 0.8;
+/** From the answer to the card that offers it, for it to have begun. */
+export const ANSWER_S = 1.5;
+/** How long the walkthrough's last words stay when this comes after them. */
+export const LAST_WORDS_S = 4.5;
 /** The longest it sleeps: a machine that was asleep, or whose clock or time
  *  zone was changed, is found out this soon. */
 export const RECHECK_S = 60;
@@ -68,11 +79,15 @@ export type Plan =
   | { is: "wait"; until: number }
   /** The numbers, then the year at `turn`. */
   | { is: "count"; moment: Moment; turn: number }
-  /** The turn is behind: only the year. */
+  /** The turn is behind, or it follows the walkthrough: no numbers, only the
+   *  year, whenever the island has the time. */
   | { is: "greet"; moment: Moment };
 
-export function plan(now: number, all: readonly Window[], seen: ReadonlySet<Moment>): Plan {
-  const left = all.filter((w) => !seen.has(w.moment) && now < w.until).sort((a, b) => a.at - b.at);
+/** `toured`: they have just been shown what is new, which ends with it, whatever
+ *  was seen before and until the season is over. */
+export function plan(now: number, all: readonly Window[], seen: ReadonlySet<Moment>, toured = false): Plan {
+  const left = all.filter((w) => (toured && w.at <= now) || (!seen.has(w.moment) && now < w.until))
+    .sort((a, b) => a.at - b.at);
   const late = left.filter((w) => w.at <= now);
   // The nearer turn first: a greeting left over from the one before does not
   // talk over its numbers.
@@ -82,6 +97,7 @@ export function plan(now: number, all: readonly Window[], seen: ReadonlySet<Mome
     if (away <= LEAD_S) {
       return away >= SHORTEST_S ? { is: "count", moment: next.moment, turn: next.at } : { is: "wait", until: next.at };
     }
+    // The year, and the island folded again before the numbers.
     if (away > LEAD_S + STAY_RECAP_S + 5 && late.length) return { is: "greet", moment: late[0].moment };
     return { is: "wait", until: next.at - LEAD_S };
   }
@@ -134,6 +150,13 @@ export const turned = (s: Show, now: number): boolean => now >= s.turn;
 export const cutFade = (s: Show, now: number): number =>
   s.cut == null ? 1 : 1 - smooth((now - s.cut) / CUT_FADE_S);
 
+/** How tall the card is to be, or null once it is to go: all a copy of the
+ *  island has to go by, which is told of the showing once. */
+export function cardAt(s: Show, now: number): number | null {
+  if (now >= endOf(s) || (s.cut != null && now >= s.cut)) return null;
+  return s.grows && now >= s.turn + GROW_S ? RECAP_H : CARD_H;
+}
+
 /** Softer than `smooth` at both ends, for what moves and grows. */
 export function ease(v: number): number { const t = clamp(v); return t * t * t * (t * (6 * t - 15) + 10); }
 /** Quick, then settling: how a number rolls into its place. */
@@ -147,6 +170,8 @@ export const RECAP_H = 262;
 /** The spring it opens, grows and folds on: critically damped, so it arrives
  *  without passing by (SwiftUI's response, stiffness 130). */
 export const CARD_RESPONSE = 0.551;
+/** What is on the card goes this fast, as it folds. */
+export const YEAR_FADE_OUT_MS = 300;
 
 /** The numbers are one strip, and the year is the last thing on it: 10, 9 … 1,
  *  2027. A number is this tall on it, and takes this long to roll into place. */
@@ -369,6 +394,23 @@ export interface Seat { card: Box; line: Line }
 /** Where the sky is, all of it in the window's space: `area` is what of the
  *  window is on the display, `grown` the card once it has a recap on it. */
 export interface Stage { area: Box; edge: Edge; seat: Seat; grown: Seat | null }
+
+/** The stage of an island anchored at `anchor`, open in its panel: the live one,
+ *  and every copy on the display it is on. `work` is the display's work area in
+ *  the panel's space, `grown` how tall the card gets, if it does. */
+export function stageFor(anchor: IslandAnchor, work: Box, grown: number | null): Stage {
+  const edge = squareEdge(anchor) ?? "none", w = EXPANDED_W;
+  const seat = (h: number): Seat => {
+    const { x, y } = islandOrigin(anchor, false, w, h);
+    const line = lightLine({ width: w, height: h, corner: EXPANDED_CORNER, edge }, { x: -x, y: -y, w: PANEL_W, h: PANEL_H });
+    return { card: { x, y, w, h }, line: { ...line, points: line.points.map((p) => ({ x: p.x + x, y: p.y + y })) } };
+  };
+  const x = Math.max(0, work.x), y = Math.max(0, work.y);
+  const area = {
+    x, y, w: Math.max(0, Math.min(PANEL_W, work.x + work.w) - x), h: Math.max(0, Math.min(PANEL_H, work.y + work.h) - y),
+  };
+  return { area, edge, seat: seat(CARD_H), grown: grown == null ? null : seat(grown) };
+}
 
 /** Everything that flies in a showing. The light throws sparks as it spreads,
  *  each from where it has got to, and the bursts open wherever the card is not. */

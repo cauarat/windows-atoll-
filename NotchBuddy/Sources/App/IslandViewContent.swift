@@ -2540,6 +2540,7 @@ struct MessageView: View {
     /// list holds the card until it is answered. `inbox.active` is the single
     /// place that decides between the two, so the card does not have to.
     private var message: InboxMessage? { inbox.active }
+    private var showing: Bool { state.mode == .expanded && state.view == .message }
 
     private var others: Int {
         max(0, inbox.unread.filter { $0.id != message?.id }.count)
@@ -2559,14 +2560,18 @@ struct MessageView: View {
                         ReplyAttachmentsRow(state: state)
                     }
                     MessageReplySection(state: state, message: message, text: $text, sending: sending,
-                                        showing: state.mode == .expanded && state.view == .message,
+                                        showing: showing,
                                         focused: $focused) { send(message) }
                 }
                 .padding(.leading, IslandConst.lead(116, flush: 16, hidden: state.hideCharacters))
                 .padding(.trailing, 16)
                 .padding(.vertical, IslandView.replyCardMargin(canReply: message.conversationID != nil))
                 .onAppear { resetIfNew(message) }
-                .onChange(of: message.id) { _, _ in resetIfNew(message) }
+                // Only once it is on screen: what is staged and what is being
+                // recorded belong to the card that is.
+                .onChange(of: showing ? message.id : nil) { _, id in
+                    if id != nil { resetIfNew(message) }
+                }
                 .onDisappear {
                     state.isReplying = false
                     // Nothing should still be recording or playing once the card that
@@ -2694,6 +2699,7 @@ struct MessageView: View {
     /// anywhere else would leave the island pinned open on a field nobody can see.
     private func dismiss() {
         ReplyAttachmentStore.clear(state: state)
+        inbox.letAnswerGo()
 
         // Answered from a list: that list owns where this goes next. Falling
         // through would hand on to whatever else is unread, which for someone

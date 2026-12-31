@@ -336,6 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The half that went home while the other is in the hand.
         if let half = controller.splitHome, !resting.contains(half) { resting.append(half) }
         replicas.sync(resting: resting, running: state.isEnabled && islandIsRunning)
+        NewYear.shared.restage()
         controller.displayChip.validate()
     }
 
@@ -358,7 +359,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// opens there. A card being written in stays where it is — `collapse()`
     /// refuses it, and then so does this.
     func summonIsland(to screen: NSScreen) {
-        guard let controller = islandController, AppState.shared.isEnabled, !controller.isTouring else { return }
+        guard let controller = islandController, AppState.shared.isEnabled, !controller.isTouring,
+              !NewYear.shared.holdsIslands else { return }
         if AppState.shared.viewHoldsIslandOpen { controller.closeScreen() }
         if AppState.shared.mode == .expanded { controller.collapse() }
         guard AppState.shared.mode != .expanded else { return }
@@ -403,7 +405,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(
             forName: .islandPositionChanged, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.replicas.relayout() }
+            MainActor.assumeIsolated {
+                self?.replicas.relayout()
+                NewYear.shared.restage()
+            }
         }
         // The menu bar and the Dock hide in a full-screen space, which moves the
         // work area a docked or dropped island is placed in.
@@ -540,6 +545,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `NOTCHY_SEED_SEND=message|home|direct|compose` puts a card up to answer
         // that goes nowhere; add `-fail` for one that cannot be sent.
         if let scene = env["NOTCHY_SEED_SEND"] { SendGlowRehearsal.start(scene, on: islandController) }
+        MessageLightRehearsal.listen()
         // `NOTCHY_SEED_PHOTO=/path/to/image` (and `NOTCHY_SEED_PHOTO_CAPTION`)
         // lands a Mattermost photo on the card once the greeting has folded —
         // the only way to look at one without a server sending it.

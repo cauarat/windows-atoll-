@@ -15,7 +15,7 @@ import type { Tile } from "../core/recap";
 import { State } from "../core/state";
 import { NewYear } from "../island/newYear";
 
-export function buildNewYear(actions: ViewActions): ViewHost {
+export function buildNewYear(actions: Pick<ViewActions, "collapse">): ViewHost {
   const div = (cls: string, text = "") => h("div", { class: cls }, text);
   const numbers = Array.from({ length: LEAD_S }, (_, i) => div("ny-big", String(LEAD_S - i)));
   const year = div("ny-big", YEAR_TITLE);

@@ -20,6 +20,8 @@ class WhatsNewStore {
 
   /** The card is waiting for an answer: opening the island finds it. */
   awaiting = false;
+  /** It has been answered — the turn of the year waits for that (island/newYear.ts). */
+  onAnswer: (() => void) | null = null;
 
   load(version: string, stories: readonly string[]): void {
     this.version = version;
@@ -45,6 +47,7 @@ class WhatsNewStore {
   settle(): void {
     this.awaiting = false;
     try { localStorage.setItem(KEY, settledAs(this.version, this.stories)); } catch { /* private mode */ }
+    this.onAnswer?.();
   }
 }
 

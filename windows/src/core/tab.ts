@@ -136,6 +136,8 @@ export function outlinePath(
  * style.css's `#island[data-ears]::before/::after`, whose 14 is this.
  */
 export const BEZEL_EAR = 14;
+/** Under this much of a shoulder the outline is the plain rectangle's. */
+export const SHOULDER_GONE = 0.02;
 
 /** The bezel an island is pressed against — `IslandAnchor.Bezel`. */
 export type Bezel = "top" | "bottom" | "left" | "right";

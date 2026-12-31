@@ -21,11 +21,8 @@ struct HomeMessageView: View {
     @State private var shownID: String?
     @FocusState private var focused: ReplyFocus?
 
-    private var message: InboxMessage? {
-        MessageInbox.resolveHomeMessage(for: content,
-                                        last: inbox.lastBySource,
-                                        lastSource: inbox.lastSource)
-    }
+    private var message: InboxMessage? { inbox.homeMessage }
+    private var showing: Bool { state.mode == .expanded && state.view == .overview }
 
     var body: some View {
         ZStack {
@@ -54,14 +51,18 @@ struct HomeMessageView: View {
                         ReplyAttachmentsRow(state: state)
                     }
                     MessageReplySection(state: state, message: message, text: $text, sending: sending,
-                                        showing: state.mode == .expanded && state.view == .overview,
+                                        showing: showing,
                                         focused: $focused) { send(message) }
                 }
                 .padding(.leading, IslandConst.lead(116, flush: 16, hidden: state.hideCharacters))
                 .padding(.trailing, 16)
                 .padding(.vertical, IslandView.replyCardMargin(canReply: message.conversationID != nil))
                 .onAppear { resetIfNew(message) }
-                .onChange(of: message.id) { _, _ in resetIfNew(message) }
+                // Only once it is on screen: what is staged and what is being
+                // recorded belong to the card that is.
+                .onChange(of: showing ? message.id : nil) { _, id in
+                    if id != nil { resetIfNew(message) }
+                }
             } else {
                 Text(loc: emptyLine)
                     .font(.system(size: 12))

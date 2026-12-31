@@ -21,6 +21,8 @@ import type { ConnectionState } from "./bridge";
 import type { PillPresence } from "./pillPresence";
 import type { AtoState } from "../ato/bot";
 import type { EyeShape } from "../mochi/engine";
+import type { Show } from "./newYear";
+import type { Tile } from "./recap";
 
 /** A rectangle as Rust describes one: origin and size. */
 export interface LayoutRect {
@@ -41,6 +43,8 @@ export interface ReplicaLayout {
   work: LayoutRect;
   /** The resting island's footprint there, in the same space — the copy's window. */
   rest: LayoutRect;
+  /** The window an open card has there: the copy's own, for the turn of the year. */
+  panel: LayoutRect;
   /**
    * The live island is on this display now: the copy steps aside and draws
    * nothing — Rust has hidden its window — until the island leaves.
@@ -116,6 +120,17 @@ export interface RestingState {
   glow: Glow | null;
 }
 
+/**
+ * The turn of the year on the live island, for its copies to show it too, each
+ * where its display keeps it. Sent as it opens, and again if it is cut short:
+ * all of it is worked out from the time, which every page reads off one clock.
+ */
+export interface YearOn {
+  show: Show;
+  /** What the card tells after the wish. Only the island's page counts. */
+  recap: { tiles: Tile[]; since: number };
+}
+
 /** One slot of the docked tab, as the copies hear of it. */
 export interface RestingSlot {
   kind: Slot["kind"];
@@ -162,6 +177,17 @@ export interface ReplicaTarget {
 }
 
 /**
+ * How a copy's island is anchored in the window of an open card. A tab is as
+ * tall as what it holds, which this page's metrics do not know: near an end of
+ * its side, its middle is the footprint's.
+ */
+export function replicaAnchor({ position, work, rest, panel }: ReplicaLayout): IslandAnchor {
+  const anchor = anchorFor(position, work.width, work.height);
+  if (!anchor.dock) return anchor;
+  return { ...anchor, dock: { ...anchor.dock, offY: rest.y + rest.height / 2 - panel.y } };
+}
+
+/**
  * The island a copy draws: resting the way the live one would — open over
  * there means compact here, which is what it folds back to — at the size that
  * mode has against this display's spot.
@@ -172,7 +198,7 @@ export interface ReplicaTarget {
 export function replicaTarget(
   layout: ReplicaLayout, liveMode: IslandMode, tabSlots = DEFAULT_TAB_SLOTS,
 ): ReplicaTarget {
-  const anchor = anchorFor(layout.position, layout.work.width, layout.work.height);
+  const anchor = replicaAnchor(layout);
   const form = formOf(anchor);
   const square = squareEdge(anchor);
   // Stepped aside for the live island itself: nothing at all.

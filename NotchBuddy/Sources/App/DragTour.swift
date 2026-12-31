@@ -33,6 +33,8 @@ final class DragTour: NSObject, ObservableObject {
         case closing
     }
 
+    /// It ended with somebody there: finished, or skipped.
+    private var isAnswered = false
     @Published private(set) var phase: Phase = .placing {
         didSet { calledSince = takes ? calledSince ?? Date() : nil }
     }
@@ -129,8 +131,9 @@ final class DragTour: NSObject, ObservableObject {
 
     /// Finish, Skip all, or nobody there any more: the island goes back to
     /// where it was, unless the user has put it somewhere since.
-    func end() {
+    func end(nobody: Bool = false) {
         guard phase != .closing else { return }
+        isAnswered = !nobody
         appendAppLog("island.log", "walkthrough ended at step \(step.rawValue + 1), \(phase)")
         caption.close()
         ghost.fade()
@@ -161,7 +164,7 @@ final class DragTour: NSObject, ObservableObject {
         light.set(false)
         giveBack()
         if Self.current === self { Self.current = nil }
-        controller.tourEnded()
+        controller.tourEnded(answered: isAnswered)
     }
 
     func displaysChanged() {
@@ -356,7 +359,7 @@ final class DragTour: NSObject, ObservableObject {
         case .placing, .playing, .shown, .waiting:
             idleFor = controller.tourIsCarrying && !pressing ? 0 : idleFor + dt
             // Walked away from: not left standing over the screen all day.
-            if idleFor > (isPaused || phase == .shown ? 180 : 90) { return end() }
+            if idleFor > (isPaused || phase == .shown ? 180 : 90) { return end(nobody: true) }
             if phase == .shown, !DragTourScript.waitsForNext {
                 since += dt
                 if since > 1.2, !controller.tourIsCarrying { next() }
@@ -484,7 +487,7 @@ final class DragTour: NSObject, ObservableObject {
             giveBack()
             controller.tourGaveBack()
         }
-        if since > 10 { end() }
+        if since > (NewYear.shared.followsTour ? NewYearRules.lastWords : 10) { end() }
     }
 
     private func goHome() {
