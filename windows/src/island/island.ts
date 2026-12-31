@@ -80,6 +80,8 @@ import { Asides } from "./asides";
 import { DisplayPicker } from "./displayPicker";
 import { TwinLayer, blobOf, flightFrame, rectOf } from "./twin";
 import { TimerLight, TimerLightLayer } from "./timerLight";
+import { NewYear, NewYearLayer, type NewYearHost } from "./newYear";
+import { CARD_H, CARD_RESPONSE, lightLine, type Seat } from "../core/newYear";
 import { BAND as SNOW_BAND, SnowLayer } from "./snowLayer";
 import { ChristmasMusic, mediaCommand } from "./christmasMusic";
 import type { RingDo } from "../core/appRing/protocol";
@@ -129,6 +131,8 @@ const HOP_SETTLE_MS = 250;
  * the tab's spring, near enough settled. `IslandMotion.tabMorphDuration`.
  */
 const TAB_MORPH_MS = 600;
+/** What is on the year's card goes this fast, as the card folds. */
+const YEAR_FADE_OUT_MS = 300;
 /** A closing card's contents fade in this, held to the bezel they fold into. `IslandMotion.contentFadeOut`, and a little over. */
 const CONTENT_FADE_OUT_MS = 160;
 const CONTENT_HOLD_MS = CONTENT_FADE_OUT_MS + 60;
@@ -262,6 +266,8 @@ interface CardFold {
   tab: boolean;
   /** `performance.now()` when the motion is over. */
   until: number;
+  /** The year's card goes as it came, by its whole size, and is out by then. */
+  gone?: number;
 }
 
 /** A lift asked for and not answered yet — `requestLift`. */
@@ -332,6 +338,8 @@ export class Island implements TourIsland {
   private compactTimer = new TimerBadge();
   /** The same as a light, around the island. */
   private readonly timeLight = new TimerLightLayer();
+  /** The turn of the year: its light, and its fireworks. */
+  private readonly yearLight = new NewYearLayer();
   /** The little glass on the closed island while a reminder waits for an answer. */
   private compactSip = buildCompactSip();
   private countdown!: HTMLElement;
@@ -784,8 +792,16 @@ export class Island implements TourIsland {
 
     // It shines past the island's edge, which the small windows end at.
     TimerLight.onSwitch = () => this.updateWindowCollapsed();
+    NewYear.onSwitch = (on) => {
+      // One light at a time around the island.
+      this.timeLight.el.style.visibility = on ? "hidden" : "";
+      this.updateWindowCollapsed();
+      this.dirty = true;
+      this.ensureRunning();
+    };
 
     this.root.append(this.wakeStrip, this.zonesEl, this.landingEl, this.twinLayer.el, this.timeLight.el,
+                     this.yearLight.sky, this.yearLight.el,
                      this.glow.halo, this.tourLight.halo, this.ringEl, this.handleEl, this.islandEl,
                      this.tabSlotsEl, this.pickerEl, this.twinLayer.over, this.tourStage.el);
     // Before the first paint: boot() has not answered yet, so this is the
@@ -826,7 +842,9 @@ export class Island implements TourIsland {
           // No leave-collapse here. An island opened with nobody on it folds
           // away on the hold `forceHome()` armed, which is the whole point of
           // the hold; scheduling the 0.12 s grace as well closed it instantly.
-          this.expand(this.landingView());
+          // The year's card opens out of the resting island by itself: with
+          // Home put up first, its first words showed for a few frames.
+          this.expand(this.yearOpens ? "newYear" : this.landingView());
           break;
         case "coucou":
           // In season, the Christmas music starts with the hello — with or
@@ -970,6 +988,81 @@ export class Island implements TourIsland {
       && (State.view === "timer" || (State.view === "overview" && State.settings.homeContent === "timer"));
   }
 
+  /** The turn of the year has the card, all of it: no tabs over it, and no discs on its border. */
+  private get showsYear(): boolean {
+    return State.mode === "expanded" && State.view === "newYear";
+  }
+
+  /** The discs on the border: with a card open, and not on the one that has nothing to press. */
+  private get ringShown(): boolean {
+    return State.mode === "expanded" && State.view !== "newYear";
+  }
+
+  /**
+   * Somebody has the cursor in a field of the card, or words in one, or a chat
+   * going: what can wait does not take it from them — the Mac's `isWriting` and
+   * `chatHoldsIsland`. Not a reason to stay open, which is `holdsOpen`.
+   */
+  private get isWriting(): boolean {
+    if (State.mode !== "expanded") return false;
+    if (State.isComposing || (State.view === "prompt" && State.chatHistory.length > 0)) return true;
+    const field = "textarea, input:not([type]), input[type=text], input[type=search], [contenteditable]";
+    if (document.activeElement?.matches(field) && this.contentEl.contains(document.activeElement)) return true;
+    return [...this.viewsEl.querySelectorAll<HTMLElement>(".view.on")].some((view) =>
+      [...view.querySelectorAll<HTMLInputElement>(field)].some((f) => (f.value ?? f.textContent ?? "") !== ""));
+  }
+
+  /** Its card is opening. */
+  private yearOpens = false;
+  /** What the turn of the year asks of the island — `NewYear.start` in main.ts. */
+  readonly yearHost: NewYearHost = {
+    busy: () => {
+      const open = State.mode === "expanded";
+      // A Jarvis card that stays until he closes it can be up all evening, and
+      // `Jarvis` puts it back once this one has gone.
+      const rests = open && State.view === "jarvis" && Jarvis.rests;
+      return {
+        held: !State.settings.enabled || this.fsm.state === "coucou" || this.tour != null || Guard.up
+          || this.carry != null || this.lifting != null || this.pressing || this.isWriting || this.pickerOpen || State.isPinned || this.viewHoldsIslandOpen || this.holdsOpen(rests)
+          || State.fileDragOver || (open && UPLOAD_VIEWS.has(State.view)),
+        asks: State.pendingApproval != null || FocusTimer.isRinging
+          || (open && (State.view === "approval" || State.view === "question")),
+        card: (open && !(rests && !this.fsm.pointerInside)) || this.pendingAlertView != null,
+        news: (open && State.view === "news") || this.pendingAlertView === "news",
+      };
+    },
+    isUp: () => this.showsYear,
+    open: () => {
+      // The machine opens the island on Home first, with the sound of it.
+      this.yearOpens = true;
+      this.alert("newYear");
+      this.yearOpens = false;
+    },
+    over: () => this.yearOver(),
+    stage: (grown) => {
+      const edge = squareEdge(this.anchorGeom) ?? "none", w = EXPANDED_W;
+      const seat = (h: number): Seat => {
+        const { x, y } = this.origin(w, h);
+        const line = lightLine({ width: w, height: h, corner: EXPANDED_CORNER, edge }, { x: -x, y: -y, w: PANEL_W, h: PANEL_H });
+        return { card: { x, y, w, h }, line: { ...line, points: line.points.map((p) => ({ x: p.x + x, y: p.y + y })) } };
+      };
+      return {
+        area: intersect({ x: 0, y: 0, w: PANEL_W, h: PANEL_H }, this.workInWindow()), edge,
+        seat: seat(CARD_H), grown: grown == null ? null : seat(grown),
+      };
+    },
+  };
+
+  /** The year has had its time: its card goes, unless somebody is on it, and what waited behind it comes up. */
+  private yearOver() {
+    // Cut short by an alarm, that one's end brings up what waits. By an
+    // approval, nothing lands on it: what waited has its badge.
+    if (this.alarmRings) return;
+    if (State.isPinned) this.pendingAlertView = null;
+    this.alarmOver();
+    if (this.showsYear && this.fsm.state === "home" && !this.fsm.pointerInside) this.fsm.mouseLeft();
+  }
+
   /** The timer ran out less than a minute ago, and nobody has answered it. */
   private get alarmRings(): boolean {
     return FocusTimer.alarm?.fresh === true;
@@ -1036,11 +1129,12 @@ export class Island implements TourIsland {
     }
     this.syncSnow();
     if (mode === "expanded") {
-      Sound.play("open");
+      // The turn of the year makes no sound, coming or going.
+      if (!this.yearOpens) Sound.play("open");
       this.picker.hide();
     }
     if (prev === "expanded") {
-      Sound.play("close");
+      if (State.view !== "newYear") Sound.play("close");
       SendGlow.cardClosed();
       State.isPinned = false;
       State.replyEmojisOpen = false;
@@ -1075,10 +1169,13 @@ export class Island implements TourIsland {
     const now = performance.now();
     const onTab = this.form() === "tab" && !this.away;
     this.tabMotionUntil = onTab ? now + TAB_MORPH_MS : 0;
-    if (closing) {
+    if (closing && State.view === "newYear") {
+      this.cardFold = { size: closing, tab: true, until: now + TAB_MORPH_MS, gone: now + (reducedMotion() ? 0 : YEAR_FADE_OUT_MS) };
+    } else if (closing) {
       this.cardFold = { size: closing, tab: onTab, until: now + (onTab ? TAB_MORPH_MS : CONTENT_HOLD_MS) };
     } else if (mode === "expanded") {
-      this.cardFold = onTab && State.view !== "greeting"
+      // The year's own card is drawn to the size it has got to.
+      this.cardFold = onTab && State.view !== "greeting" && !this.yearOpens
         ? { size: null, tab: true, until: now + TAB_MORPH_MS } : null;
     } else if (prev === "expanded") {
       this.cardFold = null;
@@ -1195,8 +1292,9 @@ export class Island implements TourIsland {
     return State.mode === "expanded" && isScreen(State.view);
   }
 
-  /** Everything that can hold the island open — `fsm.isHeldOpen` on the Mac. */
-  private holdsOpen(): boolean {
+  /** Everything that can hold the island open — `fsm.isHeldOpen` on the Mac,
+   *  and its `isInUse` with `overJarvis`. */
+  private holdsOpen(overJarvis = false): boolean {
     // Staged files and an open picker hold the card for the same reason a
     // half-written sentence does. The picker is the sharper case: it takes
     // focus, so the field lets go the instant it opens, and without the other
@@ -1218,7 +1316,9 @@ export class Island implements TourIsland {
       // An alarm, for the minute it rings: the way to stop it is on this card.
       || (this.showsTimer && this.alarmRings)
       // A Jarvis card he pinned, or one still waiting for its answer.
-      || (State.mode === "expanded" && State.view === "jarvis" && Jarvis.holdsIsland)
+      || (!overJarvis && State.mode === "expanded" && State.view === "jarvis" && Jarvis.holdsIsland)
+      // The turn of the year, until it is over.
+      || (this.showsYear && NewYear.holdsCard)
       || this.viewHoldsIslandOpen;
   }
 
@@ -1418,6 +1518,13 @@ export class Island implements TourIsland {
         return;
       }
     }
+    // The turn of the year is over in twenty seconds, and what only tells
+    // something waits for it. What asks something does not.
+    if (view !== "newYear" && this.showsYear && NewYear.holdsCard && !State.isPinned
+        && view !== "approval" && view !== "question" && view !== "timer") {
+      this.pendingAlertView = view;
+      return;
+    }
     // The greeting plays to the end. A card arriving mid-animation used to
     // replace it on the spot — `expand()` below swaps the island's view out
     // from under it — so it waits for the island to settle instead. The
@@ -1433,12 +1540,13 @@ export class Island implements TourIsland {
     // invitation is not read in four seconds.
     this.fsm.notificationHoldDelay = view === "jarvis" ? Jarvis.holdSeconds
       : view === "news" ? Math.max(State.settings.autoCloseInterval, NEWS_HOLD_S)
+      : view === "newYear" ? 1
       : State.settings.autoCloseInterval;
     this.fsm.forceHome();
     this.expand(view);
     // expand() clears the countdown; re-arm it to mirror the FSM's hold. An
     // alarm's card outstays the hold, for as long as it rings.
-    if (this.fsm.holdRunning && !this.fsm.heldOpen) {
+    if (this.fsm.holdRunning && !this.fsm.heldOpen && view !== "newYear") {
       this.homeCollapseAt = performance.now() + this.fsm.holdDurationMs;
     }
   }
@@ -1680,7 +1788,7 @@ export class Island implements TourIsland {
     // docked island rests in: while it is up the window is the panel, as the
     // Mac's always is (docs/parity/README.md). And while a timer's light is
     // around the island, which is outside both of them too.
-    if (this.pickerOpen || TimerLight.isOn) return "panel";
+    if (this.pickerOpen || TimerLight.isOn || NewYear.isMoving) return "panel";
     return foldFor(
       State.mode,
       State.settings.alwaysVisible,
@@ -1814,8 +1922,12 @@ export class Island implements TourIsland {
     // damped spring, the same both ways: no notch hides the end of it
     // (IslandMotion.modeChange).
     const onTab = now < this.tabMotionUntil && !this.held && this.form() === "tab";
+    // The year's card opens, grows and goes on one spring that never passes by.
+    const year = this.yearOpens || (State.view === "newYear" && (State.mode === "expanded" || NewYear.isMoving));
     const drive = (t: Tracked, v: number) => {
-      if (onTab) t.springTo(v, TAB_CLOSE_RESPONSE, TAB_CLOSE_DAMPING, now);
+      if (year && reducedMotion()) t.jump(v);
+      else if (year) t.springTo(v, CARD_RESPONSE, 1, now);
+      else if (onTab) t.springTo(v, TAB_CLOSE_RESPONSE, TAB_CLOSE_DAMPING, now);
       else if (shrinking) t.curveTowards(v, CLOSE_MS, now);
       else t.springTo(v, OPEN_RESPONSE, OPEN_DAMPING, now);
     };
@@ -1827,7 +1939,7 @@ export class Island implements TourIsland {
     const inHand = this.held != null && this.held.phase !== "landing";
     drive(this.shoulder, this.shoulderTarget());
     drive(this.lifted, inHand ? 1 : 0);
-    drive(this.ringOpen, State.mode === "expanded" && !this.away ? 1 : 0);
+    drive(this.ringOpen, this.ringShown && !this.away ? 1 : 0);
     this.ensureRunning();
   }
 
@@ -1867,7 +1979,13 @@ export class Island implements TourIsland {
     st.width = `${full.w}px`;
     st.height = `${full.h}px`;
     st.left = `${(w - full.w) / 2}px`;
-    if (fold.tab) {
+    if (fold.gone != null) {
+      const k = clamp((fold.gone - performance.now()) / YEAR_FADE_OUT_MS, 0, 1);
+      st.top = `${(hh - full.h) / 2}px`;
+      st.transform = `scale(${Math.min(1, w / full.w, hh / full.h)})`;
+      st.transition = "none";
+      st.opacity = String(k * k * (3 - 2 * k));
+    } else if (fold.tab) {
       const s = full.w > 0 ? clamp(w / full.w, 0, 1) : 1;
       const k = clamp((s - 0.12) / 0.38, 0, 1);
       st.top = `${(hh - full.h) / 2}px`;
@@ -1939,14 +2057,18 @@ export class Island implements TourIsland {
     };
     this.glow.place(place);
     this.tourLight.place(place);
-    this.timeLight.place({
+    const outline = {
       x: rect.x, y: rect.y, width: w, height: hh, corner: r,
-      edge: this.held ? "none" : square ?? "none", shoulder: dock ? s : 0, lift: lifted,
-    });
+      edge: this.held ? "none" as const : square ?? "none" as const, shoulder: dock ? s : 0, lift: lifted,
+    };
+    this.timeLight.place(outline);
+    this.yearLight.place(outline, () => this.workInWindow());
+    if (this.away) NewYear.picked();
     const reach = eared && square === "bottom" ? BEZEL_EAR : 0;
     this.snow.resize(w, hh, reach,
       shouldered ? "" : islandOutlineD(this.held ? null : square, w, hh, r, eared, reach, SNOW_BAND - hh));
     this.placeCard(w, hh);
+    NewYear.size = this.cardFold?.size ?? { w, h: hh };
     // These follow the island as it resizes, so they belong here rather than in
     // the state-driven DOM sync. Standing up as a tab, the column of slots goes
     // under Mochi (core/tab.ts) and the cue — the clock or the glass — takes
@@ -2145,7 +2267,7 @@ export class Island implements TourIsland {
   }
 
   private placeRing() {
-    const open = State.mode === "expanded" && !this.away;
+    const open = this.ringShown && !this.away;
     const p = clamp(this.ringOpen.value, 0, 1);
     const shown = this.ring.length > 0 && (open || p > 0.001);
     this.ringEl.style.display = shown ? "" : "none";
@@ -2350,6 +2472,7 @@ export class Island implements TourIsland {
     // as it is typed rather than from a message that arrived.
     if (State.view === "direct") return writingOverflow(Composer.draftOverflow, State.replyEmojisOpen);
     if (State.view === "jarvis") return jarvisExtraHeight();
+    if (State.view === "newYear") return NewYear.extraHeight;
     const message = State.view === "message"
       ? State.activeMessage
       : State.view === "overview" ? State.homeMessage : null;
@@ -2435,7 +2558,7 @@ export class Island implements TourIsland {
     // The ring is part of the island as far as the mouse is concerned: a disc
     // outside this rect would be drawn over a window that lets clicks through,
     // and leaving the island to reach one would fold it away mid-reach.
-    const buttons = ringVisible(ringDrawn(State.edgeButtons, State.settings.agendaEnabled, Jarvis.enabled), State.mode === "expanded");
+    const buttons = ringVisible(ringDrawn(State.edgeButtons, State.settings.agendaEnabled, Jarvis.enabled), this.ringShown);
     const chrome = placedChromeBounds(this.ringPlacement(buttons, w, h), w, h);
     return { x: x + chrome.x, y: y + chrome.y, w: chrome.w, h: chrome.h };
   }
@@ -4719,6 +4842,7 @@ export class Island implements TourIsland {
       : settling ||
         !this.botCx.settled || !this.botCy.settled || !this.botSize.settled ||
         greetingActive || this.engine.busy || UploadSeq.isActive || this.pages.pending ||
+        (this.showsYear && NewYear.isMoving) ||
         rowFading || (row != null && row.busy) || jarvisMoves());
 
     if (busy) {
@@ -4767,7 +4891,13 @@ export class Island implements TourIsland {
     // A character chosen for the tab draws in Mochi's slot; Mochi steps aside.
     const visible = p.opacity > 0 && !greetingActive && !this.uploadActive && !this.charactersOff
       && !covered && !gone && !this.tabWearsOther();
-    this.botCanvas.style.opacity = visible ? "1" : "0";
+    // The year's card has a Mochi of its own in a hat: he gives up his place to
+    // that one as it opens, and is back in it once it has gone.
+    const fold = this.cardFold;
+    const goes = fold?.gone != null ? fold.until - TAB_MORPH_MS + YEAR_FADE_OUT_MS : null;
+    const seen = goes != null ? clamp((performance.now() - goes + 100) / 200, 0, 1)
+      : State.view === "newYear" && State.mode === "expanded" ? clamp(1 - NewYear.age / 0.15, 0, 1) : 1;
+    this.botCanvas.style.opacity = visible ? String(seen) : "0";
 
     // No glow on a screen: the island's Mochi has stepped out of both, his glow
     // going with his diameter as the Mac's does, and the row's is drawn
@@ -5075,6 +5205,9 @@ export class Island implements TourIsland {
     this.contentEl.classList.toggle("resting", !contentShown && !this.cardFold);
     this.greetingCanvas.style.display = greetingActive ? "block" : "none";
 
+    // Not by the mode: folding, it would put the tabs back over the year.
+    this.contentEl.classList.toggle("bare", State.view === "newYear");
+    NewYear.check();
     this.header.sync();
     // The ten again, wherever they are seen next.
     if (this.lastSyncedView != null && this.lastSyncedView !== State.view) State.replyEmojisOpen = false;
@@ -5158,6 +5291,8 @@ export class Island implements TourIsland {
     this.compactSip.sync(sipping);
     const showGrid = compact && !tab && !counting && !sipping && !State.settings.hideCharacters;
     this.compactTimer.sync(compact && cued && counting, tab);
+    // The faces too wait for the year's card to be out of their way.
+    this.miniGrid.style.transitionDelay = this.cardFold?.gone != null ? `${YEAR_FADE_OUT_MS - 50}ms` : "";
     this.miniGrid.style.opacity = showGrid ? "1" : "0";
     if (showGrid) {
       const others = State.otherTasks.slice(0, 4);

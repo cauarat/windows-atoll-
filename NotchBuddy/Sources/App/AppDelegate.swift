@@ -528,6 +528,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 MainActor.assumeIsolated { ClipboardPanelController.shared.open(on: .memory) }
             }
         }
+        Recap.shared.start()
+        // Asleep until ten seconds before the turn of the year.
+        NewYear.shared.start()
         // Who is asleep: Now Playing with nothing playing, a message service
         // that cannot be reached. After the player and the clients exist, so
         // it starts from what they already say.

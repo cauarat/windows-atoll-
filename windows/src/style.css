@@ -1347,6 +1347,100 @@ div.dn-item { padding-left: 10px; }
   pointer-events: none;
 }
 
+/* The turn of the year has the whole card: the row of tabs steps out of it. */
+#content.bare #header {
+  display: none;
+}
+
+/* Where everything on it is, and how lit, is written at every frame
+   (views/newYear.ts): nothing here moves by itself. */
+.view.newYear {
+  cursor: default;
+  transform: none;
+}
+
+/* And what was behind the closed island is not seen leaving under it. */
+.view.newYear.on,
+#content.bare .view:not(.on) {
+  transition: none;
+}
+
+/* The whole card, over the padding of what it is in. */
+.ny-card {
+  position: absolute;
+  left: -10px;
+  top: -8px;
+  width: 640px;
+  height: 150px;
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+
+.ny-card > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+}
+
+/* The running timer's own face. */
+.ny-big {
+  font-size: 66px;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+
+.ny-sub {
+  font-size: 14px;
+  color: #a5a9b3;
+}
+
+.ny-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.ny-tile b {
+  font-size: 36px;
+  font-weight: 300;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+
+.ny-tile span {
+  font-size: 13px;
+  line-height: 1.25;
+  color: #a5a9b3;
+}
+
+.ny-mochi {
+  width: 92px;
+}
+
+.ny-mochi svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.ny-mochi .happy,
+.ny-mochi.is-happy .open {
+  display: none;
+}
+
+.ny-mochi.is-happy .happy {
+  display: inline;
+}
+
 /* Declared, so that it can be faded: everything in the running face wears it. */
 @property --t-tone {
   syntax: "<color>";

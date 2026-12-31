@@ -305,6 +305,11 @@ class JarvisStore {
   get busy(): boolean { return this.phase.kind === "working" || this.phase.kind === "sending"; }
   /** Whether the card on screen refuses to fold on a timer. */
   get holdsIsland(): boolean { return this.hasCard && (this.pinned || this.busy); }
+  /** Pinned, and nothing on it is under way or waits for a word of his: one
+   *  that may be covered for a moment, since `islandFolded` puts it back. */
+  get rests(): boolean {
+    return this.holdsIsland && !this.busy && ["offer", "opened", "said", "stopped"].includes(this.phase.kind);
+  }
   get holdSeconds(): number { return HOLD_SECONDS[this.settings.hold] ?? 15; }
 
   items(c: JarvisColor): JarvisItem[] { return this.board.filter((i) => i.color === c); }

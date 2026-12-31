@@ -1746,4 +1746,13 @@ export const CATALOG: Record<string, Record<string, string>> = {
   "Invoice": { "es": "Factura", "pt-BR": "Boleto" },
   "Here is a second copy of the invoice.": { "es": "Aquí va la segunda copia de la factura.", "pt-BR": "Segue a segunda via do boleto." },
   "This step didn't come up whole. Click the arrow to see it again.": { "es": "Este paso no apareció entero. Haz clic en la flecha para verlo de nuevo.", "pt-BR": "Esta etapa não apareceu inteira. Clique na seta para ver de novo." },
+  "Happy %@": { "es": "Feliz %@", "pt-BR": "Feliz %@" },
+  "Have a wonderful new year": { "es": "Que tengas un gran año nuevo", "pt-BR": "Um ótimo ano novo para você" },
+  "until %@": { "es": "para %@", "pt-BR": "para %@" },
+  "Your recap with Notchy since %@": { "es": "Tu resumen con Notchy desde el %@", "pt-BR": "Seu recap com o Notchy desde %@" },
+  "message answered": { "es": "mensaje respondido", "pt-BR": "mensagem respondida" },
+  "messages answered": { "es": "mensajes respondidos", "pt-BR": "mensagens respondidas" },
+  "with Notchy open": { "es": "con Notchy abierto", "pt-BR": "com o Notchy aberto" },
+  "New Year": { "es": "Año Nuevo", "pt-BR": "Ano Novo" },
+  "Countdown and fireworks at the turn of the year": { "es": "Cuenta atrás y fuegos artificiales al cambiar el año", "pt-BR": "Contagem e fogos na virada do ano" },
 };

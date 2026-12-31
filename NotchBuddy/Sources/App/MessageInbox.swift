@@ -401,6 +401,7 @@ final class MessageInbox: ObservableObject {
             )
         }
 
+        Recap.shared.answered()
         markRead(message.id)
     }
 

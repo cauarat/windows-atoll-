@@ -1744,3 +1744,12 @@
 "Invoice" = "Invoice";
 "Here is a second copy of the invoice." = "Here is a second copy of the invoice.";
 "This step didn't come up whole. Click the arrow to see it again." = "This step didn't come up whole. Click the arrow to see it again.";
+"Happy %@" = "Happy %@";
+"Have a wonderful new year" = "Have a wonderful new year";
+"until %@" = "until %@";
+"Your recap with Notchy since %@" = "Your recap with Notchy since %@";
+"message answered" = "message answered";
+"messages answered" = "messages answered";
+"with Notchy open" = "with Notchy open";
+"New Year" = "New Year";
+"Countdown and fireworks at the turn of the year" = "Countdown and fireworks at the turn of the year";

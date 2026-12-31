@@ -19,6 +19,7 @@ import { matches, type Mode } from "../../core/displays";
 import { EDGE_ACTIONS, edgeAction, type EdgeButton, type EdgeSide } from "../../core/edgeRing";
 import { Jarvis } from "../../core/jarvisStore";
 import { isFestiveSeason } from "../../mochi/festive";
+import { seasonOpen } from "../../core/newYear";
 import { jarvisMark } from "../../mochi/jarvisMark";
 import { h, clear, svg } from "../../views/dom";
 import { ICONS } from "../../views/icons";
@@ -363,6 +364,16 @@ function christmasBox(): HTMLElement {
   );
 }
 
+/** The turn of the year, only until it is over: `IslandSettingsView`. */
+function newYearBox(): HTMLElement {
+  const show = checkbox(t("Countdown and fireworks at the turn of the year"), settings.newYearShow, (on) => {
+    settings.newYearShow = on;
+    void save();
+  });
+  subscribe("settings", () => show.set(settings.newYearShow));
+  return groupBox({ title: t("New Year"), gap: 8 }, show);
+}
+
 function layoutTab(): HTMLElement[] {
   const groups: HTMLElement[] = [
     groupBox({ title: t("Buttons around the island"), gap: 10 },
@@ -372,6 +383,7 @@ function layoutTab(): HTMLElement[] {
     ),
   ];
   if (import.meta.env.DEV || isFestiveSeason()) groups.push(christmasBox());
+  if (import.meta.env.DEV || seasonOpen(Date.now() / 1000)) groups.push(newYearBox());
   return groups;
 }
 

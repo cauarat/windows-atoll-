@@ -51,6 +51,8 @@ enum IslandView: String, CaseIterable {
     /// "I'm back! I learned a trick": what this version brought, with a
     /// walkthrough behind it. A notification card like the two above.
     case news
+    /// The turn of the year: ten numbers, then the year (`NewYear`).
+    case newYear
     /// The ChatGPT website in the island. Gated out of the App Store build entirely, so a
     /// leak of the feature is a compile error rather than a shipped surprise. Safe to gate:
     /// nothing in the app constructs an IslandView from its raw value.
@@ -316,6 +318,8 @@ enum IslandConst {
         // The Accessibility card is a notification like the reminder, at their 160.
         .accessibility: ViewLayout(height: 160, botX: 62, botY: nil, botDiameter: 56, agentMode: .none),
         .news:      ViewLayout(height: 160, botX: 62, botY: nil, botDiameter: 56, agentMode: .none),
+        // No Mochi seat: the card draws him itself, in his party hat.
+        .newYear:   ViewLayout(height: 150, botX: 82, botY: 75, botDiameter: 0, agentMode: .none),
         // The site is a screen, not a card: it takes the size the user chose
         // for large views rather than a number written here. Mochi steps out
         // of it — `botDiameter: 0`, the way greeting and media already do.

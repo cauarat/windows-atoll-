@@ -61,6 +61,9 @@ enum SettingsDefaults {
     static let islandSnow = true
     static let christmasMusic = true
 
+    /// The turn of the year, on for the same reason.
+    static let newYearShow = true
+
     // MARK: The docked tab
 
     /// What is pinned to a tab docked against a side of the screen: nothing,

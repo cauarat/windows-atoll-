@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.47 — December 30, 2026
+
+Notchy wishes you a happy new year.
+
+- **A happy new year from Notchy.** Mochi puts on a party hat, counts down from ten and greets you, with a light around the island and fireworks. If you are away when it happens, the greeting waits for you to come back. Settings → Dynamic Island turns it off.
+- **Your recap, under the greeting.** The card grows to show how many messages you answered from Notchy and how long it has been open. Counting starts with this update, happens on your computer and stays there: nothing is sent anywhere.
+
 ## 0.1.46 — December 29, 2026
 
 With two displays, the island looks right on each one, however fast you go from one to the other.

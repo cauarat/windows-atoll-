@@ -276,6 +276,9 @@ final class AppState: ObservableObject {
     /// all grown by the one figure a long incoming message grows them by.
     @Published var draftOverflow: CGFloat = 0
 
+    /// How much the turn of the year's card has grown for the recap.
+    @Published var newYearGrowth: CGFloat = 0
+
     /// How much taller than its three rows the message on screen needs the
     /// card to be: the body past its two reserved lines, and the emoji tray
     /// under the reply bar.
@@ -286,6 +289,7 @@ final class AppState: ObservableObject {
     /// frame and Mochi's placement are computed from it separately, and they
     /// have to be given the same number or he floats outside the card.
     var messageBodyOverflow: CGFloat {
+        if view == .newYear { return newYearGrowth }
         // The direct card's body is what is being typed, measured as it is
         // typed rather than from a message that arrived.
         if view == .direct {
@@ -954,6 +958,12 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(islandSnow, forKey: "islandSnow") }
     }
 
+    /// The countdown, the wish and the fireworks at the turn of the year
+    /// (`NewYear`). On, like the snow, and offered in Settings until 6 January.
+    @Published var newYearShow: Bool = SettingsDefaults.newYearShow {
+        didSet { UserDefaults.standard.set(newYearShow, forKey: "newYearShow") }
+    }
+
     /// Christmas music when Notchy starts, from 15 November to 6 January.
     ///
     /// On by default, like the snow. Only the start with the greeting hangs on
@@ -1315,6 +1325,7 @@ final class AppState: ObservableObject {
         if let d = ud.data(forKey: "tabHidden"),
            let a = try? JSONDecoder().decode([String].self, from: d) { tabHidden = a }
         if let v = ud.object(forKey: "islandSnow") as? Bool { islandSnow = v }
+        if let v = ud.object(forKey: "newYearShow") as? Bool { newYearShow = v }
         if let v = ud.object(forKey: "christmasMusic") as? Bool { christmasMusic = v }
         showAgentsPanel = ud.bool(forKey: "showAgentsPanel")
         // A size stored under an older build can sit outside the range the

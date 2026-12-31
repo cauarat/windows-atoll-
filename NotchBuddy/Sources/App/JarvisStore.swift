@@ -193,6 +193,16 @@ final class JarvisStore: ObservableObject {
     /// Whether the card on screen refuses to fold on a timer.
     var holdsIsland: Bool { (current != nil || day != nil) && (pinned || isBusy) }
 
+    /// Pinned, and nothing on it is under way or waits for a word of his: one
+    /// that may be covered for a moment, since `islandFolded` puts it back.
+    var rests: Bool {
+        guard holdsIsland, !isBusy else { return false }
+        switch phase {
+        case .offer, .opened, .panel, .said, .stopped: return true
+        default: return false
+        }
+    }
+
     var holdSeconds: TimeInterval { settings.hold.seconds ?? 15 }
 
     func items(_ c: JarvisColor) -> [JarvisItem] { board.filter { $0.color == c } }

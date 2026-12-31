@@ -10,5 +10,9 @@
   "0.1.46": [
     "jarvis-notice", "jarvis-day", "client-stage", "ring-phrases", "jarvis-panel", "voice-text", "files",
     "loose-mascots", "emoji", "write", "buttons", "drag"
+  ],
+  "0.1.47": [
+    "jarvis-notice", "jarvis-day", "client-stage", "ring-phrases", "jarvis-panel", "voice-text", "files",
+    "loose-mascots", "emoji", "write", "buttons", "drag"
   ]
 }
