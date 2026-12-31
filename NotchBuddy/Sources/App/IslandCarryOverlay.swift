@@ -376,6 +376,11 @@ struct IslandCarryOverlayView: View {
         let other: CGRect? = flight.kind == .homeward ? (flight.joins ? home : nil) : hand
         return ZStack(alignment: .topLeading) {
             Color.clear
+            if flight.kind == .homeward {
+                MessageLightFlight(shape: Self.outline(half, of: flight, home: home, settled: Self.late(step.home)),
+                                   now: now.timeIntervalSinceReferenceDate)
+                    .offset(x: half.minX, y: half.minY)
+            }
             if let other, step.neck > 0.5 {
                 goo(flight, step: step, half: half, other: other, home: home)
             } else {
@@ -475,10 +480,14 @@ struct IslandCarryOverlayView: View {
     /// exactly the island that rests there, so nothing changes as it takes over.
     private static func shape(_ r: CGRect, of flight: IslandCarryOverlayModel.Flight, home: CGRect,
                               settled k: CGFloat) -> Path {
+        outline(r, of: flight, home: home, settled: k).path(in: r).offsetBy(dx: r.minX, dy: r.minY)
+    }
+
+    private static func outline(_ r: CGRect, of flight: IslandCarryOverlayModel.Flight, home: CGRect,
+                                settled k: CGFloat) -> IslandShape {
         IslandShape(width: r.width, height: r.height, cornerRadius: IslandConst.roundedCorner, topRadius: 0,
                     square: flight.square, shoulder: flight.isTab ? k : 0, ears: flight.isTab ? 0 : k,
                     gap: gap(r, of: flight, home: home, settled: k))
-            .path(in: r).offsetBy(dx: r.minX, dy: r.minY)
     }
 
     /// How far it still is off its bezel, up to `IslandPlacement.loose`: its

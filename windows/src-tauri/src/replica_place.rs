@@ -30,6 +30,11 @@ pub struct Placed {
     /// x, y, width, height.
     pub frame: (i32, i32, u32, u32),
     pub spot: Spot,
+    /// The window an open card has there, as the live island's own: what a copy
+    /// takes for the turn of the year, and for nothing else.
+    pub panel: Rect,
+    pub panel_frame: (i32, i32, u32, u32),
+    pub panel_spot: Spot,
 }
 
 /// A copy at `position` on a display `screen` big, with `work` its work area —
@@ -41,19 +46,30 @@ pub fn place(position: &str, screen: Size, work: Rect, origin: (f64, f64), scale
     let metrics = anchor::METRICS.with_tab(crate::tab::live());
     let m = &metrics;
     let rest = anchor::resting_rect(position, screen, work, m, &anchor::RULES_PC);
-    let frame = (
-        (origin.0 + rest.x * scale).round() as i32,
-        (origin.1 + rest.y * scale).round() as i32,
-        (rest.w * scale).round().max(1.0) as u32,
-        (rest.h * scale).round().max(1.0) as u32,
-    );
+    let at = anchor::panel_origin(position, screen, work, m, &anchor::RULES_PC);
+    let panel = Rect { x: at.x, y: at.y, w: m.panel.w, h: m.panel.h };
+    let physical = |r: Rect| {
+        (
+            (origin.0 + r.x * scale).round() as i32,
+            (origin.1 + r.y * scale).round() as i32,
+            (r.w * scale).round().max(1.0) as u32,
+            (r.h * scale).round().max(1.0) as u32,
+        )
+    };
     let a = anchor::resolve(position, work.w, work.h, m);
-    let spot = match (a.dock, a.free) {
-        (Some(dock), _) => Spot::Side { side: dock.side, y: rest.y - work.y },
-        (None, Some(_)) => Spot::Free { x: rest.x - work.x, y: rest.y - work.y },
+    let anchored = |r: Rect| match (a.dock, a.free) {
+        (Some(dock), _) => Spot::Side { side: dock.side, y: r.y - work.y },
+        (None, Some(_)) => Spot::Free { x: r.x - work.x, y: r.y - work.y },
         (None, None) => Spot::Preset(a.edge, a.align),
     };
-    Placed { rest, frame, spot }
+    Placed {
+        rest,
+        frame: physical(rest),
+        spot: anchored(rest),
+        panel,
+        panel_frame: physical(panel),
+        panel_spot: anchored(panel),
+    }
 }
 
 #[cfg(test)]
@@ -121,5 +137,38 @@ mod tests {
         let p = place("left:0.5", screen, work, (1920.0, 0.0), 2.0);
         assert_eq!(p.spot, Spot::Side { side: Side::Left, y: 336.0 - 76.0 });
         assert_eq!(p.frame.1, ((48.0 + 336.0 - 76.0) * 2.0) as i32);
+    }
+
+    /// For the turn of the year a copy opens as the live island does: in the
+    /// 760 × 700 window `island.rs` gives an open card at the same spot, which
+    /// always holds the resting one, so what rests is redrawn where it was.
+    #[test]
+    fn an_open_copy_has_the_live_islands_panel_at_its_spot() {
+        let p = at("top-centre");
+        assert_eq!(p.panel_frame, (960 - 380, 0, 760, 700));
+        assert_eq!(p.panel_spot, p.spot);
+        // Over the taskbar by the same 2 px as the bar.
+        assert_eq!(at("bottom-right").panel_frame, (1920 - 760, 1040 - 2 - 700, 760, 700));
+        // Against its side, centred on the tab.
+        let p = at("right:0.5");
+        assert_eq!(p.panel_frame, (1920 - 760, 520 - 350, 760, 700));
+        assert_eq!(p.panel_spot, Spot::Side { side: Side::Right, y: 170.0 });
+        for name in [
+            "top-left", "top-centre", "top-right", "bottom-left", "bottom-centre", "bottom-right",
+            "left:0", "left:0.3", "left:1", "right:0", "right:0.551", "right:1", "free:0.4,0.5",
+            "free:0.02,0.02", "free:0.98,0.98", "free:0.5,0.9",
+        ] {
+            let p = at(name);
+            let (r, w) = (p.rest, p.panel);
+            assert!(
+                r.x >= w.x && r.y >= w.y && r.max_x() <= w.max_x() && r.max_y() <= w.max_y(),
+                "{name}: {r:?} is not inside {w:?}"
+            );
+        }
+        // In a display's own pixels, from its own corner.
+        let screen = Size { w: 1280.0, h: 720.0 };
+        let work = Rect { x: 0.0, y: 0.0, w: 1280.0, h: 696.0 };
+        let p = place("bottom-left", screen, work, (1920.0, 0.0), 2.0);
+        assert_eq!(p.panel_frame, (1920, -12, 1520, 1400));
     }
 }

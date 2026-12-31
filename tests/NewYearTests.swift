@@ -85,6 +85,20 @@ struct NewYearTests {
         check(plan(instant("2027-03-01T12:00:00Z")) == .nothing, "nothing in March")
         check(plan(a, [.together, .midnight]) == .nothing, "both seen, nothing is armed")
         check(R.Moment.together.key != R.Moment.midnight.key, "each is written down on its own")
+        check(R.Moment.together.key != "newYearShown.2027.together" && R.Moment.midnight.key == "newYearShown.2027.midnight",
+              "the first is seen once more after 0.1.47, midnight is not")
+
+        // The end of the walkthrough of what is new.
+        let both: Set<R.Moment> = [.together, .midnight]
+        func toured(_ now: Date, _ seen: Set<R.Moment> = both) -> R.Plan { R.plan(now, w, seen: seen, toured: true) }
+        check(toured(a.addingTimeInterval(3600)) == .greet(.together), "after the walkthrough it plays, seen or not")
+        check(toured(a.addingTimeInterval(3600), []) == .greet(.together), "and once, not twice")
+        check(toured(b.addingTimeInterval(3 * 86400)) == .greet(.midnight), "in January too")
+        check(toured(b.addingTimeInterval(-27), [.together]) == .wait(until: b.addingTimeInterval(-10)),
+              "the real numbers are too near")
+        check(toured(b.addingTimeInterval(-28), [.together]) == .greet(.together)
+              && 28 - R.lead > R.opening + R.stayRecap + R.fade + R.folding, "before that it is over in time for them")
+        check(toured(b.addingTimeInterval(-5), [.together]) == .count(.midnight, turn: b), "and they are never missed for it")
 
         // East of Brasília by enough, midnight comes before anybody else's.
         let tokyo = R.windows(calendar("Asia/Tokyo"))
@@ -125,6 +139,12 @@ struct NewYearTests {
         check(cut.gone == 995 + R.cutFade, "taken away, it is over at once")
         cut.cut = show.gone - 0.1
         check(cut.gone == show.gone, "but never later than it would have been")
+
+        check(show.stops == [show.turn, show.grow, show.folds, show.gone] && show.stops == show.stops.sorted(),
+              "the other displays turn, grow, fold and go, in that order")
+        check(show.folds > show.end && show.folds < show.gone, "they fold with the live island, not after it")
+        cut.cut = 995
+        check(cut.folds == 995 && cut.stops == [cut.gone], "taken away, they fold at once and only have to go")
     }
 
     static func reel() {
@@ -325,15 +345,36 @@ struct NewYearTests {
             func made(_ seed: Int) -> [R.Spark] { R.sparks(display: size, edge: edge, corner: 22, until: until, seed: seed, card: card) }
             let all = made(11)
             check(all == made(11) && all != made(12), "\(name): one seed, one show")
-            check(all.allSatisfy { $0.at >= 0.1 && $0.at < until }, "\(name): none in the last seconds")
+            check(all.allSatisfy { $0.at >= 0.1 && $0.at < until + 0.31 }, "\(name): none in the last seconds")
             check((all.map(\.out).max() ?? 99) < show.gone - show.turn, "\(name): all out before the light")
 
-            let rings = all.filter { $0.drag > 0 }, falling = all.filter { $0.drag == 0 }
-            check(rings.count % 40 == 0 && rings.filter { $0.at == 0.1 }.count == 80, "\(name): two rings at the turn")
-            check(rings.allSatisfy { !card($0.at).contains(CGPoint(x: $0.x, y: $0.y)) && whole.contains(CGPoint(x: $0.x, y: $0.y)) }, "\(name): opened outside the card")
-            let times = Array(Set(rings.map(\.at))).sorted().dropFirst()
-            check(zip(times, times.dropFirst()).allSatisfy { $1 - $0 >= 0.28 - 1e-9 && $1 - $0 <= 0.78 + 1e-9 }, "\(name): one every 0.28 to 0.78 s")
-            check(Set(rings.map { Int($0.x / 378) }).count == 4, "\(name): all along the display")
+            // A flash is where something opens: a burst, or one of the figures.
+            let opened = all.filter { $0.radius > R.flash }, falling = all.filter { $0.gravity == (edge == .top ? 80 : 46) && $0.drag == 0 }
+            check(opened.allSatisfy { !card($0.at).contains(CGPoint(x: $0.x, y: $0.y)) && whole.contains(CGPoint(x: $0.x, y: $0.y)) }, "\(name): opened outside the card")
+            check(opened.filter { $0.at < 0.8 }.count >= 4, "\(name): several as the year turns")
+            check(Set(opened.map { Int($0.x / 378) * 2 + Int($0.y / 491) }).count >= 7, "\(name): all over the display")
+            let times = opened.map(\.at).sorted()
+            check(zip(times, times.dropFirst()).allSatisfy { $1 - $0 < 0.7 }, "\(name): never a dull moment")
+            let end = Double(times.filter { $0 > until - 1.3 }.count) / 1.3, mid = Double(times.filter { $0 > 2 && $0 < until - 1.3 }.count) / (until - 3.3)
+            check(end > mid * 1.8, "\(name): the most at the end (\(end), \(mid))")
+            // As many alive at once as a frame can draw.
+            let most = stride(from: 0.0, to: 12, by: 0.1).map { t in all.filter { $0.at <= t && t < $0.out }.count }.max()!
+            check(most > 400 && most < 3000, "\(name): \(most) at once")
+
+            // The two figures: whole, beside the card, and nothing opens on them.
+            for f in R.Figure.allCases {
+                let (at, tall) = R.place(f, display: size, card: card(f.at + 3))
+                let mine = all.filter { $0.at == f.at && $0.x == at.x && $0.y == at.y && $0.radius < R.flash }
+                check(mine.count == f.dots.count && tall > 100, "\(name): \(f) in \(mine.count) sparks, \(Int(tall)) tall")
+                let there = mine.compactMap { R.streak($0, f.at + 1.6)?.to }
+                check(there.count == mine.count && zip(there, f.dots).allSatisfy {
+                    hypot($0.x - at.x - $1.at.x * tall, $0.y - at.y - $1.at.y * tall) < 14
+                }, "\(name): \(f) opens into itself")
+                check(there.allSatisfy { whole.contains(CGPoint(x: $0.x, y: $0.y)) && !card(f.at + 1.6).contains(CGPoint(x: $0.x, y: $0.y)) },
+                      "\(name): \(f) in full view")
+                check(!opened.contains { $0.at > f.at && $0.at < f.at + f.stay && abs($0.x - at.x) < f.width / 2 * tall && abs($0.y - at.y) < tall / 2 },
+                      "\(name): nothing opens on \(f)")
+            }
 
             // They come off the line of light, where there is light by then.
             var far = 0.0, dark = 0
@@ -351,27 +392,15 @@ struct NewYearTests {
             check(dark == 0, "\(name): near the middle first")
             let first = Double(falling.filter { $0.at > 0.2 && $0.at < 1.2 }.count), then = Double(falling.filter { $0.at > 2 }.count) / (until - 2)
             check(first > then * 3 && then > 5, "\(name): thick as the light runs out, then a drizzle (\(first), \(then))")
-
-            let cut = R.cut(display: size, card: place(R.grown), edge: edge)
-            check(whole.contains(cut), "\(name): inside the display")
-            check(edge == .top || edge == .bottom ? cut.height < 600 && cut.width == 1512 : cut == whole, "\(name): no more than it needs")
-            // What leaves the part drawn on is as good as gone.
-            var lost = 0, seen = 0
-            for n in 0..<120 {
-                for s in all.compactMap({ R.streak($0, Double(n) / 10) }) where s.opacity > 0.25 {
-                    let at = CGPoint(x: s.to.x, y: s.to.y)
-                    guard whole.insetBy(dx: 1, dy: 1).contains(at) else { continue }
-                    seen += 1
-                    if !cut.contains(at) { lost += 1 }
-                }
-            }
-            check(seen > 1000 && Double(lost) < Double(seen) * 0.01, "\(name): \(lost) of \(seen) cut off")
         }
 
         let s = R.Spark(at: 1, x: 100, y: 100, vx: 60, vy: -40, gravity: 34, drag: 1.7, life: 1.2, radius: 1.5, colour: 0)
         check(R.streak(s, 0.99) == nil && R.streak(s, 2.2) == nil, "nothing before or after its life")
         check(R.streak(s, 1)?.to == R.Point(100, 100) && R.streak(s, 1)?.opacity == 1, "it starts where it starts")
         check(abs((R.streak(s, 1.6)?.opacity ?? 0) - 0.5) < 1e-9, "half way, half as bright")
+        var held = s; held.hold = 0.5; held.glitter = true
+        check(R.streak(held, 1.5)?.opacity == 1 && R.streak(held, 2.1)!.opacity < 0.34, "bright for as long as it holds")
+        check(R.streak(s, 1.01).map { hypot($0.to.x - $0.from.x, $0.to.y - $0.from.y) < 0.8 } == true, "no tail from before it was there")
         // Against the same thing stepped finely, as the first version was.
         for drag in [0, 1.7] {
             var p = s; p.drag = drag

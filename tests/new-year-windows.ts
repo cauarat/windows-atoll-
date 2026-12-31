@@ -6,12 +6,14 @@
 import {
   CARD_H, FIRST_S, GROW_S, LAST_BEFORE_END_S, LEAD_S, LOW, MOMENTS, RECAP_H, SHORTEST_S, SPREAD_S, STAY_RECAP_S,
   STAY_S, TOGETHER_AT, WORD_GAP, YEAR_TITLE,
-  endOf, face, goneAt, lamps, lightLine, litEnds, mayOpen, plan, seasonOpen, shownKey, sky, streak, trimmed,
+  cardAt, endOf, face, goneAt, lamps, lightLine, litEnds, mayOpen, plan, seasonOpen, shownKey, sky, stageFor, streak, trimmed,
   turned, windows, type Busy, type Edge, type Given, type Moment, type Seat, type Show, type Stage,
 } from "../windows/src/core/newYear.ts";
 import { STEP_S, awake, counted, recapTiles } from "../windows/src/core/recap.ts";
 import { PARTY, lengthOf } from "../windows/src/core/timerLight.ts";
-import { EXPANDED_W, VIEW_LAYOUTS } from "../windows/src/core/layout.ts";
+import { EXPANDED_W, PANEL_H, PANEL_W, VIEW_LAYOUTS } from "../windows/src/core/layout.ts";
+import { replicaAnchor, type LayoutRect } from "../windows/src/core/replica.ts";
+import { METRICS, RULES_PC, anchorFor, form, islandOrigin, panelOrigin, restingRect, squareEdge } from "../windows/src/core/anchor.ts";
 
 let failures = 0;
 const check = (ok: boolean, what: string) => {
@@ -54,6 +56,20 @@ check(p.is === "greet" && p.moment === "midnight", "after midnight, only midnigh
 check(say(midnight.until).is === "nothing", "from noon on, nothing");
 check(say(midnight.at + 60, new Set(MOMENTS)).is === "nothing", "both seen, nothing");
 check(new Set(MOMENTS.map(shownKey)).size === 2, "each is remembered by itself");
+check(shownKey("together") !== "newYearShown.2027.together" && shownKey("midnight") === "newYearShown.2027.midnight",
+  "the first is seen once more after 0.1.47, midnight is not");
+// The end of the walkthrough of what is new.
+const toured = (now: number, seen: ReadonlySet<Moment> = new Set(MOMENTS)) => plan(now, all, seen, true);
+const greets = (q: ReturnType<typeof plan>, m: Moment) => q.is === "greet" && q.moment === m;
+check(greets(toured(together.at + 3600), "together") && greets(toured(together.at + 3600, none), "together"),
+  "after the walkthrough it plays, seen or not");
+check(greets(toured(midnight.at + 3 * 86400), "midnight"), "in January too");
+const early = new Set<Moment>(["together"]);
+p = toured(midnight.at - 27, early);
+check(p.is === "wait" && p.until === midnight.at - LEAD_S, "the real numbers are too near");
+check(greets(toured(midnight.at - 28, early), "together") && 28 - LEAD_S > STAY_RECAP_S + 2, "before that it is over in time for them");
+p = toured(midnight.at - 5, early);
+check(p.is === "count" && p.moment === "midnight", "and they are never missed for it");
 check(seasonOpen(at("2027-01-06T23:59:00-03:00")) && !seasonOpen(at("2027-01-07T00:00:00-03:00")),
   "the switch is there until the 6th of January");
 
@@ -245,6 +261,54 @@ for (const edge of ["top", "bottom", "left", "right", "none"] as Edge[]) {
     check(all.every((q) => q.colour >= -1 && q.colour < PARTY.length) && all.every((q, i) => !i || all[i - 1].at <= q.at)
       && JSON.stringify(sky(stage)) === JSON.stringify(all), `${name}: in the party's colours, in order, the same every time`);
   }
+}
+
+console.log("On every other display");
+check(cardAt(show, 100) === CARD_H && cardAt(show, TURN + GROW_S - 0.01) === CARD_H && cardAt(show, TURN + GROW_S) === RECAP_H
+  && cardAt(plain, TURN + GROW_S) === CARD_H, "the card has the height the live one has, at the same instant");
+check(cardAt(show, endOf(show) - 0.01) === RECAP_H && cardAt(show, endOf(show)) === null && cardAt(plain, endOf(plain)) === null,
+  "and goes when it goes");
+check(cardAt({ ...show, cut: TURN + 1 }, TURN + 0.9) === CARD_H && cardAt({ ...show, cut: TURN + 1 }, TURN + 1) === null,
+  "at once if it is cut short");
+const displays = [
+  { screen: { w: 1920, h: 1080 }, work: { x: 0, y: 0, w: 1920, h: 1040 } },
+  { screen: { w: 1280, h: 720 }, work: { x: 0, y: 40, w: 1280, h: 680 } },
+  { screen: { w: 3440, h: 1440 }, work: { x: 48, y: 0, w: 3392, h: 1440 } },
+];
+for (const p of ["top-left", "top-centre", "top-right", "bottom-left", "bottom-centre", "bottom-right",
+  "left:0.02", "left:0.5", "right:0.551", "right:0.98", "free:0.1,0.3", "free:0.5,0.5", "free:0.93,0.7"]) {
+  let placed = true, held = true, flies = true;
+  for (const { screen, work } of displays) {
+    const a = anchorFor(p, work.w, work.h), o = panelOrigin(p, screen, work, METRICS, RULES_PC), rest = restingRect(p, screen, work, METRICS, RULES_PC);
+    const box = { x: work.x - o.x, y: work.y - o.y, w: work.w, h: work.h }, s = stageFor(a, box, RECAP_H);
+    // The resting island is where it was, in the bigger window.
+    const was = islandOrigin(a, false, rest.w, rest.h);
+    placed &&= near(o.x + was.x, rest.x) && near(o.y + was.y, rest.y) && (form(a) === "tab") === (rest.w === METRICS.tabW);
+    for (const { card } of [s.seat, s.grown!]) {
+      const x = o.x + card.x, y = o.y + card.y, edge = squareEdge(a);
+      placed &&= x < rest.x + rest.w && rest.x < x + card.w && y < rest.y + rest.h && rest.y < y + card.h;
+      held &&= edge === "top" ? near(y, rest.y) : edge === "bottom" ? near(y + card.h, rest.y + rest.h)
+        : edge === "left" ? near(x, rest.x) : edge === "right" ? near(x + card.w, rest.x + rest.w)
+          : x >= work.x && x + card.w <= work.x + work.w && y >= work.y && y + card.h <= work.y + work.h;
+    }
+    flies &&= s.edge === (squareEdge(a) ?? "none") && s.area.w > EXPANDED_W && s.area.h > 300
+      && s.area.x + s.area.w <= PANEL_W && s.area.y + s.area.h <= PANEL_H && sky(s).length > 500;
+  }
+  check(placed, `${p}: it opens out of the island resting there`);
+  check(held, `${p}: and stays on its edge as it grows`);
+  check(flies, `${p}: with its light and its fireworks`);
+}
+// Rust makes a tab as tall as its column, whose middle an end of the side moves.
+for (const p of ["left:0", "right:0.4", "right:1"]) {
+  const { screen, work } = displays[0], m = { ...METRICS, tabH: 366 };
+  const box = (r: { x: number; y: number; w: number; h: number }): LayoutRect => ({ x: r.x, y: r.y, width: r.w, height: r.h });
+  const rest = restingRect(p, screen, work, m, RULES_PC), o = panelOrigin(p, screen, work, m, RULES_PC);
+  const a = replicaAnchor({
+    key: "", position: p, screen: { width: screen.w, height: screen.h }, work: box(work), rest: box(rest),
+    panel: box({ ...o, w: PANEL_W, h: PANEL_H }), live: false,
+  });
+  const at = islandOrigin(a, false, rest.w, rest.h);
+  check(near(o.x + at.x, rest.x) && near(o.y + at.y, rest.y), `${p}: a tab with a long column stays where it is too`);
 }
 
 console.log("What is counted");

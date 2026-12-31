@@ -196,7 +196,12 @@ enum IslandTabLayout {
 
     /// The two ears for a rectangle `w` by `h` against `bezel`, as closed
     /// subpaths outside it, island-local. Built against the top; the others
-    /// are this turned — a reflection for the sides, which a fill does not mind.
+    /// are this turned.
+    ///
+    /// They wind the way the rectangle does, and are turned and never mirrored
+    /// so that they always do. Where an ear and the rectangle share a pixel, a
+    /// fill adds up how much of it each covers; wound against each other the two
+    /// cancel instead, and a hair of nothing is left down the join.
     static func earsPath(width w: CGFloat, height h: CGFloat, bezel: IslandAnchor.Bezel,
                          ear e: CGFloat = bezelEar) -> CGPath {
         let p = CGMutablePath()
@@ -205,21 +210,22 @@ enum IslandTabLayout {
         // The left ear: the fillet between the bezel, the left edge and the
         // circle at (-e, e). Angles are CoreGraphics' in a y-down space.
         p.move(to: CGPoint(x: -e, y: 0))
-        p.addArc(center: CGPoint(x: -e, y: e), radius: e,
-                 startAngle: 3 * .pi / 2, endAngle: 2 * .pi, clockwise: false)
         p.addLine(to: CGPoint(x: 0, y: 0))
+        p.addLine(to: CGPoint(x: 0, y: e))
+        p.addArc(center: CGPoint(x: -e, y: e), radius: e,
+                 startAngle: 2 * .pi, endAngle: 3 * .pi / 2, clockwise: true)
         p.closeSubpath()
         // The right ear, the same the other way round.
         p.move(to: CGPoint(x: l, y: 0))
-        p.addLine(to: CGPoint(x: l, y: e))
+        p.addLine(to: CGPoint(x: l + e, y: 0))
         p.addArc(center: CGPoint(x: l + e, y: e), radius: e,
-                 startAngle: .pi, endAngle: 3 * .pi / 2, clockwise: false)
+                 startAngle: 3 * .pi / 2, endAngle: .pi, clockwise: true)
         p.closeSubpath()
         var t: CGAffineTransform
         switch bezel {
         case .top:    return p
-        case .bottom: t = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: h)
-        case .left:   t = CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: 0)
+        case .bottom: t = CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: w, ty: h)
+        case .left:   t = CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: h)
         case .right:  t = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: w, ty: 0)
         }
         return p.copy(using: &t) ?? p

@@ -18,7 +18,7 @@ final class NewYear: ObservableObject {
     /// Something of it is moving. False, nothing is drawn again.
     @Published private(set) var isMoving = false
 
-    /// Where the island was when it began. It is not carried while it is on.
+    /// Where the island is on one display. It is not carried while it is on.
     struct Stage: Equatable {
         /// The display, as AppKit places it.
         var screen: CGRect
@@ -35,10 +35,6 @@ final class NewYear: ObservableObject {
             island(CGSize(width: NewYearRules.width, height: height))
         }
         var edge: NewYearRules.Edge? { placement.squareEdge.flatMap { .init(rawValue: $0.rawValue) } }
-        /// The part of the display the overlay draws on.
-        func cut(_ show: NewYearRules.Show) -> CGRect {
-            NewYearRules.cut(display: screen.size, card: card(show.recap ? NewYearRules.grown : NewYearRules.closed), edge: edge)
-        }
         func sparks(_ show: NewYearRules.Show, seed: Int) -> [NewYearRules.Spark] {
             NewYearRules.sparks(display: screen.size, edge: edge, corner: IslandConst.expandedCorner,
                                 until: show.end - show.turn - NewYearRules.hush, seed: seed) {
@@ -66,8 +62,13 @@ final class NewYear: ObservableObject {
             return NewYearRules.reach(share, line, card: card, far: max(mid, long - mid))
         }
     }
-    private(set) var stage: Stage?
-    private(set) var sparks: [NewYearRules.Spark] = []
+    /// The live island's.
+    @Published private(set) var stage: Stage?
+    /// The same showing on the other displays that have an island at rest,
+    /// each where that display keeps its own (`IslandReplicas`).
+    private var copies: [CGDirectDisplayID: NewYearCopy] = [:]
+    /// No island leaves its display before the last of them has folded.
+    var holdsIslands: Bool { isMoving || !copies.isEmpty }
     /// What it tells of the person, and since when.
     private(set) var recap: (tiles: [RecapRules.Tile], since: Date) = ([], Date())
 
@@ -89,6 +90,8 @@ final class NewYear: ObservableObject {
     private var seenNow: Set<NewYearRules.Moment> = []
     /// Played for a look (`rehearse`): nothing is written down as seen.
     private var rehearsing = false
+    /// The walkthrough of what is new has just ended: this is the end of it.
+    private var toured = false
 
     private init() {}
 
@@ -123,6 +126,15 @@ final class NewYear: ObservableObject {
                 guard self?.show != nil else { return }
                 DispatchQueue.main.async { self?.check() }
             }.store(in: &watches)
+        // Displays wake one after the other, and the island goes to the one
+        // that is there: a greeting waits for the rest of them.
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .receive(on: DispatchQueue.main).sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.settled = max(self.settled, Date().addingTimeInterval(NewYearRules.steady))
+                }
+            }.store(in: &watches)
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.publisher(for: NSWorkspace.didWakeNotification)
             .merge(with: workspace.publisher(for: NSWorkspace.screensDidWakeNotification))
@@ -148,7 +160,30 @@ final class NewYear: ObservableObject {
 
     private func mark(_ moment: NewYearRules.Moment) {
         if rehearsing { return }
+        toured = false
         if made == nil { UserDefaults.standard.set(true, forKey: moment.key) } else { seenNow.insert(moment) }
+    }
+
+    /// It plays right after the walkthrough, if there is one.
+    var followsTour: Bool {
+        settled != .distantPast && AppState.shared.newYearShow && NewYearRules.seasonOpen(Date())
+    }
+
+    /// The walkthrough of what is new is over, and somebody was there for it.
+    func tourOver() {
+        guard followsTour else { return }
+        toured = true
+        settled = max(settled, Date().addingTimeInterval(NewYearRules.breath))
+        watch()
+        look()
+    }
+
+    /// The card that offers the walkthrough has its answer, which a greeting
+    /// waits for. A moment later: the answer may have been to begin it.
+    func newsAnswered() {
+        guard settled != .distantPast else { return }
+        settled = max(settled, Date().addingTimeInterval(NewYearRules.answer))
+        look()
     }
 
     /// Looks at the clock, and does what it is time for or sets the timer.
@@ -159,14 +194,18 @@ final class NewYear: ObservableObject {
         timer = nil
         guard AppState.shared.newYearShow else { return }
         let now = Date()
-        switch NewYearRules.plan(now, windows, seen: seen) {
+        // What is new comes first, and the greeting at the end of it.
+        let seen = WhatsNew.shared.awaiting ? seen.union([.together]) : seen
+        switch NewYearRules.plan(now, windows, seen: seen, toured: toured) {
         case .nothing: break
         case .wait(let until): arm(until)
         case .count(let moment, let turn):
             if !open(moment, turn: turn.timeIntervalSinceReferenceDate) { arm(now.addingTimeInterval(0.5)) }
         case .greet(let moment):
             guard now >= settled else { return arm(settled) }
-            if !open(moment, turn: nil) { arm(now.addingTimeInterval(NewYearRules.retry)) }
+            if !open(moment, turn: nil, waits: true) {
+                arm(now.addingTimeInterval(toured ? NewYearRules.retryToured : NewYearRules.retry))
+            }
         }
     }
 
@@ -190,30 +229,75 @@ final class NewYear: ObservableObject {
     // MARK: On
 
     /// Puts the card up, `turn` nil for a year that has already turned. False
-    /// when the island has something better to do.
-    private func open(_ moment: NewYearRules.Moment, turn: Double?) -> Bool {
-        guard let app = AppDelegate.shared, app.islandIsRunning, let controller = app.islandController,
+    /// when the island has something better to do. `waits`: it can come later,
+    /// and takes no other card's place.
+    private func open(_ moment: NewYearRules.Moment, turn: Double?, waits: Bool = false) -> Bool {
+        guard copies.isEmpty, let app = AppDelegate.shared, app.islandIsRunning, let controller = app.islandController,
               !Self.isAway, let stage = controller.newYearStage,
-              NewYearRules.mayOpen(controller.newYearIsland, counting: turn != nil) else { return false }
+              NewYearRules.mayOpen(controller.newYearIsland, counting: !waits) else { return false }
         let now = Self.now
         self.stage = stage
         self.moment = moment
         let count = told()
         recap = (RecapRules.tiles(count), count.since ?? Date())
         let new = NewYearRules.Show(opened: now, turn: turn ?? now + NewYearRules.opening, recap: !recap.tiles.isEmpty)
-        sparks = Self.still ? [] : stage.sparks(new, seed: Int(new.turn))
         show = new
         AppState.shared.newYearGrowth = 0
         isMoving = true
+        // Drawn as they rest before anything moves, so that they all open in
+        // the same frame.
+        let resting = AppState.shared.mode == .expanded ? IslandMode.compact : AppState.shared.mode
+        for (id, screen) in app.replicas.screens { copies[id] = NewYearCopy(on: screen, id: id, resting: resting) }
         controller.notify(.newYear)
         guard isUp else {
             show = nil
             isMoving = false
+            clear()
             return false
         }
-        overlay.open(stage, new)
+        overlay.open(stage, new, Self.sparks(stage, new))
+        copies.values.forEach { $0.open(new) }
         next()
         return true
+    }
+
+    static func sparks(_ stage: Stage, _ show: NewYearRules.Show, _ id: CGDirectDisplayID = 0) -> [NewYearRules.Spark] {
+        still ? [] : stage.sparks(show, seed: Int(show.turn) + Int(id))
+    }
+
+    /// The islands were placed again: a display came or went, or its work area
+    /// changed. The showing goes with them.
+    func restage() {
+        guard holdsIslands, let app = AppDelegate.shared, let controller = app.islandController else { return }
+        if isMoving, let show, let now = controller.newYearStage, now != stage, !now.placement.isCarried {
+            stage = now
+            overlay.open(now, show, Self.sparks(now, show))
+        }
+        let screens = app.replicas.screens
+        for (id, copy) in copies where screens[id] == nil {
+            copy.close()
+            copies[id] = nil
+        }
+        for (id, screen) in screens {
+            if let copy = copies[id] {
+                copy.place(on: screen, show)
+            } else if isMoving, isUp, let show, show.cut == nil, Self.now < show.end {
+                let copy = NewYearCopy(on: screen, id: id, resting: .compact)
+                copies[id] = copy
+                copy.open(show, grown: AppState.shared.newYearGrowth > 0, still: true)
+            }
+        }
+        if !isMoving, copies.isEmpty { over() }
+    }
+
+    private func clear() {
+        copies.values.forEach { $0.close() }
+        copies = [:]
+    }
+
+    /// Every island is at rest again: what waited for them can come.
+    private func over() {
+        AppDelegate.shared?.islandController?.deliverAfterNewYear()
     }
 
     /// The person's own numbers, as they are when the card opens.
@@ -237,8 +321,10 @@ final class NewYear: ObservableObject {
         // Over, and somebody was still on the card: it is its first size again
         // the next time.
         if !isMoving, !isUp { AppState.shared.newYearGrowth = 0 }
-        guard isMoving, var show, show.cut == nil, let moment else { return }
         let now = Self.now, picked = AppState.shared.islandPlacement.isCarried
+        // All of them fold as one.
+        if !isUp || picked { copies.values.forEach { $0.fold() } }
+        guard isMoving, var show, show.cut == nil, let moment else { return }
         guard !isUp || picked, now < show.end - 0.2 else { return }
         show.cut = now
         self.show = show
@@ -255,10 +341,12 @@ final class NewYear: ObservableObject {
         if show.cut == nil, let moment, now >= show.turn { mark(moment) }
         if show.cut == nil, show.recap, now >= show.grow, isUp {
             AppState.shared.newYearGrowth = NewYearRules.grown - NewYearRules.closed
+            copies.values.forEach { $0.grow() }
         }
+        // The pointer may keep the live one open for longer.
+        if now >= show.folds { copies.values.forEach { $0.fold() } }
         guard now < show.gone else { return finish() }
-        let stops = show.cut == nil ? [show.turn, show.grow, show.gone] : [show.gone]
-        let until = stops.first { $0 > now } ?? show.gone
+        let until = show.stops.first { $0 > now } ?? show.gone
         timer?.invalidate()
         let timer = Timer(fire: Date(timeIntervalSinceReferenceDate: until + 0.004), interval: 0, repeats: false) {
             [weak self] _ in MainActor.assumeIsolated { self?.next() }
@@ -272,7 +360,14 @@ final class NewYear: ObservableObject {
         isMoving = false
         rehearsing = false
         overlay.close()
-        sparks = []
+        for (id, copy) in copies {
+            copy.settle { [weak self] in
+                guard let self, self.copies[id] === copy else { return }
+                self.copies[id] = nil
+                if self.copies.isEmpty, !self.isMoving { self.over() }
+            }
+        }
+        if copies.isEmpty { over() }
         if !isUp {
             show = nil
             AppState.shared.newYearGrowth = 0
@@ -286,7 +381,6 @@ final class NewYear: ObservableObject {
         self.stage = stage
         self.show = show
         recap = (tiles, since)
-        sparks = stage.sparks(show, seed: 7)
         isMoving = true
     }
 
@@ -295,18 +389,22 @@ final class NewYear: ObservableObject {
     ///
     ///     notifyutil -p fr.louisraille.NotchBuddy.rehearse.new-year
     ///
-    /// The numbers told are 128 and 214 hours until there are real ones.
-    func rehearse() {
-        guard !isMoving else { return }
+    /// and `….greeting` at the end of that for what follows the tour. The
+    /// numbers told are 128 and 214 hours until there are real ones.
+    func rehearse(counting: Bool = true) {
+        guard !holdsIslands else { return }
         watch()
         rehearsing = true
-        if !open(.together, turn: Self.now + NewYearRules.lead) { rehearsing = false }
+        if !open(.together, turn: counting ? Self.now + NewYearRules.lead : nil, waits: !counting) { rehearsing = false }
     }
 
     private func listen() {
         var token: Int32 = 0
         notify_register_dispatch("fr.louisraille.NotchBuddy.rehearse.new-year", &token, .main) { _ in
             MainActor.assumeIsolated { NewYear.shared.rehearse() }
+        }
+        notify_register_dispatch("fr.louisraille.NotchBuddy.rehearse.new-year.greeting", &token, .main) { _ in
+            MainActor.assumeIsolated { NewYear.shared.rehearse(counting: false) }
         }
     }
     #endif
@@ -324,14 +422,16 @@ extension Color {
 /// every frame of a spring, like the timer's (`TimerLightHalo`).
 struct NewYearLightHalo: ViewModifier, Animatable {
     var shape: IslandShape
-    var placement: IslandPlacement
-    var twin: Bool
+    /// The display's own, on a copy of the island. Nil is the live island's.
+    var on: NewYear.Stage?
+    /// Not in the hand, nor on the windows that draw it there.
+    var isLit: Bool
     @ObservedObject private var year = NewYear.shared
 
-    init(shape: IslandShape, placement: IslandPlacement, twin: Bool) {
+    init(shape: IslandShape, on: NewYear.Stage? = nil, isLit: Bool = true) {
         self.shape = shape
-        self.placement = placement
-        self.twin = twin
+        self.on = on
+        self.isLit = isLit
     }
 
     nonisolated var animatableData: IslandShape.AnimatableData {
@@ -341,7 +441,7 @@ struct NewYearLightHalo: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .topLeading) {
-            if !twin, year.isMoving, let show = year.show, let stage = year.stage, !placement.isCarried {
+            if isLit, year.isMoving, let show = year.show, let stage = on ?? year.stage {
                 let island = stage.island(CGSize(width: shape.width, height: shape.height))
                 TimelineView(.animation) { time in
                     let now = time.date.timeIntervalSinceReferenceDate
@@ -387,16 +487,18 @@ struct NewYearLightHalo: ViewModifier, Animatable {
         stage.line(island, corner: shape.cornerRadius, shoulder: shape.shoulder, glow: glow)
     }
 
-    /// Big enough for the glow, in steps across the edge, and to the window's
-    /// ends along it.
+    /// The island's window: all of it, or in steps from the edge no island
+    /// moves off. It has to stay put while the island opens and folds. One
+    /// that followed the island was moved on by SwiftUI a frame or two before
+    /// what is drawn in it, and on a docked right the light ran off the card.
     private func area(_ stage: NewYear.Stage, _ island: CGRect) -> CGRect {
         let past = NewYearRules.depth
-        func step(_ v: CGFloat) -> CGFloat { ((v + 2 * past) / 64).rounded(.up) * 64 }
-        var area = CGRect(x: island.minX - past, y: island.minY - past, width: step(shape.width), height: step(shape.height))
+        func step(_ v: CGFloat) -> CGFloat { ((v + past) / 64).rounded(.up) * 64 }
+        var area = stage.window
         switch shape.square {
-        case .top?, .bottom?: area.origin.x = stage.window.minX; area.size.width = stage.window.width
-        case .left?, .right?: area.origin.y = stage.window.minY; area.size.height = stage.window.height
-        case nil: break
+        case .top?: area.size.height = min(area.height, step(island.maxY - area.minY))
+        case .left?: area.size.width = min(area.width, step(island.maxX - area.minX))
+        case .right?, .bottom?, nil: break
         }
         return area
     }
@@ -479,18 +581,15 @@ private struct NewYearLightCanvas: View {
 
 // MARK: - Over the display
 
-/// The rest of the edge's light, and the fireworks: a window over the part of
-/// the display they are in, under the island, that nothing can click or type
-/// into. It is there for the showing and gone after it.
+/// The rest of the edge's light, and the fireworks: a window over the whole of
+/// the display, under the island, that nothing can click or type into. It is there for the showing and gone after it.
 @MainActor
 final class NewYearOverlay {
     private var panel: NSPanel?
 
-    func open(_ stage: NewYear.Stage, _ show: NewYearRules.Show) {
+    func open(_ stage: NewYear.Stage, _ show: NewYearRules.Show, _ sparks: [NewYearRules.Spark]) {
         close()
-        let cut = stage.cut(show)
-        let frame = CGRect(x: stage.screen.minX + cut.minX, y: stage.screen.maxY - cut.maxY,
-                           width: cut.width, height: cut.height)
+        let frame = stage.screen
         let p = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         p.backgroundColor = .clear
@@ -501,7 +600,7 @@ final class NewYearOverlay {
         p.ignoresMouseEvents = true
         p.isReleasedWhenClosed = false
         p.animationBehavior = .none
-        p.contentView = NSHostingView(rootView: NewYearOverlayView(cut: cut))
+        p.contentView = NSHostingView(rootView: NewYearOverlayView(stage: stage, sparks: sparks))
         p.setFrame(frame, display: false)
         p.orderFrontRegardless()
         panel = p
@@ -515,36 +614,40 @@ final class NewYearOverlay {
 }
 
 struct NewYearOverlayView: View {
-    /// The part of the display this is.
-    let cut: CGRect
+    let stage: NewYear.Stage
+    let sparks: [NewYearRules.Spark]
     /// One instant, for looking at it offscreen.
     var at: Double?
     @ObservedObject private var year = NewYear.shared
 
-    init(cut: CGRect, at: Double? = nil) {
-        self.cut = cut
+    init(stage: NewYear.Stage, sparks: [NewYearRules.Spark], at: Double? = nil) {
+        self.stage = stage
+        self.sparks = sparks
         self.at = at
     }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
-            if let show = year.show, let stage = year.stage {
+            if let show = year.show {
                 if let at {
-                    drawn(show, stage, at)
+                    drawn(show, at)
                 } else if year.isMoving {
-                    TimelineView(.animation) { drawn(show, stage, $0.date.timeIntervalSinceReferenceDate) }
+                    // Sixty a second is as smooth to look at, and half the work
+                    // of what the display could show.
+                    TimelineView(.animation(minimumInterval: 1 / 60)) { drawn(show, $0.date.timeIntervalSinceReferenceDate) }
                 }
             }
         }
-        .frame(width: cut.width, height: cut.height)
+        .frame(width: stage.screen.width, height: stage.screen.height)
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func drawn(_ show: NewYearRules.Show, _ stage: NewYear.Stage, _ now: Double) -> some View {
-        let parts = Self.rest(stage).map { $0.intersection(cut) }.filter { $0.width > 0.5 && $0.height > 0.5 }
+    private func drawn(_ show: NewYearRules.Show, _ now: Double) -> some View {
+        let whole = CGRect(origin: .zero, size: stage.screen.size)
+        let parts = Self.rest(stage).map { $0.intersection(whole) }.filter { $0.width > 0.5 && $0.height > 0.5 }
         // Past the island's window the line is the edge, whatever size the
         // island is at the moment.
         let line = stage.line(stage.card(), corner: IslandConst.expandedCorner, glow: false)
@@ -552,10 +655,9 @@ struct NewYearOverlayView: View {
             ForEach(parts.indices, id: \.self) { n in
                 NewYearLightCanvas(show: show, now: now, stage: stage, glow: line, thin: line, area: parts[n],
                                    still: NewYear.still)
-                    .offset(x: -cut.minX, y: -cut.minY)
             }
-            if show.turned(now), !year.sparks.isEmpty {
-                NewYearFireworks(sparks: year.sparks, show: show, now: now, cut: cut)
+            if show.turned(now), !sparks.isEmpty {
+                NewYearFireworks(sparks: sparks, show: show, now: now)
             }
         }
     }
@@ -586,26 +688,56 @@ private struct NewYearFireworks: View {
     let sparks: [NewYearRules.Spark]
     let show: NewYearRules.Show
     let now: Double
-    let cut: CGRect
+
+    /// Sparks that look alike are one path: a display full of them is a few
+    /// dozen strokes a frame rather than a few thousand.
+    private struct Look: Hashable {
+        var colour: Int, light: Int, width: Int
+    }
+    private static let levels = 7.0
 
     var body: some View {
         Canvas { context, _ in
             let t = now - show.turn
             var context = context
             context.blendMode = .plusLighter
-            context.translateBy(x: -cut.minX, y: -cut.minY)
             if let cut = show.cut {
                 context.opacity = 1 - NewYearRules.smooth((now - cut) / NewYearRules.cutFade)
             }
+            var looks: [Look: (all: Path, head: Path)] = [:]
             for spark in sparks {
-                guard let s = NewYearRules.streak(spark, t) else { continue }
-                var line = Path()
-                line.move(to: CGPoint(x: s.from.x, y: s.from.y))
-                line.addLine(to: CGPoint(x: s.to.x, y: s.to.y))
-                let ink = spark.colour.map { Color(NewYearRules.vivid[$0]) } ?? .white
-                context.stroke(line, with: .color(ink.opacity(s.opacity)),
-                               style: StrokeStyle(lineWidth: spark.radius * 2, lineCap: .round))
+                guard let s = NewYearRules.streak(spark, t), s.opacity > 0.05 else { continue }
+                let to = CGPoint(x: s.to.x, y: s.to.y)
+                if spark.radius > NewYearRules.flash {
+                    let r = spark.radius, ink = Self.ink(spark.colour ?? -1, 0.3)
+                    context.fill(Path(ellipseIn: CGRect(x: to.x - r, y: to.y - r, width: 2 * r, height: 2 * r)),
+                                 with: .radialGradient(Gradient(colors: [ink.opacity(0.75 * s.opacity), ink.opacity(0.2 * s.opacity), .clear]),
+                                                       center: to, startRadius: 0, endRadius: r))
+                    continue
+                }
+                let look = Look(colour: spark.colour ?? -1, light: Int((s.opacity * Self.levels).rounded(.up)),
+                                width: Int((spark.radius * 4).rounded()))
+                let from = CGPoint(x: s.from.x, y: s.from.y)
+                looks[look, default: (Path(), Path())].all.move(to: from)
+                looks[look]?.all.addLine(to: to)
+                looks[look]?.head.move(to: CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2))
+                looks[look]?.head.addLine(to: to)
+            }
+            for (look, path) in looks {
+                let light = Double(look.light) / Self.levels, width = Double(look.width) / 2
+                // Wider and fainter, and it reads as a glow with no blur to pay for.
+                // One that is nearly out has none to speak of.
+                for (wide, ink) in [(5.4, 0.06), (3.3, 0.12), (1.8, 0.28), (0.8, 0.5)].dropFirst(look.light < 3 ? 2 : 0) {
+                    context.stroke(path.all, with: .color(Self.ink(look.colour, 0).opacity(ink * light)),
+                                   style: StrokeStyle(lineWidth: width * wide, lineCap: .round))
+                }
+                context.stroke(path.head, with: .color(Self.ink(look.colour, 0.3).opacity(light)),
+                               style: StrokeStyle(lineWidth: width, lineCap: .round))
             }
         }
+    }
+
+    private static func ink(_ colour: Int, _ lighter: Double) -> Color {
+        colour < 0 ? .white : Color(NewYearRules.lighter(NewYearRules.vivid[colour], lighter))
     }
 }

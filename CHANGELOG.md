@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.48 — December 31, 2026
+
+The new year, on every display, and on the Mac a light for your messages.
+
+- **2027 right after the tour.** Finish the tour of what's new, or skip it, and Notchy wishes you a happy 2027 there and then, with your recap and the fireworks. If this update has no tour to show you, it plays once by itself. The countdown comes at midnight.
+- **Two displays, one new year.** The countdown, the light, your recap and the fireworks now play on every display that has a Notchy, each where that Notchy is: at the top, on a side or in the middle of the screen. Before, only one display had the whole of it, and it could jump from one to the other halfway through and leave the light behind.
+- **Fireworks over the whole screen.** On the Mac they no longer stay beside the card: rockets go up from the bottom of every display that has a Notchy, and clicks go straight through them.
+- **A light when a message arrives.** On the Mac, turn it on in Settings → Dynamic Island: when a Mattermost or an Ato message opens Notchy, a blue light runs around it and along the whole edge of the screen it is on. It turns green once you answer, and blinks twice if you close without answering. It works with the Christmas snow or without it. Windows and Linux get it in a next update.
+- **What you are writing stays put.** On the Mac, a message that arrives while you are answering another one waits its turn, instead of taking the card and your words with it.
+- **Nothing gets lost while it plays.** A card that arrives during the greeting is shown once it is over. On the Mac it could be missed.
+- **Cards that open in one piece.** On the Mac, on a busy moment, a card could open off its middle for an instant, with its words sliding over each other. Now everything on it moves with it, and folds with it.
+
 ## 0.1.47 — December 30, 2026
 
 Notchy wishes you a happy new year.

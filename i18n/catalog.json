@@ -2374,6 +2374,19 @@
     "es": "Ato no aceptó %@",
     "pt-BR": "O Ato não aceitou %@"
   },
+  "// Message light": "",
+  "Message light": {
+    "es": "Luz de los mensajes",
+    "pt-BR": "Luz das mensagens"
+  },
+  "Light up when a message arrives": {
+    "es": "Encender cuando llega un mensaje",
+    "pt-BR": "Acender quando chegar mensagem"
+  },
+  "A blue light runs around the island and along the whole edge of the screen it is on when a Mattermost or Ato message opens it, and turns green once you answer. Closed without an answer, it blinks twice and goes out. It also blinks while you hold the island to move it. It works on its own or together with the Christmas snow.": {
+    "es": "Una luz azul rodea la isla y recorre todo el borde de la pantalla donde está cuando la abre un mensaje de Mattermost o de Ato, y se vuelve verde cuando respondes. Si la cierras sin responder, parpadea dos veces y se apaga. También parpadea mientras sostienes la isla para moverla. Funciona sola o junto con la nieve de Navidad.",
+    "pt-BR": "Uma luz azul contorna a ilha e acende toda a borda da tela onde ela está quando uma mensagem do Mattermost ou do Ato a abre, e fica verde quando você responde. Se fechar sem resposta, ela pisca duas vezes e apaga. Também pisca enquanto você segura a ilha para mudar de lugar. Funciona sozinha ou junto com a neve de Natal."
+  },
   "// Christmas characters": "",
   "Christmas": {
     "es": "Navidad",

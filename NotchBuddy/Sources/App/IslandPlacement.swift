@@ -78,6 +78,27 @@ struct IslandPlacement: Equatable {
                        y: IslandAnchor.islandY(anchor, h: h, metrics: metrics))
     }
 
+    /// The point of the island that stays where it is while it grows and folds:
+    /// 0…1 across it and down it.
+    var hold: CGPoint {
+        if isCarried { return CGPoint(x: 0.5, y: 0.5) }
+        if let dock = anchor.dock { return CGPoint(x: dock.side == .left ? 0 : 1, y: 0.5) }
+        let y: CGFloat = anchor.edge == .top ? 0 : 1
+        if anchor.free != nil { return CGPoint(x: 0.5, y: y) }
+        switch anchor.align {
+        case .left:   return CGPoint(x: 0, y: y)
+        case .centre: return CGPoint(x: 0.5, y: y)
+        case .right:  return CGPoint(x: 1, y: y)
+        }
+    }
+
+    /// Where that point is inside the panel. Whatever the size, it is the same
+    /// one, but for a card that would not fit and is kept inside the panel.
+    func held(w: CGFloat, h: CGFloat) -> CGPoint {
+        let o = origin(w: w, h: h), k = hold
+        return CGPoint(x: o.x + k.x * w, y: o.y + k.y * h)
+    }
+
     /// Where each ring button is drawn around an island of `size`: on its own
     /// side, unless that side faces a bezel. At the notch nothing moves.
     func placed(_ buttons: [IslandEdgeButton], islandSize size: CGSize) -> [PlacedEdgeButton] {

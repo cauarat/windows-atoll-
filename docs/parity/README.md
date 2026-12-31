@@ -10,11 +10,11 @@ On 2026-11-20 seven read-only audits compared every Swift view with its Tauri tw
 | ChatGPT, the site and WhatsApp Web | 41 | 11 | [web-pages.md](web-pages.md) |
 | Claude Code cards and Home | 34 | 11 | [session-cards.md](session-cards.md) |
 | Built-in chat and message services | 51 | 14 | [chat-messages.md](chat-messages.md) |
-| The island, its ring and pills | 38 | 4 | [island-chrome.md](island-chrome.md) |
+| The island, its ring and pills | 40 | 4 | [island-chrome.md](island-chrome.md) |
 | Feature views | 46 | 4 | [feature-views.md](feature-views.md) |
 | Welcome, Mochi, tray and updater | 33 | 3 | [onboarding-mochi-shell.md](onboarding-mochi-shell.md) |
 
-Gaps found after the audit are added to their surface's file, with a note on where they turned up, so the table counts one or two more than 295.
+Gaps found after the audit are added to their surface's file, with a note on where they turned up, so the table counts a few more than 295.
 
 Gap ids repeat between some reports, so three surfaces are prefixed: `SC-` (Claude Code cards), `IC-` (island chrome) and `OB-` (welcome, Mochi, tray).
 
@@ -125,6 +125,7 @@ The island can be carried anywhere on any display, docked to a side as a tab, an
     - The copy on the live island's display is kept, hidden and drawing nothing, rather than closed and made again on the display it left, as the Mac does. Otherwise every crossing of the pointer would start a WebView2.
     - Mochi in a copy draws at 20 frames a second at most, and at none once nothing of it is on screen. The Mac's draws at the display's rate.
     - A copy does not turn into the mailbox while a file is dropped on the live island. The Mac's copies share its state, so theirs do.
+    - The turn of the year plays on every copy, at the display's rate, as on the Mac (`NewYearCopy.swift` ↔ `src/replica/year.ts`). A copy's window is its resting footprint, so for the length of the showing Rust gives it the window an open card has, and every click goes through that to what is under it. The Mac draws the showing in a panel of its own, and the copy keeps the clicks on the card.
   - A folded-away island (with Never off) retracts to nothing against a PC's edge, so its copy draws nothing and takes no click; on the Mac the footprint stays clickable. A dropped bar stays a bar, and a docked copy keeps its 4 px strip and the click on its whole footprint, as on the Mac.
   - The zones of a carry are drawn over a copy. On the Mac a copy covers the zone at its own spot, because the zones' panel sits a level lower.
   - The map in Settings arranges the displays in physical pixels, as Windows' own display settings do, so a display at 150 % looks larger than one at 100 % of the same logical size. The Mac arranges them in points.

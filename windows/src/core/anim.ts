@@ -103,6 +103,13 @@ export const TAB_CLOSE_DAMPING = 1.0;
 /** The tab's column fades back in once the card has nearly folded. Mirrors IslandMotion.tabContentDelay / tabContentFadeIn. */
 export const TAB_CONTENT_DELAY_MS = 220;
 export const TAB_CONTENT_FADE_MS = 220;
+/** The tab's column on its way out as a card opens over it. */
+export const TAB_CONTENT_LEAVE_MS = 100;
+/**
+ * How long a card takes to grow out of a docked tab, or fold back into one:
+ * the tab's spring, near enough settled. `IslandMotion.tabMorphDuration`.
+ */
+export const TAB_MORPH_MS = 600;
 /** How much of a close's speed survives into the spring when it is reversed. */
 const REVERSAL_MOMENTUM = 0.5;
 

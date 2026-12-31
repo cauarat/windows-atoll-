@@ -4,8 +4,9 @@
 
 import "../style.css";
 import { Bridge, onEvent, onOwnEvent } from "../core/bridge";
+import { setLanguage } from "../core/i18n";
 import { Jarvis } from "../core/jarvisStore";
-import { QUIET, type ReplicaLayout, type RestingState } from "../core/replica";
+import { QUIET, type ReplicaLayout, type RestingState, type YearOn } from "../core/replica";
 import { Sound } from "../core/sound";
 import { State, type Settings } from "../core/state";
 import { Replica } from "./replica";
@@ -28,8 +29,15 @@ async function main() {
   await onOwnEvent<RestingState>("replica-state", (resting) => {
     if (booted) replica.setResting(resting);
   });
+  await onOwnEvent<YearOn | null>("replica-year", (year) => {
+    if (booted) replica.setYear(year);
+  });
+  window.addEventListener("resize", () => {
+    if (booted) replica.resized();
+  });
   await onEvent<Settings>("settings-changed", (s) => {
     State.settings = { ...State.settings, ...s };
+    setLanguage(State.settings.language);
     if (booted) replica.settingsChanged();
   });
 
@@ -37,10 +45,11 @@ async function main() {
   // Not wanted any more: destroyed while it loaded.
   if (!boot) return;
   State.settings = { ...State.settings, ...boot.settings };
+  setLanguage(State.settings.language);
   // Read, never asked: his mascot sleeps on this tab too while he is away.
   Jarvis.load("settings", boot.jarvis);
   rest = boot.layout.rest;
-  replica.boot(boot.layout, boot.resting ?? QUIET);
+  replica.boot(boot.layout, boot.resting ?? QUIET, boot.year);
   booted = true;
 
   // A click anywhere on it brings the live island over and opens it there —

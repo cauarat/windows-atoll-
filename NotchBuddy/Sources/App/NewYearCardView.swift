@@ -6,16 +6,24 @@ import SwiftUI
 struct NewYearCardView: View {
     @ObservedObject var state: AppState
     @ObservedObject private var year = NewYear.shared
+    /// The island it is on, when that is not the live one.
+    var copy: Copy?
     /// One instant, for looking at it offscreen.
     var at: Double?
 
-    /// What `IslandContentView` keeps around it, the row of tabs included.
-    private static let above: CGFloat = 42
-    private static let below: CGFloat = 10
-    private static let beside: CGFloat = 10
+    struct Copy: Equatable {
+        var isTab: Bool
+        var isOpen: Bool
+    }
 
-    init(state: AppState, at: Double? = nil) {
+    /// What `IslandContentView` keeps around it, the row of tabs included.
+    static let above: CGFloat = 42
+    static let below: CGFloat = 10
+    static let beside: CGFloat = 10
+
+    init(state: AppState, copy: Copy? = nil, at: Double? = nil) {
         self.state = state
+        self.copy = copy
         self.at = at
     }
 
@@ -46,14 +54,14 @@ struct NewYearCardView: View {
         // Once it is over the card is only its last word, however long somebody
         // stays on it.
         let show = year.show ?? .init(opened: 0, turn: 0), still = NewYear.still
-        let isUp = at != nil || state.mode == .expanded && state.view == .newYear
+        let isUp = at != nil || copy?.isOpen ?? (state.mode == .expanded && state.view == .newYear)
         // Growing, by the time and not by the layout, which already has the
         // size the island is on its way to.
         let height = !isUp ? NewYearRules.closed + state.newYearGrowth
             : at == nil && year.isMoving ? NewYearRules.height(show, now, still: still)
             : max(NewYearRules.closed, card.height)
-        // The tab is made small by the island itself (`IslandFoldScale`).
-        let fit = state.islandPlacement.form == .tab ? 1
+        // The tab is made small by the island itself (`IslandCardFit`).
+        let fit = copy?.isTab ?? (state.islandPlacement.form == .tab) ? 1
             : min(1, card.width / NewYearRules.width, card.height / height)
         let page = NewYearRules.Page(height: height, left: state.hideCharacters ? NewYearRules.Page.right : 150,
                                      word: words.happyWidth, year: words.yearWidth)

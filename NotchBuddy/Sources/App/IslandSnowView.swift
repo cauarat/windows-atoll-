@@ -169,6 +169,7 @@ struct IslandSnowLayer: View {
                 // Reduce Motion: the bank as it drifted, and nothing else. No
                 // growing, no ploughing, no flakes — and no ticker.
                 IslandSnowCanvas(width: width, snow: reduceMotion ? IslandSnow() : driver.snow)
+                    .pastFloor()
                     .opacity(input.counting || foot ? 0 : 1)
                     .animation(.easeInOut(duration: 0.25), value: input.counting)
                     // Put down as a tab, it lies there until the tab's own
@@ -274,8 +275,9 @@ struct IslandSnowfallLayer: View {
 /// the island is still settling from one spring when it morphs on another, and
 /// those two then ran some frames behind the outline. The bank hung in the air
 /// with a black strip under it. This is worked out with the outline, on the
-/// same frame.
-struct IslandSnowFloor: GeometryEffect {
+/// same frame, and the snow is moved as one: told of the move themselves, the
+/// bank and what is under it went there at the pace they were fading in.
+struct IslandSnowFloor: ViewModifier, Animatable {
     var y: CGFloat
 
     nonisolated var animatableData: CGFloat {
@@ -283,8 +285,10 @@ struct IslandSnowFloor: GeometryEffect {
         set { y = newValue }
     }
 
-    nonisolated func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(CGAffineTransform(translationX: 0, y: y - size.height))
+    func body(content: Content) -> some View {
+        content.transaction({ $0.animation = nil }) {
+            $0.geometryGroup().offset(y: y - IslandSnowCanvas.band)
+        }
     }
 }
 
@@ -310,6 +314,17 @@ struct IslandSnowCanvas: View {
                 ],
                 startPoint: .top, endPoint: .bottom))
             .frame(width: max(0, width), height: IslandSnowCanvas.band)
+    }
+
+    /// The bank, and on down past the floor: a card against a side has a lower
+    /// ear, and the snow lies in it too. What cuts the snow to the outline leaves
+    /// this only there. As wide as any card, so that it has no size to spring.
+    func pastFloor() -> some View {
+        overlay(alignment: .bottom) {
+            Rectangle().fill(Color(hex: "#D3E2F2"))
+                .frame(width: IslandWindowController.panelWidth * 2, height: IslandSnowCanvas.band)
+                .offset(y: IslandSnowCanvas.band)
+        }
     }
 }
 

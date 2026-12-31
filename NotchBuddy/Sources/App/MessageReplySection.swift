@@ -29,6 +29,12 @@ struct MessageReplySection: View {
 
     private var canReply: Bool { message.conversationID != nil }
     private var open: Bool { showing && canReply && state.replyEmojisOpen }
+    /// The message, while an answer to it is being put together here.
+    private var answering: String? {
+        let started = focused.wrappedValue != nil || sending || !text.isEmpty
+            || !state.replyAttachments.isEmpty || state.isPickingFile || recorder.isRecording
+        return showing && started ? message.id : nil
+    }
 
     var body: some View {
         MessageBar(state: state, key: message.id, sending: sending, canSend: canSend,
@@ -48,6 +54,9 @@ struct MessageReplySection: View {
         .onChange(of: focused.wrappedValue) { _, field in
             state.isReplying = field != nil
             state.isPinned = field != nil
+        }
+        .onChange(of: answering) { last, id in
+            MessageInbox.shared.answering(id, after: last)
         }
         .onChange(of: text) { _, words in
             glow.typed(message.id, words)

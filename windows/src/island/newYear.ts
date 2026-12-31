@@ -9,15 +9,17 @@
 // behind the island, on two canvases the pointer goes through. What the window
 // takes the mouse over (`clickRect` in island.ts) knows nothing of them.
 
-import { IS_TAURI } from "../core/bridge";
+import { Bridge, IS_TAURI } from "../core/bridge";
 import { EXPANDED_W, PANEL_H, PANEL_W } from "../core/layout";
 import { reducedMotion } from "../core/motion";
 import type { Tile } from "../core/recap";
 import { Recap } from "../core/recapStore";
+import type { YearOn } from "../core/replica";
 import { State } from "../core/state";
+import { WhatsNew } from "../core/whatsNew";
 import {
-  CARD_H, GILT, GILT_SPEED, GROW_S, MOMENTS, OPENING_S, RECAP_H, RECHECK_S, RETRY_S, SETTLE_S, TIPS,
-  cutFade, ease, endOf, goneAt, lamps, lightLine, litEnds, mayOpen, plan, seasonOpen, shownKey, sky, streak,
+  ANSWER_S, BREATH_S, CARD_H, GILT, GILT_SPEED, GROW_S, MOMENTS, OPENING_S, RECAP_H, RECHECK_S, RETRY_S,
+  RETRY_TOURED_S, SETTLE_S, TIPS, cutFade, ease, endOf, goneAt, lamps, lightLine, litEnds, mayOpen, plan, seasonOpen, shownKey, sky, streak,
   trimmed, turned, windows,
   type Box, type Busy, type Lamp, type Line, type Moment, type Particle, type Show, type Stage, type Window as Turn,
 } from "../core/newYear";
@@ -29,6 +31,8 @@ import type { Place } from "./timerLight";
 import { h } from "../views/dom";
 
 const clock = (): number => Date.now() / 1000;
+/** The copies keep their room this long after it is over, for one that is still folding. */
+const COPIES_FOLD_MS = 600;
 
 /** What the show asks of the island. */
 export interface NewYearHost {
@@ -65,8 +69,12 @@ class NewYearStore {
   /** A made-up turn, for looking at it on any day. Shown however often. */
   private made: Turn | null = null;
   private seenNow = new Set<Moment>();
+  /** The walkthrough of what is new has just ended: this is the end of it. */
+  private toured = false;
   /** The recap is on the card, or on its way. */
   private grown = false;
+  /** The copies are about to be told that it is over. */
+  private leaving: number | null = null;
 
   /** What the card takes on top of its height, for the recap. */
   get extraHeight(): number {
@@ -77,6 +85,8 @@ class NewYearStore {
     if (this.host) return;
     this.host = host;
     this.settled = clock() + SETTLE_S;
+    // Whatever a page before this one had on, nobody would end it now.
+    void Bridge.yearShow(null);
     // `?new-year=<seconds>` in a plain browser, `newYearIn` in local storage in
     // the app: the year turns that long after the launch, whatever the date.
     // Below zero it is already behind. Never in a build that ships.
@@ -85,6 +95,7 @@ class NewYearStore {
       const away = asked == null || asked === "" ? NaN : Number(asked);
       if (Number.isFinite(away)) this.made = { moment: "together", at: clock() + away, until: clock() + away + 3600 };
     }
+    WhatsNew.onAnswer = () => this.newsAnswered();
     document.addEventListener("visibilitychange", () => this.look());
     this.look();
   }
@@ -104,19 +115,41 @@ class NewYearStore {
     return this.show ? endOf(this.show) - clock() : 0;
   }
 
+  /** It plays right after the walkthrough, if there is one. */
+  get followsTour(): boolean {
+    return this.host != null && State.settings.newYearShow && seasonOpen(clock());
+  }
+
+  /** The walkthrough of what is new is over, and somebody was there for it. */
+  tourOver() {
+    if (!this.followsTour) return;
+    this.toured = true;
+    this.settled = Math.max(this.settled, clock() + BREATH_S);
+    this.look();
+  }
+
+  /** The card that offers the walkthrough has its answer, which a greeting waits
+   *  for. A moment later: the answer may have been to begin it. */
+  private newsAnswered() {
+    this.settled = Math.max(this.settled, clock() + ANSWER_S);
+    this.look();
+  }
+
   /** Looks at the clock, and does what it is time for or sets the timer. */
   look() {
     if (this.isMoving) return;
     this.arm(null);
     const now = clock();
     if (!this.host || !State.settings.newYearShow || (!this.made && !seasonOpen(now))) return;
-    const next = plan(now, this.made ? [this.made] : windows(), this.seen);
+    // What is new comes first, and the greeting at the end of it.
+    const seen = WhatsNew.awaiting ? new Set<Moment>([...this.seen, "together"]) : this.seen;
+    const next = plan(now, this.made ? [this.made] : windows(), seen, this.toured);
     if (next.is === "wait") this.arm(next.until - now);
     else if (next.is === "count") {
       if (!this.open(next.moment, next.turn)) this.arm(0.5);
     } else if (next.is === "greet") {
       if (now < this.settled) this.arm(this.settled - now);
-      else if (!this.open(next.moment, null)) this.arm(RETRY_S);
+      else if (!this.open(next.moment, null, true)) this.arm(this.toured ? RETRY_TOURED_S : RETRY_S);
     }
   }
 
@@ -127,6 +160,7 @@ class NewYearStore {
     const now = clock();
     if (now >= endOf(show) - 0.2) return;
     show.cut = now;
+    this.tell(now);
     // Closed by hand, that was the answer. Taken by another card before the
     // turn, the wish is still to come.
     if (State.mode !== "expanded") this.mark(moment);
@@ -138,7 +172,45 @@ class NewYearStore {
   picked() {
     if (!this.isMoving || !this.show) return;
     if (this.moment) this.mark(this.moment);
+    this.tell(this.show.cut ?? clock());
     this.finish();
+  }
+
+  /** The island is on another display, or somewhere else on this one: what has
+   *  not flown yet flies there. */
+  restage() {
+    if (this.isMoving && this.show && this.host) this.throwFrom((grown) => this.host!.stage(grown));
+  }
+
+  // ── The copies on the other displays ────────────────────────────────────────
+
+  /** Tells them what is on, and when it was cut short. */
+  private tell(cut: number | null = null) {
+    if (!this.show) return;
+    const { tiles, since } = this.recap;
+    void Bridge.yearShow({ show: { ...this.show, cut }, recap: { tiles, since: since.getTime() } });
+  }
+
+  /** On a copy's own page: the showing it was told of, on the stage it has. */
+  mirror({ show, recap }: YearOn, stage: (grown: number | null) => Stage, seed: number) {
+    // The same one, cut short: what is on the card stays on it.
+    if (this.show?.opened === show.opened) Object.assign(this.show, show);
+    else this.show = { ...show };
+    this.recap = { tiles: recap.tiles, since: new Date(recap.since) };
+    this.isMoving = true;
+    this.throwFrom(stage, seed);
+    this.drawer?.();
+  }
+
+  /** And it is over there. */
+  still() {
+    this.isMoving = false;
+    this.particles = [];
+    this.drawer?.();
+  }
+
+  private throwFrom(stage: (grown: number | null) => Stage, seed?: number) {
+    this.particles = reducedMotion() ? [] : sky(stage(this.show?.grows ? RECAP_H : null), seed);
   }
 
   private arm(seconds: number | null) {
@@ -148,10 +220,11 @@ class NewYearStore {
   }
 
   /** Puts the card up, `turn` null for a year that has already turned. False
-   *  when the island has something better to do. */
-  private open(moment: Moment, turn: number | null): boolean {
+   *  when the island has something better to do. `waits`: it can come later, and
+   *  takes no other card's place. */
+  private open(moment: Moment, turn: number | null, waits = false): boolean {
     const host = this.host!;
-    if (!mayOpen(host.busy(), turn != null)) return false;
+    if (!mayOpen(host.busy(), !waits)) return false;
     const now = clock();
     this.moment = moment;
     this.recap = { tiles: Recap.tiles(), since: Recap.since };
@@ -166,7 +239,10 @@ class NewYearStore {
       this.isMoving = false;
       return false;
     }
-    this.particles = reducedMotion() ? [] : sky(host.stage(this.show.grows ? RECAP_H : null));
+    this.restage();
+    if (this.leaving != null) window.clearTimeout(this.leaving);
+    this.leaving = null;
+    this.tell();
     this.onSwitch?.(true);
     this.drawer?.();
     this.next();
@@ -196,6 +272,10 @@ class NewYearStore {
     this.isMoving = false;
     this.particles = [];
     if (!this.host?.isUp()) this.show = null;
+    this.leaving = window.setTimeout(() => {
+      this.leaving = null;
+      void Bridge.yearShow(null);
+    }, COPIES_FOLD_MS);
     this.drawer?.();
     this.onSwitch?.(false);
     this.look();
@@ -208,6 +288,7 @@ class NewYearStore {
   }
 
   private mark(moment: Moment) {
+    this.toured = false;
     if (this.seenNow.has(moment)) return;
     this.seenNow.add(moment);
     if (this.made) return;
@@ -272,10 +353,18 @@ export class NewYearLayer {
   private run() {
     this.frame ??= requestAnimationFrame(() => {
       this.frame = null;
-      if (!NewYear.isMoving || !NewYear.show || !this.at) return this.hide();
-      this.paint(NewYear.show, clock());
-      this.run();
+      if (this.draw()) this.run();
     });
+  }
+
+  /** One frame of it. False, and nothing left on screen, when it is not on. */
+  draw(): boolean {
+    if (!NewYear.isMoving || !NewYear.show || !this.at) {
+      this.hide();
+      return false;
+    }
+    this.paint(NewYear.show, clock());
+    return true;
   }
 
   /** Nothing is drawn, and nothing is held for it. */

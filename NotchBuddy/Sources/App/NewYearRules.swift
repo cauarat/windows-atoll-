@@ -21,8 +21,10 @@ enum NewYearRules {
     /// midnight.
     enum Moment: String, CaseIterable, Sendable {
         case together, midnight
-        /// Where it is written down that this machine has seen it.
-        var key: String { "newYearShown.\(year).\(rawValue)" }
+        /// Where it is written down that this machine has seen it. The first
+        /// has a name of its own since 0.1.48: before, it played on one display
+        /// only, and whoever saw that sees all of it once after the update.
+        var key: String { "newYearShown.\(year).\(self == .together ? "everywhere" : rawValue)" }
     }
 
     struct Window: Equatable, Sendable {
@@ -45,6 +47,18 @@ enum NewYearRules {
     static let settle: Double = 7
     /// How often a busy island is asked again.
     static let retry: Double = 3
+    /// The same, right after the walkthrough of what is new, which it follows.
+    static let retryToured: Double = 0.5
+    /// From the walkthrough's end to the card: the islands are back by then.
+    static let breath: Double = 0.8
+    /// From the answer to the card that offers it, for it to have begun.
+    static let answer: Double = 1.5
+    /// How long the walkthrough's last words stay when this comes after them.
+    static let lastWords: Double = 4.5
+    /// After a display came or went, for the greeting.
+    static let steady: Double = 2
+    /// The longest an island takes to fold.
+    static let folding: Double = 0.65
 
     static func windows(_ calendar: Calendar = .current) -> [Window] {
         func day(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0, _ zone: TimeZone) -> Date {
@@ -72,12 +86,16 @@ enum NewYearRules {
         case wait(until: Date)
         /// The numbers, then the year at `turn`.
         case count(Moment, turn: Date)
-        /// The turn is behind: only the year.
+        /// The turn is behind, or it follows the walkthrough: no numbers, only
+        /// the year, whenever the island has the time.
         case greet(Moment)
     }
 
-    static func plan(_ now: Date, _ windows: [Window], seen: Set<Moment>) -> Plan {
-        let left = windows.filter { !seen.contains($0.moment) && now < $0.until }.sorted { $0.at < $1.at }
+    /// `toured`: they have just been shown what is new, which ends with it,
+    /// whatever was seen before and until the season is over.
+    static func plan(_ now: Date, _ windows: [Window], seen: Set<Moment>, toured: Bool = false) -> Plan {
+        let left = windows.filter { toured && $0.at <= now || !seen.contains($0.moment) && now < $0.until }
+            .sorted { $0.at < $1.at }
         // The nearer turn first: a greeting left over from the one before does
         // not talk over its numbers.
         let next = left.first { now < $0.at }
@@ -86,6 +104,7 @@ enum NewYearRules {
             if away <= lead {
                 return away >= shortest ? .count(next.moment, turn: next.at) : .wait(until: next.at)
             }
+            // The year, and the island folded again before the numbers.
             if away > lead + stayRecap + 5, let late = left.first(where: { $0.at <= now }) { return .greet(late.moment) }
             return .wait(until: next.at.addingTimeInterval(-lead))
         }
@@ -130,6 +149,12 @@ enum NewYearRules {
         var gone: Double {
             cut.map { min($0 + NewYearRules.cutFade, end + NewYearRules.fade) } ?? end + NewYearRules.fade
         }
+
+        /// When the island folds on the displays the pointer is not on, if it
+        /// has not by then.
+        var folds: Double { cut ?? end + 0.1 }
+        /// The instants something other than the drawing has to happen at.
+        var stops: [Double] { cut == nil ? [turn, grow, folds, gone] : [gone] }
 
         func turned(_ now: Double) -> Bool { now >= turn }
         /// Opened after the turn there is no number, only the year.
@@ -488,9 +513,6 @@ enum NewYearRules {
 
     // MARK: Fireworks
 
-    /// How far below the card, or above it at the foot of the display, anything
-    /// flies.
-    static let fling: Double = 300
     /// The last one goes off this long before the card folds.
     static let hush: Double = 1.4
 
@@ -505,17 +527,91 @@ enum NewYearRules {
         var radius: Double
         /// Of `vivid`; nil is white.
         var colour: Int?
+        /// The part of its life it does not fade in.
+        var hold: Double = 0
+        /// How many seconds of its way it leaves behind it.
+        var tail: Double = 0.035
+        /// It flickers as it goes out.
+        var glitter = false
         var out: Double { at + life }
     }
     struct Streak: Equatable, Sendable {
         var from: Point, to: Point
         var opacity: Double
     }
+    /// Wider than this it is no spark, but the flash a burst opens with.
+    static let flash: Double = 12
+    /// What the sparks of a figure slow down by: where one is to stand, over
+    /// this, is how fast it leaves.
+    private static let settling: Double = 3.4
 
-    /// Everything that flies in a showing: rings that open around the card, and
-    /// sparks that come off the line of light, near its middle at first and
-    /// then as far out as it has got. `card` is where the card is, that long
-    /// after the turn.
+    /// What is written on the sky, as points around its middle, one unit tall:
+    /// the year, soon after the turn, and later Mochi in a party hat.
+    enum Figure: CaseIterable, Sendable {
+        case year, mochi
+        var at: Double { self == .year ? 1.1 : 5.9 }
+        /// For so long nothing else opens over it.
+        var stay: Double { 3.1 }
+        var width: Double { self == .year ? 3.06 : 1.3 }
+
+        var dots: [(at: Point, colour: Int?)] {
+            func arc(_ x: Double, _ y: Double, _ rx: Double, _ ry: Double, _ from: Double, _ to: Double, _ n: Double = 1) -> [Point] {
+                (0...48).map {
+                    let a = (from + (to - from) * Double($0) / 48) * .pi / 180, c = cos(a), s = sin(a)
+                    return Point(x + rx * (c < 0 ? -1 : 1) * pow(abs(c), n), y + ry * (s < 0 ? -1 : 1) * pow(abs(s), n))
+                }
+            }
+            switch self {
+            case .year:
+                let two = arc(0, -0.21, 0.29, 0.29, -170, 38) + [Point(-0.3, 0.5), Point(0.31, 0.5)]
+                let zero = arc(0, 0, 0.3, 0.5, -90, 270), seven = [Point(-0.3, -0.5), Point(0.3, -0.5), Point(-0.09, 0.5)]
+                return [two, zero, two, seven].enumerated().flatMap { n, digit in
+                    NewYearRules.dots(digit, every: 0.034).map {
+                        let x = $0.x + (Double(n) - 1.5) * 0.82
+                        let along = clamp(x / 3.06 + 0.5) * Double(vivid.count)
+                        return (Point(x, $0.y), min(vivid.count - 1, Int(along)))
+                    }
+                }
+            case .mochi:
+                let parts: [([Point], Int?)] = [
+                    (arc(0, 0.2, 0.52, 0.36, 0, 360, 0.62), 5),
+                    (arc(-0.19, 0.24, 0.09, 0.12, 180, 360), nil), (arc(0.19, 0.24, 0.09, 0.12, 180, 360), nil),
+                    ([Point(-0.2, -0.2), Point(0, -0.6), Point(0.2, -0.2)], 1), ([Point(-0.12, -0.33), Point(0.14, -0.3)], 5),
+                    (arc(0, -0.67, 0.045, 0.045, 0, 360), 0),
+                ]
+                return parts.flatMap { line, colour in NewYearRules.dots(line, every: 0.034).map { ($0, colour) } }
+            }
+        }
+    }
+    /// Points along a line, this far apart.
+    private static func dots(_ line: [Point], every: Double) -> [Point] {
+        var out = Array(line.prefix(1)), left = every
+        for (p, q) in zip(line, line.dropFirst()) {
+            let d = hypot(q.x - p.x, q.y - p.y)
+            var at = left
+            while at <= d, d > 0 {
+                out.append(Point(p.x + (q.x - p.x) * at / d, p.y + (q.y - p.y) * at / d))
+                at += every
+            }
+            left = at - d
+        }
+        return out
+    }
+    /// Where on the display a figure goes, and how tall: the middle of the most
+    /// room there is beside the card.
+    static func place(_ figure: Figure, display: CGSize, card: CGRect) -> (at: Point, tall: Double) {
+        let w = Double(display.width), h = Double(display.height), c = card
+        let free = [CGRect(x: 0, y: c.maxY, width: w, height: h - c.maxY), CGRect(x: 0, y: 0, width: w, height: c.minY),
+                    CGRect(x: 0, y: 0, width: c.minX, height: h), CGRect(x: c.maxX, y: 0, width: w - c.maxX, height: h)]
+        func tall(_ r: CGRect) -> Double { min(0.32 * h, r.width / (figure.width + 0.5), r.height / 1.5) }
+        let best = free.max { tall($0) < tall($1) }!
+        return (Point(best.midX, best.midY), max(1, tall(best)))
+    }
+
+    /// Everything that flies in a showing, over the whole of the display:
+    /// rockets and what they open into, two figures, and sparks that come off
+    /// the line of light, near its middle at first and then as far out as it
+    /// has got. `card` is where the card is, that long after the turn.
     static func sparks(display: CGSize, edge: Edge?, corner: Double, until: Double, seed: Int = 7,
                        card: (Double) -> CGRect) -> [Spark] {
         var s = max(1, seed % 2147483647)
@@ -525,33 +621,99 @@ enum NewYearRules {
         }
         func colour() -> Int { min(vivid.count - 1, Int(random(0, Double(vivid.count)))) }
         let w = Double(display.width), h = Double(display.height)
+        // Larger on a taller display, and more of them on one with more room.
+        let k = min(1.5, max(0.5, h / 1000)), often = min(1.7, max(0.7, (w * h / 1.9e6).squareRoot()))
+        let thick = 1.5 + 0.6 * k
         var all: [Spark] = []
 
-        func burst(_ at: Double) {
-            let r = card(at), c = colour(), v = random(75, 145)
-            var x = random(60, max(61, w - 60)), y = 0.0
-            if edge == .top || edge == .bottom {
-                // Beside the card where there is room, or past its free side.
-                let before = Double(r.minX) - 40, after = w - Double(r.maxX) - 40
-                if random(0, 1) < 0.45, max(before, after) > 60 {
-                    let first = after <= 60 || before > 60 && random(0, 1) < 0.5
-                    x = first ? random(20, 20 + before) : random(w - 20 - after, w - 20)
-                    y = random(90, 270)
-                } else {
-                    y = Double(r.height) + random(60, 180)
-                }
-                if edge == .bottom { y = h - y }
-            } else {
-                let keep = r.insetBy(dx: -24, dy: -18)
-                for _ in 0..<30 {
-                    x = random(40, max(41, w - 40)); y = random(40, max(41, h - 60))
-                    if !keep.contains(CGPoint(x: x, y: y)) { break }
+        let figures = Figure.allCases.filter { $0.at + 3.5 < until }.map {
+            (figure: $0, at: $0.at, place: place($0, display: display, card: card($0.at + 3)))
+        }
+        /// Where the next one opens: beside the card, not over a figure, and
+        /// as far as it can be from the last few.
+        var last: [Point] = []
+        func spot(_ at: Double) -> Point {
+            let keep = card(at).insetBy(dx: -50 * k, dy: -40 * k)
+            let taken = figures.filter { at > $0.at - 0.9 && at < $0.at + $0.figure.stay }.map {
+                CGRect(x: $0.place.at.x, y: $0.place.at.y, width: 0, height: 0)
+                    .insetBy(dx: -($0.figure.width / 2 + 0.25) * $0.place.tall, dy: -0.8 * $0.place.tall)
+            }
+            var best = Point(w / 2, h * 0.7), far = -1.0
+            for _ in 0..<40 {
+                let p = Point(random(0.03, 0.97) * w, random(0.07, 0.86) * h), at = CGPoint(x: p.x, y: p.y)
+                if keep.contains(at) || taken.contains(where: { $0.contains(at) }) { continue }
+                let near = last.map { hypot($0.x - p.x, $0.y - p.y) }.min() ?? 1
+                if near > far { (best, far) = (p, near) }
+            }
+            last = last.suffix(4) + [best]
+            return best
+        }
+        /// Up from the foot of the display, there as its burst opens.
+        func rocket(_ at: Double, _ to: Point) {
+            let time = random(0.7, 0.95), from = Point(to.x + random(-90, 90) * k, h + 12), slow = 2.2
+            guard at - time > 0.1 else { return }
+            let go = slow / (1 - exp(-slow * time))
+            let v = Point((to.x - from.x) * go, (to.y - from.y) * go)
+            all.append(Spark(at: at - time, x: from.x, y: from.y, vx: v.x, vy: v.y, gravity: 0, drag: slow,
+                             life: time, radius: 2, colour: 5, hold: 0.8, tail: 0.075))
+            for n in 1...9 {
+                let t = time * Double(n) / 10, gone = (1 - exp(-slow * t)) / slow
+                all.append(Spark(at: at - time + t, x: from.x + v.x * gone, y: from.y + v.y * gone, vx: random(-16, 16),
+                                 vy: random(0, 20), gravity: 60, drag: 0, life: random(0.3, 0.6), radius: 0.9, colour: 6))
+            }
+        }
+        func flash(_ at: Double, _ p: Point, _ c: Int, _ radius: Double) {
+            all.append(Spark(at: at, x: p.x, y: p.y, vx: 0, vy: 0, gravity: 0, drag: 1, life: 0.32, radius: radius * k, colour: c))
+        }
+        func burst(_ at: Double, _ size: Double = 1) {
+            let p = spot(at), c = colour(), kind = random(0, 1), wide = random(125, 235) * k * size
+            if random(0, 1) < 0.6 { rocket(at, p) }
+            flash(at, p, c, 130 * size)
+            func ring(_ n: Int, _ share: Double, _ c: Int, _ drag: Double, _ even: ClosedRange<Double>,
+                      _ dress: (inout Spark) -> Void = { _ in }) {
+                for i in 0..<n {
+                    let a = (Double(i) + random(0, 0.6)) / Double(n) * 2 * .pi
+                    let v = wide * share * drag * random(even.lowerBound, even.upperBound)
+                    var one = Spark(at: at, x: p.x, y: p.y, vx: cos(a) * v, vy: sin(a) * v, gravity: 34, drag: drag,
+                                    life: random(1.3, 2), radius: thick, colour: random(0, 1) < 0.2 ? nil : c, hold: 0.3, tail: 0.07)
+                    dress(&one)
+                    all.append(one)
                 }
             }
-            for n in 0..<40 {
-                let a = Double(n) / 40 * 2 * .pi + random(0, 0.1), k = v * random(0.75, 1.05)
-                all.append(Spark(at: at, x: x, y: y, vx: cos(a) * k, vy: sin(a) * k, gravity: 34, drag: 1.7,
-                                 life: random(1, 1.6), radius: 1.5, colour: random(0, 1) < 0.2 ? nil : c))
+            if kind < 0.42 {
+                // One ring inside another of its own colour, and a white heart.
+                ring(68, 1, c, 1.9, 0.86...1.05)
+                ring(38, 0.56, (c + 3) % vivid.count, 1.9, 0.82...1.1)
+                ring(14, 0.2, c, 1.9, 0.5...1.2) { $0.colour = nil; $0.life = random(0.7, 1.1) }
+            } else if kind < 0.7 {
+                // Gold that hangs like a willow: each has a few of itself
+                // behind it on the same way, thinner and sooner out.
+                ring(44, 1.1, 5, 1.6, 0.35...1.05) {
+                    $0.gravity = 70; $0.life = random(1.7, 2.1); $0.colour = 5; $0.hold = 0.35; $0.tail = 0.06
+                    for n in 1...6 {
+                        var one = $0
+                        one.at += 0.05 * Double(n); one.life -= 0.12 * Double(n); one.radius *= 1 - 0.1 * Double(n)
+                        one.glitter = n > 3; one.colour = n > 3 ? 6 : 5
+                        all.append(one)
+                    }
+                }
+            } else {
+                // Full to the middle, in two colours, and white as it goes out.
+                ring(120, 1.05, c, 2.1, 0.12...1.05) {
+                    if $0.colour != nil, random(0, 1) < 0.4 { $0.colour = (c + 2) % vivid.count }
+                    $0.glitter = $0.colour == nil
+                    if $0.glitter { $0.life += 0.2 }
+                }
+            }
+        }
+        func write(_ figure: Figure, _ at: Double, _ place: (at: Point, tall: Double)) {
+            rocket(at, place.at)
+            flash(at, place.at, figure == .year ? 5 : 1, 130)
+            for dot in figure.dots {
+                all.append(Spark(at: at, x: place.at.x, y: place.at.y, vx: dot.at.x * place.tall * settling + random(-5, 5),
+                                 vy: dot.at.y * place.tall * settling + random(-5, 5), gravity: 22, drag: settling,
+                                 life: random(3, 3.6), radius: max(1.2, place.tall * 0.0125), colour: dot.colour, hold: 0.72,
+                                 tail: 0.03, glitter: true))
             }
         }
 
@@ -589,10 +751,15 @@ enum NewYearRules {
 
         let long = known.way.back + known.way.on
         for _ in 0..<Int(long / 14) { fall(0.1, 1.7) }
-        burst(0.1)
-        burst(0.1)
-        var at = 0.2
-        while at < until { burst(at); at += random(0.28, 0.78) }
+        for f in figures { write(f.figure, f.at, f.place) }
+        // Several as the year turns, then one after another, and at the end
+        // all that is left at once.
+        let finale = until - 1.3
+        for n in 0..<Int((6 * often).rounded()) { burst(0.1 + Double(n) * 0.11 / often, 1.1) }
+        var at = 0.9
+        while at < finale { burst(at); at += random(0.2, 0.44) / often }
+        at = finale
+        while at < until { burst(at, 1.15); at += random(0.08, 0.15) / often }
         at = 0.2
         while at < until {
             // Thick while the light runs out to the ends, then a drizzle.
@@ -612,18 +779,11 @@ enum NewYearRules {
         let sunk = s.drag > 0 ? (age - gone) / s.drag : age * age / 2
         let vx = s.vx * left, vy = s.vy * left + s.gravity * gone
         let x = s.x + s.vx * gone, y = s.y + s.vy * gone + s.gravity * sunk
-        return Streak(from: Point(x - vx * 0.035, y - vy * 0.035), to: Point(x, y), opacity: 1 - age / s.life)
-    }
-
-    /// The part of the display that is drawn on: the strip along its edge that
-    /// the card is in, at its largest, or all of it for a card elsewhere.
-    static func cut(display: CGSize, card: CGRect, edge: Edge?) -> CGRect {
-        let whole = CGRect(origin: .zero, size: display), far = CGFloat(fling)
-        switch edge {
-        case .top:    return CGRect(x: 0, y: 0, width: display.width, height: card.maxY + far).intersection(whole)
-        case .bottom: return CGRect(x: 0, y: card.minY - far, width: display.width, height: display.height).intersection(whole)
-        default:      return whole
-        }
+        let lived = age / s.life
+        var opacity = 1 - clamp((lived - s.hold) / (1 - s.hold))
+        if s.glitter, lived > 0.45 { opacity *= 0.3 + 0.7 * abs(sin(age * 21 + s.vx)) }
+        let tail = min(s.tail, age)
+        return Streak(from: Point(x - vx * tail, y - vy * tail), to: Point(x, y), opacity: opacity)
     }
 
     static func clamp(_ v: Double) -> Double { min(1, max(0, v)) }

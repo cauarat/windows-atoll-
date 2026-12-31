@@ -43,6 +43,11 @@ final class IslandReplicas {
         }
     }
 
+    /// The displays that have one.
+    var screens: [CGDirectDisplayID: NSScreen] { byScreen.mapValues(\.screen) }
+
+    subscript(id: CGDirectDisplayID) -> IslandReplicaController? { byScreen[id] }
+
     /// A position changed: each copy goes to its display's own spot.
     func relayout() {
         for replica in byScreen.values { replica.relayout() }
@@ -53,7 +58,8 @@ final class IslandReplicas {
 final class IslandReplicaController {
     private let panel: NSPanel
     private let model = IslandReplicaModel()
-    private var screen: NSScreen
+    private(set) var screen: NSScreen
+    private var covered: NSRect?
 
     init(screen: NSScreen) {
         self.screen = screen
@@ -71,9 +77,11 @@ final class IslandReplicaController {
         panel.ignoresMouseEvents = false
 
         let click = IslandReplicaClickView(frame: .zero)
-        click.onClick = { [weak self] in self?.summon() }
+        click.onClick = { [weak self] in
+            if self?.covered == nil { self?.summon() }
+        }
         click.onMenu = { [weak self] in
-            guard let self else { return }
+            guard let self, self.covered == nil else { return }
             IslandDisplayMenu.show(for: self.screen)
         }
         let host = NSHostingView(rootView: IslandReplicaView(model: model, state: AppState.shared))
@@ -91,8 +99,20 @@ final class IslandReplicaController {
     /// Puts the copy where this display keeps its island.
     func relayout() {
         let (frame, layout) = Self.resting(on: screen)
-        panel.setFrame(frame, display: false)
+        panel.setFrame(covered ?? frame, display: false)
         model.update(layout)
+    }
+
+    /// Another window draws the island on this display, at `rect`, for as long
+    /// as this is not nil (`NewYearCopy`). This one shows nothing meanwhile,
+    /// and keeps the clicks on that from reaching what is behind it.
+    func cover(_ rect: NSRect?) {
+        guard covered != rect else { return }
+        covered = rect
+        model.cover(rect != nil)
+        relayout()
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.displayIfNeeded()
     }
 
     /// Where the resting island is on `screen` — AppKit coordinates — and how
@@ -146,6 +166,9 @@ final class IslandReplicaModel: ObservableObject {
     }
 
     @Published private(set) var layout: Layout?
+    @Published private(set) var isCovered = false
+
+    func cover(_ covered: Bool) { isCovered = covered }
 
     func update(_ layout: Layout) {
         if self.layout != layout { self.layout = layout }
@@ -176,6 +199,8 @@ struct IslandReplicaView: View {
     /// Without the black and the snow on its floor: something else draws the
     /// shape, and moves it.
     var bare = false
+    /// Mochi is drawn, and moved, by something else as well.
+    var withoutMochi = false
     @ObservedObject private var hydration = HydrationStore.shared
     /// Started or stopped from the ring, nothing else here would change.
     @ObservedObject private var timer = FocusTimer.shared
@@ -183,7 +208,7 @@ struct IslandReplicaView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
-            if let layout = model.layout, state.isEnabled {
+            if let layout = model.layout, state.isEnabled, !model.isCovered {
                 resting(layout)
             }
         }
@@ -224,7 +249,7 @@ struct IslandReplicaView: View {
                 shape.fill(Color.black).opacity(bare ? 0 : 1)
                 // A message sent from the live island lights this one too.
                 SendGlowWash(width: w, height: h)
-                    .clipShape(shape)
+                    .mask { ZStack { shape.fill(); shape.fill(); shape.fill() } }
                 // The snow the live island wears. A tab's is the very same
                 // snow, so it carries on as the pointer takes the live island
                 // from one display to another; a bar's is its bank, settled.
@@ -237,7 +262,7 @@ struct IslandReplicaView: View {
                 // slot below, as the live island does.
                 let wearsOther = layout.form == .tab && mode == .compact
                     && state.tabCharacter != AppState.tabCharacterAutomatic
-                if opacity > 0, diameter > 0, !state.hideCharacters || mode == .compact, !wearsOther {
+                if opacity > 0, diameter > 0, !state.hideCharacters || mode == .compact, !wearsOther, !withoutMochi {
                     BotCanvasView(state: state, passive: true)
                         .frame(width: diameter / 0.6, height: diameter / 0.6)
                         .position(x: cx, y: cy)

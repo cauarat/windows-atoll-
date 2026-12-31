@@ -25,6 +25,8 @@ The Mac is the source of truth (see `CLAUDE.md`). Each gap names the Mac code, t
 - [ ] **IC-G20** · medium · behaviour · S — FSM click is ignored from 'hidden', and there is no reopen branch for home-but-not-expanded — _Phase 4_
 - [x] **IC-G22** · medium · behaviour · S — Pick-up and drop feedback differs: no happy emote, no 'approve' on drop, plus a Windows-only glow ring — _Phase 7 — done: the two-second hold and its glow are gone with the Mac's press-and-move carry; lifting peeks and puts on Mochi's happy face, the drop plays approve_
 - [x] **IC-G41** · medium · missing on windows · L — ⌥ while carrying the island does not make a second one, and there is no map of the displays — _done: Alt, Escape, the map and the right click; on Linux, which carries within one output, the map and the right click_
+- [ ] **IC-G42** · medium · missing on windows · L — No light around the island for a message — _next, after the Mac's of 0.1.48_
+- [ ] **IC-G43** · medium · visual · L — The new year's fireworks stay by the card instead of filling the display — _next, after the Mac's of 0.1.48_
 - [x] **IC-G25** · medium · missing on windows · M — A second click on the Now Playing pill opens nothing — _Phase 7_
 - [ ] **IC-G26** · medium · platform forced · M — Claude Code pill target opens VS Code instead of bringing up the running terminal — _Phase 5_
 - [ ] **IC-G27** · medium · copy · S — Pill catalog lacks subtitles and icons, and the idle card copy differs — _Phase 5_
@@ -439,6 +441,18 @@ Found with IC-G39.
   - The menu is drawn by the app, where the Mac opens a system one.
   - On Linux neither hears a click elsewhere or Escape, so both go away by the Mac's own timer.
 - **Phase:** Found on 2026-12-22, with the Mac's change
+
+### IC-G42 — No light around the island for a message
+
+- **Mac:** `NotchBuddy/Sources/App/MessageLight.swift, MessageLightMotion.swift; IslandRootView.swift; IslandCarryOverlay.swift; MessageInbox.swift (answering, settle)` — Off by default (Settings → Dynamic Island). A blue light round the island and along the whole edge it is on when a Mattermost or an Ato message opens it, green once answered, two blinks when closed without an answer, and blinking while the island is carried. The card stays on the message being answered, whatever arrives.
+- **Windows:** `windows/src/core/timerLight.ts, windows/src/island/island.ts, windows/src/core/state.ts (ingestMessage)` — Only the timer's and the new year's lights; a message that arrives takes the card over.
+- **Fix:** Port `MessageLightMotion` beside the timer's light with a fixture of its own, wind the ears the Mac's way (`islandOutlineD`), and hold the card while something is being written.
+
+### IC-G43 — The new year's fireworks stay by the card instead of filling the display
+
+- **Mac:** `NotchBuddy/Sources/App/NewYear.swift, NewYearRules.swift (sky)` — Rockets go up from the foot of every display that has an island, in a click-through panel as large as the display.
+- **Windows:** `windows/src/core/newYear.ts, windows/src/island/newYear.ts, windows/src/replica/year.ts` — The fireworks are drawn in the card's own window, around it.
+- **Fix:** A transparent, click-through window over each display for the length of the showing, with the Mac's `sky` numbers.
 
 ## Already matches
 

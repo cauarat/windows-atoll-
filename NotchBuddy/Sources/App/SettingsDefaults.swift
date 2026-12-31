@@ -54,6 +54,11 @@ enum SettingsDefaults {
     static let skipSeconds = 10
     static let skipSecondsRange = 1...120
 
+    // MARK: Lights
+
+    /// The light round the island for a message: off, somebody turns it on.
+    static let messageLight = false
+
     // MARK: Christmas
 
     /// Snow on the island and Christmas music at start, in season. On: it is

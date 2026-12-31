@@ -618,6 +618,9 @@
 "Your message services take turns — Home keeps whichever spoke last." = "Seus serviços de mensagem se revezam — o Início guarda o último que falou.";
 "%@ is larger than Ato takes (25 MB)" = "%@ é maior do que o Ato aceita (25 MB)";
 "Ato did not accept %@" = "O Ato não aceitou %@";
+"Message light" = "Luz das mensagens";
+"Light up when a message arrives" = "Acender quando chegar mensagem";
+"A blue light runs around the island and along the whole edge of the screen it is on when a Mattermost or Ato message opens it, and turns green once you answer. Closed without an answer, it blinks twice and goes out. It also blinks while you hold the island to move it. It works on its own or together with the Christmas snow." = "Uma luz azul contorna a ilha e acende toda a borda da tela onde ela está quando uma mensagem do Mattermost ou do Ato a abre, e fica verde quando você responde. Se fechar sem resposta, ela pisca duas vezes e apaga. Também pisca enquanto você segura a ilha para mudar de lugar. Funciona sozinha ou junto com a neve de Natal.";
 "Christmas" = "Natal";
 "Until January 6" = "Até 6 de janeiro";
 "Snow on the island" = "Neve na ilha";
