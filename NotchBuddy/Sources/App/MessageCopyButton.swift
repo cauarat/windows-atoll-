@@ -146,8 +146,7 @@ final class MessageCopier: ObservableObject {
         case .mattermost:
             data = try await MattermostClient.shared.voiceNoteData(audio)
         case .whatsapp:
-            // WhatsApp hands the card no voice message yet.
-            throw CocoaError(.fileReadUnsupportedScheme)
+            data = try await WhatsAppWebController.shared.voiceNoteData(audio)
         }
         let file = MessageCopy.localFile(
             id: audio.storageFileID,

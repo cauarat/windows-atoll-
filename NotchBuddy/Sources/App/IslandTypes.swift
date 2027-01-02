@@ -318,7 +318,7 @@ enum IslandConst {
         // The Accessibility card is a notification like the reminder, at their 160.
         .accessibility: ViewLayout(height: 160, botX: 62, botY: nil, botDiameter: 56, agentMode: .none),
         .news:      ViewLayout(height: 160, botX: 62, botY: nil, botDiameter: 56, agentMode: .none),
-        // No Mochi seat: the card draws him itself, in his party hat.
+        // No Mochi seat: the card has a mascot of its own.
         .newYear:   ViewLayout(height: 150, botX: 82, botY: 75, botDiameter: 0, agentMode: .none),
         // The site is a screen, not a card: it takes the size the user chose
         // for large views rather than a number written here. Mochi steps out

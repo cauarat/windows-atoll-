@@ -726,6 +726,10 @@
 "Notify Onboarding meetings" = "Avisar reuniones de Onboarding";
 "Notify Backoffice meetings" = "Avisar reuniones de Backoffice";
 "Both processes are always listed; these switches only choose which ones open the island before a meeting." = "Los dos procesos siempre aparecen; estos interruptores solo eligen cuáles abren la isla antes de una reunión.";
+"Light up when a meeting is about to start" = "Encender la luz cuando una reunión esté por empezar";
+"How the light tells you" = "Cómo avisa la luz";
+"Blinking" = "Parpadeando";
+"Not blinking" = "Sin parpadear";
 "Off" = "Apagada";
 "Signed in with the Actuar account saved under Ato above." = "Sesión iniciada con la cuenta Actuar guardada en Ato, arriba.";
 "Save your Actuar e-mail and password under Ato above — the Agenda uses the same account." = "Guarda tu correo y contraseña de Actuar en Ato, arriba: la Agenda usa la misma cuenta.";

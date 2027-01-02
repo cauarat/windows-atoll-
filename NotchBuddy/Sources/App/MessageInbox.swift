@@ -158,8 +158,9 @@ final class MessageInbox: ObservableObject {
     /// dropped by id, so a reconnect that replays history cannot re-announce it.
     ///
     /// `announcing` is false for all but the last message of one post that
-    /// carried several voice messages: they are all here and all waiting, and
-    /// the sound, the island and the banner say it once.
+    /// carried several voice messages, and of the ones missed while nobody was
+    /// listening: they are all here and all waiting, and the sound, the island
+    /// and the banner say it once.
     func ingest(_ message: InboxMessage, announcing: Bool = true) {
         guard !messages.contains(where: { $0.id == message.id }) else { return }
 
@@ -167,13 +168,19 @@ final class MessageInbox: ObservableObject {
         if messages.count > Self.maxMessages {
             messages.removeLast(messages.count - Self.maxMessages)
         }
-        // Set before the cap trims anything: these two outlive the history.
-        lastBySource[message.source] = message
-        lastSource = message.source
+        // One that came while nobody was listening is told late, and may be
+        // older than what is here already: it waits its turn, and is not the
+        // last thing its source said.
+        if (lastBySource[message.source]?.timestamp ?? .distantPast) <= message.timestamp {
+            // Set before the cap trims anything: these two outlive the history.
+            lastBySource[message.source] = message
+            lastSource = message.source
 
-        // What arrives takes the card, the way it did before the list existed —
-        // but not out from under someone reading one they picked themselves.
-        if listSource == nil { activeID = message.id }
+            // What arrives takes the card, the way it did before the list
+            // existed — but not out from under someone reading one they picked
+            // themselves.
+            if listSource == nil { activeID = message.id }
+        }
         recount()
         syncPill(for: message.source)
 
@@ -425,7 +432,7 @@ final class MessageInbox: ObservableObject {
             )
         }
 
-        Recap.shared.answered()
+        Recap.shared.answered(message.source.pillID)
         settle(message)
     }
 

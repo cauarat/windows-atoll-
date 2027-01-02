@@ -34,6 +34,8 @@ use tokio_tungstenite::tungstenite::Message as WsMessage;
 use crate::log;
 use crate::message_proto as proto;
 use crate::messages;
+use crate::missed;
+use crate::missed_proto as owed;
 use crate::secrets;
 
 // ── Timings, matching the Swift client's ─────────────────────────────────────
@@ -50,6 +52,11 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 /// Our own liveness check: a Wi-Fi drop leaves a read hanging rather than
 /// erroring, so something has to go out over the socket on its own.
 const PING_INTERVAL: Duration = Duration::from_secs(30);
+/// Silence this long is a dead socket. The server answers every ping, so a
+/// live one never goes past `PING_INTERVAL` and a moment; after a sleep,
+/// though, sending into a connection the other end has forgotten can go on
+/// succeeding for many minutes, with nothing ever coming back.
+const IDLE_LIMIT: Duration = Duration::from_secs(80);
 /// A socket can sit in CONNECTING forever after a sleep — no open, no close, no
 /// error, just silence. Without this the client looks alive and receives
 /// nothing.
@@ -92,6 +99,10 @@ static GENERATION: AtomicU64 = AtomicU64::new(0);
 /// Empty — the default — means direct messages and mentions only, which is what
 /// makes this usable in a busy workspace.
 static MONITORED: LazyLock<Mutex<Vec<String>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+
+/// Which look at what was missed is the current one: a new connection starts
+/// another, and the one before it stops.
+static CATCH_UP: AtomicU64 = AtomicU64::new(0);
 
 /// When the last sign-in actually went out, and what it was sent with.
 static LAST_LOGIN: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
@@ -286,6 +297,7 @@ fn credentials() -> Option<(String, String, String)> {
 // ── One session ──────────────────────────────────────────────────────────────
 
 /// Everything a running connection needs to turn an event into a message.
+#[derive(Clone)]
 struct Session {
     base: String,
     token: String,
@@ -350,6 +362,7 @@ async fn session(app: &AppHandle, generation: u64) -> Outcome {
     let mut saw_hello: bool = false;
     let opened_at = tokio::time::Instant::now();
     let mut last_ping = tokio::time::Instant::now();
+    let mut last_frame = tokio::time::Instant::now();
     // When the credentials were last found still stored. Asked once a read
     // tick, not on every frame: a busy workspace sends several a second —
     // typing, presence — and each used to cost three credential-store reads.
@@ -379,6 +392,9 @@ async fn session(app: &AppHandle, generation: u64) -> Outcome {
                         saw_hello: false,
                     };
                 }
+                if last_frame.elapsed() >= IDLE_LIMIT {
+                    return Outcome::Retry { reason: "Connection went quiet".to_string(), saw_hello };
+                }
                 if last_ping.elapsed() >= PING_INTERVAL {
                     last_ping = tokio::time::Instant::now();
                     if write.send(WsMessage::Ping(Default::default())).await.is_err() {
@@ -393,6 +409,7 @@ async fn session(app: &AppHandle, generation: u64) -> Outcome {
                 return Outcome::Retry { reason: "Connection lost".to_string(), saw_hello };
             }
             Ok(Some(Ok(message))) => {
+                last_frame = tokio::time::Instant::now();
                 let text: String = match message {
                     WsMessage::Text(text) => text.to_string(),
                     WsMessage::Binary(bytes) => String::from_utf8_lossy(&bytes).to_string(),
@@ -418,6 +435,7 @@ async fn session(app: &AppHandle, generation: u64) -> Outcome {
                                 "connected",
                                 Some(session.username.clone()),
                             );
+                            catch_up(app, &session, generation);
                         }
                     }
                     Incoming::AuthFailed(reason) => {
@@ -498,19 +516,45 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
         return Incoming::Ignored;
     };
 
-    let id: String = post.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
-    if id.is_empty() {
+    missed::saw(messages::MATTERMOST, post.get("create_at").and_then(Value::as_i64));
+
+    // Your reply, from the app or another device, answers what was waiting on
+    // the island from that channel.
+    if post_text(&post, "user_id") == session.own_id && !is_self_test(&post) {
+        let channel = post_text(&post, "channel_id");
+        if !channel.is_empty() {
+            messages::emit_settled(app, messages::MATTERMOST, channel);
+        }
         return Incoming::Ignored;
     }
 
-    let sender_id: &str = post.get("user_id").and_then(Value::as_str).unwrap_or_default();
-    let message_text: &str = post.get("message").and_then(Value::as_str).unwrap_or_default();
-    let post_type: Option<&str> = post.get("type").and_then(Value::as_str);
-    let channel_type: Option<&str> = data.get("channel_type").and_then(Value::as_str);
-    let channel_name: Option<&str> = data.get("channel_name").and_then(Value::as_str);
-    let channel_display_name: Option<&str> =
-        data.get("channel_display_name").and_then(Value::as_str);
+    let arrived = post_events(session, &post, data);
+    let first = arrived.first().cloned();
+    messages::emit_messages(app, arrived);
+    if let Some(first) = first {
+        ask_for_files(app, session, &post, &first);
+    }
+    Incoming::Ignored
+}
 
+fn post_text<'a>(post: &'a Value, key: &str) -> &'a str {
+    post.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+fn is_self_test(post: &Value) -> bool {
+    post_text(post, "message").contains(SELF_TEST_MARKER)
+}
+
+/// Which kind of message a post is for you, or None when it is not one for
+/// the island. `data` is what the socket says beside a post.
+fn post_kind(session: &Session, post: &Value, data: &Value) -> Option<&'static str> {
+    let sender_id = post_text(post, "user_id");
+    if sender_id == session.own_id {
+        // Never alert on your own messages — including ones sent from another
+        // device, which arrive over this same socket. The self-test marker is
+        // the single exception.
+        return is_self_test(post).then_some(proto::KIND_DIRECT);
+    }
     // `mentions` is a JSON string too, and absent when nobody is mentioned.
     let mentions: Vec<String> =
         match proto::decode_nested_json(data.get("mentions").and_then(Value::as_str)) {
@@ -520,41 +564,37 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
                 .collect(),
             _ => Vec::new(),
         };
+    // An ordinary message in an ordinary channel stays silent.
+    proto::classify_post(
+        sender_id,
+        &session.own_id,
+        post.get("type").and_then(Value::as_str),
+        data.get("channel_type").and_then(Value::as_str),
+        data.get("channel_name").and_then(Value::as_str),
+        data.get("channel_display_name").and_then(Value::as_str),
+        &mentions,
+        &monitored_channels(),
+    )
+}
 
-    let monitored: Vec<String> = monitored_channels();
+/// The files the server listed with the post itself.
+fn listed_files(post: &Value) -> &[Value] {
+    post.get("metadata")
+        .and_then(|meta| meta.get("files"))
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+}
 
-    let kind: &'static str = if sender_id == session.own_id.as_str() {
-        // Never alert on your own messages — including ones sent from another
-        // device, which arrive over this same socket. The self-test marker is
-        // the single exception.
-        if message_text.contains(SELF_TEST_MARKER) {
-            proto::KIND_DIRECT
-        } else {
-            // Your reply, from the app or another device, answers what was
-            // waiting on the island from that channel.
-            if let Some(channel) = post.get("channel_id").and_then(Value::as_str) {
-                if !channel.is_empty() {
-                    messages::emit_settled(app, messages::MATTERMOST, channel);
-                }
-            }
-            return Incoming::Ignored;
-        }
-    } else {
-        match proto::classify_post(
-            sender_id,
-            &session.own_id,
-            post_type,
-            channel_type,
-            channel_name,
-            channel_display_name,
-            &mentions,
-            &monitored,
-        ) {
-            Some(kind) => kind,
-            // An ordinary message in an ordinary channel stays silent.
-            None => return Incoming::Ignored,
-        }
-    };
+/// What a post is on the island, in order — nothing when it is not one for
+/// it. Heard live or found afterwards, it goes through here.
+fn post_events(session: &Session, post: &Value, data: &Value) -> Vec<messages::MessageEvent> {
+    let id = post_text(post, "id").to_string();
+    if id.is_empty() {
+        return Vec::new();
+    }
+    let Some(kind) = post_kind(session, post, data) else { return Vec::new() };
+    let message_text = post_text(post, "message");
 
     let sender: String = post
         .get("props")
@@ -576,7 +616,8 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
         // The sender is the conversation; a channel name would be noise.
         None
     } else {
-        channel_display_name
+        data.get("channel_display_name")
+            .and_then(Value::as_str)
             .map(str::trim)
             .filter(|name| !name.is_empty())
             .map(|name| name.to_string())
@@ -594,12 +635,7 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
     let link: Option<String> =
         permalink(session, data.get("team_id").and_then(Value::as_str), &id);
 
-    let listed: &[Value] = post
-        .get("metadata")
-        .and_then(|meta| meta.get("files"))
-        .and_then(Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or(&[]);
+    let listed = listed_files(post);
 
     // Several voice messages on one post, or one beside words or a photo:
     // each audio gets a card, and so a player and a transcript, of its own.
@@ -609,7 +645,7 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
     let mut arrived: Vec<messages::MessageEvent> = Vec::new();
     for (part, files) in proto::mattermost_parts(listed, has_text).iter().enumerate() {
         // The words are the first one's; the audios after it are audios.
-        let Some(content) = part_content(&post, &id, files, if part == 0 { message_text } else { "" })
+        let Some(content) = part_content(post, &id, files, if part == 0 { message_text } else { "" })
         else {
             continue;
         };
@@ -632,32 +668,182 @@ fn handle_frame(app: &AppHandle, session: &Session, text: &str) -> Incoming {
         });
     }
 
-    // A server that left the files out of the post: ask about them, and put
-    // them — and the photo, when one is — on the card once they are known.
-    // One that lists none for a post that has some counts the same.
-    let unlisted: Vec<String> = if listed.is_empty() {
-        post.get("file_ids")
-            .and_then(Value::as_array)
-            .map(|ids| ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-    // What the card says until the lookup answers — and after, if it finds
-    // no photo: the update replaces the body whole.
-    let before_lookup: Option<(String, String)> = arrived
-        .first()
-        .filter(|_| !unlisted.is_empty())
-        .map(|first| (first.text.clone().unwrap_or_default(), first.body.clone()));
+    arrived
+}
 
-    messages::emit_messages(app, arrived);
+/// A server that left the files out of the post: ask about them, and put them
+/// — and the photo, when one is — on the card once they are known. One that
+/// lists none for a post that has some counts the same. `first` is what the
+/// card says until the lookup answers — and after, if it finds no photo: the
+/// update replaces the body whole.
+fn ask_for_files(app: &AppHandle, session: &Session, post: &Value, first: &messages::MessageEvent) {
+    let unlisted: Vec<String> = post
+        .get("file_ids")
+        .and_then(Value::as_array)
+        .filter(|_| listed_files(post).is_empty())
+        .map(|ids| ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    if !unlisted.is_empty() {
+        look_up_files(app.clone(), session.base.clone(), session.token.clone(),
+                      post_text(post, "id").to_string(), unlisted,
+                      first.text.clone().unwrap_or_default(), first.body.clone());
+    }
+}
 
-    if let Some((caption, body)) = before_lookup {
-        look_up_files(app.clone(), session.base.clone(), session.token.clone(), id,
-                      unlisted, caption, body);
+// ── What came while nobody was listening ────────────────────────────────────
+
+/// Asks for what was written while Notchy was closed, the computer asleep or
+/// the network down: the socket never repeats it. Best effort, and owed until
+/// it works — see `missed_proto`.
+fn catch_up(app: &AppHandle, session: &Session, generation: u64) {
+    let turn = CATCH_UP.fetch_add(1, Ordering::SeqCst) + 1;
+    let Some(since) = missed::connected(messages::MATTERMOST, &session.own_id) else { return };
+    let app = app.clone();
+    let session = session.clone();
+    tauri::async_runtime::spawn(async move {
+        for delay in owed::ATTEMPTS {
+            tokio::time::sleep(Duration::from_secs(delay)).await;
+            if !catching_up(&app, turn, generation) {
+                return;
+            }
+            // Why it failed is the connection's to say, not this one's.
+            if bring_in_missed(&app, &session, since, turn, generation).await.unwrap_or(false) {
+                missed::settled(messages::MATTERMOST);
+                return;
+            }
+        }
+        log::line("mattermost: could not ask for what was missed");
+    });
+}
+
+fn catching_up(app: &AppHandle, turn: u64, generation: u64) -> bool {
+    CATCH_UP.load(Ordering::SeqCst) == turn && current(generation) && switched_on(app)
+}
+
+/// False, or a refusal, when the server could not be asked, with nothing put
+/// on the island: the next attempt starts over.
+async fn bring_in_missed(
+    app: &AppHandle,
+    session: &Session,
+    since: i64,
+    turn: u64,
+    generation: u64,
+) -> Result<bool, Refusal> {
+    use reqwest::Method;
+
+    let user: Value = people_json(Method::GET, "api/v4/users/me", &[], None).await?;
+    let Some(me) = owed::Me::from_user(&user) else { return Ok(false) };
+    let Value::Array(channels) = my_channels().await? else { return Ok(false) };
+    let newest: Option<i64> = channels.iter().filter_map(|c| c.get("last_post_at")?.as_i64()).max();
+
+    let mut teams: Vec<&String> = session.team_slugs.keys().collect();
+    teams.sort_unstable();
+    let mut members: Vec<Value> = Vec::new();
+    for team in teams.into_iter().filter(|team| proto::is_mattermost_id(team)) {
+        let path = format!("api/v4/users/me/teams/{team}/channels/members");
+        let Value::Array(rows) = people_json(Method::GET, &path, &[], None).await? else { return Ok(false) };
+        members.extend(rows);
     }
 
-    Incoming::Ignored
+    let monitored: Vec<String> = monitored_channels();
+    let readings = owed::mattermost_readings(&channels, &members, since, |channel| {
+        proto::matches_monitored(
+            channel.get("name").and_then(Value::as_str),
+            channel.get("display_name").and_then(Value::as_str),
+            &monitored,
+        )
+    });
+    // Each with what the socket would have said beside it.
+    let mut found: Vec<(Value, Value)> = Vec::new();
+    for reading in readings {
+        let channel = &reading.channel;
+        let id = post_text(channel, "id");
+        if !proto::is_mattermost_id(id) {
+            continue;
+        }
+        let after = reading.after.to_string();
+        let path = format!("api/v4/channels/{id}/posts");
+        let page: Value = people_json(Method::GET, &path, &[("since", &after)], None).await?;
+        let Some(posts) = page.get("posts").and_then(Value::as_object) else { return Ok(false) };
+        let known: Vec<owed::Post> = posts
+            .values()
+            .map(|post| owed::Post {
+                id: post_text(post, "id").to_string(),
+                author: post_text(post, "user_id").to_string(),
+                created_at: post.get("create_at").and_then(Value::as_i64).unwrap_or(0),
+                deleted_at: post.get("delete_at").and_then(Value::as_i64).unwrap_or(0),
+                self_test: is_self_test(post),
+            })
+            .collect();
+        for post in owed::mattermost_waiting(&known, reading.after, &me.id).iter().filter_map(|id| posts.get(id)) {
+            let mentions = owed::mattermost_mentions(post_text(post, "message"), &me)
+                .then(|| json!([me.id]).to_string());
+            let data = json!({
+                "channel_name": channel.get("name"),
+                "channel_display_name": channel.get("display_name"),
+                "channel_type": channel.get("type"),
+                "team_id": channel.get("team_id"),
+                "mentions": mentions,
+            });
+            if post_kind(session, post, &data).is_some() {
+                found.push((post.clone(), data));
+            }
+        }
+    }
+    let written = |post: &Value| post.get("create_at").and_then(Value::as_i64).unwrap_or(0);
+    found.sort_by(|(a, _), (b, _)| (written(a), post_text(a, "id")).cmp(&(written(b), post_text(b, "id"))));
+    found.drain(..found.len().saturating_sub(owed::LIMIT));
+
+    let names: HashMap<String, String> = usernames(&found).await;
+    if !catching_up(app, turn, generation) {
+        return Ok(false);
+    }
+    missed::saw(messages::MATTERMOST, newest);
+
+    // Everything waits on the island; the sound and the card are for the
+    // newest, once. One the socket told meanwhile is dropped by its id.
+    let mut arrived: Vec<messages::MessageEvent> = Vec::new();
+    let mut unlisted: Vec<(Value, messages::MessageEvent)> = Vec::new();
+    for (post, mut data) in found {
+        if let Some(name) = names.get(post_text(&post, "user_id")) {
+            data["sender_name"] = json!(name);
+        }
+        let events = post_events(session, &post, &data);
+        if let Some(first) = events.first() {
+            unlisted.push((post, first.clone()));
+        }
+        arrived.extend(events);
+    }
+    if !arrived.is_empty() {
+        let voices = arrived.iter().filter(|event| event.audio.is_some()).count();
+        log::line(format!("mattermost: {} missed message(s) brought in, {voices} voice", unlisted.len()));
+    }
+    messages::emit_messages(app, arrived);
+    for (post, first) in &unlisted {
+        ask_for_files(app, session, post, first);
+    }
+    Ok(true)
+}
+
+/// Who wrote these posts, by id. A name that cannot be had costs the name,
+/// not the message.
+async fn usernames(posts: &[(Value, Value)]) -> HashMap<String, String> {
+    let mut ids: Vec<&str> = posts.iter().map(|(post, _)| post_text(post, "user_id")).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return HashMap::new();
+    }
+    let people = people_json(reqwest::Method::POST, "api/v4/users/ids", &[], Some(&json!(ids))).await;
+    people
+        .ok()
+        .as_ref()
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|person| (post_text(person, "id").to_string(), post_text(person, "username").to_string()))
+        .filter(|(id, name)| !id.is_empty() && !name.is_empty())
+        .collect()
 }
 
 /// What one part of a post is on the card.
@@ -1716,13 +1902,9 @@ fn direct_place() -> Option<(String, String)> {
     Some((base, team))
 }
 
-/// The people most recently written with, newest first: the direct channels
-/// that have had a post, each with the person on its other end
-/// (`compose::mattermost_recents`).
-pub async fn recent_people(limit: usize) -> Result<Vec<Recipient>, String> {
-    let me: String = own_id().await.map_err(|r| r.text)?;
-    // Every channel the user is in, direct ones included.
-    let channels: Value = match people_json(
+/// Every channel the user is in, direct ones included.
+async fn my_channels() -> Result<Value, Refusal> {
+    let refusal = match people_json(
         reqwest::Method::GET,
         "api/v4/users/me/channels",
         &[("include_deleted", "false")],
@@ -1730,28 +1912,30 @@ pub async fn recent_people(limit: usize) -> Result<Vec<Recipient>, String> {
     )
     .await
     {
-        Ok(channels) => channels,
-        // Before 6.1 the list is per team, and any team answers with the
-        // direct channels too.
-        Err(refusal) if refusal.status == 404 => {
-            let teams: Value = people_json(reqwest::Method::GET, "api/v4/users/me/teams", &[], None)
-                .await
-                .map_err(|r| r.text)?;
-            let mut ids: Vec<&str> = teams
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|team| team.get("id").and_then(Value::as_str))
-                .filter(|id| id.chars().all(|c| c.is_ascii_alphanumeric()))
-                .collect();
-            ids.sort_unstable();
-            let Some(team) = ids.first() else { return Err(refusal.text) };
-            people_json(reqwest::Method::GET, &format!("api/v4/users/me/teams/{team}/channels"), &[], None)
-                .await
-                .map_err(|r| r.text)?
-        }
-        Err(refusal) => return Err(refusal.text),
+        Err(refusal) if refusal.status == 404 => refusal,
+        answered => return answered,
     };
+    // Before 6.1 the list is per team, and any team answers with the direct
+    // channels too.
+    let teams: Value = people_json(reqwest::Method::GET, "api/v4/users/me/teams", &[], None).await?;
+    let mut ids: Vec<&str> = teams
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|team| team.get("id").and_then(Value::as_str))
+        .filter(|id| id.chars().all(|c| c.is_ascii_alphanumeric()))
+        .collect();
+    ids.sort_unstable();
+    let Some(team) = ids.first() else { return Err(refusal) };
+    people_json(reqwest::Method::GET, &format!("api/v4/users/me/teams/{team}/channels"), &[], None).await
+}
+
+/// The people most recently written with, newest first: the direct channels
+/// that have had a post, each with the person on its other end
+/// (`compose::mattermost_recents`).
+pub async fn recent_people(limit: usize) -> Result<Vec<Recipient>, String> {
+    let me: String = own_id().await.map_err(|r| r.text)?;
+    let channels: Value = my_channels().await.map_err(|r| r.text)?;
     let list: Vec<compose::MattermostChannel> = channels
         .as_array()
         .into_iter()

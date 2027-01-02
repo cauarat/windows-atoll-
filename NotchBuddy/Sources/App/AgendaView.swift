@@ -17,8 +17,10 @@ struct AgendaView: View {
     @ObservedObject private var client = AgendaClient.shared
 
     /// The countdowns tick only while this is the view on screen: the island
-    /// builds every view at once, and a hidden one must cost nothing.
-    private var isVisible: Bool { state.view == .agenda && state.mode == .expanded }
+    /// builds every view at once, and a hidden one must cost nothing. A card on
+    /// its way out still counts: the list built over again as it folded, scrolled
+    /// to its own place, and the rows were on the card twice.
+    private var isVisible: Bool { state.page == .agenda && (state.mode == .expanded || state.foldingCard) }
 
     var body: some View {
         ZStack {

@@ -2,13 +2,14 @@ import CoreGraphics
 import Foundation
 
 /// The light around the island while a message waits on it: blue as it comes,
-/// green once it has been answered.
+/// green once it has been answered. Amber when a meeting is about to start.
 ///
 /// It comes up with the card, steps back while an answer is being written,
 /// turns green from the arrow that was pressed at the speed the card itself
 /// does (`SendGlowMotion`), and closes with it. A card that closes with nothing
 /// answered leaves it blue on the resting island, where it blinks twice and
 /// goes out. Picked up, the island blinks the same way until it is put down.
+/// A meeting's is there for as long as its card is, blinking or not.
 ///
 /// The line is the timer's own (`TimerLightMotion.outline`), run on along the
 /// edge of the screen the island is on from one end to the other: the whole of
@@ -39,6 +40,8 @@ enum MessageLightMotion {
     static let blink: Double = 1.1
     static let blinks: Double = 2
     static let lastFade: Double = 0.7
+    /// The Agenda's card folds and its light goes with it.
+    static let meetingFade: Double = 0.9
     /// Something else took the card.
     static let quick: Double = 0.25
     /// The green is at both ends of the edge by then, however far they are.
@@ -58,15 +61,25 @@ enum MessageLightMotion {
     static let hollow: [Double] = [104, 100, 24]
     static let blue = [RGB(22, 80, 224), RGB(31, 123, 255), RGB(47, 146, 255), RGB(116, 189, 255), RGB(240, 249, 255)]
     static let green = [RGB(10, 125, 60), RGB(18, 165, 81), RGB(34, 197, 94), RGB(116, 240, 162), RGB(240, 255, 245)]
+    static let amber = [RGB(179, 106, 0), RGB(232, 154, 16), RGB(255, 176, 32), RGB(255, 210, 122), RGB(255, 248, 236)]
 
     /// The colour of stroke `n` at this much of its light. Turned down, the
     /// white in the middle goes the colour of the rest, as a real one's does: at
     /// all of its white and half of its light it was a grey line.
-    static func ink(_ n: Int, green: Double, lit: Double) -> RGB {
+    static func ink(_ n: Int, green: Double, amber: Double = 0, lit: Double) -> RGB {
         func of(_ palette: [RGB]) -> RGB {
             n < glows ? palette[n] : TimerLightMotion.mix(palette[glows - 1], palette[n], smooth(lit))
         }
-        return TimerLightMotion.mix(of(blue), of(self.green), green)
+        return TimerLightMotion.mix(cross(of(blue), of(self.amber), amber), of(self.green), green)
+    }
+
+    /// One lamp going down as another comes up. Mixed evenly, blue and amber
+    /// are a grey half way; two lights are not.
+    private static func cross(_ a: RGB, _ b: RGB, _ k: Double) -> RGB {
+        guard k > 0 else { return a }
+        guard k < 1 else { return b }
+        let down = cos(k * .pi / 2), up = sin(k * .pi / 2)
+        return RGB(min(255, a.r * down + b.r * up), min(255, a.g * down + b.g * up), min(255, a.b * down + b.b * up))
     }
 
     // MARK: What it is saying
@@ -84,8 +97,12 @@ enum MessageLightMotion {
         case unanswered
         /// The island is in somebody's hand, for as long as it is.
         case held
+        /// The Agenda is up, for a meeting about to start.
+        case meeting(blinks: Bool)
         /// Going out over this long.
         case leaving(Double)
+
+        var isMeeting: Bool { if case .meeting = self { return true } else { return false } }
     }
 
     struct State: Equatable, Sendable {
@@ -98,6 +115,10 @@ enum MessageLightMotion {
         /// Its turn to green, and when it went back again for the next message.
         var green: Wave?
         var blueAt: Double?
+        /// How amber it was then, and since when it had been blinking, for a
+        /// meeting's light to go out on the blink it was in.
+        var amber: Double = 0
+        var blinksFrom: Double?
     }
 
     /// The green on its way out from the arrow.
@@ -134,14 +155,18 @@ enum MessageLightMotion {
         // Lit by the hand alone, it is the island's and never the edge's.
         let edge: Double = s.aim == .off && aim == .held ? 0 : along(s, now)
         var next = State(aim: aim, at: now, from: level(s, now, still: still), along: edge,
-                         green: s.green, blueAt: s.blueAt)
+                         green: s.green, blueAt: s.blueAt, amber: amber(s, now))
+        // Coming up from dark there is no colour to come from.
+        if next.from <= 0.002 { next.amber = aim.isMeeting ? 1 : 0 }
+        if s.aim == .meeting(blinks: true), !still, now > s.at + wait + rise { next.blinksFrom = s.at + wait + rise }
         // The blue is back: what was green before it is over.
         if let back = next.blueAt, now - back >= fade { next.green = nil; next.blueAt = nil }
         switch aim {
         case .off: next = State()
         case .sent: next.green = wave ?? Wave(at: now, width: 0, height: 0, far: 0); next.blueAt = nil
         case .waiting where next.green != nil && next.blueAt == nil,
-             .held where next.green != nil && next.blueAt == nil: next.blueAt = now
+             .held where next.green != nil && next.blueAt == nil,
+             .meeting where next.green != nil && next.blueAt == nil: next.blueAt = now
         default: break
         }
         return next
@@ -157,7 +182,7 @@ enum MessageLightMotion {
         // The green is all there wherever it has got to, as it is on the card.
         case .sent: return still ? mix(s.from, 1, smooth(t / turning)) : 1
         case .answered: return s.from * (1 - smooth((t - afterClosing) / fade))
-        case .leaving(let over): return s.from * (1 - smooth(t / over))
+        case .leaving(let over): return (s.blinksFrom.map { blinking(now - $0) } ?? s.from) * (1 - smooth(t / over))
         case .unanswered:
             // Whoever had started to write left it dimmed: it says so in full.
             let k = t - beforeBlinks
@@ -168,6 +193,10 @@ enum MessageLightMotion {
             let k = t - beforeBlinks
             guard k > 0 else { return mix(s.from, 1, smooth(t / beforeBlinks)) }
             return still ? 1 : blinking(k)
+        case .meeting(let blinks):
+            let k = t - (wait + rise)
+            guard k > 0 else { return mix(s.from, 1, smooth((t - (s.from > 0 ? 0 : wait)) / rise)) }
+            return blinks && !still ? blinking(k) : 1
         }
     }
 
@@ -181,8 +210,16 @@ enum MessageLightMotion {
         switch s.aim {
         case .held: return mix(s.along, 0, smooth((now - s.at) / soften))
         case .off, .leaving: return s.along
-        case .waiting, .writing, .sent, .answered, .unanswered:
+        case .waiting, .writing, .sent, .answered, .unanswered, .meeting:
             return mix(s.along, 1, smooth((now - s.at) / rise))
+        }
+    }
+
+    /// How amber it is, 0 blue to 1.
+    static func amber(_ s: State, _ now: Double) -> Double {
+        switch s.aim {
+        case .off, .leaving: return s.amber
+        default: return mix(s.amber, s.aim.isMeeting ? 1 : 0, smooth((now - s.at) / rise))
         }
     }
 
@@ -213,12 +250,13 @@ enum MessageLightMotion {
         switch s.aim {
         case .off: return true
         case .held, .leaving: return s.along == 0
-        case .waiting, .writing, .sent, .answered, .unanswered: return false
+        case .waiting, .writing, .sent, .answered, .unanswered, .meeting: return false
         }
     }
 
     /// Until when it moves; past it a frame is like the one before. Nil while
-    /// there is nothing to draw, and no end to it while it blinks in the hand.
+    /// there is nothing to draw, and no end to it while it blinks in the hand
+    /// or for a meeting.
     static func movesUntil(_ s: State, still: Bool = false) -> Double? {
         let own: Double
         switch s.aim {
@@ -229,6 +267,7 @@ enum MessageLightMotion {
         case .answered: own = afterClosing + fade
         case .unanswered: own = beforeBlinks + (still ? 0 : blink * blinks) + lastFade
         case .held: own = still ? beforeBlinks : .infinity
+        case .meeting(let blinks): own = blinks && !still ? .infinity : wait + rise
         case .leaving(let over): own = over
         }
         return max(s.at + own, s.green.map { $0.at + max(turning, $0.lasts) } ?? 0, s.blueAt.map { $0 + fade } ?? 0)
@@ -238,7 +277,7 @@ enum MessageLightMotion {
     static func ends(_ aim: Aim) -> Bool {
         switch aim {
         case .off, .answered, .unanswered, .leaving: return true
-        case .waiting, .writing, .sent, .held: return false
+        case .waiting, .writing, .sent, .held, .meeting: return false
         }
     }
 

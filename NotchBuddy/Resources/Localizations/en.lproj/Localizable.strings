@@ -726,6 +726,10 @@
 "Notify Onboarding meetings" = "Notify Onboarding meetings";
 "Notify Backoffice meetings" = "Notify Backoffice meetings";
 "Both processes are always listed; these switches only choose which ones open the island before a meeting." = "Both processes are always listed; these switches only choose which ones open the island before a meeting.";
+"Light up when a meeting is about to start" = "Light up when a meeting is about to start";
+"How the light tells you" = "How the light tells you";
+"Blinking" = "Blinking";
+"Not blinking" = "Not blinking";
 "Off" = "Off";
 "Signed in with the Actuar account saved under Ato above." = "Signed in with the Actuar account saved under Ato above.";
 "Save your Actuar e-mail and password under Ato above — the Agenda uses the same account." = "Save your Actuar e-mail and password under Ato above — the Agenda uses the same account.";

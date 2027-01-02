@@ -28,7 +28,7 @@ function whatsappChats(): ComposeRecipient[] {
   // A WhatsApp card's sender is its chat's own name, cleaned for showing
   // (whatsapp.rs); the conversation id is the name as WhatsApp spells it,
   // which is what the chat is opened by.
-  const names = new Map(State.messages.filter((m) => m.source === "whatsapp").map((m) => [m.conversationId, m.sender]));
+  const names = new Map(State.messages.filter((m) => m.source === "whatsapp").map((m) => [m.conversationId, m.channel ?? m.sender]));
   return whatsappRecents(arrivals).map((a) => ({
     source: "whatsapp" as const,
     id: a.chat,

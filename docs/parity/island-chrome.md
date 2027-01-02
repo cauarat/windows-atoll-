@@ -454,6 +454,12 @@ Found with IC-G39.
 - **Windows:** `windows/src/core/newYear.ts, windows/src/island/newYear.ts, windows/src/replica/year.ts` — The fireworks are drawn in the card's own window, around it.
 - **Fix:** A transparent, click-through window over each display for the length of the showing, with the Mac's `sky` numbers.
 
+### IC-G44 — No light around the island for a meeting about to start
+
+- **Mac:** `NotchBuddy/Sources/App/MessageLight.swift (meetingDue), MessageLightMotion.swift (Aim.meeting, amber); AgendaClient.swift (AgendaSettings.light, lightBlinks); SettingsView.swift (agendaSection)` — On by default. A heads-up lights the island and the whole edge it is on in amber for as long as its card is up, blinking or steady as Settings says (Integrations → Agenda), and goes out over 0.9 s as the card folds or as the meeting begins. It blinks out on the blink it was in, and is steady with motion reduced.
+- **Windows:** `windows/src/island/agenda.ts, windows/src/settings/panes/integrations.ts` — The heads-up opens the card and plays its sound, with no light and no switch for one.
+- **Fix:** With IC-G42: the same light in `MessageLightMotion.amber`, and the two settings (`agendaLight`, `agendaLightBlinks`) under the Agenda's other switches.
+
 ## Already matches
 
 - FSM states and timings match: hidden/petit/home/coucou; leave grace 0.12 s; greeting folds 0.6 s after it ends and is never cut short by the pointer; notification hold = 0.34 + autoCloseInterval (default 5 s), re-armed per card and left running on re-enter, as a floor rather than a ceiling; petit→hidden = absenceInterval (180 s); the alwaysVisible setter settles the island on screen; a card arriving during the greeting is delivered 0.34 s after the fold.

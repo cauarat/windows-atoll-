@@ -131,6 +131,40 @@ enum MessageLightTests {
               "picked up under a message, the edge goes dark")
         check(M.along(met, 305.2) == 0 && M.along(met, 305.2 + M.rise) == 1 && !M.edgeless(met), "and comes back with the next one")
 
+        // A meeting about to start: amber, for as long as its card is up.
+        let blinking = M.Aim.meeting(blinks: true), steady = M.Aim.meeting(blinks: false)
+        let due = M.turn(off, to: blinking, 400), calm = M.turn(off, to: steady, 400), lit = 400 + M.wait + M.rise
+        check(M.level(due, 400) == 0 && near(M.level(due, lit), 1) && M.amber(due, 400) == 1 && M.amber(due, 460) == 1,
+              "a meeting's comes up from dark, amber from the first frame")
+        check(near(M.level(due, lit + 0.5 * M.blink), 0.08) && near(M.level(due, lit + 40 * M.blink), 1)
+                && M.movesUntil(due) == .infinity && !M.ends(blinking), "and blinks for as long as the card is up")
+        check(stride(from: 0, to: 30, by: 0.1).allSatisfy { near(M.level(calm, lit + $0), 1) }
+                && M.movesUntil(calm).map { near($0, lit) } == true, "or stays lit, with nothing ticking, when it is not to blink")
+        check(near(M.level(due, lit + 0.55, still: true), 1) && M.movesUntil(due, still: true).map { near($0, lit) } == true,
+              "nor does it with motion reduced")
+        check(M.along(due, 400) == 1 && !M.edgeless(due) && M.tint(due, 410) == even(0), "the whole edge, and none of it green")
+        let gone = [0.0, 0.3, 0.5, 0.8].map { M.turn(due, to: .leaving(M.meetingFade), lit + (3 + $0) * M.blink) }
+        check(gone.allSatisfy { s in
+            near(M.level(s, s.at), M.level(due, s.at)) && M.level(s, s.at + M.meetingFade) == 0
+                && M.movesUntil(s) == s.at + M.meetingFade && M.amber(s, s.at + 0.4) == 1
+                && stride(from: 0, to: M.meetingFade, by: 0.05).allSatisfy {
+                    near(M.level(s, s.at + $0), M.level(due, s.at + $0) * (1 - M.smooth($0 / M.meetingFade)))
+                }
+        }, "the card folds, and it goes out on the blink it was in, amber to the end")
+        let early = M.turn(due, to: .leaving(M.quick), 400.2)
+        check(near(M.level(early, 400.2), M.level(due, 400.2)) && M.level(early, 400.2 + M.quick) == 0, "even before it was all up")
+        let swapped = M.turn(due, to: steady, 405.3), back_on = M.turn(calm, to: blinking, 405.3)
+        check(near(M.level(swapped, 405.3), M.level(due, 405.3)) && near(M.level(swapped, 406), 1)
+                && near(M.level(back_on, 405.3), 1), "changed in Settings while it is up, it goes on from there")
+        // From a message's to a meeting's, and the other way.
+        let into = M.turn(up, to: blinking, 420), from_due = M.turn(due, to: .waiting, 420)
+        check(M.amber(into, 420) == 0 && M.amber(into, 420 + M.rise) == 1 && near(M.level(into, 420), 1), "blue goes over to amber")
+        check(M.amber(from_due, 420) == 1 && M.amber(from_due, 420 + M.rise) == 0 && near(M.level(from_due, 420), M.level(due, 420)),
+              "and amber to blue for a message that takes its place")
+        let was_green = M.turn(sent, to: blinking, 122)
+        check(M.tint(was_green, 122).green == 1 && M.tint(was_green, 122 + M.fade) == even(0), "or from the green of an answer")
+        check(M.amber(M.turn(M.turn(due, to: .off, 430), to: .waiting, 440), 440) == 0, "and the next message's is blue again")
+
         // The next message takes the answered one's place.
         let next = M.turn(sent, to: .waiting, 121)
         check(M.tint(next, 121).green == 1 && M.tint(next, 121).reach == M.tint(sent, 121).reach
@@ -155,13 +189,15 @@ enum MessageLightTests {
         // Nothing jumps.
         let all: [(M.State, Double)] = [(up, 100), (writing, 110), (left, 112), (sent, 120), (answered, 121),
                                         (closed, 200), (half, 200), (next, 121), (late, 122),
-                                        (let_go, 305), (back, 305), (met, 305.2)]
-        let carried: [(M.State, Double)] = [(taken, 300), (dimmed, 300), (green, 122), (off_edge, 300)]
+                                        (let_go, 305), (back, 305), (met, 305.2),
+                                        (calm, 400), (swapped, 405.3), (from_due, 420), (early, 400.2)] + gone.map { ($0, $0.at) }
+        let carried: [(M.State, Double)] = [(taken, 300), (dimmed, 300), (green, 122), (off_edge, 300),
+                                            (due, 400), (back_on, 405.3), (into, 420), (was_green, 122)]
         check((all + carried).allSatisfy { leap($0.0, $0.1, $0.1 + 5) < 0.03 }, "no step from one frame to the next")
         check(all.allSatisfy { s, _ in
             guard let end = M.movesUntil(s) else { return false }
             return M.level(s, end) == M.level(s, end + 60)
-                && M.tint(s, end) == M.tint(s, end + 60) && M.along(s, end) == M.along(s, end + 60)
+                && M.amber(s, end) == M.amber(s, end + 60) && M.tint(s, end) == M.tint(s, end + 60) && M.along(s, end) == M.along(s, end + 60)
         }, "and it is still once it says so")
 
         // Where it runs: the whole of the top, or the whole of a side.
@@ -290,16 +326,21 @@ enum MessageLightTests {
         func same(_ a: M.RGB, _ b: M.RGB) -> Bool { zip(parts(a), parts(b)).allSatisfy { near($0, $1) } }
         /// 0 for a grey, 1 for a colour with nothing of another in it.
         func strength(_ c: M.RGB) -> Double { let p = parts(c); return p.max()! <= 0 ? 0 : 1 - p.min()! / p.max()! }
-        for (name, green, palette) in [("blue", 0.0, M.blue), ("green", 1.0, M.green)] {
-            check(palette.indices.allSatisfy { same(M.ink($0, green: green, lit: 1), palette[$0]) },
+        for (name, green, amber, palette) in [("blue", 0.0, 0.0, M.blue), ("green", 1.0, 0.0, M.green), ("amber", 0.0, 1.0, M.amber)] {
+            check(palette.indices.allSatisfy { same(M.ink($0, green: green, amber: amber, lit: 1), palette[$0]) },
                   "at full light the \(name) is the one it has always been")
-            check((0..<M.glows).allSatisfy { n in [0, 0.3, 0.7].allSatisfy { same(M.ink(n, green: green, lit: $0), palette[n]) } },
+            check((0..<M.glows).allSatisfy { n in [0, 0.3, 0.7].allSatisfy { same(M.ink(n, green: green, amber: amber, lit: $0), palette[n]) } },
                   "the \(name) round it keeps its colour, dim or not")
-            check((M.glows..<palette.count).allSatisfy { strength(M.ink($0, green: green, lit: 0.1)) > 0.6 },
+            check((M.glows..<palette.count).allSatisfy { strength(M.ink($0, green: green, amber: amber, lit: 0.1)) > 0.6 },
                   "dim, the line is \(name) and not grey")
-            let down = stride(from: 1.0, through: 0, by: -0.02).map { strength(M.ink(palette.count - 1, green: green, lit: $0)) }
+            let down = stride(from: 1.0, through: 0, by: -0.02).map { strength(M.ink(palette.count - 1, green: green, amber: amber, lit: $0)) }
             check(zip(down, down.dropFirst()).allSatisfy { $1 >= $0 - 1e-9 && $1 - $0 < 0.06 }, "going there with no jump")
         }
+
+        let turning = stride(from: 0.0, through: 1, by: 0.02).map { M.ink(2, green: 0, amber: $0, lit: 1) }
+        check(turning.allSatisfy { parts($0).max()! > 200 }, "from blue to amber it is never duller than either")
+        check(zip(turning, turning.dropFirst()).allSatisfy { a, b in zip(parts(a), parts(b)).allSatisfy { abs($0 - $1) < 14 } },
+              "and gets there with no jump")
 
         print(failures == 0 ? "  All message light checks passed" : "  \(failures) message light check(s) FAILED")
         exit(failures == 0 ? 0 : 1)

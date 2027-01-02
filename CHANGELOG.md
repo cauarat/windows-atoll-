@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.49 — January 1, 2027
+
+What arrived while you were away is there when you come back, WhatsApp's audios play in Notchy, and on the Mac a light tells you a meeting is about to start.
+
+- **Nothing missed while you were away.** An audio or a message that arrives with Notchy closed, the computer asleep or the network down is there when it comes back, from Ato, Mattermost and WhatsApp. It used to never show.
+- **WhatsApp audios have a player too.** With WhatsApp linked straight to Notchy, a voice message now opens with play, the speeds and what was said written under it, instead of a line of text.
+- **Written in the language that is spoken.** An audio in Portuguese on a computer in English used to come out as nonsense, or translated. Now Notchy recognizes Portuguese, Spanish and English by itself, whatever language it is in.
+- **A light for your meetings.** On the Mac, when the Agenda warns you of a meeting, an amber light goes round Notchy and along the edge of the screen it is on until the card closes. Settings → Integrations → Agenda says whether it blinks, and turns it off. Windows and Linux get it in a next update.
+- **The new year, with sound and your own mascot.** On the Mac the countdown ticks, a bell marks the turn and every rocket is heard from where it goes up. Beside the greeting is the mascot of the pill you use the most: he follows the pointer, and likes a click.
+
+**In more detail**
+
+- **What comes back** is what still waits for you: up to three days old, the newest 30, and nothing you already read or answered somewhere else. All of it goes on the list, with a single sound.
+- **Listening to a WhatsApp audio in Notchy** does not mark it as read or played. View-once audios stay in WhatsApp.
+- **The first audio in another language** may take longer on the Mac: macOS fetches that language once. The audio itself never leaves the computer.
+- **On the Mac, Windows and Linux.**
+
 ## 0.1.48 — December 31, 2026
 
 The new year, on every display, and on the Mac a light for your messages.

@@ -172,14 +172,14 @@ pub fn ato_normalized_email(email: &str) -> String {
 /// `exp` claim.
 pub fn jwt_expiry_secs(token: &str) -> Option<i64> {
     let payload = token.split('.').nth(1)?;
-    let bytes = base64url_decode(payload)?;
+    let bytes = base64_decode(payload)?;
     let claims: Value = serde_json::from_slice(&bytes).ok()?;
     claims.get("exp").and_then(|v| v.as_f64()).map(|v| v as i64)
 }
 
-/// Unpadded base64url, the JWT alphabet. Two dozen lines rather than a crate
-/// for the one claim this ever reads.
-fn base64url_decode(text: &str) -> Option<Vec<u8>> {
+/// Base64, of either alphabet and padded or not: a JWT's claims, and the sound
+/// the WhatsApp page hands over. Two dozen lines rather than a crate.
+pub fn base64_decode(text: &str) -> Option<Vec<u8>> {
     fn value(c: u8) -> Option<u32> {
         match c {
             b'A'..=b'Z' => Some(u32::from(c - b'A')),
@@ -1946,7 +1946,26 @@ pub const WHATSAPP_HOSTS: [&str; 3] = ["web.whatsapp.com", "whatsapp.com", "what
 /// One thing the bridge reported.
 #[derive(Debug, Clone, PartialEq)]
 pub enum WhatsAppEvent {
-    Message { key: String, chat: String, body: String, timestamp_ms: i64 },
+    Message {
+        key: String,
+        chat: String,
+        body: String,
+        timestamp_ms: i64,
+        /// The voice message this announces, if it is one.
+        voice: Option<WhatsAppVoice>,
+        /// When WhatsApp says it was sent, when the page could tell.
+        sent_at_ms: Option<i64>,
+        /// One of several told late: on the card, without announcing it.
+        quiet: bool,
+    },
+    /// A voice message's sound, in base64, or why there is none.
+    Media { request_id: String, base64: String },
+    MediaFailed { request_id: String, reason: String },
+    /// WhatsApp is about to deliver what came while the page was not there,
+    /// and will announce none of it. Answered with the moment to look from.
+    Resuming,
+    /// All of that has been announced.
+    CaughtUp,
     /// "qr", "connected" or "loading".
     State(&'static str),
     Sent { request_id: Option<String> },
@@ -1975,6 +1994,27 @@ fn is_code_image(url: &str) -> bool {
         && data.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
 }
 
+/// A voice message, as the card's player needs it. `WhatsAppRules.Voice`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WhatsAppVoice {
+    /// WhatsApp's id for the message, which is what its sound is asked for by.
+    pub id: String,
+    pub mime: String,
+    pub seconds: Option<f64>,
+    /// Who is speaking, in a group.
+    pub from: Option<String>,
+}
+
+fn whatsapp_voice(value: Option<&Value>) -> Option<WhatsAppVoice> {
+    let object = value?.as_object()?;
+    Some(WhatsAppVoice {
+        id: non_empty(object.get("id"))?,
+        mime: object.get("mime").and_then(Value::as_str).unwrap_or("").to_string(),
+        seconds: object.get("seconds").and_then(Value::as_f64).filter(|seconds| *seconds > 0.0),
+        from: object.get("from").and_then(Value::as_str).and_then(whatsapp_display_name),
+    })
+}
+
 fn non_empty(value: Option<&Value>) -> Option<String> {
     let text = value.and_then(Value::as_str)?.trim();
     if text.is_empty() {
@@ -1994,8 +2034,26 @@ pub fn whatsapp_event(value: &Value) -> Option<WhatsAppEvent> {
             let chat = non_empty(object.get("chat"))?;
             let body = object.get("body").and_then(Value::as_str).unwrap_or("").to_string();
             let timestamp_ms = object.get("ts").and_then(Value::as_f64).map(|t| t as i64).unwrap_or(0);
-            Some(WhatsAppEvent::Message { key, chat, body, timestamp_ms })
+            Some(WhatsAppEvent::Message {
+                key,
+                chat,
+                body,
+                timestamp_ms,
+                voice: whatsapp_voice(object.get("voice")),
+                sent_at_ms: object.get("at").and_then(Value::as_f64).map(|t| t as i64).filter(|t| *t > 0),
+                quiet: object.get("quiet").and_then(Value::as_bool).unwrap_or(false),
+            })
         }
+        "media" => Some(WhatsAppEvent::Media {
+            request_id: non_empty(object.get("requestId"))?,
+            base64: object.get("base64")?.as_str()?.to_string(),
+        }),
+        "mediaFailed" => Some(WhatsAppEvent::MediaFailed {
+            request_id: non_empty(object.get("requestId"))?,
+            reason: non_empty(object.get("reason")).unwrap_or_else(|| "unknown".to_string()),
+        }),
+        "resuming" => Some(WhatsAppEvent::Resuming),
+        "caughtUp" => Some(WhatsAppEvent::CaughtUp),
         "state" => match object.get("state")?.as_str()? {
             "qr" => Some(WhatsAppEvent::State("qr")),
             "connected" => Some(WhatsAppEvent::State("connected")),
@@ -2613,6 +2671,9 @@ mod tests {
                 key: "nabc-1".into(),
                 chat: "~Maria".into(),
                 body: "Oi".into(),
+                voice: None,
+                sent_at_ms: None,
+                quiet: false,
                 timestamp_ms: 1_763_200_000_000
             }
         );
@@ -2704,7 +2765,56 @@ mod tests {
     }
 
     #[test]
+    fn a_whatsapp_voice_message_reads_back_with_what_its_player_needs() {
+        let raw = r#"[
+            {"type":"resuming"},
+            {"type":"message","key":"k1","chat":"Equipe","body":"João: 🎤 (0:07)","ts":1763200000500,
+             "at":1763199999000,"quiet":true,
+             "voice":{"id":"false_55@c.us_A","mime":"audio/ogg; codecs=opus","seconds":7,"from":"~João"}},
+            {"type":"message","key":"k2","chat":"Maria","body":"x","ts":1000,"at":null,"quiet":false,
+             "voice":{"id":" ","mime":"audio/ogg"}},
+            {"type":"message","key":"k3","chat":"Maria","body":"","ts":1000,"voice":{"id":"v","seconds":null,"from":null}},
+            {"type":"media","requestId":"m1","mime":"audio/ogg","base64":"T2dnUw=="},
+            {"type":"mediaFailed","requestId":"m2","reason":"took too long"},
+            {"type":"media","base64":"T2dnUw=="},
+            {"type":"caughtUp"}
+        ]"#;
+        let events = whatsapp_events(raw);
+        assert_eq!(events.len(), 7);
+        assert_eq!(events[0], WhatsAppEvent::Resuming);
+        assert_eq!(
+            events[1],
+            WhatsAppEvent::Message {
+                key: "k1".into(),
+                chat: "Equipe".into(),
+                body: "João: 🎤 (0:07)".into(),
+                timestamp_ms: 1_763_200_000_500,
+                voice: Some(WhatsAppVoice {
+                    id: "false_55@c.us_A".into(),
+                    mime: "audio/ogg; codecs=opus".into(),
+                    seconds: Some(7.0),
+                    from: Some("João".into()),
+                }),
+                sent_at_ms: Some(1_763_199_999_000),
+                quiet: true,
+            }
+        );
+        // One nothing can be asked for is words.
+        assert!(matches!(&events[2], WhatsAppEvent::Message { voice: None, sent_at_ms: None, quiet: false, .. }));
+        assert!(matches!(&events[3], WhatsAppEvent::Message { voice: Some(v), .. }
+            if v.id == "v" && v.seconds.is_none() && v.from.is_none()));
+        assert!(matches!(&events[4], WhatsAppEvent::Media { base64, .. }
+            if base64_decode(base64).as_deref() == Some(b"OggS")));
+        assert_eq!(events[5], WhatsAppEvent::MediaFailed { request_id: "m2".into(), reason: "took too long".into() });
+        assert_eq!(events[6], WhatsAppEvent::CaughtUp);
+    }
+
+    #[test]
     fn base64_matches_the_standard() {
+        let all: Vec<u8> = (0..=255).collect();
+        assert_eq!(base64_decode(&base64_encode(&all)), Some(all));
+        assert_eq!(base64_decode("//4A"), Some(vec![0xff, 0xfe, 0x00]));
+        assert_eq!(base64_decode("no base64!"), None);
         assert_eq!(base64_encode(b""), "");
         assert_eq!(base64_encode(b"f"), "Zg==");
         assert_eq!(base64_encode(b"fo"), "Zm8=");

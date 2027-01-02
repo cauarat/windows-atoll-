@@ -529,6 +529,8 @@ export const Bridge = {
   secretPresent: (key: string) => call<boolean>("secret_present", { key }),
   secretSet: (key: string, value: string) => callOrThrow<void>("secret_set", { key, value }),
   secretClear: (key: string) => callOrThrow<void>("secret_clear", { key }),
+  /** The island hears messages from now on — `messages::island_listens`. */
+  messagesHeard: () => call<void>("messages_heard"),
 
   // ── Messages (Mattermost, Ato) ─────────────────────────────────────
   /**
@@ -579,6 +581,12 @@ export const Bridge = {
    */
   mattermostVoiceNote: (fileId: string) =>
     callOrThrow<ArrayBuffer>("mattermost_voice_note", { fileId }),
+  /**
+   * A received WhatsApp voice message's audio, as raw bytes — the hidden page
+   * fetches and opens it. `WhatsAppWebController.voiceNoteData`.
+   */
+  whatsappVoiceNote: (messageId: string) =>
+    callOrThrow<ArrayBuffer>("whatsapp_voice_note", { messageId }),
   /**
    * What is said in a voice message, written down on this machine: 16-bit
    * sound, one channel, 16 kHz, in and the words out. The sound goes as the
@@ -854,7 +862,8 @@ export interface MessageEvent {
   files?: MessageFile[] | null;
   /**
    * True for all but the last message of one post that carried several voice
-   * messages: they are all taken in, and the sound and the card say it once.
+   * messages, and of the ones that came while nobody was listening: they are
+   * all taken in, and the sound and the card say it once.
    * `announcing` in `MessageInbox.ingest` on the Mac.
    */
   quiet?: boolean;

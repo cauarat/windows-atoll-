@@ -2809,6 +2809,22 @@
     "es": "Los dos procesos siempre aparecen; estos interruptores solo eligen cuáles abren la isla antes de una reunión.",
     "pt-BR": "Os dois processos sempre aparecem; estas chaves só escolhem quais abrem a ilha antes de uma reunião."
   },
+  "Light up when a meeting is about to start": {
+    "es": "Encender la luz cuando una reunión esté por empezar",
+    "pt-BR": "Acender a luz quando uma call estiver chegando"
+  },
+  "How the light tells you": {
+    "es": "Cómo avisa la luz",
+    "pt-BR": "Como a luz avisa"
+  },
+  "Blinking": {
+    "es": "Parpadeando",
+    "pt-BR": "Piscando"
+  },
+  "Not blinking": {
+    "es": "Sin parpadear",
+    "pt-BR": "Sem piscar"
+  },
   "Off": {
     "es": "Apagada",
     "pt-BR": "Desligada"

@@ -467,6 +467,19 @@ The owner approved it from a side-by-side preview on 2026-12-22, and both sides 
 - **Windows:** `windows/src/island/voicePlayer.ts (findLength)` — a clip recorded live in a browser carries no length, so the webview is made to read it through first; without that the bar could not be clicked. The Mac gets the length from decoding.
 - **Mac:** `NotchBuddy/Sources/App/VoiceAudio.swift`, checked by `scripts/test-voice-audio.sh` with real clips.
 
+### MSG-43 — Messages that came while nobody was listening
+
+- **Landed on both sides together, 2026-12-29:** closed, asleep or offline, Notchy used to miss what arrived and never say so. On connecting it now asks Ato, Mattermost and WhatsApp for what came since the last message it heard: three days back at most, the newest 30, only what is still waiting, by the same rules as live. All of them go on the list; one makes the sound. The first connection of an account brings back nothing.
+- **Mac:** `NotchBuddy/Sources/App/MissedMessages.swift` (the ledger and what counts); `AtoClient.swift, MattermostClient.swift, WhatsAppWebController.swift (catchUp)`
+- **Windows:** `windows/src-tauri/src/missed_proto.rs, missed.rs; ato.rs, mattermost.rs, whatsapp.rs` — the same answers, held by `tests/fixtures/missed-messages.json`. Its window loads after the services may have connected, so `messages.rs` keeps what was said until the island listens (`messages_heard`).
+
+### MSG-44 — A WhatsApp voice message is a player, not a line of text
+
+- **Landed on both sides together, 2026-12-29:** the card Ato and Mattermost already had, with its speeds and its words, for an account linked straight to Notchy. In a group it says who is speaking, and in which.
+- **Both:** `shared/whatsapp-bridge.js (voiceOf, media)`, checked by `scripts/test-whatsapp-bridge.sh`.
+- **Mac:** `WhatsAppWebController.swift (voiceNoteData)`; the sound is the answer of `callAsyncJavaScript`.
+- **Windows:** `whatsapp.rs (voice_note_bytes)`; the page has no way to answer, so the sound comes through its outbox like everything else, as base64.
+
 ## Already matches
 
 - Chat user bubble: right-aligned, 32px min left gap, white .13, radius 12, padding 6/10, 12.5px #F1F2F4, selectable
@@ -489,7 +502,7 @@ The owner approved it from a side-by-side preview on 2026-12-22, and both sides 
 - Green 1.5px drop outline on the reply bar while a file hovers
 - Attachment rules: kinds, extensions, MIME table, limits 10 files and what each service takes (Mattermost: what the server says in `config/client` `MaxFileSize`, 100 MB until it has, never past 256, no total; Ato 25 / 50 MB; WhatsApp 20 / 50 MB), rejection sentences, size labels (parity-tested by scripts/test-reply-attachments.sh)
 - Message card height growth with chips/notice/overflow and 650 cap (parity-tested by tests/message-height-parity.ts)
-- A voice message always has its player and a line under it, on every source that has the audio (Ato, Mattermost): the service's words, or this machine's when it sends none, or 'Transcribing…', 'Nothing is said in this audio', 'Couldn't transcribe it just now.' with a 'Try again' button. The line is decided in one table per platform (InboxAudio.swift = core/voiceTranscript.ts, held to the same answers by scripts/test-voice-transcript.sh); 'Couldn't load the audio' takes the player's label when there is nothing to play. The queue that asks again after 5 and 30 s is VoiceTranscriber.swift = core/voiceQueue.ts
+- A voice message always has its player and a line under it, on every source that has the audio (Ato, Mattermost, WhatsApp): the service's words, or this machine's when it sends none, or 'Transcribing…', 'Nothing is said in this audio', 'Couldn't transcribe it just now.' with a 'Try again' button. The line is decided in one table per platform (InboxAudio.swift = core/voiceTranscript.ts, held to the same answers by scripts/test-voice-transcript.sh); 'Couldn't load the audio' takes the player's label when there is nothing to play. The queue that asks again after 5 and 30 s is VoiceTranscriber.swift = core/voiceQueue.ts
 - Received clip semantics: toggle/seek/skip load on demand, end leaves it loaded at 0 paused, listening holds the card
 - Recording rules: 0.5 s minimum, 5-minute cap, 'blip' on start, 'Voice message <yyyy-MM-dd at HH.mm.ss>' and 'Pasted image <stamp>.png' names, 'attach' sound when staged
 - Source colours #1B6FF3 / #1B2FEB / #25D366, labels, pill ids, supportsAttachments

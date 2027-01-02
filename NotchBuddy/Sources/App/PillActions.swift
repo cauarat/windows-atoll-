@@ -66,6 +66,7 @@ func openPill(_ id: String) {
         state.setFocus(id)
     }
     SoundEngine.shared.play("blip")
+    Recap.shared.used(id)
     // A message pill opens everything still waiting from that service. Every
     // other pill stands for somewhere else -- an app, a dashboard -- but this
     // one stands for conversations the island is already holding, and the reply

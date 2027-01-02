@@ -1,0 +1,209 @@
+{
+  "_": "What came while nobody was listening: the Swift rules (tests/MissedMessagesTests.swift, tests/AtoRulesTests.swift) and the Rust ones (windows/src-tauri/src/missed.rs) are held to these same cases. Times are milliseconds since the epoch.",
+  "window": 259200000,
+  "limit": 30,
+  "attempts": [1, 10, 60, 300],
+  "ledger": [
+    {
+      "what": "closed over lunch: asked from the last message heard",
+      "created": 1000000000000,
+      "steps": [
+        { "saw": 1000000060000, "now": 1000000060000 },
+        { "connect": 1000003600000, "from": 1000000060000 }
+      ]
+    },
+    {
+      "what": "an older message, and one from a broken clock, move nothing",
+      "created": 1000000000000,
+      "steps": [
+        { "saw": 1000000060000, "now": 1000000060000 },
+        { "saw": 1000000030000, "now": 1000000061000 },
+        { "saw": 1000900000000, "now": 1000000062000 },
+        { "connect": 1000003600000, "from": 1000000060000 }
+      ]
+    },
+    {
+      "what": "a lookup that failed is still owed, whatever was heard live since",
+      "created": 1000000000000,
+      "steps": [
+        { "saw": 1000000060000, "now": 1000000060000 },
+        { "connect": 1000003600000, "from": 1000000060000 },
+        { "saw": 1000003700000, "now": 1000003700000 },
+        { "connect": 1000007200000, "from": 1000000060000 }
+      ]
+    },
+    {
+      "what": "one that worked is not asked again",
+      "created": 1000000000000,
+      "steps": [
+        { "saw": 1000000060000, "now": 1000000060000 },
+        { "connect": 1000003600000, "from": 1000000060000 },
+        { "saw": 1000003500000, "now": 1000003601000 },
+        { "settle": true },
+        { "connect": 1000007200000, "from": 1000003500000 }
+      ]
+    },
+    {
+      "what": "a month away brings three days, not a month",
+      "created": 1000000000000,
+      "steps": [
+        { "connect": 1002592000000, "from": 1002332800000 }
+      ]
+    }
+  ],
+  "mattermost": {
+    "me": {
+      "id": "me",
+      "username": "ana.souza",
+      "first_name": "Ana",
+      "notify_props": { "mention_keys": "suporte,Plantão", "first_name": "true", "channel": "true", "desktop": "mention" }
+    },
+    "since": 1000,
+    "monitored": ["avisos"],
+    "channels": [
+      { "id": "dm", "name": "me__bia", "display_name": "", "type": "D", "team_id": "", "last_post_at": 5000 },
+      { "id": "group", "name": "abc", "display_name": "ana, bia, caio", "type": "G", "team_id": "", "last_post_at": 7000 },
+      { "id": "old-dm", "name": "me__caio", "display_name": "", "type": "D", "team_id": "", "last_post_at": 900 },
+      { "id": "seen-dm", "name": "me__davi", "display_name": "", "type": "D", "team_id": "", "last_post_at": 4000 },
+      { "id": "chosen", "name": "avisos", "display_name": "Avisos", "type": "O", "team_id": "t", "last_post_at": 3000 },
+      { "id": "busy", "name": "geral", "display_name": "Geral", "type": "O", "team_id": "t", "last_post_at": 9000 },
+      { "id": "called", "name": "projeto", "display_name": "Projeto", "type": "P", "team_id": "t", "last_post_at": 6000 },
+      { "id": "unsaid", "name": "novo", "display_name": "Novo", "type": "O", "team_id": "t", "last_post_at": 2000 },
+      { "id": "empty", "name": "vazio", "display_name": "Vazio", "type": "D" }
+    ],
+    "members": [
+      { "channel_id": "dm", "last_viewed_at": 2000, "mention_count": 1 },
+      { "channel_id": "group", "last_viewed_at": 0, "mention_count": 0 },
+      { "channel_id": "old-dm", "last_viewed_at": 0, "mention_count": 4 },
+      { "channel_id": "seen-dm", "last_viewed_at": 4000, "mention_count": 0 },
+      { "channel_id": "chosen", "last_viewed_at": 500, "mention_count": 0 },
+      { "channel_id": "busy", "last_viewed_at": 500, "mention_count": 0 },
+      { "channel_id": "called", "last_viewed_at": 500, "mention_count": 2 },
+      { "channel_id": "empty" }
+    ],
+    "readings": ["group>1000", "called>1000", "dm>2000", "chosen>1000", "unsaid>1000"],
+    "mentions": [
+      { "text": "@ana.souza pode ver?", "is": true },
+      { "text": "fala com a @ana.souza.", "is": true },
+      { "text": "@ANA.SOUZA!", "is": true },
+      { "text": "@ana.souzas pode ver?", "is": false },
+      { "text": "pessoal, @channel reunião", "is": true },
+      { "text": "@all, bom dia", "is": true },
+      { "text": "alguém do suporte?", "is": true },
+      { "text": "quem está no plantão hoje", "is": true },
+      { "text": "o suportezinho caiu", "is": false },
+      { "text": "Ana, chegou?", "is": true },
+      { "text": "a semana começa hoje", "is": false },
+      { "text": "", "is": false }
+    ],
+    "waiting": [
+      {
+        "what": "what came after, oldest first; deleted ones and your own left out",
+        "after": 1000,
+        "posts": [
+          { "id": "c", "author": "bia", "at": 3000 },
+          { "id": "a", "author": "bia", "at": 1500 },
+          { "id": "b", "author": "bia", "at": 2000, "deleted": 2500 },
+          { "id": "edited", "author": "bia", "at": 900 }
+        ],
+        "expect": ["a", "c"]
+      },
+      {
+        "what": "your own answer settles what came before it, and only that",
+        "after": 1000,
+        "posts": [
+          { "id": "a", "author": "bia", "at": 1500 },
+          { "id": "mine", "author": "me", "at": 1600 },
+          { "id": "b", "author": "bia", "at": 1700 }
+        ],
+        "expect": ["b"]
+      },
+      {
+        "what": "a self-test is somebody else's",
+        "after": 1000,
+        "posts": [
+          { "id": "a", "author": "bia", "at": 1500 },
+          { "id": "test", "author": "me", "at": 1600, "selfTest": true }
+        ],
+        "expect": ["a", "test"]
+      }
+    ]
+  },
+  "ato": {
+    "workspace": "019fcd42-9db6-7e62-88b1-ffa24983e487",
+    "since": "2026-12-28T12:00:00Z",
+    "queryAfter": "2026-12-28T12:00:00.000Z",
+    "conversations": {
+      "value": [
+        { "ConversationId": "c-1", "Number": 7, "ContactId": "p-1", "StatusType": "WaitingAgent", "AssignedToAgentId": "me", "QueueId": null, "LastMessageOnUtc": "2026-12-28T13:00:00.5Z", "LastMessagePreview": "[anexo] voz.ogg", "LastMessageSenderType": "Customer" },
+        { "ConversationId": "c-2", "Number": 8, "ContactId": null, "StatusType": 1, "AssignedToAgentId": null, "QueueId": "q-1", "LastMessageOnUtc": "2026-12-28T13:05:00Z", "LastMessagePreview": "Fora do horário", "LastMessageSenderType": "Ai" },
+        { "ConversationId": "c-3", "StatusType": "Open", "AssignedToAgentId": "me", "LastMessageOnUtc": "2026-12-28T13:10:00Z", "LastMessagePreview": "Pronto!", "LastMessageSenderType": "Agent" },
+        { "ConversationId": "c-4", "StatusType": "Open", "AssignedToAgentId": "me", "LastMessageOnUtc": "2026-12-28T11:00:00Z", "LastMessagePreview": "ontem", "LastMessageSenderType": "Customer" },
+        { "ConversationId": "c-5", "StatusType": "Closed", "AssignedToAgentId": "me", "LastMessageOnUtc": "2026-12-28T13:20:00Z", "LastMessagePreview": "tchau", "LastMessageSenderType": "Customer" },
+        { "ConversationId": "" }
+      ]
+    },
+    "arrived": ["c-1", "c-2"],
+    "missed": [
+      {
+        "what": "every customer message since, voice ones included, the last with the conversation's own stamp",
+        "conversation": "c-1",
+        "readAt": null,
+        "rows": [
+          { "MessageId": "m3", "Body": null, "AddedOnUtc": "2026-12-28T13:00:00.512Z", "SenderType": "Customer", "Attachments": [{ "MessageAttachmentId": "a3", "FileName": "voz.ogg", "ContentType": "audio/ogg", "StorageFileId": "s3" }] },
+          { "MessageId": "m2", "Body": null, "AddedOnUtc": "2026-12-28T12:59:57Z", "SenderType": "Customer", "Attachments": [{ "MessageAttachmentId": "a2", "FileName": "voz.ogg", "ContentType": "audio/ogg", "StorageFileId": "s2" }] },
+          { "MessageId": "m1", "Body": " Oi, tudo bem? ", "AddedOnUtc": "2026-12-28T12:30:00Z", "SenderType": "Customer", "Attachments": [] },
+          { "MessageId": "m0", "Body": "antes", "AddedOnUtc": "2026-12-28T11:30:00Z", "SenderType": "Customer", "Attachments": [] }
+        ],
+        "expect": [
+          "m1 2026-12-28T12:30:00Z Oi, tudo bem?",
+          "m2 2026-12-28T12:59:57Z -",
+          "m3 2026-12-28T13:00:00.5Z [anexo] voz.ogg"
+        ]
+      },
+      {
+        "what": "an agent's answer settles what came before it; an internal note does not",
+        "conversation": "c-1",
+        "readAt": null,
+        "rows": [
+          { "MessageId": "m4", "Body": null, "AddedOnUtc": "2026-12-28T13:00:00.5Z", "SenderType": "Customer", "Attachments": [] },
+          { "MessageId": "n1", "Body": "vou ver", "AddedOnUtc": "2026-12-28T12:58:00Z", "SenderType": "Agent", "VisibilityType": "Internal" },
+          { "MessageId": "m3", "Body": "ainda aí?", "AddedOnUtc": "2026-12-28T12:50:00Z", "SenderType": "Customer" },
+          { "MessageId": "r1", "Body": "Já volto", "AddedOnUtc": "2026-12-28T12:40:00Z", "SenderType": "Agent", "VisibilityType": "Public" },
+          { "MessageId": "m1", "Body": "Oi", "AddedOnUtc": "2026-12-28T12:30:00Z", "SenderType": "Customer" }
+        ],
+        "expect": [
+          "m3 2026-12-28T12:50:00Z ainda aí?",
+          "m4 2026-12-28T13:00:00.5Z [anexo] voz.ogg"
+        ]
+      },
+      {
+        "what": "the bot spoke last: the customer still waits, under their own stamp",
+        "conversation": "c-2",
+        "readAt": null,
+        "rows": [
+          { "MessageId": "b1", "Body": "Fora do horário", "AddedOnUtc": "2026-12-28T13:05:00Z", "SenderType": "Ai" },
+          { "MessageId": "m1", "Body": null, "AddedOnUtc": "2026-12-28T13:04:58Z", "SenderType": "Customer", "Attachments": [{ "MessageAttachmentId": "a1", "FileName": "voz.ogg", "ContentType": "audio/ogg", "StorageFileId": "s1" }] }
+        ],
+        "expect": ["m1 2026-12-28T13:04:58Z -"]
+      },
+      {
+        "what": "what you opened in the console is not told again",
+        "conversation": "c-1",
+        "readAt": "2026-12-28T13:30:00Z",
+        "rows": [
+          { "MessageId": "m3", "Body": "x", "AddedOnUtc": "2026-12-28T13:00:00.5Z", "SenderType": "Customer" }
+        ],
+        "expect": []
+      }
+    ],
+    "told": [
+      { "what": "the same file is the same message", "held": { "conversation": "C-1", "at": "2026-12-28T13:00:03Z", "text": null, "files": ["s3"] }, "update": { "at": "2026-12-28T13:00:00Z", "preview": null, "files": ["s3"] }, "is": true },
+      { "what": "two voice messages a second apart are two", "held": { "conversation": "c-1", "at": "2026-12-28T13:00:01Z", "text": null, "files": ["s2"] }, "update": { "at": "2026-12-28T13:00:00Z", "preview": null, "files": ["s3"] }, "is": false },
+      { "what": "the same words at the same time", "held": { "conversation": "c-1", "at": "2026-12-28T13:00:01Z", "text": "Bom dia, preciso…", "files": [] }, "update": { "at": "2026-12-28T13:00:00Z", "preview": "Bom dia, preciso de ajuda", "files": [] }, "is": true },
+      { "what": "other words at the same time", "held": { "conversation": "c-1", "at": "2026-12-28T13:00:01Z", "text": "Oi", "files": [] }, "update": { "at": "2026-12-28T13:00:00Z", "preview": "Bom dia", "files": [] }, "is": false },
+      { "what": "the same words an hour later", "held": { "conversation": "c-1", "at": "2026-12-28T12:00:00Z", "text": "Oi", "files": [] }, "update": { "at": "2026-12-28T13:00:00Z", "preview": "Oi", "files": [] }, "is": false },
+      { "what": "another conversation", "held": { "conversation": "c-9", "at": "2026-12-28T13:00:00Z", "text": "Oi", "files": [] }, "update": { "at": "2026-12-28T13:00:00Z", "preview": "Oi", "files": [] }, "is": false }
+    ]
+  }
+}

@@ -339,6 +339,12 @@ Fichiers `assets/sounds/*.wav` (48 kHz stéréo), rendus depuis le moteur du pro
 
 **Le minuteur** a ses propres sons (`alarm-<id>.wav`) et son propre lecteur : volume à part (0 à 1, défaut 0,6), départ en douceur, boucle sans couture pendant une minute. Sons coupés, l'alarme se voit mais ne s'entend pas.
 
+**Le nouvel an** (`newyear-*.m4a`, `NewYearSoundRules.swift` pour la partition, `NewYearSound.swift` pour le lecteur) : une horloge sur les dix dernières secondes, une cloche au passage, puis les feux. Chaque détonation entendue est celle d'une fusée dessinée : même instant, même côté, d'autant plus forte et plus nette qu'elle éclate près de l'island ; derrière elles, le grondement lointain d'un vrai feu d'artifice. Le tout est mélangé une fois, avant le passage, et suit le volume et la coupure des sons de l'app. Après la visite d'une nouveauté il n'y a pas de compte à rebours, donc pas d'horloge.
+
+Les feux (`boom`, `glitter`, `far`) sont coupés dans un enregistrement du 4 juillet 2010 à Seattle, `20100704-SeattleFireworks.ogg` de Chucktaylor, sur Wikimedia Commons, versé au domaine public par son auteur. L'horloge et la cloche sont synthétisées.
+
+**Le personnage de la carte** (`NewYearMascot.swift`) est celui de la pastille la plus utilisée, compté sur ce Mac (`recapPills` : pastilles ouvertes, réponses parties) et envoyé nulle part. Il porte sa tenue de tous les jours, suit le pointeur des yeux et se penche vers lui, sourit quand il approche et au passage de l'année ; un clic, et ce sont des cœurs. Sur les copies des autres écrans il regarde autour de lui.
+
 Pas de son pour les mises à jour silencieuses (défilé de tâches, mini-bonhommes qui changent d'état sauf alerte).
 
 ## 10. Barre de menus et réglages

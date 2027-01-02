@@ -25,12 +25,13 @@ const exe = process.platform === "win32" ? ".exe" : "";
  *
  * The first one is what catches that, for both: they are built with the same
  * flags. The basic one takes ten times as long as it on any machine, 50 s on
- * most of CI's and 99 s on the slowest seen, so its limit only has to stay
- * well inside the five minutes the app waits (`patience` in voice_text.rs).
+ * most of CI's and 99 s on the slowest seen before it listened for the
+ * language too, which is about as much again. Its limit only has to stay
+ * inside the five minutes the app waits (`patience` in voice_text.rs).
  */
-const PATIENCE = { "coucou-voice": 40, "coucou-voice-basic": 180 };
+const PATIENCE = { "coucou-voice": 40, "coucou-voice-basic": 240 };
 /** When an engine is stuck, and is stopped so that the check can say so. */
-const STUCK = 240_000;
+const STUCK = 280_000;
 
 let failed = 0;
 function check(what, ok, detail = "") {
@@ -95,9 +96,11 @@ for (const name of ["coucou-voice", "coucou-voice-basic"]) {
     if (run.status !== 0) return { kind: `stopped: ${run.signal ?? run.status} ${run.error ?? run.stderr}`, seconds, took };
     return { ...JSON.parse(run.stdout), seconds, took };
   };
-  const said = hear(jfk, "en");
+  // Told to expect Portuguese, it still writes what is said, in English.
+  const said = hear(jfk, "pt");
   const text = (said.text ?? "").toLowerCase().replace(/[^a-z ]/g, "");
   check("writes down the speech", text.includes("ask not what your country can do for you"), `${said.kind}, ${said.took}`);
+  check("and says what language it is in", said.lang === "en", said.lang ?? "nothing");
   check("and before anybody gives up waiting", said.seconds < PATIENCE[name], `${said.took} of ${PATIENCE[name]} s at most`);
   const nothing = hear(silence, "pt");
   check("silence has no words", nothing.kind === "noSpeech", `${nothing.kind}, ${nothing.took}`);

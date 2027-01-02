@@ -19,6 +19,8 @@ enum AgendaSettings {
     static let leadKey = "agendaLeadMinutes"
     static let notifyOnboardingKey = "agendaNotifyOnboarding"
     static let notifyBackofficeKey = "agendaNotifyBackoffice"
+    static let lightKey = "agendaLight"
+    static let lightBlinksKey = "agendaLightBlinks"
     private static let notifiedDayKey = "agendaNotifiedDay"
     private static let notifiedKeysKey = "agendaNotifiedKeys"
 
@@ -46,6 +48,11 @@ enum AgendaSettings {
         get { UserDefaults.standard.object(forKey: notifyBackofficeKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: notifyBackofficeKey) }
     }
+
+    /// The amber light round the island with a heads-up (`MessageLight`), and
+    /// whether it blinks. On: whoever has the Agenda asked to be told.
+    static var light: Bool { UserDefaults.standard.object(forKey: lightKey) as? Bool ?? true }
+    static var lightBlinks: Bool { UserDefaults.standard.object(forKey: lightBlinksKey) as? Bool ?? true }
 
     static var notifyDepartments: Set<AgendaDepartment> {
         var set = Set<AgendaDepartment>()
@@ -546,6 +553,34 @@ final class AgendaClient: ObservableObject {
         AgendaSettings.enabled = true
         armReminder()
     }
+
+    #if DEBUG
+    private var rehearsal: AnyCancellable?
+
+    /// A heads-up now, on the made-up day: the button in Settings, and
+    /// `notifyutil -p fr.louisraille.NotchBuddy.rehearse.agenda`. What was
+    /// really there comes back once the island has folded, a moment later so
+    /// the card does not change as it goes.
+    func rehearse() {
+        guard AgendaSettings.enabled, !seeded, rehearsal == nil else { return }
+        fetchTask?.cancel(); fetchTask = nil
+        let real = (meetings: meetings, read: lastUpdated, status: status)
+        seedForPreview()
+        reminderWork?.cancel(); reminderWork = nil
+        NotificationCenter.default.post(name: .agendaMeetingDue, object: "seed-3")
+        rehearsal = AppState.shared.$mode.filter { $0 != .expanded }.first()
+            .delay(for: .seconds(1.5), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.rehearsal = nil
+                    self.seeded = false
+                    (self.meetings, self.lastUpdated, self.status) = (real.meetings, real.read, real.status)
+                    self.armReminder()
+                }
+            }
+    }
+    #endif
 
     // MARK: - Errors
 
