@@ -36,6 +36,15 @@ enum RecapRules {
         return t > 0 && t <= 3 * every ? t : 0
     }
 
+    /// How often each pill was used, with once more for `pill`.
+    static func used(_ pill: String, _ uses: [String: Int]) -> [String: Int] {
+        uses.merging([pill: 1]) { $0 < .max ? $0 + $1 : $0 }
+    }
+    /// The one used most. Between two of the same, always the same one.
+    static func most(_ uses: [String: Int]) -> String? {
+        uses.filter { $0.value > 0 }.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
+    }
+
     /// `128,214`: replies and hours, for looking at it.
     static func made(_ text: String) -> Count? {
         let n = text.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }

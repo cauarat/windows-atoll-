@@ -44,6 +44,11 @@ final class AppState: ObservableObject {
     /// second message arriving on the way opened on the music.
     @Published var foldingPage: IslandView?
     var foldingCard: Bool { foldingPage != nil }
+    /// The closed card has gone, and a heads-up's mark with it.
+    func cardFolded() {
+        foldingPage = nil
+        if agendaHighlight != nil { agendaHighlight = nil }
+    }
     /// What is on the card there is, open or folding.
     var page: IslandView { foldingPage ?? view }
     /// The island is being put down on another display. What is drawn there
@@ -350,7 +355,10 @@ final class AppState: ObservableObject {
             UserDefaults.standard.set(soundEnabled, forKey: "soundEnabled")
             // The speaker in the header is in reach while an alarm rings, and
             // pressing it means this one too.
-            if !soundEnabled { FocusTimer.shared.mute() }
+            if !soundEnabled {
+                FocusTimer.shared.mute()
+                NewYearSound.shared.stop(over: 0.1)
+            }
         }
     }
 
@@ -654,6 +662,7 @@ final class AppState: ObservableObject {
         didSet {
             UserDefaults.standard.set(soundVolume, forKey: "soundVolume")
             SoundEngine.shared.volume = Float(soundVolume)
+            NewYearSound.shared.setVolume(NewYearSoundRules.volume(soundVolume))
         }
     }
 

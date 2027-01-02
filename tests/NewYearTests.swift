@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// The turn of the year: two instants, what is done at each, what is drawn, and
-/// what it tells of the person.
+/// The turn of the year: two instants, what is done at each, what is drawn and
+/// heard, and what it tells of the person.
 @main
 struct NewYearTests {
     typealias R = NewYearRules
@@ -37,6 +37,9 @@ struct NewYearTests {
         contour()
         fireworks()
         recap()
+        mascot()
+        score()
+        mix()
         print("NewYear: \(checks - failures)/\(checks) checks passed")
         if failures > 0 { exit(1) }
     }
@@ -427,5 +430,72 @@ struct NewYearTests {
         check(C.stretch(from: 0, to: 90_000) == 0, "never a day at once")
         check(C.stretch(from: 0, to: C.every + C.slack) > 0, "a late timer still counts")
         check(C.made("128,214") == C.Count(replies: 128, open: 214 * 3600) && C.made("128") == nil && C.made("a,b") == nil, "made up for a look")
+    }
+
+    static func mascot() {
+        typealias C = RecapRules
+        check(C.most([:]) == nil && C.most(["a": 0]) == nil, "nobody used, nobody's mascot")
+        check(C.most(["a": 2, "b": 5, "c": 4]) == "b", "the one used most")
+        check((0..<20).allSatisfy { _ in C.most(["b": 3, "a": 3, "c": 3]) == "a" }, "the same one of two alike")
+        check(C.used("a", C.used("a", ["b": 1])) == ["a": 2, "b": 1], "one more each time")
+        check(C.used("a", ["a": .max]) == ["a": .max], "and never past the end")
+    }
+
+    typealias N = NewYearSoundRules
+
+    static func night(_ size: CGSize = CGSize(width: 1800, height: 1169), _ seed: Int = 7) -> (R.Show, [R.Spark]) {
+        let s = R.Show(opened: 0, turn: 10, recap: true)
+        return (s, R.sparks(display: size, edge: .top, corner: 24, until: s.end - s.turn - R.hush, seed: seed) { _ in
+            CGRect(x: 580, y: 0, width: 640, height: 150)
+        })
+    }
+
+    static func score() {
+        check(N.score([], width: 1800, seed: 1) == [.init(take: .turn, at: 0, gain: N.music)], "nothing to see, the bell alone")
+        for seed in [1, 7, 820_454_400, -3] {
+            let (_, sparks) = night(.init(width: 1800, height: 1169), 7), all = N.score(sparks, width: 1800, seed: seed)
+            check(all == N.score(sparks, width: 1800, seed: seed), "\(seed): the same again")
+            let booms = all.compactMap { p -> (N.Piece, Int)? in if case .boom(let n) = p.take { (p, n) } else { nil } }
+            let flashes = sparks.filter { $0.radius > R.flash }.sorted { $0.at < $1.at }
+            check(booms.count == flashes.count && booms.count > 30, "\(seed): one for every firework")
+            check(zip(booms, flashes).allSatisfy { (0.01...0.25).contains($0.0.at - $1.at) }, "\(seed): just after its light")
+            check(zip(booms, flashes).allSatisfy { abs($0.0.pan - ($1.x / 1800 * 2 - 1) * 0.7) < 0.001 || $1.x < 0 || $1.x > 1800 },
+                  "\(seed): from where it is")
+            check(booms.allSatisfy { (0..<N.Take.booms).contains($0.1) }, "\(seed): of the ones there are")
+            check((2..<booms.count).allSatisfy { Set([booms[$0].1, booms[$0 - 1].1, booms[$0 - 2].1]).count == 3 },
+                  "\(seed): never the same of the last three")
+            check(all.allSatisfy { $0.gain > 0 && $0.gain <= 1 && (0.8...1.15).contains($0.speed) }, "\(seed): nothing out of proportion")
+            check(all.filter { $0.take == .turn }.count == 1 && all.filter { $0.take == .far }.count == 1, "\(seed): one bell, one distance")
+        }
+        check(N.volume(0) == 0 && N.volume(0.12) == 0.6 && N.volume(0.2) == 1 && N.volume(3) == 1 && N.volume(-1) == 0, "the slider")
+        check(Set(N.Take.night.map(\.file)).count == N.Take.night.count, "a file each")
+        let sounds = "NotchBuddy/Resources/sounds/"
+        check(([.count] + N.Take.night).allSatisfy { FileManager.default.fileExists(atPath: sounds + $0.file + ".m4a") }, "and all of them there")
+    }
+
+    static func mix() {
+        func tone(_ v: Float, _ seconds: Double) -> N.Sound {
+            let n = Int(seconds * N.rate)
+            return .init(left: [Float](repeating: v, count: n), right: [Float](repeating: v, count: n))
+        }
+        let short = N.mix([.init(take: .turn, at: 0.5, gain: 0.5)], [.turn: tone(1, 0.2)], end: 2)
+        check(short.count == Int((2 + R.fade) * N.rate), "to the end of the light")
+        check(short.left[Int(0.49 * N.rate)] == 0 && abs(short.left[Int(0.6 * N.rate)] - 0.5) < 0.001 && short.left[Int(0.75 * N.rate)] == 0,
+              "where it was put, as loud as asked")
+        let left = N.mix([.init(take: .boom(0), at: 0, gain: 0.4, pan: -0.7)], [.boom(0): tone(1, 1)], end: 2)
+        check(left.left[20_000] > 3 * left.right[20_000], "from its side")
+        let slow = N.mix([.init(take: .boom(0), at: 0, gain: 0.4, speed: 0.5)], [.boom(0): tone(1, 0.5)], end: 2)
+        check(slow.left[Int(0.95 * N.rate)] > 0.39 && slow.left[Int(1.05 * N.rate)] == 0, "half as fast, twice as long")
+        let loud = N.mix([.init(take: .turn, at: 0, gain: 1), .init(take: .far, at: 0.5, gain: 1)], [.turn: tone(0.8, 3), .far: tone(0.9, 1)], end: 2)
+        check(loud.left.allSatisfy { abs($0) <= N.top + 0.0001 }, "never more than the speaker has")
+        check(abs(loud.left[Int(0.3 * N.rate)] - 0.8) < 0.001, "and untouched where it is not too much")
+        check(abs(loud.left.last ?? 1) < 0.001, "out with the light")
+        check(N.mix([.init(take: .far, at: 0, gain: 1)], [:], end: 1).left.allSatisfy { $0 == 0 }, "a recording that is not there is silence")
+        let file = N.wav(short)
+        check(file.count == 44 + short.count * 4 && file.prefix(4) == Data("RIFF".utf8), "a file of it")
+        let (s, sparks) = night()
+        let takes = Dictionary(uniqueKeysWithValues: N.Take.night.map { ($0, tone(0.2, 2)) })
+        let whole = N.mix(N.score(sparks, width: 1800, seed: 7), takes, end: s.end - s.turn)
+        check(whole.left.allSatisfy { $0.isFinite && abs($0) <= N.top + 0.0001 }, "the whole night")
     }
 }

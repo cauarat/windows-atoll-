@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The numbers, the year at the end of the same reel, then what the person did
-/// with Notchy, and Mochi in his party hat beside them. It has the whole of the
+/// with Notchy, and their own mascot beside them. It has the whole of the
 /// card: the row of tabs steps out of it.
 struct NewYearCardView: View {
     @ObservedObject var state: AppState
@@ -82,8 +82,10 @@ struct NewYearCardView: View {
             }
             // Over the word, which comes from behind him.
             if !state.hideCharacters {
-                NewYearMochi(happy: NewYearRules.happy(show, now))
-                    .modifier(Placed(NewYearRules.mochi(show, now, page, still: still)))
+                let spot = NewYearRules.mochi(show, now, page, still: still)
+                NewYearMascot(state: state, pill: year.mascot, spot: spot, glad: NewYearRules.happy(show, now),
+                              live: copy == nil, awake: isUp || year.isMoving, at: at)
+                    .modifier(Placed(spot))
             }
             if show.recap, now > show.grow {
                 ForEach(year.recap.tiles.indices, id: \.self) { n in
@@ -183,65 +185,5 @@ struct NewYearCardView: View {
             case .hours: L("with Notchy open")
             }
         }
-    }
-}
-
-/// Mochi in his party hat, on a grid of 30.
-private struct NewYearMochi: View {
-    let happy: Bool
-
-    static let size: CGFloat = 92
-    private static let unit = size / 30
-    /// What the hat takes above him.
-    static let hat: CGFloat = 6 * unit
-
-    var body: some View {
-        Canvas { context, _ in
-            var c = context
-            c.scaleBy(x: Self.unit, y: Self.unit)
-            c.translateBy(x: 0, y: 6)
-            var body = Path()
-            for i in 0...60 {
-                let a = Double(i) / 60 * 2 * Double.pi, x = cos(a), y = sin(a)
-                func round(_ v: Double) -> Double { (v < 0 ? -1 : 1) * pow(abs(v), 0.62) }
-                let p = CGPoint(x: 15 + 12.2 * round(x), y: 15.4 + 9.4 * round(y))
-                if i == 0 { body.move(to: p) } else { body.addLine(to: p) }
-            }
-            body.closeSubpath()
-            c.fill(body, with: .linearGradient(
-                Gradient(stops: [.init(color: Color(hex: "#FFFDF6"), location: 0.1),
-                                 .init(color: Color(hex: "#FFD98A"), location: 1)]),
-                startPoint: CGPoint(x: 0, y: 6), endPoint: CGPoint(x: 0, y: 24.8)))
-
-            let ink = GraphicsContext.Shading.color(Color(hex: "#101114"))
-            if happy {
-                var eyes = Path()
-                for x in [9.8, 16.8] {
-                    eyes.move(to: CGPoint(x: x, y: 18))
-                    eyes.addQuadCurve(to: CGPoint(x: x + 3.8, y: 18), control: CGPoint(x: x + 1.9, y: 14.8))
-                }
-                c.stroke(eyes, with: ink, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-            } else {
-                for x in [11.8, 18.7] {
-                    c.fill(Path(ellipseIn: CGRect(x: x - 1.5, y: 14.7, width: 3, height: 4.2)), with: ink)
-                }
-            }
-
-            var cone = Path()
-            cone.move(to: CGPoint(x: 10.8, y: 7.2))
-            cone.addLine(to: CGPoint(x: 16.9, y: -3.2))
-            cone.addLine(to: CGPoint(x: 20.3, y: 7.7))
-            cone.addQuadCurve(to: CGPoint(x: 10.8, y: 7.2), control: CGPoint(x: 15.6, y: 9.3))
-            cone.closeSubpath()
-            c.fill(cone, with: .color(Color(hex: "#8B6BFF")))
-            var stripes = Path()
-            stripes.move(to: CGPoint(x: 12.9, y: 3.7))
-            stripes.addLine(to: CGPoint(x: 18.9, y: 4.7))
-            stripes.move(to: CGPoint(x: 14.9, y: 0.2))
-            stripes.addLine(to: CGPoint(x: 17.8, y: 0.7))
-            c.stroke(stripes, with: .color(Color(hex: "#FFCF5C")), lineWidth: 1.2)
-            c.fill(Path(ellipseIn: CGRect(x: 15.2, y: -5.1, width: 3.4, height: 3.4)), with: .color(Color(hex: "#FF4FA3")))
-        }
-        .frame(width: Self.size, height: Self.size + Self.hat)
     }
 }

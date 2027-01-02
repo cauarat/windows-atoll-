@@ -425,7 +425,7 @@ final class MessageInbox: ObservableObject {
             )
         }
 
-        Recap.shared.answered()
+        Recap.shared.answered(message.source.pillID)
         settle(message)
     }
 

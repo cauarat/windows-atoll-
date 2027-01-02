@@ -8,7 +8,8 @@ import notify
 /// The light a message brings to the island (`MessageLightMotion`), when
 /// Settings has it on: only for the services it is for, and only for a message
 /// that opened the island by arriving. It blinks round an island in the hand
-/// as well, message or not.
+/// as well, message or not. The Agenda has it too, in amber, for a meeting
+/// about to start: a switch of its own, beside the Agenda's others.
 ///
 /// One of it, because there is one island. Nothing ticks unless it is moving:
 /// a card left open is lit and still, and with nothing lit there is no view.
@@ -33,6 +34,8 @@ final class MessageLight: ObservableObject {
     /// The message it is lit for.
     private var key: String?
     private var next: DispatchWorkItem?
+    /// The meeting it is lit for has begun.
+    private var begins: DispatchWorkItem?
     private var watches: Set<AnyCancellable> = []
 
     static func lights(_ source: MessageSource) -> Bool { source == .ato || source == .mattermost }
@@ -43,14 +46,14 @@ final class MessageLight: ObservableObject {
         state.$mode.removeDuplicates().sink { [weak self] mode in
             if mode == .expanded { self?.opened() } else { self?.closed() }
         }.store(in: &watches)
-        state.$view.removeDuplicates().sink { [weak self] view in
-            guard view != .message else { return }
+        state.$view.removeDuplicates().sink { [weak self] _ in
             // A turn later: a card closing by itself goes back to Home first and
             // folds straight after, and that is `closed()`'s to speak for.
             DispatchQueue.main.async { self?.movedOn() }
         }.store(in: &watches)
         state.$messageLight.removeDuplicates().sink { [weak self] on in
-            if !on { self?.turn(.off) }
+            guard let self, !on, !self.state.aim.isMeeting else { return }
+            self.turn(.off)
         }.store(in: &watches)
         // The island leaves the screen, and what it had lit goes with it.
         state.$isEnabled.removeDuplicates().sink { [weak self] on in
@@ -87,6 +90,35 @@ final class MessageLight: ObservableObject {
         key = message.id
         measure()
         turn(app.isReplying ? .writing : .waiting)
+    }
+
+    /// The Agenda opened, or was open already, for a meeting about to start.
+    func meetingDue(_ start: Date?) {
+        #if !APPSTORE
+        let app = AppState.shared
+        guard AgendaSettings.light, app.mode == .expanded, app.view.isAgenda else { return }
+        key = nil
+        turn(.meeting(blinks: AgendaSettings.lightBlinks))
+        // A card pinned open is there all through the meeting, and what this
+        // says is that one is coming.
+        begins?.cancel()
+        begins = nil
+        guard let start else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.state.aim.isMeeting else { return }
+            self.turn(.leaving(MessageLightMotion.meetingFade))
+        }
+        begins = work
+        DispatchQueue.main.asyncAfter(wallDeadline: .now() + max(0, start.timeIntervalSinceNow), execute: work)
+        #endif
+    }
+
+    /// Its switch, or how it blinks, changed in Settings.
+    func meetingSettingsChanged() {
+        #if !APPSTORE
+        guard state.aim.isMeeting else { return }
+        turn(AgendaSettings.light ? .meeting(blinks: AgendaSettings.lightBlinks) : .off)
+        #endif
     }
 
     private func measure() {
@@ -191,6 +223,10 @@ final class MessageLight: ObservableObject {
     private func closed() {
         // Picked up by its card it folds in the hand, which has the light now.
         guard isOn, state.aim != .held, !MessageLightMotion.ends(state.aim) else { return }
+        guard !state.aim.isMeeting else {
+            turn(.leaving(MessageLightMotion.meetingFade))
+            return
+        }
         // It may have grown since: files put on it, a longer message.
         measure()
         if state.aim == .sent {
@@ -206,7 +242,8 @@ final class MessageLight: ObservableObject {
 
     private func movedOn() {
         let app = AppState.shared
-        guard app.mode == .expanded, app.view != .message else { return }
+        let stays = state.aim.isMeeting ? app.view.isAgenda : app.view == .message
+        guard app.mode == .expanded, !stays else { return }
         leftCard()
     }
 
@@ -428,31 +465,32 @@ private struct MessageLightCanvas: View {
         var path = Path()
         path.addLines(track.line.map { CGPoint(x: $0.x, y: $0.y) })
         let tint = MessageLightMotion.tint(state, now, still: still)
-        guard let reach = tint.reach else { return strokes(context, path, tint.green, lit) }
+        let amber = MessageLightMotion.amber(state, now)
+        guard let reach = tint.reach else { return strokes(context, path, tint.green, amber, lit) }
         // Added up, the two are one light that changes colour: laid one over
         // the other there would be a dark ring where they meet.
         var rest = context
         let ahead = MessageLightMotion.ahead(state, now, still: still)
         rest.opacity = ahead
         rest.drawLayer { layer in
-            strokes(layer, path, 0, lit * ahead)
+            strokes(layer, path, 0, amber, lit * ahead)
             wave(layer, area, reach, keeps: false)
         }
         var over = context
         over.blendMode = .plusLighter
         over.drawLayer { layer in
-            strokes(layer, path, tint.green, lit)
+            strokes(layer, path, tint.green, amber, lit)
             wave(layer, area, reach, keeps: true)
         }
     }
 
-    private func strokes(_ context: GraphicsContext, _ path: Path, _ green: Double, _ lit: Double) {
+    private func strokes(_ context: GraphicsContext, _ path: Path, _ green: Double, _ amber: Double, _ lit: Double) {
         let glows = MessageLightMotion.glows
         for part in [0..<glows, glows..<MessageLightMotion.strokes.count] {
             context.drawLayer { layer in
                 for n in part {
                     let s = MessageLightMotion.strokes[n]
-                    let colour = MessageLightMotion.ink(n, green: green, lit: lit)
+                    let colour = MessageLightMotion.ink(n, green: green, amber: amber, lit: lit)
                     var one = layer
                     one.opacity = s.opacity
                     one.addFilter(.blur(radius: s.blur))
@@ -701,7 +739,8 @@ private struct MessageLightEdgeView: View {
 ///
 /// (`mattermost`, `whatsapp`, and `-fail` after either for one whose answer
 /// does not go). They arrive by the way a real one does, and what is answered
-/// to them reaches nobody (`SendGlowRehearsal.answers`).
+/// to them reaches nobody (`SendGlowRehearsal.answers`). `agenda` is a meeting
+/// about to start, on a day made up for it.
 @MainActor
 enum MessageLightRehearsal {
     static func listen() {
@@ -714,6 +753,12 @@ enum MessageLightRehearsal {
                 }
             }
         }
+        #if !APPSTORE
+        var agenda: Int32 = 0
+        notify_register_dispatch("fr.louisraille.NotchBuddy.rehearse.agenda", &agenda, .main) { _ in
+            MainActor.assumeIsolated { AgendaClient.shared.rehearse() }
+        }
+        #endif
         // `NOTCHY_SIMULATE_POINTER` without starting over: the same walk, read
         // from `defaults write com.cauarati.Notchy rehearsePointer "x,y,ms"`.
         var token: Int32 = 0

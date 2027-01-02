@@ -316,7 +316,7 @@ final class IslandWindowController: NSWindowController {
         if still { spot.arrivals &+= 1 }
         guard state.islandSpot != spot else { return }
         IslandMotion.commit(still ? IslandMotion.still : Transaction(), to: state) {
-            if still, state.foldingCard { state.foldingPage = nil }
+            if still, state.foldingCard { state.cardFolded() }
             state.islandSpot = spot
         }
     }
@@ -2250,8 +2250,10 @@ final class IslandWindowController: NSWindowController {
             IslandMotion.animate(.easeOut(duration: 0.12), committing: state) { state.view = defaultView() }
         }
         // A heads-up's mark is for the opening it caused; the next time the
-        // Agenda is opened by hand it leads with whatever is next.
-        if shrinking { state.agendaHighlight = nil }
+        // Agenda is opened by hand it leads with whatever is next. It goes with
+        // the card, not before: cleared as the fold began, it jumped to another
+        // row while it was still being read.
+        if shrinking, !state.foldingCard { state.agendaHighlight = nil }
         if mode == .expanded, state.view != .newYear { SoundEngine.shared.play("open") }
         #if DEBUG
         if mode == .expanded {
@@ -2419,6 +2421,12 @@ final class IslandWindowController: NSWindowController {
         fsm.openedExternally()
         expand(to: view)
         if view == .message { MessageLight.shared.arrived() }
+        #if !APPSTORE
+        // Only a heads-up comes this way: the tab is opened by `expand`.
+        if view == .agenda {
+            MessageLight.shared.meetingDue(AgendaClient.shared.meetings.first { $0.id == state.agendaHighlight }?.start)
+        }
+        #endif
         // The FSM skips the hold when the pointer is already on the island or a
         // reply is half-written; the hairline has to agree with it. An alarm's
         // card outstays the hold, for as long as it rings.

@@ -272,6 +272,9 @@ final class BotEngine: ObservableObject {
     var eyeOverride: EyeShape? = nil
     var eyeOverrideUntil: Double = 0   // CACurrentMediaTime()
     var permanentEye: EyeShape? = nil   // restored after temporary emote/blink expires
+    /// Happy eyes drawn as whole arches, as on Windows. Everywhere else on the
+    /// Mac a Mochi keeps the short ones it has always had.
+    var wholeArches = false
     var permanentEmote: BotEmote? = nil // stored so doMiniBehaviorLoop can switch on it
     var miniNextBehavior: Double = 0    // CACurrentMediaTime() of next periodic mini action
 
@@ -2475,7 +2478,7 @@ final class BotEngine: ObservableObject {
 
         case .happy:
             var p = Path()
-            if jarvis != nil {
+            if jarvis != nil || wholeArches {
                 // The whole arch, as on Windows; the one below is only its left end.
                 p.addArc(center: CGPoint(x: 0, y: h*0.18), radius: w*0.82,
                          startAngle: .radians(.pi * 1.12), endAngle: .radians(.pi * 1.88), clockwise: false)

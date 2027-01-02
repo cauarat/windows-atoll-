@@ -67,6 +67,8 @@ struct SettingsView: View {
     @AppStorage(AgendaSettings.leadKey) private var agendaLead = AgendaRules.defaultLeadMinutes
     @AppStorage(AgendaSettings.notifyOnboardingKey) private var agendaNotifyOnboarding = true
     @AppStorage(AgendaSettings.notifyBackofficeKey) private var agendaNotifyBackoffice = true
+    @AppStorage(AgendaSettings.lightKey) private var agendaLight = true
+    @AppStorage(AgendaSettings.lightBlinksKey) private var agendaLightBlinks = true
     @State private var agendaEmail: String = ""
     @State private var agendaPassword: String = ""
     #endif
@@ -1193,6 +1195,27 @@ struct SettingsView: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                Toggle("Light up when a meeting is about to start", isOn: $agendaLight)
+                    .onChange(of: agendaLight) { _, _ in MessageLight.shared.meetingSettingsChanged() }
+                HStack(spacing: 6) {
+                    Text("How the light tells you")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Picker("", selection: $agendaLightBlinks) {
+                        Text("Blinking").tag(true)
+                        Text("Not blinking").tag(false)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 200)
+                    .onChange(of: agendaLightBlinks) { _, _ in MessageLight.shared.meetingSettingsChanged() }
+                    Spacer()
+                }
+                .disabled(!agendaLight)
+                #if DEBUG
+                Button { AgendaClient.shared.rehearse() } label: { Text(verbatim: "TESTE: call chegando") }
+                    .controlSize(.small)
+                #endif
             }
         }
     }

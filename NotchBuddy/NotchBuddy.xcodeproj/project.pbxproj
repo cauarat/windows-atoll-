@@ -194,10 +194,12 @@
 		CCE9DFE2D303AC672CC75B76 /* NewYearRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D574B7321BF4462000F6479 /* NewYearRules.swift */; };
 		CD346188755F29ED8DE424F9 /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDE79958795A36D78091C8B6 /* Updater.swift */; };
 		CD8DECA66B9E09C97E469DB9 /* BotCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A29F4C0B02BE91654D02AA0C /* BotCanvasView.swift */; };
+		CD95CF78A502EAE3DA060084 /* NewYearSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0039A61EF81396F559BB3E27 /* NewYearSound.swift */; };
 		D0782734201912C884E93F3B /* NotchSiteGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 251DB405E0877ED54074E2AC /* NotchSiteGeometry.swift */; };
 		D1218C928F6238ED9384053D /* VoiceTranscriber.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC291BA52D8242FD38B463E5 /* VoiceTranscriber.swift */; };
 		D28E1BB53047E2D38FD21EA1 /* Recap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C092C35597AB79E5017B80 /* Recap.swift */; };
 		D371DDB3474BA0087367235D /* IslandEdgeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF9C6D69F07191944F307A0 /* IslandEdgeLayout.swift */; };
+		D45BF2726D32B70870392E93 /* NewYearSoundRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = B073187E7B226B19D275E912 /* NewYearSoundRules.swift */; };
 		D46D91F851E28D1BBF8DE530 /* FileFetch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CDD17F5DA47EF39019EA8EB /* FileFetch.swift */; };
 		D58B1E93AF65DE404C40E21E /* PillCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B6A38B5686C4A1F15AB5D29 /* PillCatalog.swift */; };
 		D6EDE8F5ABDBB2E22CAF8911 /* MessageCompose.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5FF297AF45851C9246C5179 /* MessageCompose.swift */; };
@@ -208,6 +210,7 @@
 		DCAC390FF9EC65B945A15B24 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 506824380E9C80B9BC6DCE72 /* Assets.xcassets */; };
 		DE6A0E8CB8D391DEBF195CE6 /* IslandDisplayMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32E918C93B2D509DCBFD1396 /* IslandDisplayMapView.swift */; };
 		E0A8C44E43DE9372819511F6 /* MediaText.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7CEF9DD7805281A3F1CBF99 /* MediaText.swift */; };
+		E1394D2B33F5FCF1014EC291 /* NewYearMascot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA371F2194202ACD095369F6 /* NewYearMascot.swift */; };
 		E25EC64A91F018B17855EACF /* MochiFestiveData.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4A64C849CA6F8C6E37270AF /* MochiFestiveData.swift */; };
 		E54B8B67637DE17FB58C8186 /* InboxAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05E9C3B041BB96385FFB1C0C /* InboxAudio.swift */; };
 		E776C7D1DE5C62EA8D4BA3E3 /* FileDropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3232F258523DD8D09B670363 /* FileDropView.swift */; };
@@ -260,6 +263,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		0039A61EF81396F559BB3E27 /* NewYearSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearSound.swift; sourceTree = "<group>"; };
 		0194FE291D67818C42B20EDF /* TimerWheels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerWheels.swift; sourceTree = "<group>"; };
 		02A0422860825F33E3D337E1 /* CharacterSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterSettingsView.swift; sourceTree = "<group>"; };
 		0303157B06C089E0D7658276 /* PhoneLinkHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLinkHub.swift; sourceTree = "<group>"; };
@@ -418,8 +422,10 @@
 		A83D5410BD030B243ADDCFF4 /* ClaudeService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeService.swift; sourceTree = "<group>"; };
 		A8C092C35597AB79E5017B80 /* Recap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recap.swift; sourceTree = "<group>"; };
 		A950401169672B957B1463AD /* ChristmasAlbumView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChristmasAlbumView.swift; sourceTree = "<group>"; };
+		AA371F2194202ACD095369F6 /* NewYearMascot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearMascot.swift; sourceTree = "<group>"; };
 		AC613D431F1E3EA3DD75891F /* PillActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PillActions.swift; sourceTree = "<group>"; };
 		AE8A45C3E56AA6A8F6ADB978 /* IslandMitosisMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandMitosisMotion.swift; sourceTree = "<group>"; };
+		B073187E7B226B19D275E912 /* NewYearSoundRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearSoundRules.swift; sourceTree = "<group>"; };
 		B08DAA351BEA6A1E92B63883 /* WhatsAppWebController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsAppWebController.swift; sourceTree = "<group>"; };
 		B08E17042D903B78A6D4273C /* AppRingMascots+Perform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppRingMascots+Perform.swift"; sourceTree = "<group>"; };
 		B241B043223AFBBFB7418A5E /* UploadCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadCanvasView.swift; sourceTree = "<group>"; };
@@ -703,7 +709,10 @@
 				F78A6FE4A9949296D35D3140 /* NewYear.swift */,
 				CACDD47C38C7ECE909B2628D /* NewYearCardView.swift */,
 				69A1BA258BE6307D62938888 /* NewYearCopy.swift */,
+				AA371F2194202ACD095369F6 /* NewYearMascot.swift */,
 				9D574B7321BF4462000F6479 /* NewYearRules.swift */,
+				0039A61EF81396F559BB3E27 /* NewYearSound.swift */,
+				B073187E7B226B19D275E912 /* NewYearSoundRules.swift */,
 				F1BD8F3CAA60CF37640759E1 /* NotchBuddyApp.swift */,
 				BABF4D8119621FAD68DD3CB5 /* NotchSite.swift */,
 				251DB405E0877ED54074E2AC /* NotchSiteGeometry.swift */,
@@ -1148,7 +1157,10 @@
 				8AEE89B21F348F84BD36116B /* NewYear.swift in Sources */,
 				0F7B2609BFD947A53D8724F9 /* NewYearCardView.swift in Sources */,
 				580A277CA02EADC57178CEAF /* NewYearCopy.swift in Sources */,
+				E1394D2B33F5FCF1014EC291 /* NewYearMascot.swift in Sources */,
 				CCE9DFE2D303AC672CC75B76 /* NewYearRules.swift in Sources */,
+				CD95CF78A502EAE3DA060084 /* NewYearSound.swift in Sources */,
+				D45BF2726D32B70870392E93 /* NewYearSoundRules.swift in Sources */,
 				06BF5FD95E03010CAFDBF2D0 /* NotchBuddyApp.swift in Sources */,
 				2CBCFE295DD25651F5CBC7BC /* NotchSite.swift in Sources */,
 				D0782734201912C884E93F3B /* NotchSiteGeometry.swift in Sources */,

@@ -460,7 +460,7 @@ struct IslandContainer: View {
                     try? await Task.sleep(for: .seconds(hold))
                     guard generation == foldGeneration else { return }
                     foldSize = nil
-                    if state.mode != .expanded { state.foldingPage = nil }
+                    if state.mode != .expanded { state.cardFolded() }
                 }
             } else if newMode == .expanded {
                 foldGeneration += 1

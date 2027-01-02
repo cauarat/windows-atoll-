@@ -665,7 +665,7 @@ struct DirectMessageView: View {
                 return
             }
             glow.sent(person.id, to: person.name, closes: true)
-            Recap.shared.answered()
+            Recap.shared.answered(person.source.pillID)
             SoundEngine.shared.play("finish")
             // The words stay on the card until it has gone, with the card.
             guard await glow.held(person.id), state.view == .direct else { return }

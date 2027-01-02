@@ -69,6 +69,8 @@ final class NewYear: ObservableObject {
     private var copies: [CGDirectDisplayID: NewYearCopy] = [:]
     /// No island leaves its display before the last of them has folded.
     var holdsIslands: Bool { isMoving || !copies.isEmpty }
+    /// The pill whose mascot is on the card, nil for the island's own.
+    private(set) var mascot: String?
     /// What it tells of the person, and since when.
     private(set) var recap: (tiles: [RecapRules.Tile], since: Date) = ([], Date())
 
@@ -241,6 +243,7 @@ final class NewYear: ObservableObject {
         let count = told()
         recap = (RecapRules.tiles(count), count.since ?? Date())
         let new = NewYearRules.Show(opened: now, turn: turn ?? now + NewYearRules.opening, recap: !recap.tiles.isEmpty)
+        mascot = Recap.shared.mascot
         show = new
         AppState.shared.newYearGrowth = 0
         isMoving = true
@@ -255,10 +258,19 @@ final class NewYear: ObservableObject {
             clear()
             return false
         }
-        overlay.open(stage, new, Self.sparks(stage, new))
+        light(stage, new)
         copies.values.forEach { $0.open(new) }
         next()
         return true
+    }
+
+    /// The fireworks of the live island's display, seen and heard.
+    private func light(_ stage: Stage, _ show: NewYearRules.Show) {
+        let sparks = Self.sparks(stage, show), app = AppState.shared
+        overlay.open(stage, show, sparks)
+        guard app.soundEnabled else { return }
+        NewYearSound.shared.play(show, sparks, width: stage.screen.width,
+                                 volume: NewYearSoundRules.volume(app.soundVolume))
     }
 
     static func sparks(_ stage: Stage, _ show: NewYearRules.Show, _ id: CGDirectDisplayID = 0) -> [NewYearRules.Spark] {
@@ -271,7 +283,7 @@ final class NewYear: ObservableObject {
         guard holdsIslands, let app = AppDelegate.shared, let controller = app.islandController else { return }
         if isMoving, let show, let now = controller.newYearStage, now != stage, !now.placement.isCarried {
             stage = now
-            overlay.open(now, show, Self.sparks(now, show))
+            light(now, show)
         }
         let screens = app.replicas.screens
         for (id, copy) in copies where screens[id] == nil {
@@ -328,6 +340,7 @@ final class NewYear: ObservableObject {
         guard !isUp || picked, now < show.end - 0.2 else { return }
         show.cut = now
         self.show = show
+        NewYearSound.shared.stop(over: NewYearRules.cutFade)
         // Closed by hand, that was the answer. Taken by another card before
         // the turn, the wish is still to come.
         if picked || AppState.shared.mode != .expanded { mark(moment) }
@@ -360,6 +373,7 @@ final class NewYear: ObservableObject {
         isMoving = false
         rehearsing = false
         overlay.close()
+        NewYearSound.shared.stop(over: 0)
         for (id, copy) in copies {
             copy.settle { [weak self] in
                 guard let self, self.copies[id] === copy else { return }
@@ -377,8 +391,10 @@ final class NewYear: ObservableObject {
 
     #if DEBUG
     /// A showing that nothing drives, for drawing one instant of it offscreen.
-    func pose(_ show: NewYearRules.Show, _ stage: Stage, _ tiles: [RecapRules.Tile] = [], since: Date = Date()) {
+    func pose(_ show: NewYearRules.Show, _ stage: Stage, _ tiles: [RecapRules.Tile] = [], since: Date = Date(),
+              mascot: String? = nil) {
         self.stage = stage
+        self.mascot = mascot
         self.show = show
         recap = (tiles, since)
         isMoving = true

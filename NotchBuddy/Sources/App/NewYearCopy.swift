@@ -297,7 +297,7 @@ struct NewYearCopyView: View {
                                     full: tab ? size : nil, tab: IslandTabLayout.size(slots: state.tabSlots.count)))
     }
 
-    /// He leaves his place for the card's own, who wears the hat.
+    /// He leaves his place to the card's own.
     @ViewBuilder
     private func mochi(_ w: CGFloat, _ h: CGFloat) -> some View {
         let open = copy.isOpen, tab = copy.isTab
