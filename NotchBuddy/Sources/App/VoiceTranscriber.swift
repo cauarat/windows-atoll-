@@ -8,8 +8,9 @@
 //  it on; either way the card had a player and nothing under it. Apple's
 //  speech recognizer does it here instead, on the device only: the audio of a
 //  customer's message never goes anywhere it was not already. A Mac whose
-//  recognizer cannot work offline in the app's language gets no transcript
-//  rather than one made on someone's server.
+//  recognizer cannot work offline gets no transcript rather than one made on
+//  someone's server. It is written in the language that is spoken in it,
+//  whatever the app's own is: see SpokenLanguage.swift.
 //
 //  macOS 26 and later use SpeechTranscriber, which works with Siri and
 //  Dictation turned off (the older recognizer refuses outright then, and
@@ -22,6 +23,7 @@
 import AVFoundation
 import Foundation
 import Speech
+import Synchronization
 
 enum VoiceTranscriber {
     /// What came of listening to one voice message.
@@ -42,8 +44,8 @@ enum VoiceTranscriber {
     /// The longest the system may take to fetch its own model, the first time.
     static let installTimeout: Duration = .seconds(300)
 
-    /// The recognizer's language: the one the app speaks.
-    static var localeIdentifier: String {
+    /// The language the app speaks, which is the first one tried.
+    static var appLanguage: String {
         switch AppLanguage.current.resolved {
         case .ptBR: return "pt-BR"
         case .es: return "es-ES"
@@ -73,11 +75,12 @@ enum VoiceTranscriber {
         return await transcribeLegacy(file)
     }
 
-    private static func outcome(_ words: String) -> Outcome {
-        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        // An audio with only background noise in it comes back as ".".
-        let said = words.contains { $0.isLetter || $0.isNumber }
-        return said ? .words(words) : .noSpeech
+    /// What the card is told, once every language that could be tried was.
+    /// `missed` says that one of them could not, this time.
+    private static func outcome(_ takes: [SpokenLanguage.Take], missed: Bool) -> Outcome {
+        if missed, !SpokenLanguage.holdsAlone(takes) { return .failed }
+        guard let best = SpokenLanguage.best(of: takes) else { return .noSpeech }
+        return .words(best.words.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     // MARK: - macOS 26 and later
@@ -85,29 +88,21 @@ enum VoiceTranscriber {
     /// Nil when this Mac has no such transcriber, for the older one to try.
     @available(macOS 26, *)
     private static func transcribeOnDevice(_ file: URL) async -> Outcome? {
-        let language = localeIdentifier
-        guard SpeechTranscriber.isAvailable,
-              let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: language))
-        else {
-            log("no on-device transcriber for \(language)")
+        guard SpeechTranscriber.isAvailable else {
+            log("no on-device transcriber")
             return nil
         }
-        // Apple's own model for the language, fetched once by the system the
-        // first time, as Dictation would.
-        let installed = await within(installTimeout, else: false) {
-            do {
-                let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
-                if let install = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-                    log("installing the \(locale.identifier) speech model")
-                    try await install.downloadAndInstall()
-                }
-                return true
-            } catch {
-                log("the speech model did not install: \(error.localizedDescription)")
-                return false
-            }
+        let installed = Set(await SpeechTranscriber.installedLocales.map { $0.identifier(.bcp47) })
+        var here: [Locale] = [], away: [Locale] = []
+        for language in SpokenLanguage.order(app: appLanguage) {
+            guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: language))
+            else { continue }
+            if installed.contains(locale.identifier(.bcp47)) { here.append(locale) } else { away.append(locale) }
         }
-        guard installed else { return .failed }
+        guard !(here + away).isEmpty else {
+            log("no on-device transcriber for any language")
+            return nil
+        }
 
         let audio: AVAudioFile
         do { audio = try AVAudioFile(forReading: file) } catch {
@@ -115,26 +110,84 @@ enum VoiceTranscriber {
             return .failed
         }
         let length = Double(audio.length) / max(1, audio.processingFormat.sampleRate)
-        return await within(timeout(forAudio: length), else: .failed) {
-            let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
+
+        // The languages this Mac has go first: only when none of them is sure
+        // does it wait for another to be fetched.
+        var takes: [SpokenLanguage.Take] = []
+        var missed = false
+        for (locale, isHere) in here.map({ ($0, true) }) + away.map({ ($0, false) }) {
+            if SpokenLanguage.isSettled(takes, nextIsHere: isHere) { break }
+            guard await install(locale), let take = await listen(to: file, lasting: length, in: locale) else {
+                missed = true
+                continue
+            }
+            takes.append(take)
+        }
+        return outcome(takes, missed: missed)
+    }
+
+    /// Languages whose model never finished coming, and when it was given up:
+    /// each message would otherwise wait for it all over again.
+    private static let stuck = Mutex<[String: Date]>([:])
+
+    /// Apple's own model for the language, fetched once by the system the
+    /// first time, as Dictation would.
+    @available(macOS 26, *)
+    private static func install(_ locale: Locale) async -> Bool {
+        let language = locale.identifier
+        if let since = stuck.withLock({ $0[language] }), Date().timeIntervalSince(since) < 600 { return false }
+        let installed: Bool? = await within(installTimeout, else: nil) {
+            do {
+                let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
+                if let install = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+                    log("installing the \(language) speech model")
+                    try await install.downloadAndInstall()
+                }
+                return true
+            } catch {
+                log("the \(language) speech model did not install: \(error.localizedDescription)")
+                return false
+            }
+        }
+        if installed == nil { stuck.withLock { $0[language] = Date() } }
+        return installed ?? false
+    }
+
+    /// What is said in it, if it is said in this language. Nil when it went wrong.
+    @available(macOS 26, *)
+    private static func listen(to file: URL, lasting length: TimeInterval,
+                               in locale: Locale) async -> SpokenLanguage.Take? {
+        await within(timeout(forAudio: length), else: nil) {
+            let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [],
+                                                attributeOptions: [.transcriptionConfidence])
             let analyzer = SpeechAnalyzer(modules: [transcriber])
             let words = Task {
-                var text = ""
-                for try await result in transcriber.results { text += String(result.text.characters) }
-                return text
+                var text = "", sure = 0.0, letters = 0
+                for try await result in transcriber.results {
+                    text += String(result.text.characters)
+                    for run in result.text.runs {
+                        guard let confidence = run.transcriptionConfidence else { continue }
+                        let count = result.text[run.range].characters.count
+                        sure += confidence * Double(count)
+                        letters += count
+                    }
+                }
+                return SpokenLanguage.Take(language: locale.identifier(.bcp47), words: text,
+                                           confidence: letters > 0 ? sure / Double(letters) : nil)
             }
             do {
+                let audio = try AVAudioFile(forReading: file)
                 if let end = try await analyzer.analyzeSequence(from: audio) {
                     try await analyzer.finalizeAndFinish(through: end)
                 } else {
                     await analyzer.cancelAndFinishNow()
                 }
-                return outcome(try await words.value)
+                return try await words.value
             } catch {
                 words.cancel()
                 await analyzer.cancelAndFinishNow()
                 log("transcription ended: \(error.localizedDescription)")
-                return .failed
+                return nil
             }
         }
     }
@@ -146,22 +199,40 @@ enum VoiceTranscriber {
             log("speech recognition is not allowed")
             return .unavailable
         }
-        let language = localeIdentifier
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)),
-              recognizer.supportsOnDeviceRecognition
-        else {
-            log("no on-device recognizer for \(language)")
+        let length = (try? AVAudioFile(forReading: file)).map {
+            Double($0.length) / max(1, $0.processingFormat.sampleRate)
+        } ?? 0
+        var takes: [SpokenLanguage.Take] = []
+        var missed = false, canListen = false
+        // Only the languages Dictation already has here: this recognizer has
+        // no way to fetch another.
+        for language in SpokenLanguage.order(app: appLanguage) {
+            guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)),
+                  recognizer.supportsOnDeviceRecognition
+            else { continue }
+            canListen = true
+            if let take = await listen(to: file, lasting: length, in: language, with: recognizer) {
+                takes.append(take)
+            } else {
+                missed = true
+            }
+            if SpokenLanguage.isSettled(takes, nextIsHere: true) { break }
+        }
+        guard canListen else {
+            log("no on-device recognizer for any language")
             return .unavailable
         }
+        return outcome(takes, missed: missed)
+    }
+
+    private static func listen(to file: URL, lasting length: TimeInterval, in language: String,
+                               with recognizer: SFSpeechRecognizer) async -> SpokenLanguage.Take? {
         let request = SFSpeechURLRecognitionRequest(url: file)
         request.requiresOnDeviceRecognition = true
         request.shouldReportPartialResults = false
         request.addsPunctuation = true
-        let length = (try? AVAudioFile(forReading: file)).map {
-            Double($0.length) / max(1, $0.processingFormat.sampleRate)
-        } ?? 0
 
-        let answer = Once<Outcome>()
+        let answer = Once<SpokenLanguage.Take?>()
         return await withCheckedContinuation { done in
             answer.set(done)
             let task = recognizer.recognitionTask(with: request) { result, error in
@@ -169,17 +240,24 @@ enum VoiceTranscriber {
                     // 1110 is the recognizer's "no speech detected": an
                     // answer about the audio, not something that went wrong.
                     let silent = (error as NSError).code == 1110
-                    if answer.finish(silent ? .noSpeech : .failed), !silent {
+                    let nothing = SpokenLanguage.Take(language: language, words: "", confidence: nil)
+                    if answer.finish(silent ? nothing : nil), !silent {
                         log("recognition ended: \(error.localizedDescription)")
                     }
                 } else if let result, result.isFinal {
-                    answer.finish(outcome(result.bestTranscription.formattedString))
+                    let words = result.bestTranscription
+                    let letters = words.segments.reduce(0) { $0 + $1.substring.count }
+                    let sure = words.segments.reduce(0.0) { $0 + Double($1.confidence) * Double($1.substring.count) }
+                    // 0 throughout is how it says that it does not say.
+                    answer.finish(SpokenLanguage.Take(
+                        language: language, words: words.formattedString,
+                        confidence: sure > 0 ? sure / Double(letters) : nil))
                 }
             }
             nonisolated(unsafe) let recognition = task
             Task {
                 try? await Task.sleep(for: timeout(forAudio: length))
-                if answer.finish(.failed) {
+                if answer.finish(nil) {
                     recognition.cancel()
                     log("recognition took too long")
                 }
@@ -330,7 +408,7 @@ final class VoiceTranscripts {
             switch job.source {
             case .ato: data = try await AtoClient.shared.voiceNoteData(audio)
             case .mattermost: data = try await MattermostClient.shared.voiceNoteData(audio)
-            case .whatsapp: throw CocoaError(.fileReadUnsupportedScheme)
+            case .whatsapp: data = try await WhatsAppWebController.shared.voiceNoteData(audio)
             }
             outcome = await VoiceTranscriber.transcribe(data, fileName: audio.fileName)
         } catch {

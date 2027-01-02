@@ -5,8 +5,13 @@
 // The audio is raw PCM on stdin: 16 bits, little endian, mono, 16 kHz. The
 // answer is one line of JSON on stdout:
 //
-//   {"kind":"words","text":"…"}    what was said
-//   {"kind":"noSpeech"}            nobody speaks in it
+//   {"kind":"words","text":"…","lang":"pt"}    what was said, and in what
+//   {"kind":"noSpeech"}                        nobody speaks in it
+//
+// `--lang` is the language to expect, and not an order: told to write English,
+// the engine does not write down Portuguese, it translates it, badly. So it
+// listens for the language first and goes by `--lang` only when it cannot
+// tell, as with a lone "oi". `lang` is only in the answer when it could.
 //
 // Anything else, a bad model or an audio that cannot be read, is a line on
 // stderr and an exit code that is not 0.
@@ -18,7 +23,7 @@ use std::io::{Read, Write};
 use std::process::ExitCode;
 
 use whisper_rs::{
-    install_logging_hooks, FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters,
+    get_lang_str, install_logging_hooks, FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters,
     WhisperVadContext, WhisperVadContextParams,
 };
 
@@ -30,6 +35,10 @@ const SAMPLE_RATE: usize = 16_000;
 /// for it: that is what it does with audio that has no words.
 const SPEECH_FRAMES: usize = 11;
 const SPEECH_PROBABILITY: f32 = 0.5;
+
+/// How sure the engine has to be of a language to be believed. Whole sentences
+/// get over 0.9; one or two words in Portuguese may get 0.48 for English.
+const CERTAIN: f32 = 0.6;
 
 struct Args {
     model: String,
@@ -70,8 +79,8 @@ fn run() -> Result<String, String> {
     if !somebody_speaks(&args.vad, &samples, threads)? {
         return Ok(no_speech());
     }
-    let text = words(&args, &samples, threads)?;
-    Ok(if text.is_empty() { no_speech() } else { answer(&text) })
+    let (text, lang) = words(&args, &samples, threads)?;
+    Ok(if text.is_empty() { no_speech() } else { answer(&text, lang) })
 }
 
 fn parse_args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -92,8 +101,11 @@ fn parse_args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     })
 }
 
-fn answer(text: &str) -> String {
-    serde_json::json!({ "kind": "words", "text": text }).to_string()
+fn answer(text: &str, lang: Option<&str>) -> String {
+    match lang {
+        Some(lang) => serde_json::json!({ "kind": "words", "text": text, "lang": lang }).to_string(),
+        None => serde_json::json!({ "kind": "words", "text": text }).to_string(),
+    }
 }
 
 fn no_speech() -> String {
@@ -128,7 +140,14 @@ fn enough_speech(probabilities: &[f32]) -> bool {
     probabilities.iter().filter(|p| **p > SPEECH_PROBABILITY).count() >= SPEECH_FRAMES
 }
 
-fn words(args: &Args, samples: &[f32], threads: i32) -> Result<String, String> {
+/// The language that is spoken, when it is certain which.
+fn spoken(probabilities: &[f32]) -> Option<usize> {
+    let (id, sure) = probabilities.iter().copied().enumerate().max_by(|a, b| a.1.total_cmp(&b.1))?;
+    (sure >= CERTAIN).then_some(id)
+}
+
+/// What is said, and the language it is in when the engine could tell.
+fn words(args: &Args, samples: &[f32], threads: i32) -> Result<(String, Option<&'static str>), String> {
     let mut params = WhisperContextParameters::default();
     params.use_gpu(false);
     let context = WhisperContext::new_with_params(&args.model, params)
@@ -136,7 +155,6 @@ fn words(args: &Args, samples: &[f32], threads: i32) -> Result<String, String> {
     let mut state = context.create_state().map_err(|e| format!("speech model: {e}"))?;
 
     let mut how = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-    how.set_language((args.lang != "auto").then_some(args.lang.as_str()));
     how.set_translate(false);
     how.set_n_threads(threads);
     // Each half minute stands alone, so one bad stretch does not echo through
@@ -160,6 +178,11 @@ fn words(args: &Args, samples: &[f32], threads: i32) -> Result<String, String> {
     } else {
         samples
     };
+    state.pcm_to_mel(audio, threads as usize).map_err(|e| format!("the audio: {e}"))?;
+    let (_, probabilities) =
+        state.lang_detect(0, threads as usize).map_err(|e| format!("the language: {e}"))?;
+    let lang = spoken(&probabilities).and_then(|id| get_lang_str(id as i32));
+    how.set_language(lang.or((args.lang != "auto").then_some(args.lang.as_str())));
     state.full(how, audio).map_err(|e| format!("the engine stopped: {e}"))?;
 
     let mut text = String::new();
@@ -167,7 +190,7 @@ fn words(args: &Args, samples: &[f32], threads: i32) -> Result<String, String> {
         text.push_str(&segment.to_str_lossy().map_err(|e| format!("the text: {e}"))?);
         text.push(' ');
     }
-    Ok(tidy(&text))
+    Ok((tidy(&text), lang))
 }
 
 /// One paragraph with single spaces, the way the Mac writes it.
@@ -206,11 +229,13 @@ mod tests {
     #[test]
     fn answers_in_one_line() {
         assert_eq!(no_speech(), r#"{"kind":"noSpeech"}"#);
-        let line = answer("Ela disse \"oi\"\ne saiu");
+        assert_eq!(answer("Oi", None), r#"{"kind":"words","text":"Oi"}"#);
+        let line = answer("Ela disse \"oi\"\ne saiu", Some("pt"));
         assert!(!line.contains('\n'));
         let back: serde_json::Value = serde_json::from_str(&line).unwrap();
         assert_eq!(back["kind"], "words");
         assert_eq!(back["text"], "Ela disse \"oi\"\ne saiu");
+        assert_eq!(back["lang"], "pt");
     }
 
     #[test]
@@ -226,6 +251,16 @@ mod tests {
         assert!(!enough_speech(&[0.04; 300]));
         assert!(!enough_speech(&[0.9; SPEECH_FRAMES - 1]));
         assert!(enough_speech(&[0.9; SPEECH_FRAMES]));
+    }
+
+    #[test]
+    fn a_language_has_to_be_certain() {
+        // Measured with this model, for en, es and pt: a sentence, "Bom dia",
+        // and "Sim, pode ser".
+        assert_eq!(spoken(&[0.01, 0.04, 0.92]), Some(2));
+        assert_eq!(spoken(&[0.48, 0.17, 0.05]), None);
+        assert_eq!(spoken(&[0.22, 0.06, 0.38]), None);
+        assert_eq!(spoken(&[]), None);
     }
 
     #[test]

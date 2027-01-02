@@ -117,6 +117,7 @@ final class AtoClient: ObservableObject {
     private var openDeadlineTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
     private var readPollTask: Task<Void, Never>?
+    private var catchUpTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
 
     private var attempt = 0
@@ -141,6 +142,9 @@ final class AtoClient: ObservableObject {
     private var agentNames: [String: String] = [:]
     /// Mentions and bell entries already carded — their events can repeat.
     private var announcedNotices: Set<String> = []
+    /// How far the hub had got, so what came while it was out of reach can be
+    /// asked for on the next connection.
+    private let missed = MissedMessagesLedger(service: "ato")
 
     private var lastLoginAttempt: Date?
     private var bypassLoginFloorOnce = false
@@ -196,6 +200,7 @@ final class AtoClient: ObservableObject {
         announcedNotices = []
         engaged = [:]
         answererChecked = []
+        missed.forget()
         UserDefaults.standard.removeObject(forKey: Self.engagedKey)
     }
 
@@ -228,6 +233,7 @@ final class AtoClient: ObservableObject {
         openDeadlineTask?.cancel(); openDeadlineTask = nil
         refreshTask?.cancel(); refreshTask = nil
         readPollTask?.cancel(); readPollTask = nil
+        catchUpTask?.cancel(); catchUpTask = nil
         sessionTask?.cancel(); sessionTask = nil
         socket?.disconnect(); socket = nil
     }
@@ -243,6 +249,11 @@ final class AtoClient: ObservableObject {
                 guard let self, !self.isStopping else { return }
                 self.generation += 1
                 self.teardown()
+                // Said out loud: waking connects only what is not connected,
+                // and a socket torn down for the night is not. Left at
+                // `connected`, the client looked fine all morning and heard
+                // nothing.
+                self.state = .disconnected
             }
             .store(in: &cancellables)
 
@@ -327,6 +338,7 @@ final class AtoClient: ObservableObject {
             startPinging(generation: gen)
             startReadPolling(generation: gen)
             logMessages("ato: connected, \(memberships.count) workspace(s)")
+            catchUp(generation: gen)
 
         case .invocation(let target, let payload):
             switch target {
@@ -451,6 +463,8 @@ final class AtoClient: ObservableObject {
         guard let update = try? JSONDecoder().decode(AtoConversationUpdate.self, from: data)
         else { return }
 
+        missed.saw(AtoRules.date(update.lastMessageOnUtc))
+
         // Before the rule: your own reply is what makes the customer's next
         // message yours, and it arrives on this same stream.
         let key = update.conversationId.lowercased()
@@ -494,7 +508,7 @@ final class AtoClient: ObservableObject {
         // The same customer message comes back on every later change to the
         // conversation — a queue set, a tag added. Announced once.
         let stamp = update.lastMessageOnUtc ?? ""
-        guard announced[update.conversationId] != stamp else { return }
+        guard !AtoRules.sameStamp(announced[update.conversationId], stamp) else { return }
         announced[update.conversationId] = stamp
 
         Task { [weak self] in
@@ -784,28 +798,37 @@ final class AtoClient: ObservableObject {
     /// Asks Ato who answered this conversation last; if it was you, it is
     /// yours, and the update that prompted the question is handled again.
     private func lookUpAnswerer(for update: AtoConversationUpdate, data: Data) async {
+        guard await wasAnsweredByMe(update) else { return }
+        setEngaged(update.conversationId, true)
+        handleConversationUpdate(data)
+    }
+
+    private func wasAnsweredByMe(_ update: AtoConversationUpdate) async -> Bool {
         guard let membership = memberships.first(where: {
             $0.WorkspaceId.lowercased() == update.workspaceId?.lowercased()
-        }) else { return }
-        var components = URLComponents(
-            url: AtoEndpoints.supportService.appendingPathComponent("OData/Messages"),
-            resolvingAgainstBaseURL: false
-        )!
-        components.queryItems = [
+        }) else { return false }
+        let query = [
             URLQueryItem(name: "$filter",
                          value: "ConversationId eq \(update.conversationId) and SenderType eq 'Agent'"),
             URLQueryItem(name: "$orderby", value: "AddedOnUtc desc"),
             URLQueryItem(name: "$top", value: "1"),
             URLQueryItem(name: "$select", value: "SenderId"),
         ]
-        guard let url = components.url,
-              let body = await fetchOK(url, token: AtoTokenStore.shared.token),
-              let row = (try? JSONDecoder().decode(ODataPage<SenderRow>.self, from: body))?.value.first,
-              row.SenderId?.lowercased() == membership.AgentId.lowercased()
-        else { return }
+        guard let body = await odataPage("Messages", query),
+              let row = (try? JSONDecoder().decode(ODataPage<SenderRow>.self, from: body))?.value.first
+        else { return false }
+        return row.SenderId?.lowercased() == membership.AgentId.lowercased()
+    }
 
-        setEngaged(update.conversationId, true)
-        handleConversationUpdate(data)
+    /// One page off the support service, or nil when it could not be had.
+    private func odataPage(_ entity: String, _ query: [URLQueryItem]) async -> Data? {
+        var components = URLComponents(
+            url: AtoEndpoints.supportService.appendingPathComponent("OData/\(entity)"),
+            resolvingAgainstBaseURL: false
+        )!
+        components.queryItems = query
+        guard let url = components.url else { return nil }
+        return await fetchOK(url, token: AtoTokenStore.shared.token)
     }
 
     private struct SenderRow: Decodable { let SenderId: String? }
@@ -822,7 +845,7 @@ final class AtoClient: ObservableObject {
     }
 
     private func ingest(_ update: AtoConversationUpdate, sender: String, audio: InboxAudio? = nil,
-                        photo: InboxPhoto? = nil, files: [InboxFile] = []) {
+                        photo: InboxPhoto? = nil, files: [InboxFile] = [], announcing: Bool = true) {
         let membership = memberships.first {
             $0.WorkspaceId.lowercased() == update.workspaceId?.lowercased()
         }
@@ -848,7 +871,127 @@ final class AtoClient: ObservableObject {
             text: AtoRules.words(update),
             files: files
         )
-        MessageInbox.shared.ingest(message)
+        MessageInbox.shared.ingest(message, announcing: announcing)
+    }
+
+    // MARK: - What came while nobody was listening
+
+    /// Asks for what customers wrote while Notchy was closed, the Mac asleep
+    /// or the network down: the hub never repeats it. Best effort, and owed
+    /// until it works — see `MissedMessages`.
+    private func catchUp(generation gen: Int) {
+        catchUpTask?.cancel()
+        guard let since = missed.connected(account: memberships.map(\.AgentId).min() ?? "") else { return }
+        catchUpTask = Task { [weak self] in
+            for delay in MissedMessages.attempts {
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled, let self, gen == self.generation, !self.isStopping else { return }
+                guard await self.bringInMissed(since: since, generation: gen) else { continue }
+                self.missed.settled()
+                return
+            }
+            logMessages("ato: could not ask for what was missed")
+        }
+    }
+
+    /// False when Ato could not be asked, with nothing put on the island: the
+    /// next attempt starts over.
+    private func bringInMissed(since: Date, generation gen: Int) async -> Bool {
+        let chosen = AtoSettings.notifyViews
+        var newest: Date?
+        var mine: [AtoConversationUpdate] = []
+        var lookUps = 10
+        for membership in memberships {
+            guard let conversations = await missedConversations(in: membership.WorkspaceId, since: since)
+            else { return false }
+            for conversation in conversations {
+                newest = max(newest ?? .distantPast, AtoRules.date(conversation.lastMessageOnUtc) ?? .distantPast)
+                guard let arrived = AtoRules.asItArrived(conversation, since: since) else { continue }
+                if AtoRules.shouldNotify(arrived, memberships: memberships, engaged: Set(engaged.keys),
+                                         following: following, enabled: chosen) {
+                    mine.append(conversation)
+                } else if lookUps > 0,
+                          AtoRules.needsAnswererLookup(arrived, memberships: memberships,
+                                                       engaged: Set(engaged.keys), checked: answererChecked,
+                                                       mineEnabled: chosen.contains(.mine)) {
+                    lookUps -= 1
+                    answererChecked.insert(arrived.conversationId.lowercased())
+                    guard await wasAnsweredByMe(arrived) else { continue }
+                    setEngaged(arrived.conversationId, true)
+                    mine.append(conversation)
+                }
+            }
+        }
+        mine = Array(mine.sorted {
+            (AtoRules.date($0.lastMessageOnUtc) ?? .distantPast) > (AtoRules.date($1.lastMessageOnUtc) ?? .distantPast)
+        }.prefix(AtoRules.missedConversationLimit))
+
+        var read: [String: Date] = [:]
+        if let query = AtoRules.readStateQuery(agentIDs: memberships.map(\.AgentId),
+                                               conversationIDs: mine.map(\.conversationId)),
+           let page = await odataPage("ConversationAgentStates", query) {
+            read = AtoRules.readStates(inPage: page)
+        }
+
+        var waiting: [(row: AtoMessageRow, update: AtoConversationUpdate, sender: String)] = []
+        for conversation in mine {
+            guard let page = await odataPage("Messages", AtoRules.missedMessagesQuery(conversationID: conversation.conversationId)),
+                  let rows = AtoRules.messages(inPage: page)
+            else { return false }
+            let found = AtoRules.missedMessages(in: conversation, rows: rows, since: since,
+                                                readAt: read[conversation.conversationId.lowercased()])
+            guard !found.isEmpty else { continue }
+            let sender = await contactName(conversation.contactId) ?? "Ato"
+            waiting += found.map { ($0.row, $0.update, sender) }
+        }
+        guard gen == generation, !isStopping, !Task.isCancelled else { return false }
+        missed.saw(newest)
+
+        // The hub may have told some of these meanwhile.
+        let held = MessageInbox.shared.messages(from: .ato).map {
+            AtoRules.Told(conversationID: $0.conversationID, at: $0.timestamp, text: $0.text, files: $0.files)
+        }
+        let news = waiting
+            .filter { item in
+                !held.contains { AtoRules.isTold($0, item.update, files: AtoRules.files(in: item.row)) }
+            }
+            .sorted { (AtoRules.date($0.update.lastMessageOnUtc) ?? .distantPast)
+                < (AtoRules.date($1.update.lastMessageOnUtc) ?? .distantPast) }
+            .suffix(MissedMessages.limit)
+        guard !news.isEmpty else { return true }
+
+        var voices = 0
+        for (index, item) in news.enumerated() {
+            let update = item.update
+            // Never back over something newer the hub has announced meanwhile.
+            if (AtoRules.date(announced[update.conversationId]) ?? .distantPast)
+                < (AtoRules.date(update.lastMessageOnUtc) ?? .distantPast) {
+                announced[update.conversationId] = update.lastMessageOnUtc
+            }
+            let audio = AtoRules.voiceNote(in: item.row)
+            let files = AtoRules.files(in: item.row)
+            if audio != nil { voices += 1 }
+            // Everything waits on the island; the sound and the card are for
+            // the newest, once.
+            ingest(update, sender: item.sender, audio: audio,
+                   photo: AtoRules.photo(in: item.row, caption: AtoRules.words(update)),
+                   files: files, announcing: index == news.count - 1)
+            if audio?.transcript.isPending == true {
+                followTranscript(messageID: AtoRules.messageID(update), conversationID: update.conversationId)
+            }
+            if files.isEmpty, AtoRules.isAttachmentPreview(update.lastMessagePreview) { lookUpFile(for: update) }
+        }
+        logMessages("ato: \(news.count) missed message(s) brought in, \(voices) of them voice")
+        return true
+    }
+
+    private func missedConversations(in workspace: String, since: Date) async -> [AtoConversationUpdate]? {
+        for query in [AtoRules.missedConversationsQuery(workspaceID: workspace, since: since),
+                      AtoRules.missedConversationsQuery(workspaceID: workspace, since: nil)] {
+            if let page = await odataPage("Conversations", query),
+               let found = AtoRules.missedConversations(inPage: page, workspaceID: workspace) { return found }
+        }
+        return nil
     }
 
     // MARK: - Mentions, the bell, and what you follow

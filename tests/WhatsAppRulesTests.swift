@@ -22,12 +22,19 @@ enum WhatsAppRulesTests {
         guard let event else { return "nil" }
         switch event {
         case .message(let m):
-            return "message \(m.key) \(m.chat) | \(m.body) @\(Int(m.timestamp.timeIntervalSince1970))"
+            var line = "message \(m.key) \(m.chat) | \(m.body) @\(Int(m.timestamp.timeIntervalSince1970))"
+            if let v = m.voice {
+                line += " voice \(v.id) \(v.mime) \(v.seconds.map { "\($0)s" } ?? "-") \(v.from ?? "-")"
+            }
+            if let sent = m.sentAt { line += " sent \(Int(sent.timeIntervalSince1970))" }
+            return m.quiet ? line + " quiet" : line
         case .state(let s): return "state \(s.rawValue)"
         case .sent(let id): return "sent \(id ?? "-")"
         case .sendFailed(let id, let reason): return "sendFailed \(id ?? "-") \(reason)"
         case .settled(let chat): return "settled \(chat)"
         case .code(let png): return "code \(png.count) bytes"
+        case .resuming: return "resuming"
+        case .caughtUp: return "caughtUp"
         }
     }
 
@@ -40,6 +47,31 @@ enum WhatsAppRulesTests {
                   "body": "Oi, tudo bem?", "tag": NSNull(), "ts": NSNumber(value: 1_763_200_000_000.0),
               ] as [String: Any])),
               "message nabc-1 Maria | Oi, tudo bem? @1763200000")
+        check("a voice message, with what its player needs",
+              describe(WhatsAppRules.event(from: [
+                  "type": "message", "key": "nabc-2", "chat": "Equipe", "body": "João: 🎤 (0:07)",
+                  "ts": NSNumber(value: 1_763_200_000_500.0), "at": NSNumber(value: 1_763_199_999_000.0),
+                  "voice": ["id": "false_55@c.us_A", "mime": "audio/ogg; codecs=opus",
+                            "seconds": NSNumber(value: 7), "from": "~João"] as [String: Any],
+                  "quiet": NSNumber(value: true),
+              ] as [String: Any])),
+              "message nabc-2 Equipe | João: 🎤 (0:07) @1763200000 "
+              + "voice false_55@c.us_A audio/ogg; codecs=opus 7.0s João sent 1763199999 quiet")
+        check("one whose length and speaker nobody said",
+              describe(WhatsAppRules.event(from: [
+                  "type": "message", "key": "k", "chat": "Maria", "body": "", "ts": NSNumber(value: 1000.0),
+                  "at": NSNull(), "quiet": NSNumber(value: false),
+                  "voice": ["id": "v", "mime": "", "seconds": NSNull(), "from": NSNull()] as [String: Any],
+              ] as [String: Any])),
+              "message k Maria |  @1 voice v  - -")
+        check("one nothing can be asked for is words",
+              describe(WhatsAppRules.event(from: [
+                  "type": "message", "key": "k", "chat": "Maria", "body": "x", "ts": NSNumber(value: 1000.0),
+                  "voice": ["id": " ", "mime": "audio/ogg"],
+              ] as [String: Any])),
+              "message k Maria | x @1")
+        check("WhatsApp delivering what was missed", describe(WhatsAppRules.event(from: ["type": "resuming"])), "resuming")
+        check("and done with it", describe(WhatsAppRules.event(from: ["type": "caughtUp"])), "caughtUp")
         check("a message with no key is not a message",
               describe(WhatsAppRules.event(from: ["type": "message", "chat": "Maria", "body": "x"])),
               "nil")

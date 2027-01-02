@@ -38,7 +38,12 @@ const STALLED: Duration = Duration::from_secs(30);
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Heard {
-    Words { text: String },
+    Words {
+        text: String,
+        /// The language it is in, when the engine could tell.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lang: Option<String>,
+    },
     NoSpeech,
     Failed,
     Unavailable,
@@ -306,8 +311,36 @@ fn listen(
 
 // ── What the rest of the app calls ────────────────────────────────────────────
 
-/// The language the engine is told to expect: the app's own, as on the Mac.
-pub fn language(asked: &str) -> &'static str {
+/// How many of the last voice messages say which language to expect.
+const REMEMBERED: usize = 9;
+
+fn languages_file(dir: &Path) -> PathBuf {
+    dir.join("languages")
+}
+
+/// The language the engine is told to expect, for an audio too short to tell:
+/// the one most of the last voice messages were in, with the app's own as one
+/// more vote and as the one that wins a tie. The engine hears any longer one
+/// for itself (windows/voice/src/main.rs), as each language on the Mac does
+/// (SpokenLanguage.swift).
+fn expected(heard: &str, app: &str) -> String {
+    let app = language(app);
+    let votes = |lang: &str| heard.split_whitespace().filter(|l| *l == lang).count() + usize::from(lang == app);
+    heard
+        .split_whitespace()
+        .fold(app, |best, lang| if votes(lang) > votes(best) { lang } else { best })
+        .to_string()
+}
+
+/// The list with one more in it, and the oldest gone once it is full.
+fn remembering(heard: &str, lang: &str) -> String {
+    let mut all: Vec<&str> = heard.split_whitespace().collect();
+    all.push(lang);
+    all[all.len().saturating_sub(REMEMBERED)..].join(" ")
+}
+
+/// The app's own language, in the engine's words.
+fn language(asked: &str) -> &'static str {
     match asked.get(..2).map(str::to_ascii_lowercase).as_deref() {
         Some("pt") => "pt",
         Some("es") => "es",
@@ -343,11 +376,13 @@ pub async fn write_down(resources: Option<PathBuf>, audio: Vec<u8>, lang: &str) 
 
     let seconds = audio.len() as u64 / BYTES_PER_SECOND;
     let limit = patience(audio.len());
+    let heard_before = std::fs::read_to_string(languages_file(&dir)).unwrap_or_default();
+    let expect = expected(&heard_before, lang);
     let began = Instant::now();
     for engine in engines {
         let (program, files, lang, audio) =
-            (engine.clone(), models.clone(), language(lang), audio.clone());
-        let answer = tokio::task::spawn_blocking(move || listen(&program, &files, lang, audio, limit))
+            (engine.clone(), models.clone(), expect.clone(), audio.clone());
+        let answer = tokio::task::spawn_blocking(move || listen(&program, &files, &lang, audio, limit))
             .await
             .unwrap_or_else(|e| Err(Stopped::Died(e.to_string())));
         let name = engine.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -355,6 +390,10 @@ pub async fn write_down(resources: Option<PathBuf>, audio: Vec<u8>, lang: &str) 
             Ok(heard) => {
                 // How long, and never what: the words are the sender's.
                 log::line(format!("voice: {seconds} s of audio in {:.1} s ({name})", began.elapsed().as_secs_f32()));
+                if let Heard::Words { lang: Some(lang), .. } = &heard {
+                    // Forgotten if it cannot be written: the app's own will do.
+                    let _ = std::fs::write(languages_file(&dir), remembering(&heard_before, lang));
+                }
                 return heard;
             }
             Err(Stopped::Said(why)) => {
@@ -426,12 +465,16 @@ mod tests {
     #[test]
     fn answers_in_the_shape_the_card_reads() {
         let json = |heard: &Heard| serde_json::to_string(heard).unwrap();
-        assert_eq!(json(&Heard::Words { text: "oi".into() }), r#"{"kind":"words","text":"oi"}"#);
+        assert_eq!(json(&Heard::Words { text: "oi".into(), lang: None }), r#"{"kind":"words","text":"oi"}"#);
         assert_eq!(json(&Heard::NoSpeech), r#"{"kind":"noSpeech"}"#);
         assert_eq!(json(&Heard::Failed), r#"{"kind":"failed"}"#);
         assert_eq!(json(&Heard::Unavailable), r#"{"kind":"unavailable"}"#);
         // And the shape the program answers in is the same one.
         assert_eq!(serde_json::from_str::<Heard>(r#"{"kind":"noSpeech"}"#).unwrap(), Heard::NoSpeech);
+        assert_eq!(
+            serde_json::from_str::<Heard>(r#"{"kind":"words","text":"oi","lang":"pt"}"#).unwrap(),
+            Heard::Words { text: "oi".into(), lang: Some("pt".into()) }
+        );
     }
 
     #[test]
@@ -464,6 +507,21 @@ mod tests {
     #[test]
     fn speaks_the_app_s_language() {
         assert_eq!(["pt-BR", "pt", "es", "en-US", "fr", "", "ó"].map(language), ["pt", "pt", "es", "en", "auto", "auto", "auto"]);
+    }
+
+    #[test]
+    fn expects_the_language_people_speak() {
+        assert_eq!(expected("", "en"), "en");
+        assert_eq!(expected("", "fr"), "auto");
+        // One audio in another language is not a habit yet, two are.
+        assert_eq!(expected("pt", "en"), "en");
+        assert_eq!(expected("pt pt", "en"), "pt");
+        assert_eq!(expected("pt pt en pt", "en"), "pt");
+        assert_eq!(expected("pt pt en pt", "pt-BR"), "pt");
+        assert_eq!(expected("en", "pt-BR"), "pt");
+        assert_eq!(remembering("", "pt"), "pt");
+        assert_eq!(remembering("en pt", "pt"), "en pt pt");
+        assert_eq!(remembering("en pt pt pt pt pt pt pt pt", "es"), "pt pt pt pt pt pt pt pt es");
     }
 
     #[test]
@@ -562,7 +620,7 @@ mod tests {
             let body = r#"n=$(wc -c | tr -d ' '); echo "{\"kind\":\"words\",\"text\":\"$n $*\"}""#;
             assert_eq!(
                 run("words", body, LONG).unwrap(),
-                Heard::Words { text: "300000 --model /m --vad /v --lang pt".into() }
+                Heard::Words { text: "300000 --model /m --vad /v --lang pt".into(), lang: None }
             );
         }
 

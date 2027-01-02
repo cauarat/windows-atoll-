@@ -45,7 +45,7 @@ pub struct MessageEvent {
     /// Milliseconds since the epoch, which is what JS `Date` wants.
     pub timestamp_ms: i64,
     pub link: Option<String>,
-    /// A voice message, when that is what this was — Ato only, so far. `body`
+    /// A voice message, when that is what this was. `body`
     /// then holds its transcript, or says it is a voice message while there
     /// is none, so the list, the pill and the ticker need to know nothing
     /// about audio.
@@ -154,22 +154,54 @@ pub fn mattermost_server() -> String {
 pub const RETIRED_CLICKMASSA_KEYS: [&str; 4] =
     ["clickmassa-url", "clickmassa-email", "clickmassa-password", "clickmassa-token"];
 
-pub fn emit_message(app: &AppHandle, message: MessageEvent) {
-    let _ = app.emit_to(WINDOW_LABEL, "message", message);
+/// What was said to the island before its window was listening, in order;
+/// None once it is. An event nobody hears is gone, and a message is not a
+/// thing to lose: the ones missed overnight are asked for within a second of
+/// connecting, which on a slow start is before the window has loaded.
+static EARLY: Mutex<Option<Vec<(&'static str, serde_json::Value)>>> = Mutex::new(Some(Vec::new()));
+
+fn tell_island<T: Serialize + Clone>(app: &AppHandle, event: &'static str, payload: T) {
+    if let Ok(mut early) = EARLY.lock() {
+        if let Some(waiting) = early.as_mut() {
+            waiting.extend(serde_json::to_value(payload).ok().map(|payload| (event, payload)));
+            return;
+        }
+    }
+    let _ = app.emit_to(WINDOW_LABEL, event, payload);
 }
 
-/// The messages one post became, in order. All of them are taken in; only the
-/// last is announced, because they are one thing that happened — `announcing`
-/// in `MessageInbox.ingest` on the Mac.
+/// The island's window hears messages from here on, starting with the ones it
+/// was not there for.
+pub fn island_listens(app: &AppHandle) {
+    // Told while the lock is held, so nothing new gets in ahead of them.
+    let Ok(mut early) = EARLY.lock() else { return };
+    for (event, payload) in early.take().into_iter().flatten() {
+        let _ = app.emit_to(WINDOW_LABEL, event, payload);
+    }
+}
+
+pub fn emit_message(app: &AppHandle, message: MessageEvent) {
+    tell_island(app, "message", message);
+}
+
+/// The messages one post became, or the ones that came while nobody was
+/// listening, in order. All of them are taken in; only the last is announced,
+/// because they are one thing that happened — `announcing` in
+/// `MessageInbox.ingest` on the Mac.
 pub fn emit_messages(app: &AppHandle, arrived: Vec<MessageEvent>) {
     let last = arrived.len().saturating_sub(1);
     for (index, message) in arrived.into_iter().enumerate() {
         if index == last {
             emit_message(app, message);
         } else {
-            let _ = app.emit_to(WINDOW_LABEL, "message", QuietMessage { message, quiet: true });
+            emit_quiet_message(app, message);
         }
     }
+}
+
+/// One of several, and not the last of them.
+pub fn emit_quiet_message(app: &AppHandle, message: MessageEvent) {
+    tell_island(app, "message", QuietMessage { message, quiet: true });
 }
 
 /// A message the island takes in without a sound and without opening.
@@ -181,12 +213,12 @@ struct QuietMessage {
 }
 
 pub fn emit_message_update(app: &AppHandle, update: MessageUpdate) {
-    let _ = app.emit_to(WINDOW_LABEL, "message-updated", update);
+    tell_island(app, "message-updated", update);
 }
 
 pub fn emit_settled(app: &AppHandle, source: &'static str, conversation_id: &str) {
     let settled = MessageSettled { source, conversation_id: conversation_id.to_string() };
-    let _ = app.emit_to(WINDOW_LABEL, "message-settled", settled);
+    tell_island(app, "message-settled", settled);
 }
 
 /// Where each source stands, as last said: for a page that was not there to
@@ -213,7 +245,7 @@ pub fn emit_status(app: &AppHandle, source: &'static str, state: &'static str, d
     }
     // An account that can bring a voice message is an account that will, so
     // what writes it down is fetched before the first one is waiting on it.
-    if state == "connected" && matches!(source, ATO | MATTERMOST) {
+    if state == "connected" && matches!(source, ATO | MATTERMOST | WHATSAPP) {
         tauri::async_runtime::spawn(crate::voice_text::prepare(app.path().resource_dir().ok()));
     }
 }

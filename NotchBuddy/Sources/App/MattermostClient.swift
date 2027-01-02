@@ -117,6 +117,7 @@ final class MattermostClient: ObservableObject {
     private var reconnectTask: Task<Void, Never>?
     private var pingTask: Task<Void, Never>?
     private var openDeadlineTask: Task<Void, Never>?
+    private var catchUpTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
 
     private var currentUserID: String?
@@ -136,6 +137,10 @@ final class MattermostClient: ObservableObject {
     /// and on a server that does not say: `AttachmentLimits` has the number to
     /// go by meanwhile.
     private(set) var maxFileSize: Int?
+
+    /// How far the socket had got, so what came while it was closed can be
+    /// asked for on the next connection.
+    private let missed = MissedMessagesLedger(service: "mattermost")
 
     private let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -186,6 +191,7 @@ final class MattermostClient: ObservableObject {
         MattermostSettings.username = ""
         currentUserID = nil
         maxFileSize = nil
+        missed.forget()
     }
 
     func disconnect() {
@@ -222,6 +228,7 @@ final class MattermostClient: ObservableObject {
         reconnectTask?.cancel(); reconnectTask = nil
         pingTask?.cancel(); pingTask = nil
         openDeadlineTask?.cancel(); openDeadlineTask = nil
+        catchUpTask?.cancel(); catchUpTask = nil
         sessionTask?.cancel(); sessionTask = nil
         socket?.cancel(with: .goingAway, reason: nil)
         socket = nil
@@ -240,6 +247,11 @@ final class MattermostClient: ObservableObject {
                 guard let self, !self.isStopping else { return }
                 self.generation += 1
                 self.teardownSocket()
+                // Said out loud: waking connects only what is not connected,
+                // and a socket torn down for the night is not. Left at
+                // `connected`, the client looked fine all morning and heard
+                // nothing.
+                self.state = .disconnected
             }
             .store(in: &cancellables)
 
@@ -500,6 +512,7 @@ final class MattermostClient: ObservableObject {
             attempt = 0
             state = .connected(username: MattermostSettings.username)
             if let socket { startPinging(socket, generation: gen) }
+            catchUp(generation: gen)
             return
         }
 
@@ -523,6 +536,8 @@ final class MattermostClient: ObservableObject {
               let post = try? decoder.decode(WirePost.self, from: Data(postJSON.utf8))
         else { return }
 
+        missed.saw(MattermostMissed.date(Int64(post.create_at)))
+
         // Your own reply, sent from the app or another device, answers what
         // was waiting here from that channel. `classify` then drops the post,
         // as it always has.
@@ -532,7 +547,17 @@ final class MattermostClient: ObservableObject {
             if cleared > 0 { logMessages("mattermost: answered elsewhere, \(cleared) cleared") }
         }
 
-        guard let classified = classify(post: post, data: payload) else { return }
+        deliver(post, data: payload)
+    }
+
+    /// Puts a post on the island, if it is one for it. Heard live or found
+    /// afterwards, it goes through here.
+    ///
+    /// `announcing` is false for all but the newest of several missed ones.
+    @discardableResult
+    private func deliver(_ post: WirePost, data payload: WireEvent.EventData,
+                         announcing: Bool = true) -> [InboxMessage] {
+        guard let classified = classify(post: post, data: payload) else { return [] }
 
         let listed = post.metadata?.files ?? []
         let hasText = !post.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -548,7 +573,7 @@ final class MattermostClient: ObservableObject {
                          text: index == 0 ? post.message : "")
         }
         for message in messages {
-            MessageInbox.shared.ingest(message, announcing: message.id == messages.last?.id)
+            MessageInbox.shared.ingest(message, announcing: announcing && message.id == messages.last?.id)
         }
 
         // A server that left the files out of the post: ask about them, and
@@ -556,6 +581,101 @@ final class MattermostClient: ObservableObject {
         if listed.isEmpty, !messages.isEmpty, let ids = post.file_ids, !ids.isEmpty {
             lookUpFiles(postID: post.id, fileIDs: ids, caption: messages.first?.text ?? "")
         }
+        return messages
+    }
+
+    // MARK: - What came while nobody was listening
+
+    /// Asks for what was written while Notchy was closed, the Mac asleep or
+    /// the network down: the socket never repeats it. Best effort, and owed
+    /// until it works — see `MissedMessages`.
+    private func catchUp(generation gen: Int) {
+        catchUpTask?.cancel()
+        guard let since = missed.connected(account: currentUserID ?? "") else { return }
+        catchUpTask = Task { [weak self] in
+            for delay in MissedMessages.attempts {
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled, let self, gen == self.generation, !self.isStopping else { return }
+                guard await self.bringInMissed(since: since, generation: gen) else { continue }
+                self.missed.settled()
+                return
+            }
+            logMessages("mattermost: could not ask for what was missed")
+        }
+    }
+
+    /// False when the server could not be asked, with nothing put on the
+    /// island: the next attempt starts over.
+    private func bringInMissed(since: Date, generation gen: Int) async -> Bool {
+        var found: [(post: WirePost, data: WireEvent.EventData)] = []
+        var newest: Int64 = 0
+        do {
+            guard let me = MattermostMissed.Me(user: try await authorizedJSON("GET", "api/v4/users/me"))
+            else { return false }
+            let channels = try JSONDecoder().decode([MattermostMissed.Channel].self, from: try await myChannels())
+            newest = channels.compactMap { $0.last_post_at }.max() ?? 0
+
+            if teamNames.isEmpty, let base = baseURL {
+                await loadTeams(base: base, token: MattermostTokenStore.shared.sessionToken)
+            }
+            var members: [MattermostMissed.Member] = []
+            for team in teamNames.keys.sorted() {
+                members += try JSONDecoder().decode(
+                    [MattermostMissed.Member].self,
+                    from: try await authorizedJSON("GET", "api/v4/users/me/teams/\(team)/channels/members",
+                                               limit: Self.channelListLimit))
+            }
+
+            let readings = MattermostMissed.readings(channels: channels, members: members, since: since) {
+                Self.matchesMonitoredChannel(name: $0.name, displayName: $0.display_name)
+            }
+            for reading in readings {
+                let page = try await authorizedJSON(
+                    "GET", "api/v4/channels/\(reading.channel.id)/posts",
+                    query: [URLQueryItem(name: "since", value: String(reading.after))],
+                    limit: Self.channelListLimit)
+                let posts = try JSONDecoder().decode(WirePostList.self, from: page).posts
+                let waiting = MattermostMissed.waiting(posts.values.map {
+                    .init(id: $0.id, author: $0.user_id, createdAt: Int64($0.create_at),
+                          deletedAt: $0.delete_at ?? 0, isSelfTest: $0.message.contains(Self.selfTestMarker))
+                }, after: reading.after, me: me.id)
+                found += waiting.compactMap { posts[$0] }.map { post in
+                    (post, .missed(in: reading.channel, mentioning:
+                        MattermostMissed.mentions(post.message, me: me) ? me.id : nil))
+                }
+            }
+        } catch {
+            return false
+        }
+
+        let news = Array(found
+            .filter { classify(post: $0.post, data: $0.data) != nil }
+            .sorted { ($0.post.create_at, $0.post.id) < ($1.post.create_at, $1.post.id) }
+            .suffix(MissedMessages.limit))
+        let names = news.isEmpty ? [:] : await usernames(of: Set(news.map(\.post.user_id)))
+        guard gen == generation, !isStopping, !Task.isCancelled else { return false }
+        missed.saw(MattermostMissed.date(newest))
+
+        // Everything waits on the island; the sound and the card are for the
+        // newest, once. One the socket told meanwhile is dropped by its id.
+        var voices = 0
+        for (index, item) in news.enumerated() {
+            let messages = deliver(item.post, data: item.data.from(names[item.post.user_id]),
+                                   announcing: index == news.count - 1)
+            voices += messages.filter { $0.audio != nil }.count
+        }
+        if !news.isEmpty {
+            logMessages("mattermost: \(news.count) missed message(s) brought in, \(voices) voice")
+        }
+        return true
+    }
+
+    /// Who wrote, by id. A name that cannot be had costs the name, not the
+    /// message.
+    private func usernames(of ids: Set<String>) async -> [String: String] {
+        guard let body = try? await authorizedJSON("POST", "api/v4/users/ids", body: ids.sorted()),
+              let people = try? JSONDecoder().decode([WirePerson].self, from: body) else { return [:] }
+        return Dictionary(people.map { ($0.id, $0.username) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// What one part of a post is on the card; nil when it has nothing to say.
@@ -1166,25 +1286,30 @@ final class MattermostClient: ObservableObject {
         return URL(string: link)
     }
 
+    /// A large server answers with a long list, hence the room.
+    private static let channelListLimit = 16 * 1024 * 1024
+
+    /// Every channel the user is in, direct ones included.
+    private func myChannels() async throws -> Data {
+        do {
+            return try await authorizedJSON("GET", "api/v4/users/me/channels",
+                                            query: [URLQueryItem(name: "include_deleted", value: "false")],
+                                            limit: Self.channelListLimit)
+        } catch let error as ClientError where error.status == 404 {
+            // Before 6.1 the list is per team, and any team answers with the
+            // direct channels too.
+            guard let team = teamNames.keys.sorted().first else { throw error }
+            return try await authorizedJSON("GET", "api/v4/users/me/teams/\(team)/channels",
+                                            limit: Self.channelListLimit)
+        }
+    }
+
     /// The people most recently written with, newest first: the direct
     /// channels that have had a post, each with the person on its other end
     /// (`ComposeRules.mattermostRecents`).
     func recentPeople(limit: Int = ComposeRules.peopleOnFan) async throws -> [ComposeRecipient] {
         let me = try await myUserID()
-        // Every channel the user is in, direct ones included. A large server
-        // answers with a long list, hence the room.
-        let room = 16 * 1024 * 1024
-        let data: Data
-        do {
-            data = try await authorizedJSON("GET", "api/v4/users/me/channels",
-                                            query: [URLQueryItem(name: "include_deleted", value: "false")],
-                                            limit: room)
-        } catch let error as ClientError where error.status == 404 {
-            // Before 6.1 the list is per team, and any team answers with the
-            // direct channels too.
-            guard let team = teamNames.keys.sorted().first else { throw error }
-            data = try await authorizedJSON("GET", "api/v4/users/me/teams/\(team)/channels", limit: room)
-        }
+        let data = try await myChannels()
         let channels = (try? JSONDecoder().decode([WireChannel].self, from: data)) ?? []
         let recent = ComposeRules.mattermostRecents(
             channels: channels.map { .init(id: $0.id, name: $0.name, type: $0.type, lastPostAt: $0.last_post_at ?? 0) },
@@ -1299,6 +1424,40 @@ struct WireEvent: Decodable {
     }
 }
 
+extension WireEvent.EventData {
+    /// What the socket would have said beside a post in this channel.
+    static func missed(in channel: MattermostMissed.Channel, mentioning id: String?) -> Self {
+        Self(post: nil, mentions: id.map { "[\"\($0)\"]" }, channel_name: channel.name,
+             channel_display_name: channel.display_name, channel_type: channel.type,
+             sender_name: nil, team_id: channel.team_id, channel_id: nil, channel_times: nil)
+    }
+
+    func from(_ sender: String?) -> Self {
+        Self(post: post, mentions: mentions, channel_name: channel_name,
+             channel_display_name: channel_display_name, channel_type: channel_type,
+             sender_name: sender ?? sender_name, team_id: team_id, channel_id: channel_id,
+             channel_times: channel_times)
+    }
+}
+
+/// A channel's posts, as `/channels/{id}/posts` lists them. One that does not
+/// decode costs itself, not the page.
+struct WirePostList: Decodable {
+    let posts: [String: WirePost]
+
+    private struct Lenient: Decodable {
+        let post: WirePost?
+        init(from decoder: Decoder) throws { post = try? WirePost(from: decoder) }
+    }
+    private enum CodingKeys: String, CodingKey { case posts }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        posts = try (container.decodeIfPresent([String: Lenient].self, forKey: .posts) ?? [:])
+            .compactMapValues(\.post)
+    }
+}
+
 struct WirePost: Decodable {
     let id: String
     let message: String
@@ -1306,6 +1465,8 @@ struct WirePost: Decodable {
     let channel_id: String?
     /// Milliseconds since the epoch, not seconds.
     let create_at: Int
+    /// Zero, or nothing, for a post that is still there.
+    let delete_at: Int64?
     /// "" for a user post, "system_*" for joins and leaves.
     let type: String?
     let file_ids: [String]?

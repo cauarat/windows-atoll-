@@ -55,6 +55,8 @@ use crate::message_proto::{
     SIGNALR_HANDSHAKE, SIGNALR_PING,
 };
 use crate::messages;
+use crate::missed;
+use crate::missed_proto::{self as owed, SAME_MOMENT_MS};
 use crate::secrets;
 
 // ── Timings, matching the Swift client's ─────────────────────────────────────
@@ -122,6 +124,14 @@ static ANSWERER_CHECKED: LazyLock<Mutex<std::collections::HashSet<String>>> =
 /// The last customer message already announced, per conversation.
 static ANNOUNCED: LazyLock<Mutex<HashMap<String, String>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// The last messages handed to the island, newest first: what a missed one is
+/// checked against. The inbox itself lives in the island's window, and the Mac
+/// asks its own.
+static TOLD: LazyLock<Mutex<Vec<owed::Told>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+/// Which look at what was missed is the current one: a new connection starts
+/// another, and the one before it stops.
+static CATCH_UP: AtomicU64 = AtomicU64::new(0);
 
 /// Open conversations you follow (Acompanhando), lowercased: loaded with the
 /// session, kept by `onConversationFollowersChanged` after.
@@ -663,6 +673,7 @@ async fn run_socket(
                 last_ping = Instant::now();
                 announce(app, announced, "connected", Some(session.username.clone()));
                 log::line(format!("ato: connected, {} workspace(s)", session.memberships.len()));
+                catch_up(app, session, generation);
                 continue;
             }
 
@@ -699,6 +710,7 @@ async fn run_socket(
 
 fn handle_update(app: &AppHandle, session: &Session, token: &str, argument: &Value) {
     let Some(update) = AtoUpdate::from_value(argument) else { return };
+    missed::saw(messages::ATO, update.last_message_on_utc.as_deref().and_then(iso8601_millis));
 
     // Before the rule: your own reply is what makes the customer's next
     // message yours, and it arrives on this same stream.
@@ -759,28 +771,15 @@ fn handle_update(app: &AppHandle, session: &Session, token: &str, argument: &Val
     // conversation — a queue set, a tag added. Announced once.
     let stamp = update.last_message_on_utc.clone().unwrap_or_default();
     if let Ok(mut announced) = ANNOUNCED.lock() {
-        if announced.get(&update.conversation_id) == Some(&stamp) {
+        let known = announced.get(&update.conversation_id);
+        if known.is_some_and(|known| owed::same_stamp(Some(known), Some(&stamp), SAME_MOMENT_MS)) {
             return;
         }
         announced.insert(update.conversation_id.clone(), stamp);
     }
 
-    let membership = session
-        .memberships
-        .iter()
-        .find(|m| Some(m.workspace_id.to_lowercase()) == update.workspace_id.as_ref().map(|w| w.to_lowercase()));
-    let mine = match (&update.assigned_to_agent_id, membership) {
-        (Some(assigned), Some(m)) => assigned.eq_ignore_ascii_case(&m.agent_id),
-        _ => false,
-    };
-    // The queue is only worth showing when it is why you are being told.
-    let channel = if mine {
-        None
-    } else {
-        update.queue_id.as_ref().and_then(|q| session.queue_names.get(&q.to_lowercase()).cloned())
-    };
-
     let app = app.clone();
+    let session = session.clone();
     let token = token.to_string();
     tauri::async_runtime::spawn(async move {
         let sender = contact_name(&token, update.contact_id.as_deref())
@@ -796,60 +795,97 @@ fn handle_update(app: &AppHandle, session: &Session, token: &str, argument: &Val
         let page = asked.as_ref().and_then(|page| {
             ato_announced_row(page, preview, update.last_message_on_utc.as_deref(), false)
         });
-        let audio = page.as_ref().and_then(ato_voice_note);
-        let text = ato_words(preview);
-        let photo = page.as_ref().and_then(|page| ato_photo(page, text.as_deref()));
-        let files = page.as_ref().map(ato_files).unwrap_or_default();
-        let body = match (&audio, &photo) {
-            (Some(audio), _) => voice_body(audio),
-            (None, Some(photo)) => crate::mattermost::photo_body(photo),
-            // Known by the name of its file before the file itself is: said in
-            // the words every voice message has, not as "[anexo] ….mp3".
-            (None, None) if ato_previews_voice(preview) => voice_message(),
-            (None, None) => update
-                .last_message_preview
-                .clone()
-                .unwrap_or_else(|| "\u{1F4CE} Sent a file".to_string()),
-        };
-        let id = ato_message_id(&update);
-        if let Some(audio) = &audio {
-            remember_voice_note(&id, &update.conversation_id, audio);
-        }
-        let timestamp_ms = update
-            .last_message_on_utc
-            .as_deref()
-            .and_then(iso8601_millis)
-            .unwrap_or_else(now_millis);
+        let event = message_event(&session, &update, sender, page.as_ref());
         // Told at once either way, and asked about again: a voice message
         // announced a moment before its file was attached, or while the
         // network was down, still gets its player.
-        let missing = asked.is_none() || (files.is_empty() && ato_is_attachment_preview(preview));
+        let missing = asked.is_none() || (event.files.is_empty() && ato_is_attachment_preview(preview));
 
-        messages::emit_message(
-            &app,
-            messages::MessageEvent {
-                id: id.clone(),
-                source: messages::ATO,
-                kind: KIND_DIRECT,
-                sender,
-                channel,
-                conversation_id: Some(update.conversation_id.clone()),
-                body: body.clone(),
-                timestamp_ms,
-                link: Some(ato_conversation_link(Some(&update.conversation_id))),
-                audio: audio.clone(),
-                photo,
-                text,
-                files,
+        messages::emit_message(&app, event.clone());
+        follow_up(&app, &token, event, update, missing);
+    });
+}
+
+/// A customer's message as the island takes it. `page` holds the message
+/// itself, with its files, when Ato has said what it is. `AtoClient.ingest` on
+/// the Mac.
+fn message_event(
+    session: &Session,
+    update: &AtoUpdate,
+    sender: String,
+    page: Option<&Value>,
+) -> messages::MessageEvent {
+    let membership = session
+        .memberships
+        .iter()
+        .find(|m| Some(m.workspace_id.to_lowercase()) == update.workspace_id.as_ref().map(|w| w.to_lowercase()));
+    let mine = match (&update.assigned_to_agent_id, membership) {
+        (Some(assigned), Some(m)) => assigned.eq_ignore_ascii_case(&m.agent_id),
+        _ => false,
+    };
+    // The queue is only worth showing when it is why you are being told.
+    let channel = if mine {
+        None
+    } else {
+        update.queue_id.as_ref().and_then(|q| session.queue_names.get(&q.to_lowercase()).cloned())
+    };
+    let preview = update.last_message_preview.as_deref();
+    let audio = page.and_then(ato_voice_note);
+    let text = ato_words(preview);
+    let photo = page.and_then(|page| ato_photo(page, text.as_deref()));
+    let body = match (&audio, &photo) {
+        (Some(audio), _) => voice_body(audio),
+        (None, Some(photo)) => crate::mattermost::photo_body(photo),
+        // Known by the name of its file before the file itself is: said in
+        // the words every voice message has, not as "[anexo] ….mp3".
+        (None, None) if ato_previews_voice(preview) => voice_message(),
+        (None, None) => preview.map(str::to_string).unwrap_or_else(|| "\u{1F4CE} Sent a file".to_string()),
+    };
+    messages::MessageEvent {
+        id: ato_message_id(update),
+        source: messages::ATO,
+        kind: KIND_DIRECT,
+        sender,
+        channel,
+        conversation_id: Some(update.conversation_id.clone()),
+        body,
+        timestamp_ms: update
+            .last_message_on_utc
+            .as_deref()
+            .and_then(iso8601_millis)
+            .unwrap_or_else(now_millis),
+        link: Some(ato_conversation_link(Some(&update.conversation_id))),
+        audio,
+        photo,
+        text,
+        files: page.map(ato_files).unwrap_or_default(),
+    }
+}
+
+/// What a message on the island is still owed: to be known again, the words of
+/// a voice message, and — when `missing` — its file.
+fn follow_up(app: &AppHandle, token: &str, event: messages::MessageEvent, update: AtoUpdate, missing: bool) {
+    if let Ok(mut told) = TOLD.lock() {
+        told.insert(
+            0,
+            owed::Told {
+                conversation_id: update.conversation_id.clone(),
+                at: event.timestamp_ms,
+                text: event.text.clone(),
+                file_ids: event.files.iter().map(|file| file.file_id.clone()).collect(),
             },
         );
-        if audio.as_ref().is_some_and(AtoAudio::is_pending) {
-            follow_transcript(app.clone(), token.clone(), id.clone(), update.conversation_id.clone());
+        told.truncate(50);
+    }
+    if let Some(audio) = &event.audio {
+        remember_voice_note(&event.id, &update.conversation_id, audio);
+        if audio.is_pending() {
+            follow_transcript(app.clone(), token.to_string(), event.id.clone(), update.conversation_id.clone());
         }
-        if missing {
-            look_up_file(app, token, id, update, body).await;
-        }
-    });
+    }
+    if missing {
+        tauri::async_runtime::spawn(look_up_file(app.clone(), token.to_string(), event.id, update, event.body));
+    }
 }
 
 /// Asks again for the file of a message already on a card, until it is there:
@@ -901,6 +937,166 @@ async fn look_up_file(app: AppHandle, token: String, id: String, update: AtoUpda
         return;
     }
     log::line("ato: gave up looking for a message's file");
+}
+
+// ── What came while nobody was listening ─────────────────────────────────────
+
+/// Asks for what customers wrote while Notchy was closed, the computer asleep
+/// or the network down: the hub never repeats it. Best effort, and owed until
+/// it works — see `missed_proto`.
+fn catch_up(app: &AppHandle, session: &Session, generation: u64) {
+    let turn = CATCH_UP.fetch_add(1, Ordering::SeqCst) + 1;
+    let account = session.memberships.iter().map(|m| m.agent_id.clone()).min().unwrap_or_default();
+    let Some(since) = missed::connected(messages::ATO, &account) else { return };
+    let app = app.clone();
+    let session = session.clone();
+    tauri::async_runtime::spawn(async move {
+        for delay in owed::ATTEMPTS {
+            tokio::time::sleep(Duration::from_secs(delay)).await;
+            if !catching_up(&app, turn, generation) {
+                return;
+            }
+            if bring_in_missed(&app, &session, since, turn, generation).await {
+                missed::settled(messages::ATO);
+                return;
+            }
+        }
+        log::line("ato: could not ask for what was missed");
+    });
+}
+
+fn catching_up(app: &AppHandle, turn: u64, generation: u64) -> bool {
+    CATCH_UP.load(Ordering::SeqCst) == turn
+        && !is_stale(generation)
+        && !messages::held_back(messages::ATO)
+        && messages::pill_enabled(app, messages::ATO_PILL)
+}
+
+fn stamp_of(update: &AtoUpdate) -> i64 {
+    update.last_message_on_utc.as_deref().and_then(iso8601_millis).unwrap_or(i64::MIN)
+}
+
+/// False when Ato could not be asked, with nothing put on the island: the next
+/// attempt starts over.
+async fn bring_in_missed(app: &AppHandle, session: &Session, since: i64, turn: u64, generation: u64) -> bool {
+    let Some(token) = usable_token() else { return false };
+    let chosen = enabled_views(app);
+    let followed = FOLLOWED.lock().map(|set| set.clone()).unwrap_or_default();
+    let mut newest: Option<i64> = None;
+    let mut mine: Vec<AtoUpdate> = Vec::new();
+    let mut look_ups = 10;
+    for membership in &session.memberships {
+        let Some(conversations) = missed_conversations(&token, &membership.workspace_id, since).await else {
+            return false;
+        };
+        for conversation in conversations {
+            newest = newest.max(Some(stamp_of(&conversation)));
+            let Some(arrived) = owed::ato_as_it_arrived(&conversation, since) else { continue };
+            let engaged: std::collections::HashSet<String> =
+                ENGAGED.lock().map(|map| map.keys().cloned().collect()).unwrap_or_default();
+            if ato_should_notify(&arrived, &session.memberships, &engaged, &followed, &chosen) {
+                mine.push(conversation);
+                continue;
+            }
+            let ask = look_ups > 0
+                && ANSWERER_CHECKED
+                    .lock()
+                    .map(|mut checked| {
+                        let ask = ato_needs_answerer_lookup(
+                            &arrived,
+                            &session.memberships,
+                            &engaged,
+                            &checked,
+                            chosen.contains(&AtoInboxView::Mine),
+                        );
+                        if ask {
+                            checked.insert(arrived.conversation_id.to_lowercase());
+                        }
+                        ask
+                    })
+                    .unwrap_or(false);
+            if ask {
+                look_ups -= 1;
+                if last_answerer_is_me(&token, session, &arrived).await {
+                    set_engaged(&arrived.conversation_id, true);
+                    mine.push(conversation);
+                }
+            }
+        }
+    }
+    mine.sort_by_key(|conversation| std::cmp::Reverse(stamp_of(conversation)));
+    mine.truncate(owed::ATO_CONVERSATION_LIMIT);
+
+    let read: HashMap<String, i64> = read_states(mine.iter().map(|c| c.conversation_id.clone()).collect())
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|state| (state.conversation_id.to_lowercase(), state.last_read_ms))
+        .collect();
+
+    let mut waiting: Vec<(Value, AtoUpdate, String)> = Vec::new();
+    for conversation in &mine {
+        let query = owed::ato_messages_query(&conversation.conversation_id);
+        let Some(rows) = odata_rows(&token, "Messages", &query).await else { return false };
+        let read_at = read.get(&conversation.conversation_id.to_lowercase()).copied();
+        let found = owed::ato_missed_messages(conversation, &rows, since, read_at);
+        if found.is_empty() {
+            continue;
+        }
+        let sender =
+            contact_name(&token, conversation.contact_id.as_deref()).await.unwrap_or_else(|| "Ato".to_string());
+        waiting.extend(found.into_iter().map(|(row, update)| (json!({ "value": [row] }), update, sender.clone())));
+    }
+    if !catching_up(app, turn, generation) {
+        return false;
+    }
+    missed::saw(messages::ATO, newest);
+
+    // The hub may have told some of these meanwhile.
+    let told = TOLD.lock().map(|told| told.clone()).unwrap_or_default();
+    waiting.retain(|(page, update, _)| {
+        let files: Vec<String> = ato_files(page).into_iter().map(|file| file.file_id).collect();
+        !told.iter().any(|held| owed::is_told(held, update, &files))
+    });
+    waiting.sort_by_key(|(_, update, _)| stamp_of(update));
+    waiting.drain(..waiting.len().saturating_sub(owed::LIMIT));
+    if waiting.is_empty() {
+        return true;
+    }
+
+    let mut arrived: Vec<(messages::MessageEvent, AtoUpdate)> = Vec::new();
+    for (page, update, sender) in waiting {
+        // Never back over something newer the hub has announced meanwhile.
+        if let Ok(mut announced) = ANNOUNCED.lock() {
+            let known = announced.get(&update.conversation_id).and_then(|stamp| iso8601_millis(stamp));
+            if known.is_none_or(|known| known < stamp_of(&update)) {
+                announced
+                    .insert(update.conversation_id.clone(), update.last_message_on_utc.clone().unwrap_or_default());
+            }
+        }
+        arrived.push((message_event(session, &update, sender, Some(&page)), update));
+    }
+    let voices = arrived.iter().filter(|(event, _)| event.audio.is_some()).count();
+    log::line(format!("ato: {} missed message(s) brought in, {voices} of them voice", arrived.len()));
+    // Everything waits on the island; the sound and the card are for the
+    // newest, once.
+    messages::emit_messages(app, arrived.iter().map(|(event, _)| event.clone()).collect());
+    for (event, update) in arrived {
+        let missing =
+            event.files.is_empty() && ato_is_attachment_preview(update.last_message_preview.as_deref());
+        follow_up(app, &token, event, update, missing);
+    }
+    true
+}
+
+async fn missed_conversations(token: &str, workspace_id: &str, since: i64) -> Option<Vec<AtoUpdate>> {
+    for since in [Some(since), None] {
+        let query = owed::ato_conversations_query(workspace_id, since);
+        if let Some(rows) = odata_rows(token, "Conversations", &query).await {
+            return Some(owed::ato_conversations(&rows, workspace_id));
+        }
+    }
+    None
 }
 
 // ── The lists you chose, mentions, the bell ──────────────────────────────────

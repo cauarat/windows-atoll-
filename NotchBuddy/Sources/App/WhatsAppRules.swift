@@ -25,6 +25,12 @@ enum WhatsAppRules {
         /// The QR code on the page, as a PNG. Sent only while the app asks for
         /// it (`showCode`), and again each time WhatsApp changes it.
         case code(Data)
+        /// WhatsApp is about to deliver what came while the page was not
+        /// there, and will announce none of it. Answered with the moment to
+        /// look from.
+        case resuming
+        /// All of that has been announced.
+        case caughtUp
     }
 
     /// One notification the page tried to show.
@@ -37,6 +43,23 @@ enum WhatsAppRules {
         let chat: String
         let body: String
         let timestamp: Date
+        /// The voice message this announces, if it is one.
+        var voice: Voice?
+        /// When WhatsApp says it was sent, when the page could tell.
+        var sentAt: Date?
+        /// One of several told late: on the card, without announcing it.
+        var quiet = false
+    }
+
+    /// A voice message, as the card's player needs it.
+    struct Voice: Equatable {
+        /// WhatsApp's id for the message, which is what its sound is asked
+        /// for by.
+        let id: String
+        let mime: String
+        let seconds: TimeInterval?
+        /// Who is speaking, in a group.
+        let from: String?
     }
 
     enum PageState: String, Equatable {
@@ -57,12 +80,14 @@ enum WhatsAppRules {
         case "message":
             guard let key = nonEmpty(dict["key"] as? String),
                   let chat = nonEmpty(dict["chat"] as? String) else { return nil }
-            let millis = (dict["ts"] as? NSNumber)?.doubleValue
             return .message(Incoming(
                 key: key,
                 chat: chat,
                 body: (dict["body"] as? String) ?? "",
-                timestamp: millis.map { Date(timeIntervalSince1970: $0 / 1000) } ?? Date()
+                timestamp: date(dict["ts"]) ?? Date(),
+                voice: voice(dict["voice"]),
+                sentAt: date(dict["at"]),
+                quiet: (dict["quiet"] as? Bool) ?? false
             ))
         case "state":
             guard let raw = dict["state"] as? String,
@@ -79,6 +104,10 @@ enum WhatsAppRules {
         case "code":
             guard let png = (dict["image"] as? String).flatMap(png(fromDataURL:)) else { return nil }
             return .code(png)
+        case "resuming":
+            return .resuming
+        case "caughtUp":
+            return .caughtUp
         default:
             return nil
         }
@@ -96,6 +125,19 @@ enum WhatsAppRules {
 
     /// WhatsApp's code comes to some 9 KB; a dense screen's, a few times that.
     static let maxCodeLength = 400_000
+
+    private static func voice(_ raw: Any?) -> Voice? {
+        guard let dict = raw as? [String: Any], let id = nonEmpty(dict["id"] as? String) else { return nil }
+        let seconds = (dict["seconds"] as? NSNumber)?.doubleValue ?? 0
+        return Voice(id: id, mime: (dict["mime"] as? String) ?? "",
+                     seconds: seconds > 0 ? seconds : nil,
+                     from: (dict["from"] as? String).flatMap(displayName))
+    }
+
+    private static func date(_ millis: Any?) -> Date? {
+        guard let millis = (millis as? NSNumber)?.doubleValue, millis > 0 else { return nil }
+        return Date(timeIntervalSince1970: millis / 1000)
+    }
 
     /// The name on the card. A name WhatsApp prefixes with `~` is one that is
     /// not in your contacts: the tilde is WhatsApp's note to itself, noise on

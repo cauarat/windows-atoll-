@@ -202,8 +202,7 @@ struct VoiceNoteRow: View {
         case .mattermost:
             return try await MattermostClient.shared.voiceNoteData(audio)
         case .whatsapp:
-            // WhatsApp hands the card no voice note yet.
-            throw CocoaError(.fileReadUnsupportedScheme)
+            return try await WhatsAppWebController.shared.voiceNoteData(audio)
         }
     }
 }
